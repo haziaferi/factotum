@@ -33,6 +33,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R17 | Licensing | 2. Scope, platform and build |
 | D-R204 | Where each device keeps its files | 2. Scope, platform and build |
 | D-R205 | The Windows app before the screens | 2. Scope, platform and build |
+| D-R212 | Pictures in Android's backup | 2. Scope, platform and build |
 | D-R18 | Synced tables | 3. Data model |
 | D-R19 | Local stores, never synced | 3. Data model |
 | D-R20 | Folder sync for one person | 4. Sync |
@@ -144,6 +145,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R122 | Repositories read settings on every call | 12. Settings |
 | D-R123 | The settings part of a backup | 12. Settings |
 | D-R210 | DEVICE settings in Android's own backup | 12. Settings |
+| D-R211 | Local tables on a restored phone | 12. Settings |
 | D-R124 | One search index | 13. Search |
 | D-R125 | What search indexes | 13. Search |
 | D-R126 | Kept current by triggers | 13. Search |
@@ -546,6 +548,22 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 **Not:** A process that keeps running and syncs: until the screens nothing writes locally, so it would only import.
 
 **Since:** 2026-11-26 · owner · agreed rewording
+
+### D-R212 · Pictures in Android's backup
+
+**Rule:** The Android app keeps its pictures in `pictures/` in the app's files, the place R204 leaves to the Android data layer. `data_extraction_rules.xml` excludes that folder from `<cloud-backup>` and keeps it in `<device-transfer>`; `backup_rules.xml`, Android 11's, which has no section of its own for a transfer, excludes it. A phone restored without its pictures fetches them from the folder after its first import (R170), once its sync folder is chosen again (R210 clears it), each reading as waiting until then.
+
+**Why:** Android's cloud backup stops for everything, text included, without a word, once the app's data passes 25 MB, and a few photos pass it; device transfer states no cap. The cost: a phone restored from the cloud with no sync folder loses its pictures, and a picture only History names may be gone from the folder already (R171's known limit).
+
+**Evidence:** Owner, 2026-11-28: the proposed default. Android's Auto Backup guide (`developer.android.com/identity/data/autobackup`, read 2026-11-28): cloud backup is "limited to 25 MB per app"; over it, the system calls `onQuotaExceeded()`, backs nothing up to the cloud, and resumes once the data is under again; device transfer states no cap, and its rules exist for files too large for the cloud; `getNoBackupFilesDir()` is left out of both. `SyncPass.kt:20` names the Windows folder `pictures`. Not checked: not built, neither the folder nor its excludes; how large the database itself grows (page text, the search index), which alone can pass 25 MB; whether an Android 11 `<include requireFlags="deviceToDeviceTransfer">` could keep pictures in a transfer there; whether the backup already in the cloud stays while the data is over the cap.
+
+**Acceptance:** `AndroidBackupRulesTest` finds `pictures` excluded in the `file` domain of `<cloud-backup>` and of `backup_rules.xml`, and not of `<device-transfer>`; a test restores a database whose pictures are missing and reads each as waiting until an import fetches it.
+
+**Not:**
+- Pictures in the cloud backup: a few photos stop it for everything.
+- `no_backup` (`getNoBackupFilesDir()`): Android leaves it out of a device transfer too.
+
+**Since:** 2026-11-28 · owner · agreed rewording
 
 ## 3. Data model
 
@@ -2019,6 +2037,32 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Since:** 2026-11-28 · owner · agreed rewording
 
+### D-R211 · Local tables on a restored phone
+
+**Rule:** A database that Android's backup carries to another phone keeps every local table as it came, so the restored phone carries on from the old one, except `device_setting`, whose DEVICE_STATE rows R210 clears, and `pending_outcome`: the step at start that clears DEVICE_STATE under another id (R210) clears it too, and writes no outcome.
+
+**Why:** The restored phone is the same person's. An outcome owed (R136) would be asked at its first open, perhaps weeks after the check-in; and while the old phone is still in use, both resolve it, each writing a `regulation_event` with an id of its own, so the direction engine (R135) learns twice from one check-in. Cleared, it is answered on the old phone, or lost with it. Page History (R149) is also this device's own, but keeping it writes nothing that syncs, and it is the person's. The cost: an unreadable id file (R32) also drops this device's own owed outcome.
+
+**Values:**
+
+| Table | On a restored phone | Why |
+|---|---|---|
+| `sync_outbox` | kept | writes the old phone never exported reach peers only this way when it is lost; peers merge them by their old stamps, so the old phone exporting them too changes nothing |
+| `clock` | kept | the new id needs a clock no lower than the old one's |
+| `sync_read` | kept | its places in peers' files hold, since the rows they pass came along; the old phone's own files have none, so the first import reads them once as a peer's, as after R37's renewal (R205) |
+| `sync_base`, `sync_ask`, `sync_waiting`, `sync_lost`, `sync_tables` | kept | merge state and the clashes waiting for the person; an answer given on both phones merges as any edit does |
+| `sync_id_owed` | kept | R210 reads it |
+| `search_fts`, `search_key` | kept | built from rows in the same file |
+| `page_revision` | kept | the person's page History (R149) |
+| `blob_seen` | kept | R171's 30 days; R212 keeps pictures out of the cloud backup |
+| `pending_outcome` | cleared, with no outcome written | as the Why says |
+
+**Evidence:** Owner, 2026-11-28: the proposal, as it suits real cases and contradicts no rule. `RegulationRepository.kt:99` writes a `regulation_event` with a new id for each outcome an owed one resolves into; `Regulation.kt:103` keeps the owed one in `pending_outcome`; the sync tables are `SyncDao.kt:24` to `:101`. Not checked: not built; a restore to a second phone.
+
+**Acceptance:** A test opens a database under another device's id and finds `pending_outcome` empty with no `regulation_event` written, and the outbox, clock and read places as they came; its first export carries the outbox's rows under the new id.
+
+**Since:** 2026-11-28 · owner · agreed rewording
+
 ## 13. Search
 
 ### D-R124 · One search index
@@ -2166,11 +2210,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R136 · Outcome at the next open
 
-**Rule:** A tool done away from the phone is owed on this device alone (`pending_outcome`, never synced), asked once at the next open, and lapsed as "not now" after that or when another tool is chosen. Each step is one transaction. One owed for a check-in since undone is dropped without a word.
+**Rule:** A tool done away from the phone is owed on this device alone (`pending_outcome`, never synced), asked once at the next open, and lapsed as "not now" after that or when another tool is chosen. Each step is one transaction. One owed for a check-in since undone is dropped without a word, and so is one in a database that last ran under another device's id, such as a phone restored from Android's backup (R211).
 
 **Acceptance:** `OutcomeAtNextOpenTest` passes.
 
-**Since:** 2026-10-04 · builder · migrated
+**Since:** 2026-11-28 · builder · migrated
 
 ### D-R137 · The masking ledger
 
@@ -2920,6 +2964,7 @@ Not checked: a phone, and Android 11.
 - R17 · Licensing: The `:llm` build links only `llama` and `ggml` on both platforms, and the About screen shows llama.cpp's MIT notice.
 - R204 · Where each device keeps its files: `DEVICE_ID_FILE` is `device-id`, and `AndroidBackupRulesTest` finds that name excluded from every Android backup; the Windows app gives `DeviceFiles.inFolder` the folder `%LOCALAPPDATA%\Factotum`.
 - R205 · The Windows app before the screens: `SyncPassTest` passes: `aPassWithNoFolderOnlyOpensTheDatabaseAndMakesTheDeviceId`, `aFolderGivenOnceIsSavedAndEveryLaterPassSyncsWithIt`, `aRelativeFolderIsSavedAsAWholePath`, `aFolderThatDoesNotExistIsRefusedNeitherMadeNorSaved`, `aSecondPassWhileOneRunsIsRefused`, `aLockFileAnotherProgramHoldsRefusesThePass`, `aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne`, `aDebtLeftByAStoppedPassIsPaidByTheNext`, `aDebtIsPaidBeforeTheImportSoTheClonesWritingArrivesInTheSamePass`, `aRecoveredDatabaseGetsItsRowsBackAtTheFirstPassThatKnowsTheFolder` and `theShellsSecretStoreHoldsNoneAndRefusesToSaveOne`. `MainTest` (`:windows:test`, run in CI) checks every printed line and exit code above.
+- R212 · Pictures in Android's backup: `AndroidBackupRulesTest` finds `pictures` excluded in the `file` domain of `<cloud-backup>` and of `backup_rules.xml`, and not of `<device-transfer>`; a test restores a database whose pictures are missing and reads each as waiting until an import fetches it.
 - R18 · Synced tables: `FactotumDatabase.kt:222` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
 - R19 · Local stores, never synced: No export trigger names a store in this table, and a peer that imports a device's folder never receives one of them.
 - R20 · Folder sync for one person: `FolderSyncTest` syncs two devices through a shared folder and nothing else.
@@ -3030,6 +3075,7 @@ Not checked: a phone, and Android 11.
 - R122 · Repositories read settings on every call: `SettingsCasesTest.theDayStartSetOnOneDeviceDecidesTheDayOnAnotherAtOnce` passes, and every repository that reads the day boundary takes it through a required parameter.
 - R123 · The settings part of a backup: `SettingsCasesTest` restores an old backup on a phone and keeps the newer values; a backup with app lock on leaves it off.
 - R210 · DEVICE settings in Android's own backup: `SettingsCasesTest` opens a database under another device's id and finds its DEVICE_STATE at the defaults and its DEVICE_PREF kept; a database with no `device_state_owner`, and one whose value names another id while `sync_id_owed` holds this one, keep their DEVICE_STATE; one whose `sync_id_owed` names the value's id, not this one, is cleared; app lock reads as off with no PIN. `SyncPassTest` keeps `sync_folder` after a renewed id (R37), after a renewal stopped between its value and its id file, and after a first pass over a database from before this rule.
+- R211 · Local tables on a restored phone: A test opens a database under another device's id and finds `pending_outcome` empty with no `regulation_event` written, and the outbox, clock and read places as they came; its first export carries the outbox's rows under the new id.
 - R124 · One search index: The 7 cases of `decisions/cases/10-search.jsonl` pass: the item, tracker and Log cases in `SearchCasesTest`, the page and block halves in `PageCasesTest`.
 - R125 · What search indexes: `SearchCasesTest`, `PageCasesTest` and `ChecklistChartTest` find each source.
 - R126 · Kept current by triggers: `SearchCasesTest` finds a row written by an import, and an index emptied by hand is rebuilt at the next open.

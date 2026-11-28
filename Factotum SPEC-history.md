@@ -386,3 +386,10 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-27 · R210 · changed · no value, or R37's renewal stopped part way, clears nothing · builder
 - 2026-11-28 · R210 · changed · checked before any DEVICE_STATE read; R37 writes the value before the id file, so a restore mid-debt clears · builder
 - 2026-11-28 · R118 · changed · Evidence: Android's backup copies DEVICE_STATE, which R210 clears on arrival · builder
+- 2026-11-28 · R212 · added · where Android keeps pictures, and whether they ride in its 25 MB cloud backup · builder
+- 2026-11-28 · R211 · added · a restored phone keeps its local tables, but clears pending_outcome with no outcome · owner
+- 2026-11-28 · R136 · changed · an owed outcome a restored phone brings is dropped without a word (R211) · builder
+- 2026-11-28 · R212 · kind · Q → D: pictures out of the cloud backup, in device transfer, as proposed · owner
+- 2026-11-28 · R211 · changed · names device_setting beside pending_outcome as the tables a restore does not keep whole · builder
+- 2026-11-28 · R136 · changed · the owed outcome goes under any other device id, a restore among them · builder
+- 2026-11-28 · R212 · changed · pictures come back once the sync folder, which R210 clears, is chosen again · builder
