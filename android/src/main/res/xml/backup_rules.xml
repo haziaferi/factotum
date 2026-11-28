@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SPEC:R32: Auto Backup on Android 11. The device-id file is in the app's files (R204). -->
+<!-- SPEC:R214: Auto Backup on Android 11 takes nothing: every domain is excluded.
+     SPEC:R32: the device-id file, in the app's files (R204), is named as well. -->
 <full-backup-content>
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
+    <exclude domain="device_root" path="." />
+    <exclude domain="device_file" path="." />
+    <exclude domain="device_database" path="." />
+    <exclude domain="device_sharedpref" path="." />
     <exclude domain="file" path="device-id" />
 </full-backup-content>

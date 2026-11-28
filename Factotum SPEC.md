@@ -33,7 +33,8 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R17 | Licensing | 2. Scope, platform and build |
 | D-R204 | Where each device keeps its files | 2. Scope, platform and build |
 | D-R205 | The Windows app before the screens | 2. Scope, platform and build |
-| D-R212 | Pictures in Android's backup | 2. Scope, platform and build |
+| D-R212 | Where Android keeps pictures | 2. Scope, platform and build |
+| D-R214 | Android's own backup is off | 2. Scope, platform and build |
 | D-R18 | Synced tables | 3. Data model |
 | D-R19 | Local stores, never synced | 3. Data model |
 | D-R20 | Folder sync for one person | 4. Sync |
@@ -144,8 +145,6 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R121 | Where each scope lives | 12. Settings |
 | D-R122 | Repositories read settings on every call | 12. Settings |
 | D-R123 | The settings part of a backup | 12. Settings |
-| D-R210 | DEVICE settings in Android's own backup | 12. Settings |
-| D-R211 | Local tables on a restored phone | 12. Settings |
 | D-R124 | One search index | 13. Search |
 | D-R125 | What search indexes | 13. Search |
 | D-R126 | Kept current by triggers | 13. Search |
@@ -221,6 +220,12 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R195 | Sole-owner module order | 18. Phasing and validation |
 | D-R196 | Triggers on the Android driver | 18. Phasing and validation |
 | A-R197 | The search index on the phones | 18. Phasing and validation |
+| D-R213 | The app's own backup | 19. Backup |
+| D-R215 | The backup folder | 19. Backup |
+| D-R216 | When a backup is made, and how many are kept | 19. Backup |
+| D-R217 | What a backup carries | 19. Backup |
+| D-R218 | Encrypting a backup | 19. Backup |
+| D-R219 | Restoring a backup | 19. Backup |
 | D-R198 | Importing data from the source apps | Out of scope |
 | D-R199 | A sync server, accounts or cloud storage | Out of scope |
 | D-R200 | Source mechanisms not carried over | Out of scope |
@@ -262,6 +267,9 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Doorway label | The label whose pages a database counts as rows (R156) |
 | Check-in | A mood and energy record, a `check_in` row (R129) |
 | Slice | One step of the data-layer build, named after the ADR it builds (R194) |
+| Backup | A file the app writes to the backup folder by itself, once a day when something changed (R216, R217) |
+| Manual export | A backup the person asks for from Settings, which the app never deletes (R216) |
+| Backup restore | Bringing a backup's or manual export's rows into a device by merging them (R219), which R206 calls an import of one; not the Trash's Restore (R29) |
 | Device log | A device's own segments and snapshots under `devices/<device-id>/` (R35) |
 | Composition root | `com.hazia.factotum.data.Factotum`, which wires every repository and sync (R33) |
 
@@ -549,19 +557,31 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Since:** 2026-11-26 · owner · agreed rewording
 
-### D-R212 · Pictures in Android's backup
+### D-R212 · Where Android keeps pictures
 
-**Rule:** The Android app keeps its pictures in `pictures/` in the app's files, the place R204 leaves to the Android data layer. `data_extraction_rules.xml` excludes that folder from `<cloud-backup>` and keeps it in `<device-transfer>`; `backup_rules.xml`, Android 11's, which has no section of its own for a transfer, excludes it. A phone restored without its pictures fetches them from the folder after its first import (R170), once its sync folder is chosen again (R210 clears it), each reading as waiting until then.
+**Rule:** The Android app keeps its pictures in `pictures/` in the app's files, the place R204 leaves to the Android data layer.
 
-**Why:** Android's cloud backup stops for everything, text included, without a word, once the app's data passes 25 MB, and a few photos pass it; device transfer states no cap. The cost: a phone restored from the cloud with no sync folder loses its pictures, and a picture only History names may be gone from the folder already (R171's known limit).
+**Why:** The same folder name as on Windows. Android's own backup is off (R214), so the place decides nothing about a backup; the app's own backup carries pictures (R217).
 
-**Evidence:** Owner, 2026-11-28: the proposed default. Android's Auto Backup guide (`developer.android.com/identity/data/autobackup`, read 2026-11-28): cloud backup is "limited to 25 MB per app"; over it, the system calls `onQuotaExceeded()`, backs nothing up to the cloud, and resumes once the data is under again; device transfer states no cap, and its rules exist for files too large for the cloud; `getNoBackupFilesDir()` is left out of both. `SyncPass.kt:20` names the Windows folder `pictures`. Not checked: not built, neither the folder nor its excludes; how large the database itself grows (page text, the search index), which alone can pass 25 MB; whether an Android 11 `<include requireFlags="deviceToDeviceTransfer">` could keep pictures in a transfer there; whether the backup already in the cloud stays while the data is over the cap.
+**Evidence:** Owner, 2026-11-28. `SyncPass.kt:20` names the Windows folder `pictures`. Not checked: not built.
 
-**Acceptance:** `AndroidBackupRulesTest` finds `pictures` excluded in the `file` domain of `<cloud-backup>` and of `backup_rules.xml`, and not of `<device-transfer>`; a test restores a database whose pictures are missing and reads each as waiting until an import fetches it.
+**Acceptance:** The Android data layer gives its `BlobStore` the folder `pictures` in `Context.filesDir`.
+
+**Since:** 2026-11-28 · owner · agreed rewording
+
+### D-R214 · Android's own backup is off
+
+**Rule:** The Android app takes no part in Android's own backup. The manifest sets `allowBackup="false"`, and `backup_rules.xml` (Android 11) and both sections of `data_extraction_rules.xml` (cloud backup and device transfer, Android 12 on) exclude every domain and include nothing. The app's backup is its own (R213).
+
+**Why:** The app's own backup is what a restore is based on (R213). Android's would carry the whole database to another phone under a new device id, DEVICE_STATE and each device's own tables with it, and its cloud copy stops for everything once the app's data passes 25 MB. `allowBackup="false"` alone stops the cloud backup, but some devices still run a device transfer on Android 12 and later, so the rule files exclude everything as well.
+
+**Evidence:** Owner, 2026-11-28: "exclude Android backup for good". Android 12's behaviour changes (`developer.android.com/about/versions/12/behavior-changes-12`, "Backup and restore", read 2026-11-28): for an app targeting Android 12 or later, `allowBackup="false"` stops cloud backup but, on some devices, not a device transfer. The Auto Backup guide (`developer.android.com/identity/data/autobackup`, read 2026-11-28): a mode with no rules is fully on, an exclude takes precedence over an include, a rule on a directory covers everything beneath it, and cloud backup is limited to 25 MB per app. `gradle/libs.versions.toml:3` and `:4` set `minSdk` 30 and `targetSdk` 36, so Android 11 reads `backup_rules.xml` and Android 12 on reads `data_extraction_rules.xml`. `AndroidBackupRulesTest` passed on 2026-11-28. R206's value still names the device id; with the backup off, that guards only a database copied whole some other way. Not checked: on a device, that a cloud backup or a device transfer takes nothing; that `path="."` excludes a whole domain, which the guide shows only on includes.
+
+**Acceptance:** `AndroidBackupRulesTest` finds `allowBackup="false"` in the manifest, and in each of the three rule sets every domain excluded, no include, and the device-id file named (R32).
 
 **Not:**
-- Pictures in the cloud backup: a few photos stop it for everything.
-- `no_backup` (`getNoBackupFilesDir()`): Android leaves it out of a device transfer too.
+- Clearing DEVICE_STATE and the owed outcome on a phone restored from Android's backup, ruled 2026-11-27 and retired 2026-11-28: with the backup off, no database arrives that way.
+- `allowBackup="false"` alone: some devices still transfer the app's data on Android 12 and later.
 
 **Since:** 2026-11-28 · owner · agreed rewording
 
@@ -1155,7 +1175,7 @@ Not checked: a phone; `ApplicationStartInfo.wasForceStopped()` (Android 15), who
 
 **Rule:** The Android app keeps a sentinel: a periodic daily job, persisted across a reboot, under an id no other job of the app uses, that does nothing. At each start, when a DEVICE_STATE value (R118) names this device's id (R32) as the one that set the sentinel and the job is not pending, the app shows R61's notice; every start sets the sentinel, that value and every alarm. The manifest declares the job's service and `RECEIVE_BOOT_COMPLETED`, which a persisted job needs.
 
-**Why:** Android cancels the job on a force-stop, whether the app was running or not, and keeps it on a plain end, an update and a reboot, so it tells R61's case on every version tested, at one idle job a day. The value names the device because Android's own backup carries the database, this value with it, to a restored phone, which has no job and a new device id (R32); a plain flag would show the notice there. "Clear data" cancels the job and clears the value, so it reads as a first start. A reboot clears the alarms but not the job; the alarms come back at boot (R60).
+**Why:** Android cancels the job on a force-stop, whether the app was running or not, and keeps it on a plain end, an update and a reboot, so it tells R61's case on every version tested, at one idle job a day. The value names the device so that a database reaching another device whole, where no job is pending, is not read as a force-stop. Android's own backup no longer carries one (R214), and the app's own carries no DEVICE_STATE under R217's proposed default, so this guards only a database copied by hand. The cost: after an unreadable id file (R32), the first start reads the value as another device's and tells nothing. "Clear data" cancels the job and clears the value, so it reads as a first start. A reboot clears the alarms but not the job; the alarms come back at boot (R60).
 
 **Evidence:** `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh` on the API 32 emulator (five runs; the job periodic and persisted from the third, the update case in the fifth) and the API 36 emulator (two runs; the update case in the second), 2026-11-27. Every run that held a case gave the same:
 - A plain end (the control): the sentinel job pending, the alarm clock (`setAlarmClock`) set.
@@ -1164,9 +1184,9 @@ Not checked: a phone; `ApplicationStartInfo.wasForceStopped()` (Android 15), who
 - The same APK installed over it: the job pending, the alarm clock set.
 - A reboot: the job pending, the alarm clock gone, as every alarm is.
 
-The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 runs reported the same values. `backup_rules.xml` and `data_extraction_rules.xml` exclude only `device-id`, so the database is in Android's backup (R32). Not checked: not built (the value joins R120 when it is declared); a phone; API 33 to 35; a job that has run once stays pending (a periodic job should); "Clear data"; a restore to a second phone; whether revoking `SCHEDULE_EXACT_ALARM` on Android 12 (R207) cancels the job too; other ends of a process (a swipe from Recents, a low-memory kill).
+The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 runs reported the same values. Not checked: not built (the value joins R120 when it is declared); a phone; API 33 to 35; a job that has run once stays pending (a periodic job should); "Clear data"; whether revoking `SCHEDULE_EXACT_ALARM` on Android 12 (R207) cancels the job too; other ends of a process (a swipe from Recents, a low-memory kill).
 
-**Acceptance:** `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh`, finds the job gone after a force-stop of a running and of an idle app, and pending after a plain end, an update and a reboot. On a device, the app shows R61's notice after either force-stop, and not after a reboot, an update, a first start, "Clear data" or a restore from Android's backup.
+**Acceptance:** `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh`, finds the job gone after a force-stop of a running and of an idle app, and pending after a plain end, an update and a reboot. On a device, the app shows R61's notice after either force-stop, and not after a reboot, an update, a first start, "Clear data" or an import of a previous automatic backup or manual export of the app's settings and contents, from the device's memory files.
 
 **Not:**
 - The exit history: it misses a force-stop of an idle app, and reads undocumented text that Android 16 changed.
@@ -1174,7 +1194,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 - The alarm's PendingIntent: it outlives a force-stop on API 32 in most runs, not all.
 - A heartbeat alarm that writes when it fires: it tells only after a day, at a wake-up a day.
 
-**Since:** 2026-11-27 · owner · agreed rewording
+**Since:** 2026-11-28 · owner · agreed rewording
 
 ### D-R207 · The exact-alarm permission
 
@@ -1926,9 +1946,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | PERSONAL | synced live through the `setting` table | yes |
 | DEVICE_PREF | local | yes |
 | DEVICE_STATE | local, never leaves the device | no |
-| SECRET | the Keystore or DPAPI | not in the settings part (R123); a full backup is not ruled on |
+| SECRET | the Keystore or DPAPI | no: neither in the settings part (R123) nor in a full backup (R217) |
 
-**Evidence:** ADR 09 (`decisions/09-settings.md`), scoped-live, the owner's pick against the recommendation; `com.hazia.factotum.core.settings`, `com.hazia.factotum.data.settings`. Android's own backup copies the whole database, DEVICE_STATE with it; R210 clears it on the phone it reaches, before it is read.
+**Evidence:** ADR 09 (`decisions/09-settings.md`), scoped-live, the owner's pick against the recommendation; `com.hazia.factotum.core.settings`, `com.hazia.factotum.data.settings`. The backup is the app's own (R213); Android's own backup is off (R214).
 
 **Acceptance:** The 9 cases of `decisions/cases/09-settings.jsonl` pass (`SettingsCasesTest`): A and B share a folder, and C is a phone restored from A's backup.
 
@@ -2005,63 +2025,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** The settings part of a backup carries the PERSONAL rows with their stamps, and the DEVICE_PREF values. A restore writes only settings this version knows, of those two scopes, with values they take, so an old backup never outranks a newer value here or on a peer. App lock is never turned on by a restore, nor at all before this device has its PIN.
 
-**Evidence:** Owner's answers 2026-10-02: app lock per device; this slice builds the settings part only. Not checked: a full backup comes with the shells.
+**Evidence:** Owner's answers 2026-10-02: app lock per device; this slice builds the settings part only. The full backup is R213 to R219. Not checked: not built beyond the settings part.
 
 **Acceptance:** `SettingsCasesTest` restores an old backup on a phone and keeps the newer values; a backup with app lock on leaves it off.
 
-**Since:** 2026-10-02 · owner · migrated
-
-### D-R210 · DEVICE settings in Android's own backup
-
-**Rule:** At each start, before any DEVICE_STATE value is read, the app compares this device's id (R32) with the device a DEVICE_STATE value `device_state_owner` names, and acts on the case below; R37's renewal writes its new id to that value before it writes the id file. So DEVICE_STATE that Android's Auto Backup, cloud backup or device transfer carries to another phone is cleared there before anything reads it. DEVICE_PREF values travel in Android's backup as in the app's own (R118), and app lock reads as off while this device holds no PIN it can read (R123).
-
-**Why:** One rule in the data layer serves both shells, is tested on the desktop as R34 is, and leaves the backup rules as they are. Without it, a restored phone skips its first-run questions (`first_run_done`), keeps the old phone's `sync_folder`, which it may not have been given access to (R45), and its `llm_model`, which it may not hold (R06), and has app lock on with no PIN, against R123. The cost: an unreadable id file clears this device's own DEVICE_STATE too, so its first-run questions and its sync folder are asked again, as after R34's recovery; and DEVICE_STATE still rides in Android's backup, unread.
-
-**Values:**
-
-| At start, `device_state_owner` | What the app does |
-|---|---|
-| none: a new database, R34's recovery, or a Windows database from before this rule (Android has none: its data layer comes after this rule, R204) | writes this id, and clears nothing |
-| names this id | nothing |
-| names another id while `sync_id_owed` holds this one: R37's renewal, stopped after its value was written and before its id file | clears nothing; the renewal, still owed, runs again and writes the value again |
-| names another id: a phone restored from Android's backup, or this device after an unreadable id file (R32) | clears every DEVICE_STATE value, R206's sentinel value with them, then writes this id |
-
-**Evidence:** Owner, 2026-11-27: the proposed default, as it suits real cases and contradicts no rule. `FolderSync.kt:80` takes a new id as owed when `sync_id_owed` names this device's id, and `FolderSync.kt:306` clears it only after the first export under the new id; a restored phone's new id is never the one it names, so a restore taken while the old phone owed a new id is still told from a renewal. `SyncPass.kt:99` reads `sync_folder` before the import, and R206 reads its value at start. `FactotumDatabase.kt:251` names the database `factotum.db`; `OpenDatabase.android.kt:9` opens it at `getDatabasePath`, Android's `database` domain; `SettingStores.kt:35` keeps `device_setting` in it. Room's default journal mode, write-ahead logging, puts `factotum.db-wal` and `factotum.db-shm` beside it. `backup_rules.xml:4` and `data_extraction_rules.xml:5` and `:8` exclude only `device-id`, in the `file` domain, and name no `database` path; Android's Auto Backup guide (`developer.android.com/identity/data/autobackup`, read 2026-11-27) backs up every file in the database folder by default. So all three files ride in Auto Backup, cloud backup and device transfer. `AndroidBackupRulesTest` checks the `device-id` exclusion only. Not checked: not built (`device_state_owner` joins R120, and R205's cases a row for an unreadable id file, which then asks for the folder again, when it is built); the three files on a device, and the journal mode Room takes over `KeepFileOnCorruptionDriver`; a restore to a second phone; that the PIN's Keystore key stays on its phone; nothing of the Android data layer, sync folder or app lock is built (R204).
-
-**Acceptance:** `SettingsCasesTest` opens a database under another device's id and finds its DEVICE_STATE at the defaults and its DEVICE_PREF kept; a database with no `device_state_owner`, and one whose value names another id while `sync_id_owed` holds this one, keep their DEVICE_STATE; one whose `sync_id_owed` names the value's id, not this one, is cleared; app lock reads as off with no PIN. `SyncPassTest` keeps `sync_folder` after a renewed id (R37), after a renewal stopped between its value and its id file, and after a first pass over a database from before this rule.
-
-**Not:**
-- A database file of its own for `device_setting`, excluded in the `database` domain of both rule files: a second Room database with its own migrations, version 27's rows moved out of the main file, and whether the exclusion covers its `-wal` and `-shm` files unchecked (AOSP's `FullBackup.java`, read in part, appears to add `-journal` and `-wal` only).
-- A `BackupAgent` whose `onRestoreFinished` clears DEVICE_STATE: it needs `android:backupAgent` with `fullBackupOnly`, runs in a restricted process, and has no Windows twin.
-- The whole database out of Android's backup: a restored phone with no sync folder would start empty.
-
-**Since:** 2026-11-28 · owner · agreed rewording
-
-### D-R211 · Local tables on a restored phone
-
-**Rule:** A database that Android's backup carries to another phone keeps every local table as it came, so the restored phone carries on from the old one, except `device_setting`, whose DEVICE_STATE rows R210 clears, and `pending_outcome`: the step at start that clears DEVICE_STATE under another id (R210) clears it too, and writes no outcome.
-
-**Why:** The restored phone is the same person's. An outcome owed (R136) would be asked at its first open, perhaps weeks after the check-in; and while the old phone is still in use, both resolve it, each writing a `regulation_event` with an id of its own, so the direction engine (R135) learns twice from one check-in. Cleared, it is answered on the old phone, or lost with it. Page History (R149) is also this device's own, but keeping it writes nothing that syncs, and it is the person's. The cost: an unreadable id file (R32) also drops this device's own owed outcome.
-
-**Values:**
-
-| Table | On a restored phone | Why |
-|---|---|---|
-| `sync_outbox` | kept | writes the old phone never exported reach peers only this way when it is lost; peers merge them by their old stamps, so the old phone exporting them too changes nothing |
-| `clock` | kept | the new id needs a clock no lower than the old one's |
-| `sync_read` | kept | its places in peers' files hold, since the rows they pass came along; the old phone's own files have none, so the first import reads them once as a peer's, as after R37's renewal (R205) |
-| `sync_base`, `sync_ask`, `sync_waiting`, `sync_lost`, `sync_tables` | kept | merge state and the clashes waiting for the person; an answer given on both phones merges as any edit does |
-| `sync_id_owed` | kept | R210 reads it |
-| `search_fts`, `search_key` | kept | built from rows in the same file |
-| `page_revision` | kept | the person's page History (R149) |
-| `blob_seen` | kept | R171's 30 days; R212 keeps pictures out of the cloud backup |
-| `pending_outcome` | cleared, with no outcome written | as the Why says |
-
-**Evidence:** Owner, 2026-11-28: the proposal, as it suits real cases and contradicts no rule. `RegulationRepository.kt:99` writes a `regulation_event` with a new id for each outcome an owed one resolves into; `Regulation.kt:103` keeps the owed one in `pending_outcome`; the sync tables are `SyncDao.kt:24` to `:101`. Not checked: not built; a restore to a second phone.
-
-**Acceptance:** A test opens a database under another device's id and finds `pending_outcome` empty with no `regulation_event` written, and the outbox, clock and read places as they came; its first export carries the outbox's rows under the new id.
-
-**Since:** 2026-11-28 · owner · agreed rewording
+**Since:** 2026-11-28 · owner · migrated
 
 ## 13. Search
 
@@ -2210,7 +2178,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R136 · Outcome at the next open
 
-**Rule:** A tool done away from the phone is owed on this device alone (`pending_outcome`, never synced), asked once at the next open, and lapsed as "not now" after that or when another tool is chosen. Each step is one transaction. One owed for a check-in since undone is dropped without a word, and so is one in a database that last ran under another device's id, such as a phone restored from Android's backup (R211).
+**Rule:** A tool done away from the phone is owed on this device alone (`pending_outcome`, never synced), asked once at the next open, and lapsed as "not now" after that or when another tool is chosen. Each step is one transaction. One owed for a check-in since undone is dropped without a word.
 
 **Acceptance:** `OutcomeAtNextOpenTest` passes.
 
@@ -2946,6 +2914,90 @@ Not checked: a phone, and Android 11.
 
 **Since:** 2026-11-26 · builder · migrated
 
+## 19. Backup
+
+### D-R213 · The app's own backup
+
+**Rule:** The Android backup is not what the app's backup will be based on, the app itself will create JSON backups in a user-selected folder on the device, that will be able to be picked up by apps like Syncthing-fork.
+
+**Evidence:** Owner, 2026-11-28. R123 rules the settings part of a backup; `decisions/09-settings.md` item 3 left a full backup to the shells. Android's own backup is off (R214). Not checked: not built; what the folder is, when a backup is made, what it carries, whether it is encrypted and how a backup restore meets the data a device holds are R215 to R219.
+
+**Acceptance:** A backup made on one device and restored on another, through a folder Syncthing-fork shares, brings back what R217 says it carries.
+
+**Since:** 2026-11-28 · owner · own words
+
+### D-R215 · The backup folder
+
+**Rule:** The backup folder is one of its own: never the sync folder (R45), inside it or holding it; the app refuses each. On Android it is chosen with the system's folder picker, as the sync folder is; on Windows it is a folder path. Either is kept as a DEVICE_STATE value `backup_folder` (R118), so no backup and no other device carries it.
+
+**Why:** In the sync folder the importer would meet backup files beside the devices' logs (R36), and a folder lost or damaged would take the backups with the logs; a backup folder holding the sync folder nests one Syncthing share inside another. The cost: two Syncthing shares to set up, not one.
+
+**Evidence:** Owner, 2026-11-28: the proposed default, as it suits real cases and contradicts no rule. Not checked: not built (`backup_folder` joins R120 when it is declared); how the Windows app is given the path before the screens, since R205's pass takes one argument.
+
+**Acceptance:** Choosing the sync folder, a folder inside it, or a folder holding it, as the backup folder is refused; a folder chosen once is used by every later backup on that device.
+
+**Not:** The sync folder for both: its importer would meet the backups among the logs.
+
+**Since:** 2026-11-28 · owner · agreed rewording
+
+### D-R216 · When a backup is made, and how many are kept
+
+**Rule:** The app makes a backup at the first start or sync pass more than 24 hours after its last one, and only when something a backup carries (R217) changed since. A manual export, made whenever the person asks from Settings, is written the same way. Each device keeps its own newest 7 automatic backups and deletes its older ones; it never deletes a manual export or anything another device wrote.
+
+**Why:** A daily backup bounds what a loss costs to a day. Skipping a day with no change keeps 7 backups from being 7 copies of a week the app sat unused, which would push out the older ones. Several devices may share one backup folder through Syncthing, which would carry a deletion of another device's backups to every device. 7 undo a mistake noticed within a week, at 7 times the space.
+
+**Evidence:** Owner, 2026-11-28: the proposed default, with the two changes above (skip when unchanged; each device rotates its own), as it suits real cases and contradicts no rule; the owner's words for R206 name "a previous automatic backup or manual export". Not checked: not built (R205's cases gain a backup when it is built).
+
+**Acceptance:** A test makes backups on 9 days with a change each day, and on 2 days with none: 7 automatic backups remain, none for the unchanged days; a manual export and a backup written by another device into the same folder are kept.
+
+**Not:** A backup after every change: the sync folder over again.
+
+**Since:** 2026-11-28 · owner · agreed rewording
+
+### D-R217 · What a backup carries
+
+**Rule:** A backup is one file of JSON, encrypted as R218 rules, named by its time, the device that made it, and whether it is automatic or a manual export. It holds every row of every synced table with its stamps, the Trash and the purge registry (R27) included, and the settings part R123 rules (the PERSONAL rows and the DEVICE_PREF values), but no DEVICE_STATE (R118), no SECRET, and no local table, History (R149) included. Pictures go as files in `pictures/<device id>/` beside the backups, shared by that device's backups, so each is written once; one that none of them names any more is deleted.
+
+**Why:** The file leaves the device through Syncthing, so secrets stay on the device and are entered again after a backup restore; History is the device's own (R149) and can be large. Pictures inside the JSON would make every file a third larger and copy them whole each day. Each device keeps its own pictures because it encrypts with its own passphrase (R218), so it could neither read another device's pictures nor tell which of them that device's backups still name.
+
+**Evidence:** Owner, 2026-11-28: the proposed default, with pictures no backup names deleted and kept per device, as it suits real cases and contradicts no rule. This rules R118's cell for SECRET in a full backup. Not checked: not built.
+
+**Acceptance:** A backup holds every synced row with its stamps, the purge registry and the settings part, and no DEVICE_STATE, SECRET or local-table row; two backups of one device naming one picture write it once, it goes when neither is kept, and another device's pictures in the same folder are never touched.
+
+**Not:**
+- Secrets in a backup: the file leaves the device through Syncthing.
+- History in a backup: R149 keeps it to its device.
+
+**Since:** 2026-11-28 · owner · agreed rewording
+
+### D-R218 · Encrypting a backup
+
+**Rule:** A backup and its pictures are encrypted with a key made from a passphrase the person sets on each device at its first backup, kept as a SECRET (R118), so later backups ask for nothing. When it is set, the app says that a forgotten passphrase loses the backups, and that one passphrase on every device keeps every backup readable on each. A backup restore tries this device's passphrase and asks for one only when it does not open the file.
+
+**Why:** A backup leaves the device through Syncthing to other machines and holds check-ins, journals and crisis contacts, and Android's shared storage can be read by other apps given access to it. The cost: a forgotten passphrase loses the backups, and a file cannot be read or mended by hand.
+
+**Evidence:** Owner, 2026-11-28: the proposed default, with the pictures encrypted too and a restore trying this device's passphrase first, as it suits real cases and contradicts no rule. Not checked: not built (the passphrase joins R120 as a SECRET when it is declared); the cipher and the key derivation.
+
+**Acceptance:** A backup and its pictures do not read as JSON or as a picture without the passphrase; a backup restore on a device holding the same passphrase asks for nothing, and one on a device holding another asks.
+
+**Not:** A plain JSON file: anyone who can read the folder reads the person's journals.
+
+**Since:** 2026-11-28 · owner · agreed rewording
+
+### D-R219 · Restoring a backup
+
+**Rule:** A backup restore merges the backup's rows by their stamps into what the device holds, as an import from the sync folder does, on an empty database and on one in use alike. So an old backup never outranks a newer edit here or on a peer, as R123 rules for settings, and a row the device holds a later purge of stays purged (R27). The merged rows then sync to the other devices as an import's do, and rows of a table this version does not have are left out, which the app says.
+
+**Why:** A merge never loses a newer edit and asks the person nothing. Replacing everything would bring back the backup's day exactly, but undo newer edits, which a peer would then bring back at the next sync.
+
+**Evidence:** Owner, 2026-11-28: the proposed default, with rows of a table this version lacks left out and said, as it suits real cases and contradicts no rule. `Merge.kt:66` skips a purge held at the same or an earlier stamp (R27). Not checked: not built.
+
+**Acceptance:** Restoring an old backup over newer edits keeps the newer edits and brings back the rows the device lost; a row purged after the backup stays purged; a restore into an empty database holds every row of the backup.
+
+**Not:** Replacing everything with the backup: it undoes newer edits.
+
+**Since:** 2026-11-28 · owner · agreed rewording
+
 ## Acceptance list
 
 - R01 · Source behaviour survives: Every case in `decisions/cases/*.jsonl` passes as a test against the real implementation (R194).
@@ -2964,7 +3016,8 @@ Not checked: a phone, and Android 11.
 - R17 · Licensing: The `:llm` build links only `llama` and `ggml` on both platforms, and the About screen shows llama.cpp's MIT notice.
 - R204 · Where each device keeps its files: `DEVICE_ID_FILE` is `device-id`, and `AndroidBackupRulesTest` finds that name excluded from every Android backup; the Windows app gives `DeviceFiles.inFolder` the folder `%LOCALAPPDATA%\Factotum`.
 - R205 · The Windows app before the screens: `SyncPassTest` passes: `aPassWithNoFolderOnlyOpensTheDatabaseAndMakesTheDeviceId`, `aFolderGivenOnceIsSavedAndEveryLaterPassSyncsWithIt`, `aRelativeFolderIsSavedAsAWholePath`, `aFolderThatDoesNotExistIsRefusedNeitherMadeNorSaved`, `aSecondPassWhileOneRunsIsRefused`, `aLockFileAnotherProgramHoldsRefusesThePass`, `aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne`, `aDebtLeftByAStoppedPassIsPaidByTheNext`, `aDebtIsPaidBeforeTheImportSoTheClonesWritingArrivesInTheSamePass`, `aRecoveredDatabaseGetsItsRowsBackAtTheFirstPassThatKnowsTheFolder` and `theShellsSecretStoreHoldsNoneAndRefusesToSaveOne`. `MainTest` (`:windows:test`, run in CI) checks every printed line and exit code above.
-- R212 · Pictures in Android's backup: `AndroidBackupRulesTest` finds `pictures` excluded in the `file` domain of `<cloud-backup>` and of `backup_rules.xml`, and not of `<device-transfer>`; a test restores a database whose pictures are missing and reads each as waiting until an import fetches it.
+- R212 · Where Android keeps pictures: The Android data layer gives its `BlobStore` the folder `pictures` in `Context.filesDir`.
+- R214 · Android's own backup is off: `AndroidBackupRulesTest` finds `allowBackup="false"` in the manifest, and in each of the three rule sets every domain excluded, no include, and the device-id file named (R32).
 - R18 · Synced tables: `FactotumDatabase.kt:222` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
 - R19 · Local stores, never synced: No export trigger names a store in this table, and a peer that imports a device's folder never receives one of them.
 - R20 · Folder sync for one person: `FolderSyncTest` syncs two devices through a shared folder and nothing else.
@@ -3009,7 +3062,7 @@ Not checked: a phone, and Android 11.
 - R59 · A standalone reminder's last reminder: `ReminderCasesTest` deletes the last reminder and keeps both on a clash.
 - R60 · Alarms and missed occurrences: On each platform an alarm set before the app is closed rings (Android) or is shown at the next start (Windows), and a missed NOTIFICATION fires once. On Android an alarm set before a reboot rings after it.
 - R61 · A force-stopped app says so: On a device, force-stopping the app and opening it again shows the notice, and the alarms are set again.
-- R206 · How a force-stop is told: `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh`, finds the job gone after a force-stop of a running and of an idle app, and pending after a plain end, an update and a reboot. On a device, the app shows R61's notice after either force-stop, and not after a reboot, an update, a first start, "Clear data" or a restore from Android's backup.
+- R206 · How a force-stop is told: `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh`, finds the job gone after a force-stop of a running and of an idle app, and pending after a plain end, an update and a reboot. On a device, the app shows R61's notice after either force-stop, and not after a reboot, an update, a first start, "Clear data" or an import of a previous automatic backup or manual export of the app's settings and contents, from the device's memory files.
 - R207 · The exact-alarm permission: On Android 13 or later, a fresh install sets an alarm through `setAlarmClock` without asking for anything. On Android 12 with exact alarms turned off in Settings, the next start says so, and turning them on again sets the alarms again.
 - R208 · Notification and full-screen permissions: On Android 13 or later, a fresh install asks for notifications when its first reminder is set, and not before; a fresh install that syncs a folder already holding reminders asks at the first open after the import. With notifications, or on Android 14 full-screen alarms, turned off in Settings, the next start says which is off.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
@@ -3074,8 +3127,6 @@ Not checked: a phone, and Android 11.
 - R121 · Where each scope lives: `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` sets one key on two devices and reads one row, and `aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder or the `setting` table.
 - R122 · Repositories read settings on every call: `SettingsCasesTest.theDayStartSetOnOneDeviceDecidesTheDayOnAnotherAtOnce` passes, and every repository that reads the day boundary takes it through a required parameter.
 - R123 · The settings part of a backup: `SettingsCasesTest` restores an old backup on a phone and keeps the newer values; a backup with app lock on leaves it off.
-- R210 · DEVICE settings in Android's own backup: `SettingsCasesTest` opens a database under another device's id and finds its DEVICE_STATE at the defaults and its DEVICE_PREF kept; a database with no `device_state_owner`, and one whose value names another id while `sync_id_owed` holds this one, keep their DEVICE_STATE; one whose `sync_id_owed` names the value's id, not this one, is cleared; app lock reads as off with no PIN. `SyncPassTest` keeps `sync_folder` after a renewed id (R37), after a renewal stopped between its value and its id file, and after a first pass over a database from before this rule.
-- R211 · Local tables on a restored phone: A test opens a database under another device's id and finds `pending_outcome` empty with no `regulation_event` written, and the outbox, clock and read places as they came; its first export carries the outbox's rows under the new id.
 - R124 · One search index: The 7 cases of `decisions/cases/10-search.jsonl` pass: the item, tracker and Log cases in `SearchCasesTest`, the page and block halves in `PageCasesTest`.
 - R125 · What search indexes: `SearchCasesTest`, `PageCasesTest` and `ChecklistChartTest` find each source.
 - R126 · Kept current by triggers: `SearchCasesTest` finds a row written by an import, and an index emptied by hand is rebuilt at the next open.
@@ -3147,6 +3198,12 @@ Not checked: a phone, and Android 11.
 - R193 · Build order: No `:ui` screen code exists before step 4 begins, and every slice of step 2 has its cases passing (R194).
 - R194 · Schema slices: Every case of every `decisions/cases/*.jsonl` file has a passing test, counted fresh from the JUnit XML (`tools/test_summary.py`).
 - R196 · Triggers on the Android driver: `tools/device/run.sh <serial>` passes `TriggersOnDeviceTest` on a device.
+- R213 · The app's own backup: A backup made on one device and restored on another, through a folder Syncthing-fork shares, brings back what R217 says it carries.
+- R215 · The backup folder: Choosing the sync folder, a folder inside it, or a folder holding it, as the backup folder is refused; a folder chosen once is used by every later backup on that device.
+- R216 · When a backup is made, and how many are kept: A test makes backups on 9 days with a change each day, and on 2 days with none: 7 automatic backups remain, none for the unchanged days; a manual export and a backup written by another device into the same folder are kept.
+- R217 · What a backup carries: A backup holds every synced row with its stamps, the purge registry and the settings part, and no DEVICE_STATE, SECRET or local-table row; two backups of one device naming one picture write it once, it goes when neither is kept, and another device's pictures in the same folder are never touched.
+- R218 · Encrypting a backup: A backup and its pictures do not read as JSON or as a picture without the passphrase; a backup restore on a device holding the same passphrase asks for nothing, and one on a device holding another asks.
+- R219 · Restoring a backup: Restoring an old backup over newer edits keeps the newer edits and brings back the rows the device lost; a row purged after the backup stays purged; a restore into an empty database holds every row of the backup.
 - R198 · Importing data from the source apps: No code in `core/`, `data/`, `android/` or `windows/` reads a source app's database or sync files.
 - R199 · A sync server, accounts or cloud storage: No code opens a network connection for sync.
 - R200 · Source mechanisms not carried over: No table or column of those names exists in `data/schemas/`.

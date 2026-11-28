@@ -393,3 +393,28 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-28 · R211 · changed · names device_setting beside pending_outcome as the tables a restore does not keep whole · builder
 - 2026-11-28 · R136 · changed · the owed outcome goes under any other device id, a restore among them · builder
 - 2026-11-28 · R212 · changed · pictures come back once the sync folder, which R210 clears, is chosen again · builder
+- 2026-11-28 · R210 · retired · Android's own backup is off (R214), so no database reaches another phone that way · owner
+- 2026-11-28 · R211 · retired · Android's own backup is off (R214), so no phone is restored from it · owner
+- 2026-11-28 · R212 · changed · only the place of Android's pictures; the backup excludes went with R214 · owner
+- 2026-11-28 · R213 · added · the app makes its own JSON backups to a folder the person picks · owner
+- 2026-11-28 · R214 · added · Android's own backup is off: allowBackup false, every domain excluded · owner
+- 2026-11-28 · R215 · added · the backup folder: its own, or the sync folder · builder
+- 2026-11-28 · R216 · added · when a backup is made, and how many are kept · builder
+- 2026-11-28 · R217 · added · what a backup carries, and in what shape · builder
+- 2026-11-28 · R218 · added · whether a backup is encrypted, and with what key · builder
+- 2026-11-28 · R219 · added · how a restore meets the data a device holds · builder
+- 2026-11-28 · R118 · changed · Evidence: the backup is the app's own (R213); Android's is off (R214) · owner
+- 2026-11-28 · R136 · changed · R211's restore clause goes with it · builder
+- 2026-11-28 · R206 · changed · Why, Evidence, Acceptance: Android's backup is off (R214); the device id guards a database copied by hand · builder
+- 2026-11-28 · R215 · kind · Q → D: a folder of its own, refused inside the sync folder · owner
+- 2026-11-28 · R216 · kind · Q → D: daily when changed; each device rotates its own 7; manual exports kept · owner
+- 2026-11-28 · R217 · kind · Q → D: synced rows, purges, settings part; shared pictures collected when unnamed · owner
+- 2026-11-28 · R218 · kind · Q → D: passphrase per device, pictures too; a restore tries this device's first · owner
+- 2026-11-28 · R219 · kind · Q → D: merge by stamps as an import; purges hold; unknown tables left out · owner
+- 2026-11-28 · R118 · changed · SECRET is in no backup: R217 rules the full backup · owner
+- 2026-11-28 · R215 · changed · a backup folder holding the sync folder is refused too · owner
+- 2026-11-28 · R217 · changed · encrypted JSON; pictures kept per device under pictures/<device id>/ · owner
+- 2026-11-28 · R123 · changed · Evidence: the full backup is R213 to R219 · owner
+- 2026-11-28 · R216 · changed · Evidence: R205's cases gain a backup when built · builder
+- 2026-11-28 · R218 · changed · says backup restore, the glossary's term · builder
+- 2026-11-28 · R219 · changed · says backup restore, the glossary's term · builder
