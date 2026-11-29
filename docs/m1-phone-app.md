@@ -70,6 +70,16 @@ Then the screens are built on track A's scaffold, one approved screen at a time.
 
 Not chosen: "3 glasses today · next block 14:00" (2026-10-13). The block start was shown twice, once in the left column, and the second line made the row taller than its neighbours. The same wording applies on Habits, by the consistency rule.
 
+**Capture sheet: v4 in Material 3, owner 2026-11-30.** T1.3 v4 and the shorthand rules (`docs/screens/t1/shorthand-cases.jsonl`, 48 cases), as a bottom sheet over the keyboard:
+
+| Part | Ruling |
+|---|---|
+| Understood words | the primary-container tint with on-primary-container text (13:1 light, 7.2:1 dark), and a 2 dp underline in primary (tone 30 in light) |
+| Hint and kind line | 12 sp, on-surface-variant (8.5:1) |
+| Add | Enter, which is the keyboard's Done key; the screen reader gets an "Add" action |
+
+Not chosen: the tint alone. It shows at 1.2:1 (light) and 1.8:1 (dark) against the sheet, so understood words were marked by colour alone.
+
 Not chosen for the header and bar: A, the Hub's tonal circle always on. It is the same shade as the current-tab pill, so the Hub read as the current tab on every screen, and the pill shows at only 1.1:1 against the bar.
 
 ## Process for M1
