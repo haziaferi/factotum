@@ -57,7 +57,20 @@ Then the screens are built on track A's scaffold, one approved screen at a time.
 | Primary text in light mode | tone 30 instead of tone 40 (8.9:1 instead of 6.1:1), on every screen |
 | Icons | placeholders until R209 |
 
-Not chosen: A, the Hub's tonal circle always on. It is the same shade as the current-tab pill, so the Hub read as the current tab on every screen, and the pill shows at only 1.1:1 against the bar.
+**Item rows: D in Material 3, owner 2026-11-30.** T1.2 D, with T3's counted-habit row:
+
+| Part | Ruling |
+|---|---|
+| Row | 56 dp, one line; every target 48 dp |
+| Left column | a time, an event's start over its end, or a quiet kind mark, in on-surface-variant (8.1:1) |
+| Right edge | the Done circle (its outline 8.1:1), or Log, Open or Add in primary text (tone 30 in light) |
+| Events | no Done (decision 02) |
+| Done rows | fold into "Done today · n" |
+| A counted habit | "Water · 3 glasses today", with its next block's start in the left column only |
+
+Not chosen: "3 glasses today · next block 14:00" (2026-10-13). The block start was shown twice, once in the left column, and the second line made the row taller than its neighbours. The same wording applies on Habits, by the consistency rule.
+
+Not chosen for the header and bar: A, the Hub's tonal circle always on. It is the same shade as the current-tab pill, so the Hub read as the current tab on every screen, and the pill shows at only 1.1:1 against the bar.
 
 ## Process for M1
 
