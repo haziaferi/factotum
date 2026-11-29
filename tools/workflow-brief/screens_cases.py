@@ -6,7 +6,8 @@ promptlab matches every regex with IGNORECASE | DOTALL.
 import json
 import os
 
-CWD = "C:/Users/User/Downloads/Builds/Schema overlap/Factotum - merged app"
+# The checkout this file sits in (tools/workflow-brief/ -> repo root), not one machine's folder.
+CWD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))).replace("\\", "/")
 OUT = ('Output ONLY one JSON object: {"queue": [{"id": str, "task": str, "tier": "T0".."T6"|null, '
        '"needs_owner": bool, "imports": [str], "review": [str], "model": str|null}], '
        '"owner_questions": [{"q": str, "tier": str, "evidence": str, "blocks": str}], '

@@ -1,0 +1,27 @@
+# Exceptions for ~/.claude/tools/publish_check.py. One regex per line, matched against "rule|path|text".
+# This file is public: allow by rule and path, never by quoting a private value.
+# Triage of 2026-11-29: every line below is a checked false positive or an accepted low risk.
+# "(history:)?" lets the same line cover the file's earlier versions in a --history scan.
+
+# The standard public Android debug-key password, committed on purpose (see the comment above signingConfigs).
+^secret\|android/build\.gradle\.kts\|signing password$
+
+# Recorded inputs and outputs of brief and verification runs: the generic "User" account folder and
+# the sibling projects they read. Kept as recorded so the runs stay reproducible.
+^path\|(history:)?(tools/workflow-brief|tools/brief|decisions/verify)/[^|]*\|[A-Za-z]:[\\/]+Users[\\/]+User$
+
+# Not home folders: Syncthing documentation URLs and the app's ui.home source package.
+# ([/] keeps these lines from matching the path rule themselves.)
+^path\|(history:)?decisions/(13-folder\.md|cases/13-folder\.jsonl|verify/13-folder/real-world\.md)\|[/]users/(syncing|faq)\.html
+^path\|(history:)?docs/screens/t0/tokens\.json\|[/]home/Home\w*\.kt
+
+# a@b.com is the shorthand rules' example of an "@" that is not a tag; GitHub's public support
+# address is quoted in some commit messages.
+^email\|[^|]*\|a@b\.com$
+^email\|commit [0-9a-f]+\|support@github\.com$
+
+# Over 8 MiB in one old version; all 47 versions were checked with the text rules on 2026-11-29: clean.
+^large\|history:docs/screens/t3/t3-scores\.html\|
+
+# Older copies of a test method whose name contained a deny-list term by accident (renamed 2026-11-29).
+^private\|history:data/src/desktopTest/kotlin/com/(hazia/)?factotum/data/reminder/ReminderCasesTest\.kt\|deny-list term #7$

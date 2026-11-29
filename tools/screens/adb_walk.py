@@ -18,12 +18,12 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-DEVICE = os.environ.get("ADB_SERIAL", "REDACTED")
+DEVICE = os.environ.get("ADB_SERIAL")  # unset: adb uses the only attached device
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def adb(*args, binary=False):
-    out = subprocess.run(["adb", "-s", DEVICE, *args], capture_output=True, check=True)
+    out = subprocess.run(["adb", *(["-s", DEVICE] if DEVICE else []), *args], capture_output=True, check=True)
     return out.stdout if binary else out.stdout.decode("utf-8", "replace")
 
 

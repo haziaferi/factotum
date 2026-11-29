@@ -266,7 +266,7 @@ class ReminderCasesTest {
     }
 
     @Test
-    fun firingsAfterAMomentLeaveOutThePast() {
+    fun firingsAfterTheGivenTimeLeaveOutThePast() {
         val early = runBlocking { reminders.createStandalone("early", MONDAY, LocalTime(8, 0)) }
         val late = runBlocking { reminders.createStandalone("late", MONDAY, LocalTime(20, 0)) }
 
