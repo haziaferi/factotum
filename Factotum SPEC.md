@@ -2821,7 +2821,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | The header, top right | the Search glyph, the edit glyph (a selection, and the screen's own edits, such as Edit home on Today) and the Settings glyph |
 | The Settings glyph | Settings (one tap from Today), Labels, Time blocks, Calendars, Trash and About (two taps) |
 
-**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-07: the bar and the Hub's symbol); decision 17 (`decisions/17-screens-t1.md`: T1.1 A′, owner 2026-10-07; T1.4 A0, owner 2026-10-08; T1.8 N, owner 2026-10-09); decision 19 T3b.6c (owner 2026-10-27: Pinned and recent off by default). `docs/screens/t0/nav-home.md` scores this bar at 279.5 steps a week with 30 screens within two taps, against 276.0 for the best scored; `tools/screens/nav_score2.py` weighs each screen by R04's cadences (several a day 35, daily 7, weekly 1, when noticed 2). The Windows rail and panel are as drawn in T1.1 A′ and T1.4 A0 (`tools/screens/kit.py`, `tier_t1.py`), which also draw Ctrl+1 to Ctrl+5 on the rail; no ruling names those keys. Not checked: not built.
+**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-07: the bar and the Hub's symbol); decision 17 (`decisions/17-screens-t1.md`: T1.1 A′, owner 2026-10-07; T1.4 A0, owner 2026-10-08; T1.8 N, owner 2026-10-09); decision 19 T3b.6c (owner 2026-10-27: Pinned and recent off by default). `docs/screens/t0/nav-home.md` scores this bar at 279.5 steps a week with 30 screens within two taps, against 276.0 for the best scored; `tools/screens/nav_score2.py` weighs each screen by R04's cadences (several a day 35, daily 7, weekly 1, when noticed 2). The Windows rail and panel are as drawn in T1.1 A′ and T1.4 A0 (`tools/screens/kit.py`, `tier_t1.py`), which also draw Ctrl+1 to Ctrl+5 on the rail; no ruling names those keys. The phone's bar is built as a placeholder (2026-11-30): `Shell` (`android/src/main/kotlin/com/hazia/factotum/ui/Shell.kt`) holds the five destinations in this order, each an empty screen with its initial for an icon (R209), and `ShellTest` reads the bar on a fresh install. Not checked: the Hub, the header, Edit home and the Windows rail, which wait for their screens; the bar on a device.
 
 **Acceptance:** On a fresh install the bar reads Today · Calendar · Hub · Pages · Check-in, and Edit home pins the fifth slot to another screen. The Hub opens from the bar with the capture line and every group's screens above the bar, and no Pinned and recent until its switch is on. The Settings glyph's screens are one tap (Settings) or two from Today.
 
@@ -2830,7 +2830,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 - An App card on the Hub: its screens moved behind the Settings glyph (2026-10-08).
 - P7's module grid as a tab: 59 more steps a week than the bar it was scored against, and 7 screens within two taps (decision 15).
 
-**Since:** 2026-11-26 · owner · agreed rewording
+**Since:** 2026-11-30 · owner · agreed rewording
 
 ### Q-R209 · The Hub's groups, its switch and the icons
 
