@@ -575,6 +575,7 @@ class FolderSyncTest {
             a.occurrences.skip(walk, LocalDateTime(TUESDAY, LocalTime(9, 0)))
             val reading = a.activities.create("Reading")
             a.time.logManual(reading, LocalDateTime(MONDAY, LocalTime(8, 0)), LocalDateTime(MONDAY, LocalTime(9, 0)))
+            a.time.addAmount(reading, 45 * 60L, MONDAY)
             a.activities.addGoal(reading, GoalPeriod.DAY, 30)
             val checkIn = a.checkIns.record(noon, energy = 0.2, pleasantness = 0.8)
             a.regulation.record(checkIn, Direction.DOWN, "rest", RegulationOutcome.HELPED, noon)

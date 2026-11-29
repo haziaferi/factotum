@@ -143,7 +143,7 @@ class RegulationLedgerTest {
         assertEquals(load, masked.index, 1e-9)
 
         // Sleep from the tracker named: two naps on one day add up.
-        val sleep = go { trackers.create("Sleep", TrackerType.NUMBER, unit = "HOURS") }
+        val sleep = go { trackers.create("Sleep", TrackerType.NUMBER) }
         go { settings.set(Settings.SLEEP_TRACKER, sleep) }
         go { trackers.log(sleep, LocalDateTime(2026, 10, 5, 7, 0), number = 4.0) }
         go { trackers.log(sleep, LocalDateTime(2026, 10, 5, 15, 0), number = 1.0) }
@@ -180,7 +180,7 @@ class RegulationLedgerTest {
         go { ledger.setMasked(day, null) }
         assertNull(go { ledger.ledger(day) })
 
-        val sleep = go { trackers.create("Sleep", TrackerType.NUMBER, unit = "HOURS") }
+        val sleep = go { trackers.create("Sleep", TrackerType.NUMBER) }
         go { settings.set(Settings.SLEEP_TRACKER, sleep) }
         go { trackers.log(sleep, at(7), number = 4.0) }
         assertTrue(go { ledger.burnout(noon) }.sleepDeficit > 0)

@@ -13,6 +13,8 @@ import com.hazia.factotum.data.reminder.REMINDER
 import com.hazia.factotum.data.tracker.GOAL
 import com.hazia.factotum.data.tracker.TRACKER
 import com.hazia.factotum.data.tracker.TRACKER_READING
+import com.hazia.factotum.data.tracker.TRACKER_UNITS
+import com.hazia.factotum.data.time.TIME_AMOUNT
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.page.BLOCK
 import com.hazia.factotum.data.page.PAGE_LABEL
@@ -126,12 +128,18 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
         AND $recurrenceRules
     """.trimIndent()
 
-    /** Chronicle's tracker rules, which its domain layer kept and the database here keeps instead. */
+    /**
+     * Chronicle's tracker rules, which its domain layer kept and the database here keeps instead. A
+     * unit is never time (SPEC:R102); a unit the row already holds passes, so a HOURS tracker made
+     * before that rule can still be trashed and restored (owner, 2026-11-29: none is migrated). The
+     * row is looked up by id, not through OLD, as an upsert tries an INSERT first.
+     */
     private val trackerRules = """
         COALESCE(
             NEW.type IN ('NUMBER', 'BOOLEAN', 'RATING', 'CHOICE')
             AND NEW.polarity IN ('HIGHER_IS_BETTER', 'LOWER_IS_BETTER', 'NEUTRAL')
-            AND (NEW.unit IS NULL OR (NEW.type = 'NUMBER' AND NEW.unit IN ('HOURS', 'KM', 'TIMES', 'PAGES', 'REPS', 'STEPS', 'CALORIES', 'CUSTOM')))
+            AND (NEW.unit IS NULL OR (NEW.type = 'NUMBER' AND (NEW.unit IN (${TRACKER_UNITS.joinToString { "'$it'" }})
+                OR NEW.unit IS (SELECT t.unit FROM tracker t WHERE t.id = NEW.id))))
             AND (NEW.unit_label IS NOT NULL) = (NEW.unit IS 'CUSTOM')
             AND (NEW.default_number IS NULL OR NEW.type = 'NUMBER')
             AND (NEW.default_bool IS NULL OR NEW.type = 'BOOLEAN')
@@ -161,6 +169,13 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
      * database refused would stop every import after it.
      */
     private val spanRules = "COALESCE((SELECT kind FROM item WHERE id = NEW.item_id) IN ('TASK', 'HABIT', 'ACTIVITY'), 1)"
+
+    /**
+     * SPEC:R102: an amount is an activity's (an owner not yet arrived passes, as for a span), more than
+     * nothing, on a well-formed day; all in the group written once, so no rule spans two groups.
+     */
+    private val amountRules = "COALESCE((SELECT kind FROM item WHERE id = NEW.item_id) = 'ACTIVITY', 1) " +
+        "AND COALESCE(typeof(NEW.seconds) = 'integer' AND NEW.seconds > 0 AND NEW.day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]', 0)"
 
     /**
      * ADR 05: a check-in says something, on its scales: a whole mood 1 to 5, energy and
@@ -211,6 +226,7 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
         GOAL to goalRules,
         HABIT_BLOCK to blockRules,
         TIME_SPAN to spanRules,
+        TIME_AMOUNT to amountRules,
         CHECK_IN to checkInRules,
         SAVED_CHART to "NEW.chart_type IN ('LINE', 'BAR', 'PIE') AND NEW.range_days > 0",
         CHART_SOURCE to "NEW.source_kind IN ('ACTIVITY', 'TRACKER')",
@@ -243,6 +259,13 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
         add(
             "CREATE TRIGGER time_span_owner_fixed BEFORE UPDATE ON time_span WHEN NEW.item_id IS NOT OLD.item_id " +
                 "BEGIN SELECT RAISE(ABORT, 'time_span: a span stays on its owner'); END",
+        )
+        // SPEC:R102: an amount is written once, on its activity.
+        add("DROP TRIGGER IF EXISTS time_amount_written_once")
+        add(
+            "CREATE TRIGGER time_amount_written_once BEFORE UPDATE ON time_amount WHEN NEW.item_id IS NOT OLD.item_id " +
+                "OR NEW.day IS NOT OLD.day OR NEW.seconds IS NOT OLD.seconds " +
+                "BEGIN SELECT RAISE(ABORT, 'time_amount: an amount is written once'); END",
         )
         // ADR 12: a block stays on its page, and a page label, a notice, a database's parts and a cell on what they were made for.
         for ((table, columns) in listOf(BLOCK to listOf("page_id"), PAGE_LABEL to listOf("page_id", "label_id"), PAGE_NOTICE to listOf("page_id", "row_id"),

@@ -79,9 +79,12 @@ import com.hazia.factotum.data.checkin.sensoryTable
 import com.hazia.factotum.data.checkin.checkInTable
 import com.hazia.factotum.data.search.SearchKeyEntity
 import com.hazia.factotum.data.search.SearchTextEntity
+import com.hazia.factotum.data.time.TIME_AMOUNT
 import com.hazia.factotum.data.time.TIME_SPAN
+import com.hazia.factotum.data.time.TimeAmountEntity
 import com.hazia.factotum.data.time.TimeDao
 import com.hazia.factotum.data.time.TimeSpanEntity
+import com.hazia.factotum.data.time.timeAmountTable
 import com.hazia.factotum.data.time.timeSpanTable
 import com.hazia.factotum.data.page.BLOCK
 import com.hazia.factotum.data.chart.CHART_SOURCE
@@ -162,7 +165,7 @@ import com.hazia.factotum.data.sync.LostEntity
         PageCanvasEntity::class, CanvasNodeEntity::class, CanvasEdgeEntity::class, PageRelationEntity::class, RelationLinkEntity::class,
         ChecklistEntity::class, ChecklistItemEntity::class, SavedChartEntity::class, ChartSourceEntity::class,
         SensoryLogEntity::class, MaskingEntryEntity::class, RegulationEventEntity::class, PendingOutcomeEntity::class,
-        BlobSeenEntity::class, IdOwedEntity::class,
+        BlobSeenEntity::class, IdOwedEntity::class, TimeAmountEntity::class,
     ],
     version = SCHEMA_VERSION,
     exportSchema = true,
@@ -173,7 +176,7 @@ import com.hazia.factotum.data.sync.LostEntity
         AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19), AutoMigration(from = 19, to = 20), AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22),
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24, spec = DropArchived::class),
         AutoMigration(from = 24, to = 25, spec = DropLabelScope::class), AutoMigration(from = 25, to = 26),
-        AutoMigration(from = 26, to = 27),
+        AutoMigration(from = 26, to = 27), AutoMigration(from = 27, to = 28),
     ],
 )
 @ConstructedBy(FactotumDatabaseConstructor::class)
@@ -198,7 +201,7 @@ abstract class FactotumDatabase : RoomDatabase() {
 }
 
 /** The synced tables, by the name their folder records carry; [SchemaTriggers] queues writes to each for export. */
-internal val SYNCED_TABLES = listOf(SETTING, LABEL, TRACKER, TRACKER_CHOICE, HABIT_BLOCK, ITEM, TIME_SPAN, COMPLETION, REMINDER, OCCURRENCE_EDIT, TRACKER_READING, GOAL, CHECK_IN, PAGE, PAGE_DATABASE, PROPERTY, PROPERTY_OPTION, PAGE_VIEW, PAGE_CANVAS, CANVAS_NODE, CANVAS_EDGE, BLOCK, PAGE_LABEL, PAGE_NOTICE, PROPERTY_VALUE, VALUE_PICK, PAGE_RELATION, RELATION_LINK, CHECKLIST, CHECKLIST_ITEM, SAVED_CHART, CHART_SOURCE, SENSORY_LOG, MASKING_ENTRY, REGULATION_EVENT)
+internal val SYNCED_TABLES = listOf(SETTING, LABEL, TRACKER, TRACKER_CHOICE, HABIT_BLOCK, ITEM, TIME_SPAN, TIME_AMOUNT, COMPLETION, REMINDER, OCCURRENCE_EDIT, TRACKER_READING, GOAL, CHECK_IN, PAGE, PAGE_DATABASE, PROPERTY, PROPERTY_OPTION, PAGE_VIEW, PAGE_CANVAS, CANVAS_NODE, CANVAS_EDGE, BLOCK, PAGE_LABEL, PAGE_NOTICE, PROPERTY_VALUE, VALUE_PICK, PAGE_RELATION, RELATION_LINK, CHECKLIST, CHECKLIST_ITEM, SAVED_CHART, CHART_SOURCE, SENSORY_LOG, MASKING_ENTRY, REGULATION_EVENT)
 
 /** In [SYNCED_TABLES]' order, parents before children, which is the order a snapshot is written in. */
 internal fun FactotumDatabase.syncedTables(): Map<String, RowTable> {
@@ -210,7 +213,7 @@ internal fun FactotumDatabase.syncedTables(): Map<String, RowTable> {
     val links = linkDao()
     return mapOf(
         SETTING to settingTable(settingDao()), LABEL to labelTable(labelDao()), TRACKER to trackerTable(trackers), TRACKER_CHOICE to choiceTable(trackers), HABIT_BLOCK to habitBlockTable(items), ITEM to itemTable(items),
-        TIME_SPAN to timeSpanTable(timeDao()),
+        TIME_SPAN to timeSpanTable(timeDao()), TIME_AMOUNT to timeAmountTable(timeDao()),
         COMPLETION to completionTable(items), REMINDER to reminderTable(reminderDao()), OCCURRENCE_EDIT to occurrenceEditTable(items),
         TRACKER_READING to readingTable(trackers), GOAL to goalTable(trackers), CHECK_IN to checkInTable(checkInDao()),
         PAGE to pageTable(pages), PAGE_DATABASE to databaseTable(databases), PROPERTY to propertyTable(databases), PROPERTY_OPTION to optionTable(databases),
@@ -253,4 +256,4 @@ expect object FactotumDatabaseConstructor : RoomDatabaseConstructor<FactotumData
 const val DATABASE_NAME = "factotum.db"
 
 /** The schema's version; a file below it is upgraded by Room's migrations on open. */
-internal const val SCHEMA_VERSION = 27
+internal const val SCHEMA_VERSION = 28

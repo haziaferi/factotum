@@ -3,6 +3,7 @@ package com.hazia.factotum.data.item
 import androidx.room.execSQL
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
+import androidx.sqlite.execSQL
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.RollUnit
@@ -281,12 +282,40 @@ class HabitCasesTest {
         refused("UPDATE tracker_reading SET rating_value = 0 WHERE id = '$rated'")
         refused("UPDATE tracker SET default_rating = 6 WHERE id = '$moodTracker'")
         val meditate = runBlocking { items.item(habits.create("meditate", monday)) }!!.trackerId!!
-        refused("UPDATE tracker SET unit = 'HOURS' WHERE id = '$meditate'")
-        refused("UPDATE tracker SET unit = 'HOURS' WHERE id = '$moodTracker'")
+        refused("UPDATE tracker SET unit = 'KM' WHERE id = '$meditate'")
+        refused("UPDATE tracker SET unit = 'KM' WHERE id = '$moodTracker'")
         val colour = runBlocking { trackers.create("colour", TrackerType.CHOICE) }
         refused("UPDATE tracker SET default_number = 1.0 WHERE id = '$colour'")
         refused("UPDATE tracker SET default_bool = 1 WHERE id = '$colour'")
         refused("UPDATE tracker SET default_rating = 3 WHERE id = '$colour'")
+    }
+
+    /**
+     * SPEC:R102: no tracker takes a time unit, as time is an activity's. A HOURS tracker a version
+     * 27 database already holds is not migrated (owner, 2026-11-29): it keeps its unit and can
+     * still be trashed and restored, but no tracker is given HOURS again.
+     */
+    @Test
+    fun noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs() {
+        assertFailsWith<IllegalArgumentException> { runBlocking { trackers.create("Sleep", TrackerType.NUMBER, unit = "HOURS") } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { habits.create("sleep", monday, type = TrackerType.NUMBER, unit = "HOURS") } }
+        val km = runBlocking { trackers.create("Run", TrackerType.NUMBER, unit = "KM") }
+        refused("UPDATE tracker SET unit = 'HOURS' WHERE id = '$km'")
+        refused("INSERT INTO tracker (id, name, type, unit, polarity, sort_order, hlc, device) VALUES ('x', 'Sleep', 'NUMBER', 'HOURS', 'NEUTRAL', 0, 1, 'A')")
+
+        val file = File(tmp.root, "v27.db")
+        com.hazia.factotum.data.createAtVersion(file, 27) { c ->
+            c.execSQL("INSERT INTO tracker (id, name, type, unit, polarity, sort_order, hlc, device) VALUES ('sleep', 'Sleep', 'NUMBER', 'HOURS', 'NEUTRAL', 0, 1, 'A')")
+        }
+        val upgraded = openFactotumDatabase(file).database
+        try {
+            val old = TrackerRepository(upgraded, LocalWrites(upgraded, runBlocking { upgraded.syncDao().loadClock("A") { 1_000 } }), { "u" })
+            runBlocking { old.delete("sleep") }
+            runBlocking { old.restore("sleep") }
+            assertEquals("HOURS" to null, runBlocking { upgraded.trackerDao().trackers(listOf("sleep")) }.single().let { it.unit to it.deletedAt })
+        } finally {
+            upgraded.close()
+        }
     }
 
     // SPEC:R83

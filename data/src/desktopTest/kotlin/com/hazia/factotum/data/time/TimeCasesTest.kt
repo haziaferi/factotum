@@ -6,6 +6,8 @@ import com.hazia.factotum.core.time.GoalPeriod
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.FixedSettings
+import com.hazia.factotum.data.chart.ChartType
+import com.hazia.factotum.data.chart.SourceKind
 import com.hazia.factotum.data.isConstraintViolation
 import com.hazia.factotum.data.item.HabitRepository
 import com.hazia.factotum.data.item.ItemRepository
@@ -533,6 +535,96 @@ class TimeCasesTest {
 
         assertEquals(listOf(piano, chess, reading), runBlocking { activities.activities() }.map { it.id })
         assertEquals(listOf(1.0, 1.5, 2.0), runBlocking { activities.activities() }.map { it.sortOrder })
+    }
+
+    /** SPEC:R102, SPEC:R101: "Work +1 h 45" on a picked day counts on that day, beside its spans, on a peer too. */
+    @Test
+    fun anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal() {
+        val w = World(tmp.root, 10)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            val tuesday = LocalDate(2026, 10, 6)
+            val work = runBlocking { a.activities.create("Work") }
+            runBlocking { a.time.logManual(work, at(5, 9), at(5, 18)) }
+            val overtime = runBlocking { a.time.addAmount(work, 105 * 60L, monday) }
+            runBlocking { a.time.addAmount(work, 60 * 60L, tuesday) }
+            val goal = runBlocking { a.activities.addGoal(work, GoalPeriod.WEEK, 11 * 60) }
+            w.settle(listOf(a, b))
+
+            assertEquals(listOf(TrackedAmount(overtime, work, monday, 105 * 60L)), runBlocking { b.time.amountsOn(monday) })
+            assertEquals(9 * 3600L + 105 * 60L, runBlocking { b.time.total(listOf(monday), at(7, 0), work) })
+            assertEquals(3600L, runBlocking { b.time.total(listOf(tuesday), at(7, 0)) })
+            assertEquals(9 * 3600L + 165 * 60L, runBlocking { b.time.total(listOf(monday, tuesday), at(7, 0)) })
+            assertEquals(TimeGoalProgress(11 * 60 + 45, 11 * 60), runBlocking { b.activities.progress(goal, tuesday, at(7, 0)) })
+            val chart = runBlocking { b.charts.create(ChartType.BAR, 2, listOf(SourceKind.ACTIVITY to work)) }
+            assertEquals(listOf(monday to 645.0, tuesday to 60.0), runBlocking { b.charts.series(chart, at(6, 12)) }.single().days)
+        } finally {
+            w.close()
+        }
+    }
+
+    /** SPEC:R102: an amount given no day counts on today's personal day. */
+    @Test
+    fun anAmountGivenNoDayCountsOnTodaysPersonalDay() {
+        var n = 0
+        val writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 1_000 } })
+        // 02:00 on Tuesday is still Monday for a day that starts at 04:00.
+        val owl = TimeRepository(db, writes, { "owl-${n++}" }, FixedSettings(kotlinx.datetime.LocalTime(4, 0)), now = { at(6, 2) })
+        val reading = runBlocking { activities.create("Reading") }
+
+        val amount = runBlocking { owl.addAmount(reading, 40 * 60L) }
+
+        assertEquals(listOf(TrackedAmount(amount, reading, monday, 40 * 60L)), runBlocking { owl.amountsOn(monday) })
+        assertEquals(40 * 60L, runBlocking { owl.total(listOf(monday), at(7, 0)) })
+    }
+
+    /** SPEC:R102: time is an activity's, so only an activity holds an amount, and an amount is more than nothing, written once. */
+    @Test
+    fun onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce() {
+        val report = task()
+        val stretch = runBlocking { habits.create("stretch", monday) }
+        val reading = runBlocking { activities.create("Reading") }
+        assertFailsWith<IllegalArgumentException> { runBlocking { time.addAmount(report, 600, monday) } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { time.addAmount(stretch, 600, monday) } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { time.addAmount(reading, 0, monday) } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { time.addAmount(reading, -60, monday) } }
+
+        val columns = "(id, item_id, day, seconds, amount_hlc, amount_device, gone_hlc, gone_device)"
+        refused("INSERT INTO time_amount $columns VALUES ('x', '$report', '2026-10-05', 600, 1, 'A', 1, 'A')")
+        refused("INSERT INTO time_amount $columns VALUES ('x', '$reading', '2026-10-05', 0, 1, 'A', 1, 'A')")
+        refused("INSERT INTO time_amount $columns VALUES ('x', '$reading', '2026-10-05', 1.5, 1, 'A', 1, 'A')")
+        refused("INSERT INTO time_amount $columns VALUES ('x', '$reading', 'Monday', 600, 1, 'A', 1, 'A')")
+        val amount = runBlocking { time.addAmount(reading, 600, monday) }
+        refused("UPDATE time_amount SET seconds = 900 WHERE id = '$amount'")
+        refused("UPDATE time_amount SET day = '2026-10-06' WHERE id = '$amount'")
+        refused("UPDATE time_amount SET item_id = '${runBlocking { activities.create("Chess") }}' WHERE id = '$amount'")
+        assertEquals(10, minutes(itemId = reading))
+    }
+
+    /** SPEC:R102, SPEC:R104: a deleted amount, or one on a deleted activity, does not count; a restore brings the activity's back, Delete forever takes them. */
+    @Test
+    fun aDeletedAmountOrOneOnATrashedActivityDoesNotCount() {
+        val reading = runBlocking { activities.create("Reading") }
+        val kept = runBlocking { time.addAmount(reading, 30 * 60L, monday) }
+        val gone = runBlocking { time.addAmount(reading, 10 * 60L, monday) }
+
+        runBlocking { time.deleteAmount(gone) }
+        val stamp = runBlocking { db.timeDao().amounts(listOf(gone)) }.single().goneHlc
+        runBlocking { time.deleteAmount(gone) }
+        assertEquals(stamp, runBlocking { db.timeDao().amounts(listOf(gone)) }.single().goneHlc)
+        assertEquals(30, minutes(itemId = reading))
+
+        runBlocking { activities.delete(reading) }
+        assertEquals(0, minutes())
+        assertEquals(emptyList(), runBlocking { time.amountsOn(monday) })
+        runBlocking { activities.restore(reading) }
+        assertEquals(listOf(kept), runBlocking { time.amountsOn(monday) }.map { it.id })
+        assertEquals(30, minutes())
+
+        runBlocking { activities.delete(reading) }
+        runBlocking { activities.purge(reading) }
+        assertEquals(emptyList(), runBlocking { db.timeDao().allAmounts() })
     }
 
     private fun refused(sql: String) {

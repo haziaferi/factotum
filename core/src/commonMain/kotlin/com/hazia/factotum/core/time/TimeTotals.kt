@@ -15,13 +15,16 @@ import kotlin.time.Duration.Companion.hours
 /*
  * Tracked time (ADR 07). A span counts wholly for the day it started (owner, 2026-10-01); a day's
  * total is the union of the spans that started that day, so two timers running at once count
- * once, and a week's or a goal period's total is the sum of its days. A running span counts up to
- * now. Times are floating local date-times, as every Factotum time is, so a span across a clock
- * change is measured on the wall clock.
+ * once, plus the amounts added to that day (SPEC:R101, SPEC:R102), and a week's or a goal period's
+ * total is the sum of its days. A running span counts up to now. Times are floating local
+ * date-times, as every Factotum time is, so a span across a clock change is measured on the wall clock.
  */
 
 /** One span of tracked time; [end] is null while it runs. */
 data class Span(val start: LocalDateTime, val end: LocalDateTime?)
+
+/** Untimed time added to a personal [day] ("+1 h 45"): it has no hour, so it overlaps nothing and is added as it is. */
+data class Amount(val day: LocalDate, val seconds: Long)
 
 /** Seconds from [a] to [b] on the wall clock. */
 fun secondsBetween(a: LocalDateTime, b: LocalDateTime): Long = (b.toInstant(TimeZone.UTC) - a.toInstant(TimeZone.UTC)).inWholeSeconds
@@ -41,13 +44,19 @@ fun unionSeconds(spans: List<Span>, now: LocalDateTime): Long {
     return total
 }
 
-/** Each day's total in seconds, by the personal day ([dayStart]) each span started on. */
-fun dayTotals(spans: List<Span>, now: LocalDateTime, dayStart: LocalTime): Map<LocalDate, Long> =
-    spans.groupBy { dayOf(it.start, dayStart) }.mapValues { (_, day) -> unionSeconds(day, now) }
+/**
+ * Each day's total in seconds: the union of the spans started on it, by the personal day
+ * ([dayStart]), plus the sum of its [amounts].
+ */
+fun dayTotals(spans: List<Span>, now: LocalDateTime, dayStart: LocalTime, amounts: List<Amount> = emptyList()): Map<LocalDate, Long> {
+    val totals = spans.groupBy { dayOf(it.start, dayStart) }.mapValues { (_, day) -> unionSeconds(day, now) }.toMutableMap()
+    for (a in amounts) totals[a.day] = (totals[a.day] ?: 0L) + a.seconds
+    return totals
+}
 
 /** The total of [days], in seconds: the sum of their day totals, so the days add up to it. */
-fun totalOf(days: Iterable<LocalDate>, spans: List<Span>, now: LocalDateTime, dayStart: LocalTime): Long {
-    val totals = dayTotals(spans, now, dayStart)
+fun totalOf(days: Iterable<LocalDate>, spans: List<Span>, now: LocalDateTime, dayStart: LocalTime, amounts: List<Amount> = emptyList()): Long {
+    val totals = dayTotals(spans, now, dayStart, amounts)
     return days.sumOf { totals[it] ?: 0L }
 }
 

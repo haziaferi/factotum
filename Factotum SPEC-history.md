@@ -429,3 +429,7 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-29 · R216 · changed · Evidence: no Windows backup before the screens (R215) · owner
 - 2026-11-29 · R218 · changed · a cipher per run; the passphrase set once; a picture's name is its hash, readable · builder
 - 2026-11-29 · R219 · changed · another format, no records or a maker that is a path is no backup · builder
+- 2026-11-29 · R102 · changed · Evidence, Acceptance: amounts built (`time_amount`, Schema 28), synced; only an activity's · builder
+- 2026-11-29 · R101 · changed · Evidence, Acceptance: a day's amounts in its total, a goal and a chart; built · builder
+- 2026-11-29 · R18 · changed · `time_amount` among the synced tables (R102) · builder
+- 2026-11-29 · R102 · changed · HOURS leaves the tracker units; an old HOURS tracker is not migrated; Not: the CUSTOM rewrite · owner

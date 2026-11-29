@@ -48,6 +48,7 @@ internal class TrackerRepository(
 
     /** A new tracker row, for [create] or for a habit made in the same write. */
     internal fun trackerRow(id: String, name: String, type: TrackerType, unit: String?, unitLabel: String?, defaultNumber: Double?): Row {
+        require(unit == null || unit in TRACKER_UNITS) { "a tracker's unit is one of $TRACKER_UNITS, never time (an activity holds time): $unit" }
         val s = clock.tick()
         return Row(TRACKER, id, mapOf(
             WHOLE to Group(s, mapOf(

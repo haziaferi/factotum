@@ -595,7 +595,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 | Area | Tables | Rules |
 |---|---|---|
-| Items | `item` (TASK, EVENT, REMINDER, HABIT, ACTIVITY), `completion`, `reminder`, `occurrence_edit`, `time_span` | R46, R53, R71, R98 |
+| Items | `item` (TASK, EVENT, REMINDER, HABIT, ACTIVITY), `completion`, `reminder`, `occurrence_edit`, `time_span`, `time_amount` | R46, R53, R71, R98, R102 |
 | Trackers | `tracker`, `tracker_choice`, `tracker_reading`, `goal`, `saved_chart`, `chart_source` | R79, R186, R203 |
 | Check-in and regulation | `check_in`, `sensory_log`, `masking_entry`, `regulation_event` | R129, R135 |
 | Pages | `page`, `block`, `page_database`, `property`, `property_option`, `property_value`, `value_pick`, `page_view`, `page_canvas`, `canvas_node`, `canvas_edge`, `page_relation`, `relation_link` | R140, R150, R172, R178, R179 |
@@ -603,11 +603,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Page notices | `page_notice` | R144 |
 | Other | `checklist`, `checklist_item`, `habit_block`, `setting` (PERSONAL keys only), `purge_registry` | R183, R89, R121, R27 |
 
-**Evidence:** `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` kills mutant `a synced table with no export trigger` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The test makes its `tracker_choice` row with `TrackerRepository.addChoice` (R203).
+**Evidence:** `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` kills mutant `a synced table with no export trigger` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The test makes its `tracker_choice` row with `TrackerRepository.addChoice` (R203), and its `time_amount` row with `TimeRepository.addAmount` (R102, Schema 28).
 
-**Acceptance:** `FactotumDatabase.kt:222` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
+**Acceptance:** `FactotumDatabase.kt:225` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
 
-**Since:** 2026-11-25 · builder · migrated
+**Since:** 2026-11-29 · builder · migrated
 
 ### D-R19 · Local stores, never synced
 
@@ -1717,21 +1717,23 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A span counts wholly for the personal day it started, and a running span counts up to the moment the total is read. A day's total is the union of the spans started that day plus the sum of its amounts (R102); a week's total is the sum of its days. A span whose owner is deleted, or a habit's whose tracker is deleted, does not count; seconds are kept and minutes shown rounded down, once at the end.
 
-**Evidence:** ADR 07; decision 19 T3b.5e (owner, 2026-10-16) adds the amounts.
+**Evidence:** ADR 07; decision 19 T3b.5e (owner, 2026-10-16) adds the amounts. `dayTotals` adds a day's amounts to the union of its spans (`TimeTotals.kt:51`), and `TimeRepository.total`, an activity goal's progress and an activity's chart series read them; an amount on a deleted activity does not count (`TimeDao.countedAmounts`); built 2026-11-29.
 
-**Acceptance:** `TimeTotalsTest` and `TimeCasesTest` pass. Not checked: amounts in the total wait for the amount table.
+**Acceptance:** `TimeTotalsTest` and `TimeCasesTest` pass, among them `TimeTotalsTest.aDaysAmountsAddToTheUnionOfItsSpans` and `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal`, which reads one day's spans and amounts through the total, a week goal and a chart on a peer.
 
-**Since:** 2026-10-16 · owner · migrated
+**Since:** 2026-11-29 · owner · migrated
 
 ### D-R102 · Time is an activity's: spans and amounts
 
 **Rule:** An activity holds spans and untimed amounts ("+1 h 45", on a picked day, today by default). Time is always an activity's, so there is no Duration tracker, and a tracker's typed unit is never time.
 
-**Evidence:** Decision 19 T3b.5e (owner, 2026-10-16). Not checked: not built; the amount table and its sync are owed. The tracker unit list in code (`TrackerDao.kt:25`) still includes `HOURS`.
+**Evidence:** Decision 19 T3b.5e (owner, 2026-10-16). Amounts are rows of the synced `time_amount` table (Schema 28, `TimeAmount.kt`): an activity, a personal day and whole seconds, written once in one group, with the deletion in a group apart. `TimeRepository.addAmount` takes today's personal day when none is picked and refuses an owner that is not a live activity; the triggers refuse an amount that is not an activity's, of nothing or part of a second, or changed once written. An amount on a deleted activity does not count and comes back with its restore, as R104's delete leaves it as it is; Delete forever takes it by the foreign key. `HOURS` has left Chronicle's unit list (`TRACKER_UNITS`, `TrackerDao.kt:23`): `TrackerRepository` refuses a time unit on a new tracker, a habit's included, and the tracker rules refuse one unless the row already holds it, so a HOURS tracker a database held before is not migrated and can still be trashed and restored (owner, 2026-11-29). No database holds one: neither shell writes trackers, and R198 imports no source data. Built 2026-11-29.
 
-**Acceptance:** An amount added on a picked day syncs to a peer and counts in that day's total, and no tracker accepts a time unit.
+**Acceptance:** `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal` adds amounts on two picked days that a peer reads in each day's total, a week goal and a chart; `anAmountGivenNoDayCountsOnTodaysPersonalDay`, `onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce` and `aDeletedAmountOrOneOnATrashedActivityDoesNotCount` pass; and `HabitCasesTest.noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs` refuses HOURS on a new tracker, a habit's tracker and an update, and trashes and restores a version 27 HOURS tracker.
 
-**Since:** 2026-10-16 · owner · migrated
+**Not:** Rewriting an old HOURS tracker as CUSTOM "hours" on upgrade: no database holds one, the unit would still be time, and an upgrade rewrites rows without a new stamp, so devices would disagree (owner, 2026-11-29).
+
+**Since:** 2026-11-29 · owner · migrated
 
 ### D-R103 · Goals on tracked time
 
@@ -3028,7 +3030,7 @@ Not checked: a phone, and Android 11.
 - R205 · The Windows app before the screens: `SyncPassTest` passes: `aPassWithNoFolderOnlyOpensTheDatabaseAndMakesTheDeviceId`, `aFolderGivenOnceIsSavedAndEveryLaterPassSyncsWithIt`, `aRelativeFolderIsSavedAsAWholePath`, `aFolderThatDoesNotExistIsRefusedNeitherMadeNorSaved`, `aSecondPassWhileOneRunsIsRefused`, `aLockFileAnotherProgramHoldsRefusesThePass`, `aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne`, `aDebtLeftByAStoppedPassIsPaidByTheNext`, `aDebtIsPaidBeforeTheImportSoTheClonesWritingArrivesInTheSamePass`, `aRecoveredDatabaseGetsItsRowsBackAtTheFirstPassThatKnowsTheFolder` and `theShellsSecretStoreHoldsNoneAndRefusesToSaveOne`. `MainTest` (`:windows:test`, run in CI) checks every printed line and exit code above.
 - R212 · Where Android keeps pictures: The Android data layer gives its `BlobStore` the folder `pictures` in `Context.filesDir`.
 - R214 · Android's own backup is off: `AndroidBackupRulesTest` finds `allowBackup="false"` in the manifest, and in each of the three rule sets every domain excluded, no include, and the device-id file named (R32).
-- R18 · Synced tables: `FactotumDatabase.kt:222` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
+- R18 · Synced tables: `FactotumDatabase.kt:225` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
 - R19 · Local stores, never synced: No export trigger names a store in this table, and a peer that imports a device's folder never receives one of them.
 - R20 · Folder sync for one person: `FolderSyncTest` syncs two devices through a shared folder and nothing else.
 - R21 · Identity and stamps: The 10 cases of `decisions/cases/01-sync.jsonl` pass as tests on both targets (`SyncCasesTest`): 8 hold and 2 ask a person, as hybrid+ scored.
@@ -3114,8 +3116,8 @@ Not checked: a phone, and Android 11.
 - R98 · One span table, several timers: The 9 cases of `decisions/cases/07-timelog.jsonl` pass (`TimeCasesTest`), two of them as later rulings changed them: `chronicle-activity-delete-refused` as R104, and `chronicle-activity-and-category-totals` without its category half (R117).
 - R99 · Span field groups: `TimeCasesTest.aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each) pass.
 - R100 · A span's end is checked where it is written: `TimeCasesTest.tendrilExactlyOneOwner_aSpanHasOneOwnerOfAKindThatIsTimed` refuses an end before the start locally, and `aMergedSpanEndingBeforeItStartsCountsAsNothing` counts a span merged to end before its start as nothing.
-- R101 · Day totals: `TimeTotalsTest` and `TimeCasesTest` pass. Not checked: amounts in the total wait for the amount table.
-- R102 · Time is an activity's: spans and amounts: An amount added on a picked day syncs to a peer and counts in that day's total, and no tracker accepts a time unit.
+- R101 · Day totals: `TimeTotalsTest` and `TimeCasesTest` pass, among them `TimeTotalsTest.aDaysAmountsAddToTheUnionOfItsSpans` and `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal`, which reads one day's spans and amounts through the total, a week goal and a chart on a peer.
+- R102 · Time is an activity's: spans and amounts: `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal` adds amounts on two picked days that a peer reads in each day's total, a week goal and a chart; `anAmountGivenNoDayCountsOnTodaysPersonalDay`, `onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce` and `aDeletedAmountOrOneOnATrashedActivityDoesNotCount` pass; and `HabitCasesTest.noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs` refuses HOURS on a new tracker, a habit's tracker and an update, and trashes and restores a version 27 HOURS tracker.
 - R103 · Goals on tracked time: `TimeTotalsTest.goalWindowsAreTheDayTheWeekFromMondayTheMonthFromThe1stAndAMilestones400Days` checks each window's bounds, and `TimeCasesTest.aGoalIsReachedInEachWindowThroughTheRepository` reaches a day, week, month and milestone goal through `ActivityRepository`, each counting only its window.
 - R104 · Deleting an activity: `VocabularyTest` and `TimeCasesTest` delete, restore and purge an activity with a running timer.
 - R105 · What ends a running timer: `TimeCasesTest` and `RowTasksTest` run each event with a timer running, locally and through an import.

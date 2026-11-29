@@ -3,6 +3,8 @@ package com.hazia.factotum.data.time
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.core.habit.dayOf
+import com.hazia.factotum.core.time.Amount
 import com.hazia.factotum.core.time.runsLong
 import com.hazia.factotum.core.time.totalOf
 import com.hazia.factotum.data.FactotumDatabase
@@ -35,14 +37,18 @@ data class TrackedSpan(
     val keptAt: LocalDateTime? = null,
 )
 
+/** One amount as read back: untimed [seconds] on [itemId]'s personal [day] (SPEC:R102). */
+data class TrackedAmount(val id: String, val itemId: String, val day: LocalDate, val seconds: Long)
+
 /** The device's wall clock as a floating local date-time, as every Factotum time is. */
 internal fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
 /**
  * Tracked time on tasks, habits and activities (ADR 07): timers, several at once, and spans
- * entered or edited by hand, on every owner. Totals count each span for the personal day it
- * started on (the personal day boundary) and overlapping spans once; a deleted span, or one whose owner is
- * deleted, does not count.
+ * entered or edited by hand, on every owner, and an activity's untimed amounts (SPEC:R102). Totals
+ * count each span for the personal day it started on (the personal day boundary) and overlapping
+ * spans once, then add the day's amounts; a deleted span or amount, or one whose owner is deleted,
+ * does not count.
  */
 internal class TimeRepository(
     db: FactotumDatabase,
@@ -50,6 +56,8 @@ internal class TimeRepository(
     private val newId: () -> String,
     /** The day boundary and the long-timer limit, read on every call (ADR 09). */
     private val personal: PersonalSettings,
+    /** The wall clock as a local date-time: an amount given no day counts on the personal day it falls in. */
+    private val now: () -> LocalDateTime = ::localNow,
 ) {
     private val dao = db.timeDao()
     private val items = db.itemDao()
@@ -106,6 +114,39 @@ internal class TimeRepository(
         }
     }
 
+    /**
+     * Adds [seconds] of untimed time to activity [itemId] on [day], or on today's personal day when
+     * none is picked ("+1 h 45", SPEC:R102). Kept to the second, as spans are.
+     */
+    suspend fun addAmount(itemId: String, seconds: Long, day: LocalDate? = null): String {
+        require(seconds > 0) { "an amount is more than nothing: $seconds s" }
+        val owner = requireNotNull(items.items(listOf(itemId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no item $itemId" }
+        require(owner.kind == ItemKind.ACTIVITY.name) { "time is an activity's: a ${owner.kind} holds no amount" }
+        val on = day ?: dayOf(now(), personal.dayStart())
+        val id = newId()
+        writes.write(mapOf(TIME_AMOUNT to listOf(id))) { store ->
+            val s = clock.tick()
+            writes.merger.created(store, Row(TIME_AMOUNT, id, mapOf(
+                AMOUNT to Group(s, mapOf("item_id" to itemId, "day" to on.toString(), "seconds" to seconds)),
+                GONE to Group(s, mapOf("deleted_at" to null)),
+            )))
+        }
+        return id
+    }
+
+    /** Deletes amount [amountId]; deleting it again changes nothing. */
+    suspend fun deleteAmount(amountId: String) = writes.write(mapOf(TIME_AMOUNT to listOf(amountId))) { store ->
+        val row = requireNotNull(store.row(amountId)) { "no amount $amountId" }
+        if (row.value(GONE, "deleted_at") == null) {
+            val s = clock.tick()
+            store.put(row.edit(GONE, s, mapOf("deleted_at" to s.hlc)))
+        }
+    }
+
+    /** The amounts that count on [day], of [itemId] or of everything: Review's untimed lines. */
+    suspend fun amountsOn(day: LocalDate, itemId: String? = null): List<TrackedAmount> =
+        dao.countedAmounts(day.toString(), day.toString(), itemId).map { TrackedAmount(it.id, it.itemId, LocalDate.parse(it.day), it.seconds) }
+
     /** Deletes [spanId]; deleting it again changes nothing. */
     suspend fun delete(spanId: String) = writes.write(mapOf(TIME_SPAN to listOf(spanId))) { store ->
         val row = requireNotNull(store.row(spanId)) { "no span $spanId" }
@@ -138,12 +179,14 @@ internal class TimeRepository(
     suspend fun spansOn(day: LocalDate, itemId: String? = null): List<TrackedSpan> = counted(listOf(day), personal.dayStart(), itemId).map { it.toTracked() }
 
     /**
-     * [days]' total in seconds at [now], of [itemId] or of everything: overlaps once, each day added.
-     * A label has no time total (owner, 2026-10-10).
+     * [days]' total in seconds at [now], of [itemId] or of everything: overlaps once, then the day's
+     * amounts, each day added (SPEC:R101). A label has no time total (owner, 2026-10-10).
      */
     suspend fun total(days: List<LocalDate>, now: LocalDateTime, itemId: String? = null): Long {
+        if (days.isEmpty()) return 0
         val dayStart = personal.dayStart()
-        return totalOf(days, counted(days, dayStart, itemId).map { it.toSpan() }, now, dayStart)
+        val amounts = dao.countedAmounts(days.min().toString(), days.max().toString(), itemId).map { it.toAmount() }
+        return totalOf(days, counted(days, dayStart, itemId).map { it.toSpan() }, now, dayStart, amounts)
     }
 
     private suspend fun counted(days: List<LocalDate>, dayStart: LocalTime, itemId: String?): List<TimeSpanEntity> {
@@ -198,6 +241,8 @@ internal fun endRunning(store: StagedStore, spanIds: List<String>, at: LocalDate
         store.put(row.edit(END, s, mapOf("ended_at" to maxOf(started, LocalDateTime.parse(seconds(at))).toString())))
     }
 }
+
+internal fun TimeAmountEntity.toAmount() = Amount(LocalDate.parse(day), seconds)
 
 private fun TimeSpanEntity.toTracked() =
     TrackedSpan(id, itemId, LocalDateTime.parse(startedAt), endedAt?.let(LocalDateTime::parse), comment, plannedRun, keptAt?.let(LocalDateTime::parse))

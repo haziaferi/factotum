@@ -55,6 +55,20 @@ class TimeTotalsTest {
         assertEquals(dayTotals(spans, at(12, 0), midnight).values.sum(), totalOf(week, spans, at(12, 0), midnight))
     }
 
+    /** SPEC:R101, SPEC:R102: a day's total is the union of its spans plus the sum of its amounts, which overlap nothing. */
+    @Test
+    fun aDaysAmountsAddToTheUnionOfItsSpans() {
+        val monday = LocalDate(2026, 10, 5)
+        val tuesday = LocalDate(2026, 10, 6)
+        // Work 09:00-18:00 and overtime "+1 h 45" on Monday; a nap "+1 h" on Tuesday, a day with no span.
+        val spans = listOf(span(5, 9, 18), span(5, 10, 11))
+        val amounts = listOf(Amount(monday, 105 * 60L), Amount(tuesday, 3600L), Amount(monday, 60L))
+
+        assertEquals(mapOf(monday to 9 * 3600L + 106 * 60L, tuesday to 3600L), dayTotals(spans, at(7, 0), midnight, amounts))
+        assertEquals(9 * 3600L + 106 * 60L + 3600L, totalOf(listOf(monday, tuesday), spans, at(7, 0), midnight, amounts))
+        assertEquals(3600L, totalOf(listOf(tuesday), spans, at(7, 0), midnight, amounts))
+    }
+
     @Test
     fun goalWindowsAreTheDayTheWeekFromMondayTheMonthFromThe1stAndAMilestones400Days() {
         val thursday = LocalDate(2026, 10, 8)

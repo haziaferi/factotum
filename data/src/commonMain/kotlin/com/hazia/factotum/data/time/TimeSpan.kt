@@ -119,6 +119,27 @@ internal interface TimeDao {
             "AND (i.deleted_at IS NOT NULL OR t.deleted_at IS NOT NULL OR i.status IN ('DONE', 'SKIPPED'))",
     )
     suspend fun runningOnFinished(): List<String>
+
+    @Query("SELECT * FROM time_amount WHERE id IN (:ids)")
+    suspend fun amounts(ids: List<String>): List<TimeAmountEntity>
+
+    /** Owners first, as a snapshot is written. */
+    @Query("SELECT * FROM time_amount ORDER BY item_id, day, id")
+    suspend fun allAmounts(): List<TimeAmountEntity>
+
+    @Upsert
+    suspend fun putAmounts(rows: List<TimeAmountEntity>)
+
+    @Query("DELETE FROM time_amount WHERE id IN (:ids)")
+    suspend fun deleteAmounts(ids: List<String>)
+
+    /** The live amounts that count, as [counted] reads spans: on a day in `[from, to]`, on a live activity; when [itemId] is given, on it alone. */
+    @Query(
+        "SELECT a.* FROM time_amount a JOIN item i ON i.id = a.item_id " +
+            "WHERE a.deleted_at IS NULL AND i.deleted_at IS NULL AND i.kind = 'ACTIVITY' " +
+            "AND a.day >= :from AND a.day <= :to AND (:itemId IS NULL OR a.item_id = :itemId) ORDER BY a.day, a.id",
+    )
+    suspend fun countedAmounts(from: String, to: String, itemId: String?): List<TimeAmountEntity>
 }
 
 internal fun timeSpanTable(dao: TimeDao) =

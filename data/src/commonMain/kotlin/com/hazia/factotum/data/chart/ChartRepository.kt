@@ -13,6 +13,7 @@ import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.settings.PersonalSettings
+import com.hazia.factotum.data.time.toAmount
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -24,7 +25,7 @@ data class SavedChart(val id: String, val type: ChartType, val name: String?, va
 /**
  * One source's days on a chart, oldest first. An activity's day is its whole minutes, 0 when none
  * were tracked, each span counting on the personal day it started (SPEC:R101; Chronicle cut a session at
- * the day's edge); a tracker's day is the mean of its readings that day (Chronicle's values), null when it
+ * the day's edge), plus the amounts added to that day (SPEC:R102); a tracker's day is the mean of its readings that day (Chronicle's values), null when it
  * had none, so a screen chooses how to draw a day with no reading (decision 14 waits on that). A
  * source deleted since has a null [name] and draws nothing. [goalLine] is its live recurring goal as
  * a daily value.
@@ -148,7 +149,8 @@ internal class ChartRepository(
                 SourceKind.ACTIVITY -> {
                     val item = items.items(listOf(sourceId)).singleOrNull()?.takeIf { it.deletedAt == null }
                     val spans = if (item == null) emptyList() else times.counted(from, to, sourceId).map { Span(LocalDateTime.parse(it.startedAt), it.endedAt?.let(LocalDateTime::parse)) }
-                    val seconds = dayTotals(spans, now, dayStart)
+                    val amounts = if (item == null) emptyList() else times.countedAmounts(first.toString(), today.toString(), sourceId).map { it.toAmount() }
+                    val seconds = dayTotals(spans, now, dayStart, amounts)
                     ChartSeries(kind, sourceId, item?.title, days.map { d -> d to item?.let { ((seconds[d] ?: 0L) / 60).toDouble() } }, goalLine(kind, sourceId))
                 }
                 SourceKind.TRACKER -> {

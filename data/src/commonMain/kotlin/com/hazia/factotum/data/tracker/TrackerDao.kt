@@ -16,13 +16,19 @@ import androidx.room.Upsert
  * is a floating local date-time, as every time in Factotum is (SPEC:R66), and the creation time is
  * the ULID's own. A tracker's category is ADR 08's label.
  */
+/**
+ * A NUMBER tracker's units: Chronicle's list without HOURS, as no tracker's unit is time (SPEC:R102).
+ * A HOURS tracker a database already holds keeps its unit (owner, 2026-11-29): none is migrated.
+ */
+internal val TRACKER_UNITS = listOf("KM", "TIMES", "PAGES", "REPS", "STEPS", "CALORIES", "CUSTOM")
+
 @Entity(tableName = "tracker", indices = [Index("label_id")])
 internal data class TrackerEntity(
     @PrimaryKey val id: String,
     val name: String,
     /** NUMBER, BOOLEAN, RATING or CHOICE. */
     val type: String,
-    /** HOURS, KM, TIMES, PAGES, REPS, STEPS, CALORIES or CUSTOM; NUMBER trackers only. */
+    /** One of [TRACKER_UNITS], NUMBER trackers only. Never time: time is an activity's (SPEC:R102). */
     val unit: String?,
     /** The CUSTOM unit's own word, and only then. */
     @ColumnInfo(name = "unit_label") val unitLabel: String?,

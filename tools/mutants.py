@@ -34,6 +34,7 @@ OCCREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/OccurrenceRep
 PRESENCE = "core/src/commonMain/kotlin/com/hazia/factotum/core/habit/HabitPresence.kt"
 HABITS = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/HabitRepository.kt"
 TRACKERS = "data/src/commonMain/kotlin/com/hazia/factotum/data/tracker/TrackerRepository.kt"
+TRACKERDAO = "data/src/commonMain/kotlin/com/hazia/factotum/data/tracker/TrackerDao.kt"
 PLANNER = "core/src/commonMain/kotlin/com/hazia/factotum/core/plan/Planner.kt"
 DATABASE = "data/src/commonMain/kotlin/com/hazia/factotum/data/FactotumDatabase.kt"
 EDITCODEC = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/OccurrenceEditTable.kt"
@@ -459,7 +460,7 @@ SLICES = {
          ":data:desktopTest", {"endingAtTheLimitCountsFromTheLastKeep"}),
         ("the limit ignores a keep", TIMEREPO, "maxOf(span.start, span.keptAt ?: span.start).toInstant", "span.start.toInstant",
          ":data:desktopTest", {"endingAtTheLimitCountsFromTheLastKeep"}),
-        ("deleting twice restamps", TIMEREPO, 'if (row.value(GONE, "deleted_at") == null) {', "if (true) {",
+        ("deleting twice restamps", TIMEREPO, '"no span $spanId" }\n        if (row.value(GONE, "deleted_at") == null) {', '"no span $spanId" }\n        if (true) {',
          ":data:desktopTest", {"aDeletedSpanOrOneOnADeletedOwnerIsNotEditedAndDeletingTwiceChangesNothing"}),
         ("totals ignore a later day start", TIMEREPO, "LocalDateTime(days.max().plus(1, DateTimeUnit.DAY), dayStart)", "LocalDateTime(days.max().plus(1, DateTimeUnit.DAY), MIDNIGHT)",
          ":data:desktopTest", {"aPersonalDayStartingLaterCountsAnEarlySpanForTheDayBefore"}),
@@ -1084,7 +1085,7 @@ SLICES = {
          ":data:desktopTest", {"anAddedOccurrenceGivenATimeOnAWholeDayItemFiresAtThatTime"}),
         ("a rating outside 1 to 5 is taken", TRIGGERS, "NEW.rating_value BETWEEN 1 AND 5", "1",
          ":data:desktopTest", {"trackerAndReadingRulesHold"}),
-        ("a unit is taken on any tracker", TRIGGERS, "(NEW.type = 'NUMBER' AND NEW.unit IN (", "(NEW.unit IN (",
+        ("a unit is taken on any tracker", TRIGGERS, "(NEW.type = 'NUMBER' AND (NEW.unit IN (", "((NEW.unit IN (",
          ":data:desktopTest", {"trackerAndReadingRulesHold"}),
         ("a CHOICE tracker takes a default", TRIGGERS, "NEW.default_number IS NULL OR NEW.type = 'NUMBER'", "NEW.default_number IS NULL OR NEW.type IN ('NUMBER', 'CHOICE')",
          ":data:desktopTest", {"trackerAndReadingRulesHold"}),
@@ -1108,6 +1109,48 @@ SLICES = {
          ":data:desktopTest", {"aGoalIsReachedInEachWindowThroughTheRepository"}),
         ("a milestone counts only its period", ACTIVITIES, 'goal.kind == "MILESTONE", today)', 'false, today)',
          ":data:desktopTest", {"aGoalIsReachedInEachWindowThroughTheRepository"}),
+    ],
+    # SPEC:R102, SPEC:R101, 2026-11-29: an activity's untimed amounts, on a picked day, added to the union of its spans.
+    "r102": [
+        ("an amount adds nothing to its day", TOTALS, "    for (a in amounts) totals[a.day] = (totals[a.day] ?: 0L) + a.seconds\n", "",
+         ":core:desktopTest", {"aDaysAmountsAddToTheUnionOfItsSpans"}),
+        ("the total leaves amounts out", TIMEREPO, "counted(days, dayStart, itemId).map { it.toSpan() }, now, dayStart, amounts)",
+         "counted(days, dayStart, itemId).map { it.toSpan() }, now, dayStart)", ":data:desktopTest",
+         {"anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal", "anAmountGivenNoDayCountsOnTodaysPersonalDay",
+          "aDeletedAmountOrOneOnATrashedActivityDoesNotCount", "onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce"}),
+        ("a chart leaves amounts out", CHART, "dayTotals(spans, now, dayStart, amounts)", "dayTotals(spans, now, dayStart)",
+         ":data:desktopTest", {"anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal"}),
+        ("an amount on a trashed activity counts", TIMESPAN, "WHERE a.deleted_at IS NULL AND i.deleted_at IS NULL AND i.kind = 'ACTIVITY' ",
+         "WHERE a.deleted_at IS NULL AND i.kind = 'ACTIVITY' ", ":data:desktopTest", {"aDeletedAmountOrOneOnATrashedActivityDoesNotCount"}),
+        ("a deleted amount counts", TIMESPAN, "WHERE a.deleted_at IS NULL AND i.deleted_at IS NULL AND i.kind = 'ACTIVITY' ",
+         "WHERE i.deleted_at IS NULL AND i.kind = 'ACTIVITY' ", ":data:desktopTest", {"aDeletedAmountOrOneOnATrashedActivityDoesNotCount"}),
+        ("deleting an amount twice stamps it again", TIMEREPO, '"no amount $amountId" }\n        if (row.value(GONE, "deleted_at") == null) {',
+         '"no amount $amountId" }\n        if (true) {', ":data:desktopTest", {"aDeletedAmountOrOneOnATrashedActivityDoesNotCount"}),
+        ("a task holds an amount", TIMEREPO, 'require(owner.kind == ItemKind.ACTIVITY.name) { "time is an activity\'s',
+         'require(true) { "time is an activity\'s', ":data:desktopTest", {"onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce"}),
+        ("an amount of nothing is written", TIMEREPO, "require(seconds > 0) { \"an amount is more than nothing",
+         "require(seconds >= 0) { \"an amount is more than nothing", ":data:desktopTest", {"onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce"}),
+        ("an amount with no day counts on the calendar date", TIMEREPO, "val on = day ?: dayOf(now(), personal.dayStart())",
+         "val on = day ?: now().date", ":data:desktopTest", {"anAmountGivenNoDayCountsOnTodaysPersonalDay"}),
+        ("the database takes an amount on a task", TRIGGERS, "(SELECT kind FROM item WHERE id = NEW.item_id) = 'ACTIVITY', 1)",
+         "(SELECT kind FROM item WHERE id = NEW.item_id) IS NOT NULL, 1)", ":data:desktopTest", {"onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce"}),
+        ("the database takes an amount of nothing", TRIGGERS, "AND NEW.seconds > 0 AND NEW.day GLOB", "AND NEW.seconds >= 0 AND NEW.day GLOB",
+         ":data:desktopTest", {"onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce"}),
+        ("the database takes part of a second", TRIGGERS, "typeof(NEW.seconds) = 'integer' AND NEW.seconds", "NEW.seconds",
+         ":data:desktopTest", {"onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce"}),
+        ("the database takes an amount on no day", TRIGGERS, "NEW.seconds > 0 AND NEW.day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]', 0)",
+         "NEW.seconds > 0, 0)", ":data:desktopTest", {"onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce"}),
+        ("an amount's length is changed", TRIGGERS, "OR NEW.day IS NOT OLD.day OR NEW.seconds IS NOT OLD.seconds ", "OR NEW.day IS NOT OLD.day ",
+         ":data:desktopTest", {"onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce"}),
+        ("HOURS is a tracker unit again", TRACKERDAO, 'TRACKER_UNITS = listOf("KM",', 'TRACKER_UNITS = listOf("HOURS", "KM",',
+         ":data:desktopTest", {"noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs"}),
+        ("the repository takes a time unit", TRACKERS, "require(unit == null || unit in TRACKER_UNITS)", "require(true)",
+         ":data:desktopTest", {"noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs"}),
+        ("the database takes HOURS", TRIGGERS, '(NEW.unit IN (${TRACKER_UNITS.joinToString { "\'$it\'" }})',
+         '(NEW.unit IN (\'HOURS\', ${TRACKER_UNITS.joinToString { "\'$it\'" }})', ":data:desktopTest",
+         {"noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs"}),
+        ("an old HOURS tracker cannot be trashed", TRIGGERS, "\n                OR NEW.unit IS (SELECT t.unit FROM tracker t WHERE t.id = NEW.id)", "",
+         ":data:desktopTest", {"noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs"}),
     ],
     # SPEC:R37, 2026-11-25: a cloned id is owed a new one, held in the database until another id runs.
     "r37": [
