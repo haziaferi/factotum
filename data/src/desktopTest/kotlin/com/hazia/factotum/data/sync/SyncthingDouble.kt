@@ -78,8 +78,11 @@ class SyncthingDouble(private val random: Random) {
 
         fun live() = files.filterValues { it.bytes != null }.keys
 
-        override fun list(dir: String): List<String> =
-            live().filter { it.startsWith("$dir/") }.map { it.removePrefix("$dir/").substringBefore('/') }.distinct()
+        /** As [DirectorySyncFolder] lists them; an empty [dir] is the folder's root. */
+        override fun list(dir: String): List<String> {
+            val prefix = if (dir.isEmpty()) "" else "$dir/"
+            return live().filter { it.startsWith(prefix) }.map { it.removePrefix(prefix).substringBefore('/') }.distinct()
+        }
 
         override fun size(path: String): Long? = files[path]?.bytes?.size?.toLong()
 

@@ -322,6 +322,8 @@ class SettingsCasesTest {
         declared(Settings.SYNC_FOLDER, "sync_folder", SettingScope.DEVICE_STATE, "")
         declared(Settings.WINDOW_FRAME, "window_frame", SettingScope.DEVICE_STATE, "")
         declared(Settings.LLM_MODEL, "llm_model", SettingScope.DEVICE_STATE, "")
+        declared(Settings.BACKUP_FOLDER, "backup_folder", SettingScope.DEVICE_STATE, "")
+        declared(Settings.BACKUP_PASSPHRASE, "backup_passphrase", SettingScope.SECRET, "")
 
         runBlocking {
             a.settings.set(Settings.DAY_START, LocalTime(5, 0))

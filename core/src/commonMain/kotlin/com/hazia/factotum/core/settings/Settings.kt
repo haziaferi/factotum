@@ -93,9 +93,15 @@ object Settings {
     /** The app lock's PIN, as Chronicle keeps it (salt and hash), never the PIN itself. */
     val APP_LOCK_PIN = text("app_lock_pin", SettingScope.SECRET)
 
+    /** The folder this device writes its backups to (SPEC:R215): a SAF tree URI on Android, a path on Windows. */
+    val BACKUP_FOLDER = text("backup_folder", SettingScope.DEVICE_STATE)
+
+    /** The passphrase this device's backups are encrypted with (SPEC:R218); it never leaves the secret store. */
+    val BACKUP_PASSPHRASE = text("backup_passphrase", SettingScope.SECRET)
+
     val all: List<Setting<*>> = listOf(
         DAY_START, LONG_RUN, BURNOUT_THRESHOLD, CRISIS_CONTACTS, ONBOARDING_ANSWER, MIXED_MODE, SLEEP_TRACKER, SHOW_REMINDERS_ON_DAY, DEFAULT_ALERT_MODE, APP_LOCK, APP_LOCK_GRACE,
-        FIRST_RUN_DONE, SYNC_FOLDER, WINDOW_FRAME, LLM_MODEL, AI_KEY, LLM_ENDPOINT_KEY, APP_LOCK_PIN,
+        FIRST_RUN_DONE, SYNC_FOLDER, WINDOW_FRAME, LLM_MODEL, AI_KEY, LLM_ENDPOINT_KEY, APP_LOCK_PIN, BACKUP_FOLDER, BACKUP_PASSPHRASE,
     )
 
     fun byKey(key: String): Setting<*>? = all.firstOrNull { it.key == key }

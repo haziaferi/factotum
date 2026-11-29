@@ -53,7 +53,8 @@ internal class Factotum(
     device: String,
     clock: HybridClock,
     secrets: SecretStore,
-    blobs: BlobStore,
+    /** This device's own copy of every picture (SPEC:R170), which a backup carries (SPEC:R217). */
+    val blobs: BlobStore,
     scaler: ImageScaler,
     newId: () -> String,
     /** The wall clock, in milliseconds: History's times and how long a picture has gone unused. */

@@ -1,0 +1,341 @@
+package com.hazia.factotum.data.backup
+
+import com.hazia.factotum.core.image.BlobName
+import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.data.Factotum
+import com.hazia.factotum.data.image.sha256Hex
+import com.hazia.factotum.data.settings.BackedUpSetting
+import com.hazia.factotum.data.settings.SettingsBackup
+import com.hazia.factotum.data.settings.VALUE
+import com.hazia.factotum.data.sync.RecordCodec
+import com.hazia.factotum.data.sync.RowRecord
+import com.hazia.factotum.data.sync.SyncFolder
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** What asking for a backup did (SPEC:R216). */
+sealed interface BackupOutcome {
+    /** Written to [path] in the backup folder. */
+    data class Made(val path: String) : BackupOutcome
+
+    /** This device's last automatic backup is less than a day old. */
+    data object NotDue : BackupOutcome
+
+    /** Nothing a backup carries changed since this device's last automatic backup. */
+    data object Unchanged : BackupOutcome
+
+    /** No backup folder chosen (SPEC:R215). */
+    data object NoFolder : BackupOutcome
+
+    /** No passphrase set on this device (SPEC:R218). */
+    data object NoPassphrase : BackupOutcome
+}
+
+/** What a backup restore did (SPEC:R219). */
+sealed interface RestoreOutcome {
+    /**
+     * Merged: [changed] rows and purges, and [pictures] pictures brought back. [leftOut] counts the
+     * lines of each table this version lacks, which the app says it left out; [picturesMissing] the
+     * pictures the backup names that its folder no longer held whole.
+     */
+    data class Restored(val changed: Int, val pictures: Int, val leftOut: Map<String, Int>, val picturesMissing: Int) : RestoreOutcome
+
+    /** Neither this device's passphrase nor the one given opens the file (SPEC:R218). */
+    data object NeedsPassphrase : RestoreOutcome
+
+    /** The file is no backup this version reads. */
+    data object NotABackup : RestoreOutcome
+}
+
+/** A backup's file name (SPEC:R217): `factotum-<auto|export>-<device>-<yyyymmddThhmmssmmmZ>.fbak`. */
+data class BackupName(val automatic: Boolean, val device: String, val madeAt: Long) {
+    val path: String get() = "factotum-${if (automatic) AUTO else EXPORT}-$device-${utc(madeAt)}.fbak"
+
+    companion object {
+        private const val AUTO = "auto"
+        private const val EXPORT = "export"
+        private val NAME = Regex("""factotum-($AUTO|$EXPORT)-([^-/]+)-(\d{8}T\d{9}Z)\.fbak""")
+
+        fun parse(name: String): BackupName? = NAME.matchEntire(name)?.let { m ->
+            BackupName(m.groupValues[1] == AUTO, m.groupValues[2], millis(m.groupValues[3]) ?: return null)
+        }
+    }
+}
+
+/**
+ * The app's own backup (SPEC:R213): sealed JSON files in the folder the person chose (SPEC:R215),
+ * which apps like Syncthing-fork carry off the device.
+ *
+ * - [backupIfDue] at a start or a sync pass: one automatic backup a day, only when something it
+ *   carries changed; this device's newest [keep] are kept (SPEC:R216).
+ * - [export] whenever the person asks: a manual export, never deleted by the app (SPEC:R216).
+ * - [restore] merges a backup or manual export into what this device holds (SPEC:R219).
+ *
+ * [folder] opens the backup folder this device keeps in `backup_folder`.
+ */
+internal class Backups(
+    private val app: Factotum,
+    private val device: String,
+    private val folder: (String) -> SyncFolder,
+    /** A cipher for one run (a backup, an export, a restore): it derives a key once for all the files of that run (SPEC:R218). */
+    private val newCipher: () -> BackupCipher,
+    private val wallMillis: () -> Long,
+    private val keep: Int = KEEP,
+) {
+    private val settings = app.settings
+
+    /**
+     * Saves [path] as this device's backup folder, refusing the sync folder, a folder inside it and
+     * one holding it (SPEC:R215).
+     */
+    suspend fun chooseFolder(path: String) {
+        val sync = settings.get(Settings.SYNC_FOLDER)
+        if (sync.isNotEmpty()) folderClash(path, sync)?.let { throw BackupFolderRefused(it) }
+        settings.set(Settings.BACKUP_FOLDER, path)
+    }
+
+    /**
+     * Sets the passphrase this device's backups are sealed with, once (SPEC:R218); it stays in the
+     * secret store. A different one later is refused: a picture is sealed once and named by every
+     * later backup, so under a new passphrase those backups would restore without it.
+     */
+    suspend fun setPassphrase(passphrase: String) {
+        require(passphrase.isNotEmpty()) { "a passphrase cannot be empty" }
+        val held = settings.get(Settings.BACKUP_PASSPHRASE)
+        check(held.isEmpty() || held == passphrase) { "this device's backup passphrase is set; changing it is not ruled" }
+        settings.set(Settings.BACKUP_PASSPHRASE, passphrase)
+    }
+
+    /**
+     * An automatic backup when this device's last is a day old or more, or there is none, and only
+     * when something a backup carries changed since that one (SPEC:R216).
+     */
+    suspend fun backupIfDue(): BackupOutcome {
+        val (dir, passphrase) = ready() ?: return missing()
+        val newest = own(dir).filter { it.first.automatic }.maxByOrNull { it.first.madeAt }
+        val now = wallMillis()
+        if (newest != null && now - newest.first.madeAt < DAY_MILLIS) return BackupOutcome.NotDue
+        val cipher = newCipher()
+        val content = content()
+        if (newest != null && digestOf(cipher, dir, newest.second) == content.digest) return BackupOutcome.Unchanged
+        val made = write(cipher, dir, passphrase, content, BackupName(automatic = true, device, now))
+        rotate(dir)
+        collectPictures(cipher, dir)
+        return made
+    }
+
+    /** A manual export, made whenever the person asks; the app never deletes it (SPEC:R216). */
+    suspend fun export(): BackupOutcome {
+        val (dir, passphrase) = ready() ?: return missing()
+        val cipher = newCipher()
+        val made = write(cipher, dir, passphrase, content(), BackupName(automatic = false, device, wallMillis()))
+        collectPictures(cipher, dir)
+        return made
+    }
+
+    /**
+     * Restores the backup or manual export at [path] in the backup folder (SPEC:R219), opened with
+     * this device's passphrase, or else [passphrase] (SPEC:R218). Its rows merge as an import's do;
+     * its settings part restores as R123 rules, so only known settings with values they take, and
+     * app lock never on; its pictures come back when this device lacks them.
+     */
+    suspend fun restore(path: String, passphrase: String? = null): RestoreOutcome {
+        val dir = folder(settings.get(Settings.BACKUP_FOLDER).ifEmpty { return RestoreOutcome.NotABackup })
+        val sealed = dir.read(path) ?: return RestoreOutcome.NotABackup
+        val cipher = newCipher()
+        if (cipher.header(sealed) == null) return RestoreOutcome.NotABackup
+        val tried = listOfNotNull(settings.get(Settings.BACKUP_PASSPHRASE).ifEmpty { null }, passphrase).distinct()
+        val (key, plain) = tried.firstNotNullOfOrNull { p -> cipher.open(p, sealed)?.let { p to it } } ?: return RestoreOutcome.NeedsPassphrase
+        val parsed = readBody(plain) ?: return RestoreOutcome.NotABackup
+        val (maker, records, body) = parsed
+
+        // The settings part goes through R123's restore, not the merge: only settings this version knows.
+        val personal = mutableMapOf<String, BackedUpSetting>()
+        val lines = mutableListOf<String>()
+        for (element in records) {
+            val text = element.toString()
+            val row = (runCatching { RecordCodec.decode(text) }.getOrNull() as? RowRecord)?.row
+            if (row?.table == SETTING_TABLE) {
+                val group = row.groups[VALUE] ?: continue
+                personal[row.id.removePrefix(SETTING_ID)] = BackedUpSetting(group.values[VALUE] as? String, group.stamp.hlc, group.stamp.device)
+            } else {
+                lines += text
+            }
+        }
+        val merged = app.sync.restore(lines)
+        val prefs = (body[PREFS_KEY] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }?.toMap().orEmpty()
+        settings.restore(SettingsBackup(personal, prefs))
+
+        var pictures = 0
+        var missing = 0
+        val names = (body[PICTURES_KEY] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
+        for (name in names) {
+            if (!BlobName.isValid(name) || app.blobs.read(name) != null) continue
+            val bytes = dir.read(picturePath(maker, name))?.let { cipher.open(key, it) }?.takeIf { sha256Hex(it) == BlobName.hashOf(name) }
+            if (bytes == null) missing++ else app.blobs.write(name, bytes).also { pictures++ }
+        }
+        return RestoreOutcome.Restored(merged.changed, pictures, merged.leftOut, missing)
+    }
+
+    /**
+     * The maker, the records and the whole body of a backup's JSON, or null when it is no backup this
+     * version reads: not JSON, another format, or a maker that is not one name, which a picture's
+     * path is built from.
+     */
+    private fun readBody(plain: ByteArray): Triple<String, JsonArray, JsonObject>? {
+        val body = try {
+            Json.parseToJsonElement(plain.decodeToString()) as? JsonObject
+        } catch (_: IllegalArgumentException) {
+            null
+        } ?: return null
+        if ((body[FORMAT_KEY] as? JsonPrimitive)?.content != FORMAT.toString()) return null
+        val maker = (body[DEVICE_KEY] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        if (!ONE_NAME.matches(maker)) return null
+        val records = body[RECORDS_KEY] as? JsonArray ?: return null
+        return Triple(maker, records, body)
+    }
+
+    /** This device's backups and manual exports in [dir], by name, with their paths. */
+    private fun own(dir: SyncFolder): List<Pair<BackupName, String>> =
+        dir.list("").mapNotNull { n -> BackupName.parse(n)?.takeIf { it.device == device }?.let { it to n } }
+
+    private suspend fun ready(): Pair<SyncFolder, String>? {
+        val path = settings.get(Settings.BACKUP_FOLDER).ifEmpty { return null }
+        val passphrase = settings.get(Settings.BACKUP_PASSPHRASE).ifEmpty { return null }
+        return folder(path) to passphrase
+    }
+
+    private suspend fun missing(): BackupOutcome =
+        if (settings.get(Settings.BACKUP_FOLDER).isEmpty()) BackupOutcome.NoFolder else BackupOutcome.NoPassphrase
+
+    /** What a backup carries (SPEC:R217), and its digest, which leaves out when and how it was made. */
+    private class Content(val records: List<String>, val prefs: Map<String, String>, val pictures: List<String>, val digest: String)
+
+    private suspend fun content(): Content {
+        val records = app.sync.records().sorted()
+        val prefs = settings.export().device.toSortedMap()
+        // Every picture a synced row names that this device holds, the Trash's included; History is the device's own (SPEC:R149).
+        val held = app.blobs.list().toSet()
+        val pictures = app.db.pageDao().pictured().mapNotNull { it.image }.filter { it in held }.distinct().sorted()
+        val digest = sha256Hex(JsonObject(mapOf(
+            RECORDS_KEY to JsonArray(records.map { JsonPrimitive(it) }),
+            PREFS_KEY to JsonObject(prefs.mapValues { JsonPrimitive(it.value) }),
+            PICTURES_KEY to JsonArray(pictures.map { JsonPrimitive(it) }),
+        )).toString().encodeToByteArray())
+        return Content(records, prefs, pictures, digest)
+    }
+
+    private fun write(cipher: BackupCipher, dir: SyncFolder, passphrase: String, content: Content, name: BackupName): BackupOutcome {
+        for (picture in content.pictures) {
+            val path = picturePath(device, picture)
+            if (dir.size(path) != null) continue
+            val bytes = app.blobs.read(picture) ?: continue
+            dir.replace(path, cipher.seal(passphrase, ByteArray(0), bytes))
+        }
+        val body = JsonObject(mapOf(
+            FORMAT_KEY to JsonPrimitive(FORMAT),
+            DEVICE_KEY to JsonPrimitive(device),
+            MADE_KEY to JsonPrimitive(name.madeAt),
+            KIND_KEY to JsonPrimitive(if (name.automatic) "auto" else "export"),
+            PREFS_KEY to JsonObject(content.prefs.mapValues { JsonPrimitive(it.value) }),
+            PICTURES_KEY to JsonArray(content.pictures.map { JsonPrimitive(it) }),
+            RECORDS_KEY to JsonArray(content.records.map { Json.parseToJsonElement(it) }),
+        ))
+        val header = JsonObject(mapOf(
+            FORMAT_KEY to JsonPrimitive(FORMAT),
+            DIGEST_KEY to JsonPrimitive(content.digest),
+            PICTURES_KEY to JsonArray(content.pictures.map { JsonPrimitive(it) }),
+        ))
+        dir.replace(name.path, cipher.seal(passphrase, header.toString().encodeToByteArray(), body.toString().encodeToByteArray()))
+        return BackupOutcome.Made(name.path)
+    }
+
+    /** Keeps this device's newest [keep] automatic backups; never a manual export, nor another device's file (SPEC:R216). */
+    private fun rotate(dir: SyncFolder) {
+        own(dir).filter { it.first.automatic }.sortedByDescending { it.first.madeAt }.drop(keep).forEach { dir.delete(it.second) }
+    }
+
+    /** Deletes this device's pictures that none of its backups or manual exports names any more (SPEC:R217). */
+    private fun collectPictures(cipher: BackupCipher, dir: SyncFolder) {
+        val headers = own(dir).map { (_, path) -> headerOf(cipher, dir, path) }
+        // A file whose header does not read might name any picture: none is collected while it is there.
+        if (headers.any { it == null }) return
+        val named = headers.flatMap { h -> (h?.get(PICTURES_KEY) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty() }.toSet()
+        for (picture in dir.list(pictureDir(device))) if (picture !in named) dir.delete(picturePath(device, picture))
+    }
+
+    private fun headerOf(cipher: BackupCipher, dir: SyncFolder, path: String): JsonObject? =
+        dir.read(path)?.let(cipher::header)?.let { runCatching { Json.parseToJsonElement(it.decodeToString()) as? JsonObject }.getOrNull() }
+
+    private fun digestOf(cipher: BackupCipher, dir: SyncFolder, path: String): String? =
+        (headerOf(cipher, dir, path)?.get(DIGEST_KEY) as? JsonPrimitive)?.content
+
+    companion object {
+        /** How many automatic backups a device keeps (SPEC:R216). */
+        const val KEEP = 7
+        const val DAY_MILLIS = 24L * 60 * 60 * 1000
+        private const val FORMAT = 1
+        private const val FORMAT_KEY = "factotum_backup"
+        private const val DEVICE_KEY = "device"
+        private const val MADE_KEY = "made"
+        private const val KIND_KEY = "kind"
+        private const val PREFS_KEY = "device_prefs"
+        private const val PICTURES_KEY = "pictures"
+        private const val RECORDS_KEY = "records"
+        private const val DIGEST_KEY = "digest"
+        private const val SETTING_TABLE = "setting"
+        private const val SETTING_ID = "setting:"
+        private const val PICTURES = "pictures"
+        /** A device id as a picture's path takes it: one name, never a path. */
+        private val ONE_NAME = Regex("""[A-Za-z0-9_]+""")
+
+        fun pictureDir(device: String) = "$PICTURES/$device"
+        fun picturePath(device: String, name: String) = "${pictureDir(device)}/$name"
+    }
+}
+
+/** [millis] as `yyyymmddThhmmssmmmZ`, in UTC. */
+internal fun utc(millis: Long): String {
+    val days = millis.floorDiv(86_400_000L)
+    val inDay = millis.mod(86_400_000L)
+    val (y, m, d) = civil(days)
+    fun p(v: Long, n: Int) = v.toString().padStart(n, '0')
+    return "${p(y, 4)}${p(m, 2)}${p(d, 2)}T${p(inDay / 3_600_000, 2)}${p(inDay / 60_000 % 60, 2)}${p(inDay / 1000 % 60, 2)}${p(inDay % 1000, 3)}Z"
+}
+
+private fun millis(stamp: String): Long? {
+    val y = stamp.substring(0, 4).toLong()
+    val m = stamp.substring(4, 6).toLong()
+    val d = stamp.substring(6, 8).toLong()
+    val h = stamp.substring(9, 11).toLong()
+    val mi = stamp.substring(11, 13).toLong()
+    val s = stamp.substring(13, 15).toLong()
+    val ms = stamp.substring(15, 18).toLong()
+    if (m !in 1..12 || d !in 1..31 || h > 23 || mi > 59 || s > 59) return null
+    return days(y, m, d) * 86_400_000L + h * 3_600_000 + mi * 60_000 + s * 1000 + ms
+}
+
+/** Howard Hinnant's civil-from-days: the proleptic Gregorian date of a day count from 1970-01-01. */
+private fun civil(z0: Long): Triple<Long, Long, Long> {
+    val z = z0 + 719_468
+    val era = z.floorDiv(146_097L)
+    val doe = z - era * 146_097
+    val yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
+    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    val mp = (5 * doy + 2) / 153
+    val d = doy - (153 * mp + 2) / 5 + 1
+    val m = if (mp < 10) mp + 3 else mp - 9
+    return Triple(yoe + era * 400 + if (m <= 2) 1 else 0, m, d)
+}
+
+/** Howard Hinnant's days-from-civil, the inverse of [civil]. */
+private fun days(y0: Long, m: Long, d: Long): Long {
+    val y = if (m <= 2) y0 - 1 else y0
+    val era = y.floorDiv(400L)
+    val yoe = y - era * 400
+    val doy = (153 * (if (m > 2) m - 3 else m + 9) + 2) / 5 + d - 1
+    val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    return era * 146_097 + doe - 719_468
+}

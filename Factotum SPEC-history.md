@@ -418,3 +418,14 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-28 · R216 · changed · Evidence: R205's cases gain a backup when built · builder
 - 2026-11-28 · R218 · changed · says backup restore, the glossary's term · builder
 - 2026-11-28 · R219 · changed · says backup restore, the glossary's term · builder
+- 2026-11-29 · R120 · changed · backup_folder (DEVICE_STATE) and backup_passphrase (SECRET) declared · builder
+- 2026-11-29 · R213 · changed · Evidence: built in the data layer; no shell offers it yet · builder
+- 2026-11-29 · R215 · changed · built: folderClash and Backups.chooseFolder; Acceptance names its test · builder
+- 2026-11-29 · R216 · changed · built: backupIfDue and export; a change told by the digest in the last backup's header · builder
+- 2026-11-29 · R217 · changed · built: the file's name and JSON keys; Acceptance names its tests · builder
+- 2026-11-29 · R218 · changed · AES-256-GCM, PBKDF2-HMAC-SHA256 600,000; what reads in the clear as Values · builder
+- 2026-11-29 · R219 · changed · built: Backups.restore over FolderSync.restore; Acceptance names its tests · builder
+- 2026-11-29 · R215 · changed · the Windows app makes no backup before the screens · owner
+- 2026-11-29 · R216 · changed · Evidence: no Windows backup before the screens (R215) · owner
+- 2026-11-29 · R218 · changed · a cipher per run; the passphrase set once; a picture's name is its hash, readable · builder
+- 2026-11-29 · R219 · changed · another format, no records or a maker that is a path is no backup · builder

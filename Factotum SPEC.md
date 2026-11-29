@@ -1990,14 +1990,16 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | this device's sync folder | `sync_folder` | DEVICE_STATE | none | R45 |
 | the desktop window's place and size | `window_frame` | DEVICE_STATE | none | R121 |
 | this device's language model | `llm_model` | DEVICE_STATE | none | R06 |
+| this device's backup folder | `backup_folder` | DEVICE_STATE | none | R215 |
+| the passphrase this device's backups are sealed with | `backup_passphrase` | SECRET | none | R218 |
 
-**Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the last seven rows as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`).
+**Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the last seven rows as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29. `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`).
 
 **Acceptance:** `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` reads each key's scope and default in the table and syncs the PERSONAL ones to a second device.
 
 **Not:** Crisis contacts kept per device, out of the folder: the owner chose to have them on every device (2026-11-24); the folder reaches only the person's own devices (R20).
 
-**Since:** 2026-11-27 · owner · agreed rewording
+**Since:** 2026-11-29 · owner · agreed rewording
 
 ### D-R121 · Where each scope lives
 
@@ -2920,25 +2922,25 @@ Not checked: a phone, and Android 11.
 
 **Rule:** The Android backup is not what the app's backup will be based on, the app itself will create JSON backups in a user-selected folder on the device, that will be able to be picked up by apps like Syncthing-fork.
 
-**Evidence:** Owner, 2026-11-28. R123 rules the settings part of a backup; `decisions/09-settings.md` item 3 left a full backup to the shells. Android's own backup is off (R214). Not checked: not built; what the folder is, when a backup is made, what it carries, whether it is encrypted and how a backup restore meets the data a device holds are R215 to R219.
+**Evidence:** Owner, 2026-11-28. R123 rules the settings part of a backup; `decisions/09-settings.md` item 3 left a full backup to the shells. Android's own backup is off (R214). What the folder is, when a backup is made, what it carries, whether it is encrypted and how a backup restore meets the data a device holds are R215 to R219, built in the data layer (`com.hazia.factotum.data.backup`) on 2026-11-29. Not checked: no shell offers a backup yet.
 
 **Acceptance:** A backup made on one device and restored on another, through a folder Syncthing-fork shares, brings back what R217 says it carries.
 
-**Since:** 2026-11-28 · owner · own words
+**Since:** 2026-11-29 · owner · own words
 
 ### D-R215 · The backup folder
 
-**Rule:** The backup folder is one of its own: never the sync folder (R45), inside it or holding it; the app refuses each. On Android it is chosen with the system's folder picker, as the sync folder is; on Windows it is a folder path. Either is kept as a DEVICE_STATE value `backup_folder` (R118), so no backup and no other device carries it.
+**Rule:** The backup folder is one of its own: never the sync folder (R45), inside it or holding it; the app refuses each. On Android it is chosen with the system's folder picker, as the sync folder is; on Windows it is a folder path, chosen in the screens, so the Windows app before them (R205) makes no backup. Either is kept as a DEVICE_STATE value `backup_folder` (R118), so no backup and no other device carries it.
 
 **Why:** In the sync folder the importer would meet backup files beside the devices' logs (R36), and a folder lost or damaged would take the backups with the logs; a backup folder holding the sync folder nests one Syncthing share inside another. The cost: two Syncthing shares to set up, not one.
 
-**Evidence:** Owner, 2026-11-28: the proposed default, as it suits real cases and contradicts no rule. Not checked: not built (`backup_folder` joins R120 when it is declared); how the Windows app is given the path before the screens, since R205's pass takes one argument.
+**Evidence:** Owner, 2026-11-28: the proposed default, as it suits real cases and contradicts no rule; owner, 2026-11-29: the Windows app makes no backup before the screens, rather than take the folder as an argument and bring the DPAPI store early. Built 2026-11-29: `folderClash` (`BackupFolders.kt`) reads a Windows path or a SAF tree URI as its drive or volume, then each name, without case, and `Backups.chooseFolder` refuses each clash and saves `backup_folder` (R120). `BackupTest.aBackupFolderThatIsSitsInOrHoldsTheSyncFolderIsRefused` kills mutants `a folder holding the sync folder is allowed`, `folders compared with their case` and `the folder chosen is not checked` (`tools/mutants.py`, slice `r213`). Not checked: a SAF tree URI on a device; a sync folder chosen later that sits in or holds the backup folder, which nothing refuses.
 
-**Acceptance:** Choosing the sync folder, a folder inside it, or a folder holding it, as the backup folder is refused; a folder chosen once is used by every later backup on that device.
+**Acceptance:** `BackupTest.aBackupFolderThatIsSitsInOrHoldsTheSyncFolderIsRefused` refuses the sync folder, a folder inside it and one holding it, on Windows paths and SAF tree URIs, and saves a folder that is none of them; every later backup on that device uses it.
 
 **Not:** The sync folder for both: its importer would meet the backups among the logs.
 
-**Since:** 2026-11-28 · owner · agreed rewording
+**Since:** 2026-11-29 · owner · agreed rewording
 
 ### D-R216 · When a backup is made, and how many are kept
 
@@ -2946,13 +2948,13 @@ Not checked: a phone, and Android 11.
 
 **Why:** A daily backup bounds what a loss costs to a day. Skipping a day with no change keeps 7 backups from being 7 copies of a week the app sat unused, which would push out the older ones. Several devices may share one backup folder through Syncthing, which would carry a deletion of another device's backups to every device. 7 undo a mistake noticed within a week, at 7 times the space.
 
-**Evidence:** Owner, 2026-11-28: the proposed default, with the two changes above (skip when unchanged; each device rotates its own), as it suits real cases and contradicts no rule; the owner's words for R206 name "a previous automatic backup or manual export". Not checked: not built (R205's cases gain a backup when it is built).
+**Evidence:** Owner, 2026-11-28: the proposed default, with the two changes above (skip when unchanged; each device rotates its own), as it suits real cases and contradicts no rule; the owner's words for R206 name "a previous automatic backup or manual export". Built 2026-11-29 as `Backups.backupIfDue` and `Backups.export`: the day counts from the name of this device's newest automatic backup, and a change is told by a digest of what a backup would carry against the one in that backup's plain header (R218), so a folder emptied by hand gets a backup at once. `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` kills mutants `an unchanged day is backed up`, `a backup less than a day old is due`, `eight automatic backups kept`, `a manual export rotated out` and `another device's backups taken as this one's` (slice `r213`). Not checked: no shell calls them at a start or a sync pass yet: the Windows app makes no backup before the screens (R215), and Android's data layer is not built (R204).
 
-**Acceptance:** A test makes backups on 9 days with a change each day, and on 2 days with none: 7 automatic backups remain, none for the unchanged days; a manual export and a backup written by another device into the same folder are kept.
+**Acceptance:** `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` makes backups on 9 days with a change each day and on 2 days with none: 7 automatic backups remain, none for the unchanged days; one asked for under a day after the last is not made; a manual export and a backup another device wrote into the same folder are kept.
 
 **Not:** A backup after every change: the sync folder over again.
 
-**Since:** 2026-11-28 · owner · agreed rewording
+**Since:** 2026-11-29 · owner · agreed rewording
 
 ### D-R217 · What a backup carries
 
@@ -2960,15 +2962,15 @@ Not checked: a phone, and Android 11.
 
 **Why:** The file leaves the device through Syncthing, so secrets stay on the device and are entered again after a backup restore; History is the device's own (R149) and can be large. Pictures inside the JSON would make every file a third larger and copy them whole each day. Each device keeps its own pictures because it encrypts with its own passphrase (R218), so it could neither read another device's pictures nor tell which of them that device's backups still name.
 
-**Evidence:** Owner, 2026-11-28: the proposed default, with pictures no backup names deleted and kept per device, as it suits real cases and contradicts no rule. This rules R118's cell for SECRET in a full backup. Not checked: not built.
+**Evidence:** Owner, 2026-11-28: the proposed default, with pictures no backup names deleted and kept per device, as it suits real cases and contradicts no rule. This rules R118's cell for SECRET in a full backup. Built 2026-11-29 (`Backups.kt`): the name is `factotum-<auto|export>-<device id>-<yyyymmddThhmmssmmmZ>.fbak`, in UTC; the JSON holds `factotum_backup` (its format, 1), `device`, `made`, `kind`, `device_prefs`, `pictures`, and `records`, each a line as the sync folder writes it (R36), from `FolderSync.records`, which a snapshot also writes. `BackupTest.aBackupHoldsEverySyncedRowThePurgesAndTheSettingsPartAndNothingOfTheDevicesOwn` kills mutant `a backup leaves the purges out`, and `BackupTest.picturesAreWrittenOncePerDeviceAndCollectedWhenNoBackupOfItsNamesThem` kills `pictures shared by every device` and `an unnamed picture is kept` (slice `r213`).
 
-**Acceptance:** A backup holds every synced row with its stamps, the purge registry and the settings part, and no DEVICE_STATE, SECRET or local-table row; two backups of one device naming one picture write it once, it goes when neither is kept, and another device's pictures in the same folder are never touched.
+**Acceptance:** `BackupTest.aBackupHoldsEverySyncedRowThePurgesAndTheSettingsPartAndNothingOfTheDevicesOwn` finds every synced row with its stamps, the purge registry and the settings part, and no DEVICE_STATE, SECRET or History row; `BackupTest.picturesAreWrittenOncePerDeviceAndCollectedWhenNoBackupOfItsNamesThem` writes a picture two backups of one device name once, deletes it when neither is kept, and never touches another device's pictures in the same folder.
 
 **Not:**
 - Secrets in a backup: the file leaves the device through Syncthing.
 - History in a backup: R149 keeps it to its device.
 
-**Since:** 2026-11-28 · owner · agreed rewording
+**Since:** 2026-11-29 · owner · agreed rewording
 
 ### D-R218 · Encrypting a backup
 
@@ -2976,13 +2978,21 @@ Not checked: a phone, and Android 11.
 
 **Why:** A backup leaves the device through Syncthing to other machines and holds check-ins, journals and crisis contacts, and Android's shared storage can be read by other apps given access to it. The cost: a forgotten passphrase loses the backups, and a file cannot be read or mended by hand.
 
-**Evidence:** Owner, 2026-11-28: the proposed default, with the pictures encrypted too and a restore trying this device's passphrase first, as it suits real cases and contradicts no rule. Not checked: not built (the passphrase joins R120 as a SECRET when it is declared); the cipher and the key derivation.
+**Values:**
 
-**Acceptance:** A backup and its pictures do not read as JSON or as a picture without the passphrase; a backup restore on a device holding the same passphrase asks for nothing, and one on a device holding another asks.
+| Part of a sealed file | Read without the passphrase |
+|---|---|
+| its format, the key derivation's iterations and salt, the nonce | yes, and a change to any stops it opening |
+| a backup's header: its format, a digest of what it carries, and its pictures' names | yes, and a change stops it opening; R216 reads the digest and R217 the names |
+| a backup's JSON, and every picture | no |
+
+**Evidence:** Owner, 2026-11-28: the proposed default, with the pictures encrypted too and a restore trying this device's passphrase first, as it suits real cases and contradicts no rule. Built 2026-11-29 (`PassphraseCipher.kt`, builder's choice): AES-256-GCM, its key derived with PBKDF2-HMAC-SHA256 at 600,000 iterations (OWASP's 2023 count), both in `javax.crypto` on every JVM the app runs on (Android since API 26; `minSdk` 30), so no library is added; one salt per run (`Backups` takes a new cipher for each backup, export and restore), so a backup and its pictures share one derivation, and a 12-byte nonce per file; everything before the ciphertext is its additional data. `Backups.setPassphrase` takes the passphrase once and refuses a different one later: a picture is sealed once and named by every later backup, which under a new passphrase would restore without it. `BackupTest.aBackupAndItsPicturesReadAsNeitherJsonNorAPictureWithoutThePassphrase` kills mutant `a picture written in the clear`, `BackupTest.aRestoreTriesThisDevicesPassphraseFirstAndAsksOnlyWhenItFails` kills `a restore asks before trying this device's passphrase`, and `BackupTest.thePassphraseIsSetOnceAndEachRunTakesItsOwnCipher` kills `the passphrase changed after the first backup` (slice `r213`). Known limit: a picture's name is the hash of its bytes, so someone holding a picture can tell that a backup names it. Not checked: changing the passphrase, which no rule covers; the warning's words, which are the owner's (R07) and come with the screens; how long a derivation takes on a phone; the Keystore and DPAPI stores, without which no shell can keep the passphrase (R205's shells hold no secret).
+
+**Acceptance:** `BackupTest.aBackupAndItsPicturesReadAsNeitherJsonNorAPictureWithoutThePassphrase` finds neither the JSON body nor a picture readable without the passphrase, and a changed header, like a wrong passphrase, not opening; `BackupTest.aRestoreTriesThisDevicesPassphraseFirstAndAsksOnlyWhenItFails` restores on a device holding the same passphrase with nothing asked, and on one holding another only once it is given; `BackupTest.thePassphraseIsSetOnceAndEachRunTakesItsOwnCipher` refuses a second passphrase and gives each run a cipher of its own.
 
 **Not:** A plain JSON file: anyone who can read the folder reads the person's journals.
 
-**Since:** 2026-11-28 · owner · agreed rewording
+**Since:** 2026-11-29 · owner · agreed rewording
 
 ### D-R219 · Restoring a backup
 
@@ -2990,13 +3000,13 @@ Not checked: a phone, and Android 11.
 
 **Why:** A merge never loses a newer edit and asks the person nothing. Replacing everything would bring back the backup's day exactly, but undo newer edits, which a peer would then bring back at the next sync.
 
-**Evidence:** Owner, 2026-11-28: the proposed default, with rows of a table this version lacks left out and said, as it suits real cases and contradicts no rule. `Merge.kt:66` skips a purge held at the same or an earlier stamp (R27). Not checked: not built.
+**Evidence:** Owner, 2026-11-28: the proposed default, with rows of a table this version lacks left out and said, as it suits real cases and contradicts no rule. `Merge.kt:66` skips a purge held at the same or an earlier stamp (R27). Built 2026-11-29 as `Backups.restore` over `FolderSync.restore`, which merges under the import's lock, runs the after-import rules, and after taking back a purge has the next import read every file again (R28); the settings part goes through R123's restore, not the merge, so only known settings come back. A file that is not sealed, is of another format, holds no records, or names a maker that is not one name (a picture's path is built from it) is no backup, and nothing of it is merged. `BackupTest.aRestoreLeavesOutUnknownTablesAndSettingsAndNeverTurnsAppLockOn` kills mutants `the settings part merged as rows` and `an unknown table's lines go uncounted`, `BackupTest.anOldBackupKeepsNewerEditsAndLaterPurgesAndFillsAnEmptyDatabase` kills `a restore brings no pictures back`, and `BackupTest.aDamagedOrOtherFormatOrPathNamingFileIsNoBackup` kills `another format restored` and `a maker taken as a path` (slice `r213`). Not checked: the next import's read again after a backup row takes back a purge, which no test drives; a file picked from outside the backup folder, which `Backups.restore` does not read; the words the app says for what it left out, which are the owner's (R07).
 
-**Acceptance:** Restoring an old backup over newer edits keeps the newer edits and brings back the rows the device lost; a row purged after the backup stays purged; a restore into an empty database holds every row of the backup.
+**Acceptance:** `BackupTest.anOldBackupKeepsNewerEditsAndLaterPurgesAndFillsAnEmptyDatabase` restores an old backup over newer edits and keeps them, keeps a row purged after the backup purged, and fills an empty database with every row and picture of the backup; `BackupTest.aRestoreLeavesOutUnknownTablesAndSettingsAndNeverTurnsAppLockOn` counts the lines of a table this version lacks, writes no unknown setting, and leaves app lock off; `BackupTest.aDamagedOrOtherFormatOrPathNamingFileIsNoBackup` merges nothing from a damaged file, another format, a body with no records or a maker that is a path.
 
 **Not:** Replacing everything with the backup: it undoes newer edits.
 
-**Since:** 2026-11-28 · owner · agreed rewording
+**Since:** 2026-11-29 · owner · agreed rewording
 
 ## Acceptance list
 
@@ -3199,11 +3209,11 @@ Not checked: a phone, and Android 11.
 - R194 · Schema slices: Every case of every `decisions/cases/*.jsonl` file has a passing test, counted fresh from the JUnit XML (`tools/test_summary.py`).
 - R196 · Triggers on the Android driver: `tools/device/run.sh <serial>` passes `TriggersOnDeviceTest` on a device.
 - R213 · The app's own backup: A backup made on one device and restored on another, through a folder Syncthing-fork shares, brings back what R217 says it carries.
-- R215 · The backup folder: Choosing the sync folder, a folder inside it, or a folder holding it, as the backup folder is refused; a folder chosen once is used by every later backup on that device.
-- R216 · When a backup is made, and how many are kept: A test makes backups on 9 days with a change each day, and on 2 days with none: 7 automatic backups remain, none for the unchanged days; a manual export and a backup written by another device into the same folder are kept.
-- R217 · What a backup carries: A backup holds every synced row with its stamps, the purge registry and the settings part, and no DEVICE_STATE, SECRET or local-table row; two backups of one device naming one picture write it once, it goes when neither is kept, and another device's pictures in the same folder are never touched.
-- R218 · Encrypting a backup: A backup and its pictures do not read as JSON or as a picture without the passphrase; a backup restore on a device holding the same passphrase asks for nothing, and one on a device holding another asks.
-- R219 · Restoring a backup: Restoring an old backup over newer edits keeps the newer edits and brings back the rows the device lost; a row purged after the backup stays purged; a restore into an empty database holds every row of the backup.
+- R215 · The backup folder: `BackupTest.aBackupFolderThatIsSitsInOrHoldsTheSyncFolderIsRefused` refuses the sync folder, a folder inside it and one holding it, on Windows paths and SAF tree URIs, and saves a folder that is none of them; every later backup on that device uses it.
+- R216 · When a backup is made, and how many are kept: `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` makes backups on 9 days with a change each day and on 2 days with none: 7 automatic backups remain, none for the unchanged days; one asked for under a day after the last is not made; a manual export and a backup another device wrote into the same folder are kept.
+- R217 · What a backup carries: `BackupTest.aBackupHoldsEverySyncedRowThePurgesAndTheSettingsPartAndNothingOfTheDevicesOwn` finds every synced row with its stamps, the purge registry and the settings part, and no DEVICE_STATE, SECRET or History row; `BackupTest.picturesAreWrittenOncePerDeviceAndCollectedWhenNoBackupOfItsNamesThem` writes a picture two backups of one device name once, deletes it when neither is kept, and never touches another device's pictures in the same folder.
+- R218 · Encrypting a backup: `BackupTest.aBackupAndItsPicturesReadAsNeitherJsonNorAPictureWithoutThePassphrase` finds neither the JSON body nor a picture readable without the passphrase, and a changed header, like a wrong passphrase, not opening; `BackupTest.aRestoreTriesThisDevicesPassphraseFirstAndAsksOnlyWhenItFails` restores on a device holding the same passphrase with nothing asked, and on one holding another only once it is given; `BackupTest.thePassphraseIsSetOnceAndEachRunTakesItsOwnCipher` refuses a second passphrase and gives each run a cipher of its own.
+- R219 · Restoring a backup: `BackupTest.anOldBackupKeepsNewerEditsAndLaterPurgesAndFillsAnEmptyDatabase` restores an old backup over newer edits and keeps them, keeps a row purged after the backup purged, and fills an empty database with every row and picture of the backup; `BackupTest.aRestoreLeavesOutUnknownTablesAndSettingsAndNeverTurnsAppLockOn` counts the lines of a table this version lacks, writes no unknown setting, and leaves app lock off; `BackupTest.aDamagedOrOtherFormatOrPathNamingFileIsNoBackup` merges nothing from a damaged file, another format, a body with no records or a maker that is a path.
 - R198 · Importing data from the source apps: No code in `core/`, `data/`, `android/` or `windows/` reads a source app's database or sync files.
 - R199 · A sync server, accounts or cloud storage: No code opens a network connection for sync.
 - R200 · Source mechanisms not carried over: No table or column of those names exists in `data/schemas/`.

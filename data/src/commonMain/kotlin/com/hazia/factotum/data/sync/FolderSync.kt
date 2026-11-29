@@ -25,6 +25,9 @@ import kotlinx.coroutines.sync.withLock
  */
 data class ImportReport(val changed: Int, val skipped: Int)
 
+/** What a backup restore's merge did (SPEC:R219): rows and purges changed, lines skipped, and lines left out per table this version lacks. */
+data class RestoreMerge(val changed: Int, val skipped: Int, val leftOut: Map<String, Int>)
+
 /**
  * ADR 13's device-log+copies over ADR 01's merge. This device writes only `devices/<device>/`:
  * log segments it appends to, and every [snapshotEvery] segments a snapshot of its whole state
@@ -317,11 +320,40 @@ internal class FolderSync(
         return ids.mapNotNull { id -> rows[id]?.let { RowRecord(it) } ?: purges[id]?.let { PurgeRecord(id, it) } }.map(::line)
     }
 
-    private suspend fun snapshotOfEverything(): ByteArray {
-        val lines = mutableListOf<ByteArray>()
-        tables.values.forEach { t -> t.all().forEach { lines += line(RowRecord(it)) } }
-        dao.purges().forEach { lines += line(PurgeRecord(it.id, it.stamp())) }
-        return concat(lines)
+    private suspend fun snapshotOfEverything(): ByteArray = concat(everything().map(::line))
+
+    /** Every row of every synced table with its stamps, and every purge (SPEC:R27): a snapshot's lines, and a backup's (SPEC:R217). */
+    private suspend fun everything(): List<Record> {
+        val records = mutableListOf<Record>()
+        tables.values.forEach { t -> t.all().forEach { records += RowRecord(it) } }
+        dao.purges().forEach { records += PurgeRecord(it.id, it.stamp()) }
+        return records
+    }
+
+    /** [everything] as record lines, for a backup (SPEC:R217); read under the lock, so no import is half applied. */
+    suspend fun records(): List<String> = lock.withLock { everything().map(RecordCodec::encode) }
+
+    /**
+     * Merges a backup's record [lines] into what this device holds, as an import merges a peer's
+     * (SPEC:R219): under their stamps, so a newer edit stays and a later purge holds (SPEC:R27). The
+     * merged rows reach the outbox, as an import's do, and the after-import rules run. Lines of a
+     * table this version lacks are left out and counted by table in [RestoreMerge.leftOut].
+     */
+    suspend fun restore(lines: List<String>): RestoreMerge = lock.withLock {
+        val leftOut = mutableMapOf<String, Int>()
+        for (text in lines) {
+            val record = try { RecordCodec.decode(text) } catch (_: IllegalArgumentException) { continue }
+            if (record is RowRecord && record.row.table !in tables) leftOut.merge(record.row.table, 1, Int::plus)
+        }
+        undidPurge = false
+        var at = 0
+        val report = merge(lines.map { text -> Line(text, ++at) }, path = null) + retryWaiting()
+        // A backup row edited after a purge here takes it back (SPEC:R28): the rows under it are in
+        // folder files already read, so the next import reads every file again from its start.
+        val tookBackAPurge = undidPurge
+        if (tookBackAPurge) dao.clearReads().also { readOwn = true }
+        afterImport()
+        RestoreMerge(report.changed, report.skipped, leftOut)
     }
 
     private fun line(record: Record) = (RecordCodec.encode(record) + "\n").encodeToByteArray()
