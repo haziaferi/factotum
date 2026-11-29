@@ -21,12 +21,16 @@ internal const val TIME_SPAN = "time_span"
 
 /*
  * A span's ADR 01 groups, one per thing written apart, each on its own stamp, so a device that
- * has not yet seen another's change never writes over it: when it started (with its owner and
- * planned run, written once), when it ended, whether it is deleted, when a long run was last kept,
+ * has not yet seen another's change never writes over it: when it started (with its owner, planned
+ * run and limit, written once), when it ended, whether it is deleted, when a long run was last kept,
  * and its comment. A stop on one device and a comment, a start time or a "keep" on another all
  * survive the merge, and nothing reopens or revives a span. A rule across groups (an end before
  * the start, after two such edits merge) is therefore not a database rule: writes refuse it, and
  * totals count such a span as nothing.
+ *
+ * The limit sits in the start group (SPEC:R107): it is written with `started_at` and never apart, as
+ * the planned run is, and an edit of the start copies it unchanged. A line from a version before
+ * R107 has none, and such a span reads the setting on each check (SPEC:R108).
  */
 internal const val START = "start"
 internal const val END = "end"
@@ -39,6 +43,7 @@ internal const val NOTE = "note"
  * Chronicle's sessions in one table. [endedAt] is null while it runs; several may run at once.
  * Times are floating local date-times, to the second. [plannedRun] is Chronicle's `RunStamp` text,
  * kept as written. [keptAt] is when the person last said to keep a long-running timer going.
+ * [runLimit] is how long, in seconds, it runs before it is asked about, worked out as it started.
  */
 @Entity(
     tableName = TIME_SPAN,
@@ -64,6 +69,7 @@ internal data class TimeSpanEntity(
     val comment: String?,
     @ColumnInfo(name = "note_hlc") val noteHlc: Long,
     @ColumnInfo(name = "note_device") val noteDevice: String,
+    @ColumnInfo(name = "run_limit") val runLimit: Long? = null,
 ) {
     fun toSpan() = Span(LocalDateTime.parse(startedAt), endedAt?.let(LocalDateTime::parse))
 }
@@ -120,6 +126,17 @@ internal interface TimeDao {
     )
     suspend fun runningOnFinished(): List<String>
 
+    /**
+     * SPEC:R107: [itemId]'s counted spans, its last [count] by start that have ended, are not
+     * deleted and last at least [shortest] seconds, timed live or entered by hand.
+     */
+    @Query(
+        "SELECT * FROM time_span WHERE item_id = :itemId AND deleted_at IS NULL AND ended_at IS NOT NULL " +
+            "AND CAST(strftime('%s', ended_at) AS INTEGER) - CAST(strftime('%s', started_at) AS INTEGER) >= :shortest " +
+            "ORDER BY started_at DESC, id DESC LIMIT :count",
+    )
+    suspend fun lastCounted(itemId: String, shortest: Long, count: Int): List<TimeSpanEntity>
+
     @Query("SELECT * FROM time_amount WHERE id IN (:ids)")
     suspend fun amounts(ids: List<String>): List<TimeAmountEntity>
 
@@ -148,7 +165,7 @@ internal fun timeSpanTable(dao: TimeDao) =
     }
 
 internal fun TimeSpanEntity.toRow() = Row(TIME_SPAN, id, mapOf(
-    START to Group(Stamp(startHlc, startDevice), mapOf("item_id" to itemId, "started_at" to startedAt, "planned_run" to plannedRun)),
+    START to Group(Stamp(startHlc, startDevice), mapOf("item_id" to itemId, "started_at" to startedAt, "planned_run" to plannedRun, "run_limit" to runLimit)),
     END to Group(Stamp(endHlc, endDevice), mapOf("ended_at" to endedAt)),
     GONE to Group(Stamp(goneHlc, goneDevice), mapOf("deleted_at" to deletedAt)),
     KEPT to Group(Stamp(keptHlc, keptDevice), mapOf("kept_at" to keptAt)),
@@ -181,5 +198,7 @@ internal fun Row.toSpanEntity(): TimeSpanEntity {
         comment = note.values["comment"] as String?,
         noteHlc = note.stamp.hlc,
         noteDevice = note.stamp.device,
+        // A line from a version before SPEC:R107 has no limit.
+        runLimit = start.values["run_limit"] as Long?,
     ).also { it.toSpan() }
 }

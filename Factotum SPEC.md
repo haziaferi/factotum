@@ -1695,13 +1695,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R99 · Span field groups
 
-**Rule:** A span has five field groups, one per thing written apart: its start (with its owner and planned run), its end, its deletion, when a long run was last kept, and its comment. Times are kept to the second, and a span stays on its owner, which is a task, habit or activity. A deleted span, or one on a deleted owner, is not edited again, and deleting twice changes nothing.
+**Rule:** A span has five field groups, one per thing written apart: its start (with its owner, planned run and limit), its end, its deletion, when a long run was last kept, and its comment. Times are kept to the second, and a span stays on its owner, which is a task, habit or activity. A deleted span, or one on a deleted owner, is not edited again, and deleting twice changes nothing.
 
 **Why:** Each write touches only what it changes, so a stop, a deletion, a keep, a start time and a comment made on different devices all survive the merge, and nothing reopens or revives a span.
 
-**Acceptance:** `TimeCasesTest.aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each) pass.
+**Evidence:** The limit (R107) is `run_limit` in the start group since Schema 29: it is written with `started_at` and never apart, as the planned run is, so it needs no group of its own, and an edit of the start copies it unchanged (`TimeSpan.kt:22`).
 
-**Since:** 2026-11-21 · builder · migrated
+**Acceptance:** `TimeCasesTest.aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each, the start's limit kept through its edit) pass.
+
+**Since:** 2026-11-29 · builder · migrated
 
 ### D-R100 · A span's end is checked where it is written
 
@@ -1781,13 +1783,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A span running past its limit, since it started or since the person last kept it, asks the person to keep it, end it at a time they pick, or end it at the limit, and counts as running until answered. The ask is made on Today the next time the app opens. The limit is the span's own, set when its timer starts (R107, R108).
 
-**Evidence:** Owner's answers 2026-10-02; decision 19 T3b.3 (owner, 2026-10-16). Not checked: `TimeRepository.runningLong` and `stopAtLimit` read the PERSONAL `longRun` setting (`Settings.kt:41`) for every span, not the span's own limit.
+**Evidence:** Owner's answers 2026-10-02; decision 19 T3b.3 (owner, 2026-10-16). `TimeRepository.runningLong` and `stopAtLimit` (`TimeRepository.kt:181`, `:89`) read each span's own `run_limit`, and the PERSONAL setting only for a span with none (R108); built 2026-11-29.
 
 **Acceptance:** A span past its own limit is listed by `runningLong`, and each answer ends or keeps it as its words say (`TimeCasesTest`).
 
 **Not:** One PERSONAL limit of 12 hours for every timer (owner, 2026-10-02): reversed by the owner on 2026-10-16; the setting is kept only as R108's limit.
 
-**Since:** 2026-11-27 · owner · agreed rewording
+**Since:** 2026-11-29 · owner · agreed rewording
 
 ### D-R107 · An item's usual length
 
@@ -1803,15 +1805,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | on an item with 3 counted spans or more | 3x the usual length |
 | otherwise | R108 |
 
-**Evidence:** `TimeRepository.kt:175`: timers run on tasks, habits and activities. `planned_run` holds Chronicle's `RunStamp` text, whose second field is the run's length in seconds; text it does not read decodes to nothing (`RunStamp.kt:25`). Decision 19 T3b.3 scored the limit with a placeholder usual length of 45 minutes. Chronicle and Tendril compute no usual length, and no session data from either app is in the project. Not checked: not built (`time_span` has no column for the limit; written once with `started_at`, it would sit in the span's start group, `TimeRepository.kt:164`); the formula is not tried against real spans.
+**Evidence:** `TimeRepository.kt:229`: timers run on tasks, habits and activities. `TimeRepository.add` (`TimeRepository.kt:208`) works the limit out for every span it writes, a span entered by hand too, since an edit can set one running again, and keeps it as `run_limit`, in whole seconds, in the span's start group (Schema 29; R99 settles the group). `TimeDao.lastCounted` (`TimeSpan.kt:138`) picks the counted spans, and `timerLimit` (`TimerLimit.kt:38`) takes the first row that applies, tripling an even count's middle two before halving them, so the limit is at most half a second short. `planned_run` holds Chronicle's `RunStamp` text, whose second field is the run's length in seconds; text it does not read gives none (`pacedRunLength`, `TimerLimit.kt:30`, after Chronicle's `RunStamp.kt:25`, which is not in this repository). Decision 19 T3b.3 scored the limit with a placeholder usual length of 45 minutes. Chronicle and Tendril compute no usual length, and no session data from either app is in the project. Built 2026-11-29. Not checked: the formula is not tried against real spans.
 
-**Acceptance:** In `TimeCasesTest`, an item with ended spans of 45, 45, 50 and 600 minutes, one of 30 seconds and a deleted one starts a timer whose limit is 142.5 minutes; a paced run of 25 minutes gets 75 minutes; a span imported on a second device keeps the limit it started with, though that device holds other spans of the item; changing `long_run_hours` leaves a running span's limit as it was.
+**Acceptance:** In `TimeCasesTest`, `aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans` gives an item with ended spans of 45, 45, 50 and 600 minutes, one of 30 seconds and a deleted one a timer whose limit is 142.5 minutes; `aPacedRunTakesThreeTimesItsLength` gives a paced run of 25 minutes 75 minutes; `aSpanKeepsTheLimitItStartedWithOnEveryDevice` keeps the limit on a second device that holds other spans of the item, and keeps a running span's limit when `long_run_hours` changes; `onlyTheLastTenCountedSpansByStartSetTheUsualLength` and `TimerLimitTest` pass.
 
 **Not:**
 - A mean of the spans: one forgotten timer moves it.
 - A limit worked out on each check: two devices that have not synced every span disagree about when to ask.
 
-**Since:** 2026-11-27 · owner · agreed rewording
+**Since:** 2026-11-29 · owner · agreed rewording
 
 ### D-R108 · The limit before 3 spans
 
@@ -1819,13 +1821,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** 12 h agrees on every device and seldom asks about a first span that was only long; it catches a forgotten first timer late.
 
-**Evidence:** `Settings.kt:42` (`long_run_hours`, PERSONAL, 12 h, at least 1) and `TimeTotals.kt:74`; `ItemDao.kt:60` (`duration_min`); `HabitRepository.kt:156` reads a missing duration as 0. Not checked: not built; how many items reach 3 spans, and how soon.
+**Evidence:** `Settings.kt:42` (`long_run_hours`, PERSONAL, 12 h, at least 1) and `TimeTotals.kt:83`; `ItemDao.kt:60` (`duration_min`), which the item rules keep above 0 or empty; a missing duration reads as 0, as `HabitRepository.kt:156` reads it. `TimeRepository.add` reads the setting as the timer starts and `timerLimit` falls back to it; `runningLong` and `stopAtLimit` read it on each check for a span with no `run_limit`. Built 2026-11-29. Not checked: how many items reach 3 spans, and how soon.
 
-**Acceptance:** In `TimeCasesTest`, a new activity's first timer is listed by `runningLong` after 12 h, and after 2 h when the setting was 2 h as it started; a habit with `duration_min` 20 is listed after 60 minutes, and one with 0 after the setting's limit; a one-off task timed 3 times takes R107's limit on its fourth.
+**Acceptance:** In `TimeCasesTest`, `beforeThreeSpansATimerTakesThreeTimesAHabitsLengthOrTheSetting` lists a habit with `duration_min` 20 after 60 minutes, and gives one with none and a new activity's first timer 12 h; a one-off task timed 3 times takes R107's limit on its fourth. `SettingsCasesTest.theLongTimerLimitIsOneSettingForEveryDevice` lists a timer after 2 h when the setting was 2 h as it started, and `aSpanWithNoLimitKeptReadsTheSettingOnEachCheck` reads the setting on each check for a span with no limit kept.
 
 **Not:** A shorter fixed value: it asks about a first span that was only long.
 
-**Since:** 2026-11-27 · owner · agreed rewording
+**Since:** 2026-11-29 · owner · agreed rewording
 
 ## 11. Labels
 
@@ -3114,7 +3116,7 @@ Not checked: a phone, and Android 11.
 - R96 · Reminders on an "n a day" habit: `PlannerCasesTest` fires each occurrence at its block's start and an unblocked one at the anchor.
 - R97 · Activities: `TimeCasesTest.activitiesKeepTheirOrderAndTheirColumnsStayTheirs` makes and orders activities, `reorderingAnActivityMovesItBetweenItsNewNeighbours` moves one to a fractional key between two others, and `PlannerTest.habitsInABlockFollowTheirManualOrderThenTheirId` orders a block's habits by `sort_order`, then id.
 - R98 · One span table, several timers: The 9 cases of `decisions/cases/07-timelog.jsonl` pass (`TimeCasesTest`), two of them as later rulings changed them: `chronicle-activity-delete-refused` as R104, and `chronicle-activity-and-category-totals` without its category half (R117).
-- R99 · Span field groups: `TimeCasesTest.aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each) pass.
+- R99 · Span field groups: `TimeCasesTest.aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each, the start's limit kept through its edit) pass.
 - R100 · A span's end is checked where it is written: `TimeCasesTest.tendrilExactlyOneOwner_aSpanHasOneOwnerOfAKindThatIsTimed` refuses an end before the start locally, and `aMergedSpanEndingBeforeItStartsCountsAsNothing` counts a span merged to end before its start as nothing.
 - R101 · Day totals: `TimeTotalsTest` and `TimeCasesTest` pass, among them `TimeTotalsTest.aDaysAmountsAddToTheUnionOfItsSpans` and `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal`, which reads one day's spans and amounts through the total, a week goal and a chart on a peer.
 - R102 · Time is an activity's: spans and amounts: `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal` adds amounts on two picked days that a peer reads in each day's total, a week goal and a chart; `anAmountGivenNoDayCountsOnTodaysPersonalDay`, `onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce` and `aDeletedAmountOrOneOnATrashedActivityDoesNotCount` pass; and `HabitCasesTest.noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs` refuses HOURS on a new tracker, a habit's tracker and an update, and trashes and restores a version 27 HOURS tracker.
@@ -3122,8 +3124,8 @@ Not checked: a phone, and Android 11.
 - R104 · Deleting an activity: `VocabularyTest` and `TimeCasesTest` delete, restore and purge an activity with a running timer.
 - R105 · What ends a running timer: `TimeCasesTest` and `RowTasksTest` run each event with a timer running, locally and through an import.
 - R106 · A timer past its limit asks: A span past its own limit is listed by `runningLong`, and each answer ends or keeps it as its words say (`TimeCasesTest`).
-- R107 · An item's usual length: In `TimeCasesTest`, an item with ended spans of 45, 45, 50 and 600 minutes, one of 30 seconds and a deleted one starts a timer whose limit is 142.5 minutes; a paced run of 25 minutes gets 75 minutes; a span imported on a second device keeps the limit it started with, though that device holds other spans of the item; changing `long_run_hours` leaves a running span's limit as it was.
-- R108 · The limit before 3 spans: In `TimeCasesTest`, a new activity's first timer is listed by `runningLong` after 12 h, and after 2 h when the setting was 2 h as it started; a habit with `duration_min` 20 is listed after 60 minutes, and one with 0 after the setting's limit; a one-off task timed 3 times takes R107's limit on its fourth.
+- R107 · An item's usual length: In `TimeCasesTest`, `aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans` gives an item with ended spans of 45, 45, 50 and 600 minutes, one of 30 seconds and a deleted one a timer whose limit is 142.5 minutes; `aPacedRunTakesThreeTimesItsLength` gives a paced run of 25 minutes 75 minutes; `aSpanKeepsTheLimitItStartedWithOnEveryDevice` keeps the limit on a second device that holds other spans of the item, and keeps a running span's limit when `long_run_hours` changes; `onlyTheLastTenCountedSpansByStartSetTheUsualLength` and `TimerLimitTest` pass.
+- R108 · The limit before 3 spans: In `TimeCasesTest`, `beforeThreeSpansATimerTakesThreeTimesAHabitsLengthOrTheSetting` lists a habit with `duration_min` 20 after 60 minutes, and gives one with none and a new activity's first timer 12 h; a one-off task timed 3 times takes R107's limit on its fourth. `SettingsCasesTest.theLongTimerLimitIsOneSettingForEveryDevice` lists a timer after 2 h when the setting was 2 h as it started, and `aSpanWithNoLimitKeptReadsTheSettingOnEachCheck` reads the setting on each check for a span with no limit kept.
 - R109 · One label vocabulary: The 10 cases of `decisions/cases/08-tagging.jsonl` pass: six in `LabelCasesTest`, `chronicle-applies-to-scope` as R110 changed it (`anyLabelGoesOnAnyElementAndEveryLiveLabelIsOffered`), and the page cases (`tendril-page-many-labels`, `tendril-page-delete-no-orphans`, the members half of `tendril-database-doorway`) in `PageCasesTest`.
 - R110 · Labels are global: `LabelCasesTest.anyLabelGoesOnAnyElementAndEveryLiveLabelIsOffered` passes.
 - R111 · How many labels each element carries: `LabelCasesTest` (one label on a habit, activity, task, event, standalone reminder, tracker and checklist, a second replacing the first; `aStandaloneReminderCarriesOneLabelAndASecondReplacesTheFirst_SPEC_R111`), `PageCasesTest` (many on a page) and `DatabaseCasesTest` (the doorway) pass.

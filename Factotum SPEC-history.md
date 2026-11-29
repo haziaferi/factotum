@@ -433,3 +433,7 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-29 · R101 · changed · Evidence, Acceptance: a day's amounts in its total, a goal and a chart; built · builder
 - 2026-11-29 · R18 · changed · `time_amount` among the synced tables (R102) · builder
 - 2026-11-29 · R102 · changed · HOURS leaves the tracker units; an old HOURS tracker is not migrated; Not: the CUSTOM rewrite · owner
+- 2026-11-29 · R99 · changed · the start group holds the limit too (`run_limit`, Schema 29) · builder
+- 2026-11-29 · R106 · changed · Evidence: runningLong and stopAtLimit read the span's own limit; built · builder
+- 2026-11-29 · R107 · changed · Evidence, Acceptance: built; `run_limit` in the start group; tests named · builder
+- 2026-11-29 · R108 · changed · Evidence, Acceptance: built; the setting as the timer starts; tests named · builder

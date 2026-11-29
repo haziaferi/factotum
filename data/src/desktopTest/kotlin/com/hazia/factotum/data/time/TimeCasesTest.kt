@@ -2,6 +2,7 @@ package com.hazia.factotum.data.time
 
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
+import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.time.GoalPeriod
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
@@ -31,6 +32,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.hours
 
 /** ADR 07's cases (`decisions/cases/07-timelog.jsonl`) and the owner's 2026-10-02 answers, on the real database. */
 class TimeCasesTest {
@@ -356,6 +358,8 @@ class TimeCasesTest {
                 val s = runBlocking { device.db.timeDao().spans(listOf(span)) }.single()
                 assertEquals(listOf("2026-10-05T19:30", "2026-10-05T22:00", "2026-10-05T21:00", "chapter 3"), listOf(s.startedAt, s.endedAt, s.keptAt, s.comment), device.name)
                 assertTrue(s.deletedAt != null, device.name)
+                // The limit rides in the start group, and A's edit of the start kept it (SPEC:R107).
+                assertEquals(12 * 3600L, s.runLimit, device.name)
             }
         } finally {
             w.close()
@@ -625,6 +629,132 @@ class TimeCasesTest {
         runBlocking { activities.delete(reading) }
         runBlocking { activities.purge(reading) }
         assertEquals(emptyList(), runBlocking { db.timeDao().allAmounts() })
+    }
+
+    private fun limitOf(span: String) = runBlocking { db.timeDao().spans(listOf(span)) }.single().runLimit
+
+    /** SPEC:R107: 3x the median of the item's counted spans, worked out as its timer starts. */
+    @Test
+    fun aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans() {
+        val reading = runBlocking { activities.create("Reading") }
+        runBlocking {
+            time.logManual(reading, at(1, 9), at(1, 9, 45))
+            time.logManual(reading, at(2, 9), at(2, 9, 45))
+            time.logManual(reading, at(3, 9), at(3, 9, 50))
+            time.logManual(reading, at(4, 8), at(4, 18)) // forgotten, 600 minutes
+            time.logManual(reading, at(4, 19), LocalDateTime(2026, 10, 4, 19, 0, 30)) // an accidental start
+            time.delete(time.logManual(reading, at(4, 20), at(4, 20, 20)))
+        }
+
+        val span = runBlocking { time.start(reading, at(5, 9)) }
+
+        // The middle two of 45, 45, 50 and 600 are 45 and 50: 47.5 minutes, so 142.5.
+        assertEquals(8550L, limitOf(span))
+        assertEquals(emptyList(), runBlocking { time.runningLong(at(5, 11, 22)) })
+        assertEquals(listOf(span), runBlocking { time.runningLong(at(5, 11, 23)) }.map { it.id })
+        runBlocking { time.stopAtLimit(span) }
+        assertEquals(LocalDateTime(2026, 10, 5, 11, 22, 30), runBlocking { time.spansOn(monday, reading) }.single { it.id == span }.end)
+    }
+
+    /** SPEC:R107: only the last 10 counted spans by start count, whatever order they were logged in. */
+    @Test
+    fun onlyTheLastTenCountedSpansByStartSetTheUsualLength() {
+        val reading = runBlocking { activities.create("Reading") }
+        // The ten latest first, then eleven earlier and far longer ones, which would move the median to 600 minutes.
+        runBlocking {
+            for (d in 15..24) time.logManual(reading, at(d, 9), at(d, 9, 30))
+            for (d in 1..11) time.logManual(reading, at(d, 8), at(d, 18))
+        }
+
+        assertEquals(90 * 60L, limitOf(runBlocking { time.start(reading, at(25, 9)) }))
+    }
+
+    /** SPEC:R107: a paced run whose length reads takes 3x it; one that does not falls through to the item's usual length. */
+    @Test
+    fun aPacedRunTakesThreeTimesItsLength() {
+        val reading = runBlocking { activities.create("Reading") }
+        runBlocking { for (d in 1..3) time.logManual(reading, at(d, 9), at(d, 9, 10)) }
+
+        assertEquals(75 * 60L, limitOf(runBlocking { time.start(reading, at(5, 9), plannedRun = "1;1500;4;1,1,1,1") }))
+        assertEquals(30 * 60L, limitOf(runBlocking { time.start(reading, at(5, 10), plannedRun = "a run this version cannot read") }))
+    }
+
+    /**
+     * SPEC:R107: the limit is kept on the span, so a device holding other spans of its item asks at the
+     * same moment; and a change to `long_run_hours` leaves a running span's limit as it was (SPEC:R108).
+     */
+    @Test
+    fun aSpanKeepsTheLimitItStartedWithOnEveryDevice() {
+        val w = World(tmp.root, 11)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            val reading = runBlocking { a.activities.create("Reading") }
+            val chess = runBlocking { a.activities.create("Chess") }
+            w.settle(listOf(a, b))
+
+            // B logs three hours A has not seen; A starts from its own three 10-minute spans.
+            runBlocking { for (d in 1..3) b.time.logManual(reading, at(d, 20), at(d, 21)) }
+            runBlocking { for (d in 1..3) a.time.logManual(reading, at(d, 9), at(d, 9, 10)) }
+            val span = runBlocking { a.time.start(reading, at(5, 9)) }
+            runBlocking { a.settings.set(Settings.LONG_RUN, 2.hours) }
+            val first = runBlocking { a.time.start(chess, at(5, 9)) }
+            runBlocking { a.settings.set(Settings.LONG_RUN, 5.hours) }
+            w.settle(listOf(a, b))
+
+            for (d in listOf(a, b)) {
+                assertEquals(listOf(30 * 60L, 2 * 3600L), runBlocking { d.db.timeDao().spans(listOf(span, first)) }.sortedBy { it.id != span }.map { it.runLimit }, d.name)
+                assertEquals(emptyList(), runBlocking { d.time.runningLong(at(5, 9, 30)) }, d.name)
+                assertEquals(listOf(span), runBlocking { d.time.runningLong(at(5, 9, 31)) }.map { it.id }, d.name)
+                assertEquals(listOf(span, first), runBlocking { d.time.runningLong(at(5, 11, 1)) }.map { it.id }.sortedBy { it != span }, d.name)
+            }
+        } finally {
+            w.close()
+        }
+    }
+
+    /**
+     * SPEC:R108: before 3 counted spans, 3x a habit's length, else the setting: a habit of 20 minutes
+     * is asked about after an hour, one with no length and a new activity after 12 h, and a one-off
+     * task timed three times takes its usual length on the fourth.
+     */
+    @Test
+    fun beforeThreeSpansATimerTakesThreeTimesAHabitsLengthOrTheSetting() {
+        val stretch = runBlocking { habits.create("stretch", monday, durationMin = 20) }
+        val walk = runBlocking { habits.create("walk", monday) }
+        val chess = runBlocking { activities.create("Chess") }
+        assertEquals(3600L, limitOf(runBlocking { time.start(stretch, at(5, 7)) }))
+        assertEquals(12 * 3600L, limitOf(runBlocking { time.start(walk, at(5, 7)) }))
+        assertEquals(12 * 3600L, limitOf(runBlocking { time.start(chess, at(5, 7)) }))
+        assertEquals(emptyList(), runBlocking { time.runningLong(at(5, 8)) }.map { it.itemId })
+        assertEquals(listOf(stretch), runBlocking { time.runningLong(at(5, 8, 1)) }.map { it.itemId })
+
+        val report = task()
+        for (d in 1..3) {
+            val timed = runBlocking { time.start(report, at(d, 9)) }
+            assertEquals(12 * 3600L, limitOf(timed))
+            runBlocking { time.stop(timed, at(d, 9, 20)) }
+        }
+        assertEquals(3600L, limitOf(runBlocking { time.start(report, at(4, 9)) }))
+    }
+
+    /** SPEC:R108: a span with no limit kept, as a version before R107 wrote it, reads the setting on each check. */
+    @Test
+    fun aSpanWithNoLimitKeptReadsTheSettingOnEachCheck() {
+        val reading = runBlocking { activities.create("Reading") }
+        val span = runBlocking { time.start(reading, at(5, 9)) }
+        val row = runBlocking { db.timeDao().spans(listOf(span)) }.single().toRow()
+        val old = row.copy(groups = row.groups + (START to row.groups.getValue(START).let { it.copy(values = it.values - "run_limit") }))
+        assertNull(old.toSpanEntity().runLimit)
+        runBlocking { db.useWriterConnection { it.execSQL("UPDATE time_span SET run_limit = NULL WHERE id = '$span'") } }
+
+        var n = 0
+        val writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 1_000 } })
+        fun readingWith(limit: kotlin.time.Duration) = TimeRepository(db, writes, { "x-${n++}" }, FixedSettings(limit = limit))
+        assertEquals(listOf(span), runBlocking { readingWith(2.hours).runningLong(at(5, 11, 1)) }.map { it.id })
+        assertEquals(emptyList(), runBlocking { readingWith(3.hours).runningLong(at(5, 11, 1)) })
+        runBlocking { readingWith(2.hours).stopAtLimit(span) }
+        assertEquals(at(5, 11), runBlocking { time.spansOn(monday) }.single().end)
     }
 
     private fun refused(sql: String) {

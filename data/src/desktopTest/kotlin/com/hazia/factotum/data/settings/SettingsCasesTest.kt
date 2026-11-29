@@ -169,11 +169,12 @@ class SettingsCasesTest {
         assertEquals(3_600L, runBlocking { b.time.total(listOf(monday), later) })
     }
 
+    /** SPEC:R108: a new item's timer takes the setting as it reads when the timer starts, and keeps it on every device. */
     @Test
     fun theLongTimerLimitIsOneSettingForEveryDevice() = World(tmp.root, 12).with { a, b, _ ->
         val reading = runBlocking { a.activities.create("Reading") }
-        val span = runBlocking { a.time.start(reading, LocalDateTime(2026, 10, 5, 8, 0)) }
         runBlocking { a.settings.set(Settings.LONG_RUN, 2.hours) }
+        val span = runBlocking { a.time.start(reading, LocalDateTime(2026, 10, 5, 8, 0)) }
         settle(listOf(a, b))
 
         assertEquals(listOf(span), runBlocking { b.time.runningLong(LocalDateTime(2026, 10, 5, 10, 1)) }.map { it.id })

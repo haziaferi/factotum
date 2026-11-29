@@ -39,6 +39,7 @@ PLANNER = "core/src/commonMain/kotlin/com/hazia/factotum/core/plan/Planner.kt"
 DATABASE = "data/src/commonMain/kotlin/com/hazia/factotum/data/FactotumDatabase.kt"
 EDITCODEC = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/OccurrenceEditTable.kt"
 TOTALS = "core/src/commonMain/kotlin/com/hazia/factotum/core/time/TimeTotals.kt"
+LIMIT = "core/src/commonMain/kotlin/com/hazia/factotum/core/time/TimerLimit.kt"
 TIMEREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/time/TimeRepository.kt"
 TIMESPAN = "data/src/commonMain/kotlin/com/hazia/factotum/data/time/TimeSpan.kt"
 ACTIVITIES = "data/src/commonMain/kotlin/com/hazia/factotum/data/time/ActivityRepository.kt"
@@ -1151,6 +1152,47 @@ SLICES = {
          {"noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs"}),
         ("an old HOURS tracker cannot be trashed", TRIGGERS, "\n                OR NEW.unit IS (SELECT t.unit FROM tracker t WHERE t.id = NEW.id)", "",
          ":data:desktopTest", {"noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs"}),
+    ],
+    # SPEC:R107, SPEC:R108, 2026-11-29: a timer's limit, worked out as it starts and kept on its span.
+    "r107": [
+        ("the limit is 3x the mean", LIMIT,
+         "val tripled = if (sorted.size % 2 == 1) sorted[mid] * LIMIT_FACTOR else (sorted[mid - 1] + sorted[mid]) * LIMIT_FACTOR / 2",
+         "val tripled = counted.sum() * LIMIT_FACTOR / counted.size", ":data:desktopTest", {"aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans"}),
+        ("an even count takes the upper middle", LIMIT, "(sorted[mid - 1] + sorted[mid]) * LIMIT_FACTOR / 2", "sorted[mid] * LIMIT_FACTOR",
+         ":core:desktopTest", {"theLimitIsThreeTimesTheMedianOnceThereAreThreeCountedSpans"}),
+        ("the limit is twice the length", LIMIT, "const val LIMIT_FACTOR = 3", "const val LIMIT_FACTOR = 2",
+         ":data:desktopTest", {"aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans", "aPacedRunTakesThreeTimesItsLength",
+                               "beforeThreeSpansATimerTakesThreeTimesAHabitsLengthOrTheSetting"}),
+        ("two spans make a usual length", LIMIT, "if (counted.size >= SPANS_FOR_USUAL_LENGTH) {", "if (counted.size >= 2) {",
+         ":data:desktopTest", {"beforeThreeSpansATimerTakesThreeTimesAHabitsLengthOrTheSetting"}),
+        ("a paced run is ignored", LIMIT, "    pacedRunLength(pacedRun)?.let { return it * LIMIT_FACTOR }\n", "",
+         ":core:desktopTest", {"aPacedRunComesFirstAndOneThatDoesNotReadFallsThrough"}),
+        ("a paced run's first field is its length", LIMIT, "text?.split(';')?.getOrNull(1)", "text?.split(';')?.getOrNull(0)",
+         ":core:desktopTest", {"aPacedRunsLengthIsItsTextsSecondFieldAndTextThatDoesNotReadGivesNone"}),
+        ("a habit's length is ignored", LIMIT, "    if (habitMinutes > 0) return (habitMinutes * LIMIT_FACTOR).minutes\n", "",
+         ":core:desktopTest", {"beforeThreeSpansAHabitsLengthThenTheSetting"}),
+        ("the repository drops the paced run", TIMEREPO, "timerLimit(plannedRun, counted,", "timerLimit(null, counted,",
+         ":data:desktopTest", {"aPacedRunTakesThreeTimesItsLength"}),
+        ("the repository drops the habit's length", TIMEREPO, "owner.durationMin ?: 0, personal.longRun())", "0, personal.longRun())",
+         ":data:desktopTest", {"beforeThreeSpansATimerTakesThreeTimesAHabitsLengthOrTheSetting"}),
+        ("a span under a minute counts", TIMEREPO, "SHORTEST_COUNTED.inWholeSeconds, USUAL_LENGTH_SPANS)", "0L, USUAL_LENGTH_SPANS)",
+         ":data:desktopTest", {"aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans"}),
+        ("every counted span counts", TIMEREPO, "SHORTEST_COUNTED.inWholeSeconds, USUAL_LENGTH_SPANS)", "SHORTEST_COUNTED.inWholeSeconds, 1000)",
+         ":data:desktopTest", {"onlyTheLastTenCountedSpansByStartSetTheUsualLength"}),
+        ("a deleted span counts", TIMESPAN, "WHERE item_id = :itemId AND deleted_at IS NULL AND ended_at IS NOT NULL ",
+         "WHERE item_id = :itemId AND ended_at IS NOT NULL ", ":data:desktopTest", {"aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans"}),
+        ("the first ten spans count", TIMESPAN, "ORDER BY started_at DESC, id DESC LIMIT :count", "ORDER BY started_at, id LIMIT :count",
+         ":data:desktopTest", {"onlyTheLastTenCountedSpansByStartSetTheUsualLength"}),
+        ("the limit is the setting on each check", TIMEREPO, "now, it.limit(setting)) }", "now, setting) }",
+         ":data:desktopTest", {"aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans", "aSpanKeepsTheLimitItStartedWithOnEveryDevice"}),
+        ("ending at the limit reads the setting", TIMEREPO, "limitOf(span.toTracked(), span.limit(personal.longRun()))",
+         "limitOf(span.toTracked(), personal.longRun())", ":data:desktopTest", {"aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans"}),
+        ("a span with no limit is never asked about", TIMEREPO, "runLimit?.seconds ?: setting", "runLimit?.seconds ?: Duration.INFINITE",
+         ":data:desktopTest", {"aSpanWithNoLimitKeptReadsTheSettingOnEachCheck"}),
+        ("an old line without a limit is refused", TIMESPAN, 'runLimit = start.values["run_limit"] as Long?',
+         'runLimit = start.values.getValue("run_limit") as Long?', ":data:desktopTest", {"aSpanWithNoLimitKeptReadsTheSettingOnEachCheck"}),
+        ("the limit does not travel", TIMESPAN, '"planned_run" to plannedRun, "run_limit" to runLimit)', '"planned_run" to plannedRun)',
+         ":data:desktopTest", {"aSpanKeepsTheLimitItStartedWithOnEveryDevice", "eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives"}),
     ],
     # SPEC:R37, 2026-11-25: a cloned id is owed a new one, held in the database until another id runs.
     "r37": [

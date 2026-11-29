@@ -5,7 +5,11 @@ import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.core.habit.dayOf
 import com.hazia.factotum.core.time.Amount
+import com.hazia.factotum.core.time.SHORTEST_COUNTED
+import com.hazia.factotum.core.time.USUAL_LENGTH_SPANS
 import com.hazia.factotum.core.time.runsLong
+import com.hazia.factotum.core.time.secondsBetween
+import com.hazia.factotum.core.time.timerLimit
 import com.hazia.factotum.core.time.totalOf
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
@@ -25,6 +29,7 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** One span as read back: [end] is null while it runs; [keptAt] is when a long run was last kept going. */
 data class TrackedSpan(
@@ -77,10 +82,13 @@ internal class TimeRepository(
         endRunning(store, listOf(spanId), at, clock.tick())
     }
 
-    /** "End it at the limit": [spanId] ends the long-run limit after it started, or after it was last kept (owner, 2026-10-02). */
+    /**
+     * "End it at the limit": [spanId] ends its own limit after it started, or after it was last kept
+     * (owner, 2026-10-02; SPEC:R106).
+     */
     suspend fun stopAtLimit(spanId: String) {
-        val span = requireNotNull(dao.spans(listOf(spanId)).singleOrNull()) { "no span $spanId" }.toTracked()
-        stop(spanId, limitOf(span, personal.longRun()))
+        val span = requireNotNull(dao.spans(listOf(spanId)).singleOrNull()) { "no span $spanId" }
+        stop(spanId, limitOf(span.toTracked(), span.limit(personal.longRun())))
     }
 
     /** "Keep it running": the answer to a long-running timer, asked again a full period later (owner, 2026-10-02). */
@@ -169,10 +177,10 @@ internal class TimeRepository(
     /** The timers running now, on owners not yet finished. */
     suspend fun running(): List<TrackedSpan> = dao.running().map { it.toTracked() }
 
-    /** The running timers to ask about at [now]: past the limit since they started or were last kept. */
+    /** The running timers to ask about at [now]: past their own limit since they started or were last kept (SPEC:R106). */
     suspend fun runningLong(now: LocalDateTime): List<TrackedSpan> {
-        val limit = personal.longRun()
-        return dao.running().filter { runsLong(it.toSpan(), it.keptAt?.let(LocalDateTime::parse), now, limit) }.map { it.toTracked() }
+        val setting = personal.longRun()
+        return dao.running().filter { runsLong(it.toSpan(), it.keptAt?.let(LocalDateTime::parse), now, it.limit(setting)) }.map { it.toTracked() }
     }
 
     /** The spans that count, started on [day] (the personal day), of [itemId] or of everything. */
@@ -200,11 +208,14 @@ internal class TimeRepository(
     private suspend fun add(itemId: String, start: LocalDateTime, end: LocalDateTime?, comment: String?, plannedRun: String?): String {
         val owner = requireNotNull(items.items(listOf(itemId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no item $itemId" }
         require(owner.kind in OWNERS) { "a ${owner.kind} is not timed" }
+        // SPEC:R107, SPEC:R108: worked out once, here, and kept, so every device asks at the same moment.
+        val counted = dao.lastCounted(itemId, SHORTEST_COUNTED.inWholeSeconds, USUAL_LENGTH_SPANS).map { it.toSpan().let { s -> secondsBetween(s.start, requireNotNull(s.end)) } }
+        val limit = timerLimit(plannedRun, counted, owner.durationMin ?: 0, personal.longRun()).inWholeSeconds
         val id = newId()
         writes.write(mapOf(TIME_SPAN to listOf(id))) { store ->
             val s = clock.tick()
             writes.merger.created(store, Row(TIME_SPAN, id, mapOf(
-                START to Group(s, mapOf("item_id" to itemId, "started_at" to seconds(start), "planned_run" to plannedRun)),
+                START to Group(s, mapOf("item_id" to itemId, "started_at" to seconds(start), "planned_run" to plannedRun, "run_limit" to limit)),
                 END to Group(s, mapOf("ended_at" to end?.let(::seconds))),
                 GONE to Group(s, mapOf("deleted_at" to null)),
                 KEPT to Group(s, mapOf("kept_at" to null)),
@@ -221,6 +232,9 @@ private val OWNERS = setOf(ItemKind.TASK, ItemKind.HABIT, ItemKind.ACTIVITY).map
 private fun seconds(t: LocalDateTime) = LocalDateTime(t.date, LocalTime(t.hour, t.minute, t.second)).toString()
 
 private fun Row.value(group: String, field: String) = groups.getValue(group).values[field]
+
+/** The limit kept on the span, or for a span with none, started by a version before SPEC:R107, the [setting] as it reads now (SPEC:R108). */
+private fun TimeSpanEntity.limit(setting: Duration): Duration = runLimit?.seconds ?: setting
 
 /** When a long run reaches its [limit]: that long after it started, or after it was last kept. */
 internal fun limitOf(span: TrackedSpan, limit: Duration): LocalDateTime =
