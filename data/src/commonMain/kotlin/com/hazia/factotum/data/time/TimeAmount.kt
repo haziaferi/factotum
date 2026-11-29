@@ -15,6 +15,9 @@ import kotlinx.datetime.LocalDate
 
 internal const val TIME_AMOUNT = "time_amount"
 
+/** The longest amount: it counts on one personal day, which an amount cannot outlast. */
+internal const val DAY_SECONDS = 24 * 60 * 60L
+
 /** An amount's group written once: its activity, its day and how long. Its deletion is [GONE], written apart. */
 internal const val AMOUNT = "amount"
 

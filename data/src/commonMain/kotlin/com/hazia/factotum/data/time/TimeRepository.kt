@@ -124,10 +124,12 @@ internal class TimeRepository(
 
     /**
      * Adds [seconds] of untimed time to activity [itemId] on [day], or on today's personal day when
-     * none is picked ("+1 h 45", SPEC:R102). Kept to the second, as spans are.
+     * none is picked ("+1 h 45", SPEC:R102). Kept to the second, as spans are, and no longer than
+     * the one day it counts on.
      */
     suspend fun addAmount(itemId: String, seconds: Long, day: LocalDate? = null): String {
         require(seconds > 0) { "an amount is more than nothing: $seconds s" }
+        require(seconds <= DAY_SECONDS) { "an amount counts on one day, so it is at most 24 h: $seconds s" }
         val owner = requireNotNull(items.items(listOf(itemId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no item $itemId" }
         require(owner.kind == ItemKind.ACTIVITY.name) { "time is an activity's: a ${owner.kind} holds no amount" }
         val on = day ?: dayOf(now(), personal.dayStart())

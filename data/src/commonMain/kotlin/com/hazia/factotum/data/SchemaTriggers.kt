@@ -14,6 +14,7 @@ import com.hazia.factotum.data.tracker.GOAL
 import com.hazia.factotum.data.tracker.TRACKER
 import com.hazia.factotum.data.tracker.TRACKER_READING
 import com.hazia.factotum.data.tracker.TRACKER_UNITS
+import com.hazia.factotum.data.time.DAY_SECONDS
 import com.hazia.factotum.data.time.TIME_AMOUNT
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.page.BLOCK
@@ -172,10 +173,11 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
 
     /**
      * SPEC:R102: an amount is an activity's (an owner not yet arrived passes, as for a span), more than
-     * nothing, on a well-formed day; all in the group written once, so no rule spans two groups.
+     * nothing and at most the one day it counts on, on a well-formed day; all in the group written
+     * once, so no rule spans two groups.
      */
     private val amountRules = "COALESCE((SELECT kind FROM item WHERE id = NEW.item_id) = 'ACTIVITY', 1) " +
-        "AND COALESCE(typeof(NEW.seconds) = 'integer' AND NEW.seconds > 0 AND NEW.day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]', 0)"
+        "AND COALESCE(typeof(NEW.seconds) = 'integer' AND NEW.seconds <= $DAY_SECONDS AND NEW.seconds > 0 AND NEW.day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]', 0)"
 
     /**
      * ADR 05: a check-in says something, on its scales: a whole mood 1 to 5, energy and

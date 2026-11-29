@@ -262,6 +262,8 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Activity | An item of kind ACTIVITY that holds tracked time (R97) |
 | Span | One timed interval on a task, habit or activity, a `time_span` row |
 | Amount | Untimed time added to an activity on a picked day (R102) |
+| Counted span | One of an item's last 10 spans by start that has ended, is not deleted and lasts at least a minute (R107) |
+| Usual length | The median length of an item's counted spans, once it has 3 (R107) |
 | Time block | A part of the day a habit can sit in, a `habit_block` row (R89) |
 | Block | A part of a page: a paragraph, heading, image and so on, a `block` row |
 | Doorway label | The label whose pages a database counts as rows (R156) |
@@ -1445,11 +1447,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a unit only on a number tracker | trigger |
 | a CHOICE tracker has no default | trigger |
 
-**Evidence:** `TrackerRepository.kt:21` (`TrackerType`: NUMBER, BOOLEAN, RATING, CHOICE); `com.hazia.factotum.data.tracker`; the triggers are in `SchemaTriggers.kt`.
+**Evidence:** `TrackerRepository.kt:25` (`TrackerType`: NUMBER, BOOLEAN, RATING, CHOICE); `com.hazia.factotum.data.tracker`; the triggers are in `SchemaTriggers.kt`. The units are Chronicle's without HOURS (`TRACKER_UNITS`, R102).
 
 **Acceptance:** `HabitCasesTest.trackerAndReadingRulesHold` refuses a row breaking each rule: a reading with two values or none, a rating of 0 or 6 on a reading or a default, a unit on a yes/no or rating tracker, and a default of any kind on a CHOICE tracker.
 
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-11-29 · builder · migrated
 
 ### D-R203 · A choice tracker's choices
 
@@ -1729,7 +1731,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** An activity holds spans and untimed amounts ("+1 h 45", on a picked day, today by default). Time is always an activity's, so there is no Duration tracker, and a tracker's typed unit is never time.
 
-**Evidence:** Decision 19 T3b.5e (owner, 2026-10-16). Amounts are rows of the synced `time_amount` table (Schema 28, `TimeAmount.kt`): an activity, a personal day and whole seconds, written once in one group, with the deletion in a group apart. `TimeRepository.addAmount` takes today's personal day when none is picked and refuses an owner that is not a live activity; the triggers refuse an amount that is not an activity's, of nothing or part of a second, or changed once written. An amount on a deleted activity does not count and comes back with its restore, as R104's delete leaves it as it is; Delete forever takes it by the foreign key. `HOURS` has left Chronicle's unit list (`TRACKER_UNITS`, `TrackerDao.kt:23`): `TrackerRepository` refuses a time unit on a new tracker, a habit's included, and the tracker rules refuse one unless the row already holds it, so a HOURS tracker a database held before is not migrated and can still be trashed and restored (owner, 2026-11-29). No database holds one: neither shell writes trackers, and R198 imports no source data. Built 2026-11-29.
+**Evidence:** Decision 19 T3b.5e (owner, 2026-10-16). Amounts are rows of the synced `time_amount` table (Schema 28, `TimeAmount.kt`): an activity, a personal day and whole seconds, written once in one group, with the deletion in a group apart. `TimeRepository.addAmount` takes today's personal day when none is picked and refuses an owner that is not a live activity; the triggers refuse an amount that is not an activity's, of nothing, part of a second or longer than a day (at most 24 h, `DAY_SECONDS`; owner, 2026-11-29), or changed once written. An amount on a deleted activity does not count and comes back with its restore, as R104's delete leaves it as it is; Delete forever takes it by the foreign key. `HOURS` has left Chronicle's unit list (`TRACKER_UNITS`, `TrackerDao.kt:23`): `TrackerRepository` refuses a time unit on a new tracker, a habit's included, and the tracker rules refuse one unless the row already holds it, so a HOURS tracker a database held before is not migrated and can still be trashed and restored (owner, 2026-11-29). No database holds one: neither shell writes trackers, and R198 imports no source data. Built 2026-11-29.
 
 **Acceptance:** `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal` adds amounts on two picked days that a peer reads in each day's total, a week goal and a chart; `anAmountGivenNoDayCountsOnTodaysPersonalDay`, `onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce` and `aDeletedAmountOrOneOnATrashedActivityDoesNotCount` pass; and `HabitCasesTest.noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs` refuses HOURS on a new tracker, a habit's tracker and an update, and trashes and restores a version 27 HOURS tracker.
 
@@ -1783,7 +1785,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A span running past its limit, since it started or since the person last kept it, asks the person to keep it, end it at a time they pick, or end it at the limit, and counts as running until answered. The ask is made on Today the next time the app opens. The limit is the span's own, set when its timer starts (R107, R108).
 
-**Evidence:** Owner's answers 2026-10-02; decision 19 T3b.3 (owner, 2026-10-16). `TimeRepository.runningLong` and `stopAtLimit` (`TimeRepository.kt:181`, `:89`) read each span's own `run_limit`, and the PERSONAL setting only for a span with none (R108); built 2026-11-29.
+**Evidence:** Owner's answers 2026-10-02; decision 19 T3b.3 (owner, 2026-10-16). `TimeRepository.runningLong` and `stopAtLimit` (`TimeRepository.kt:183`, `:89`) read each span's own `run_limit`, and the PERSONAL setting only for a span with none (R108); built 2026-11-29.
 
 **Acceptance:** A span past its own limit is listed by `runningLong`, and each answer ends or keeps it as its words say (`TimeCasesTest`).
 
@@ -1805,7 +1807,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | on an item with 3 counted spans or more | 3x the usual length |
 | otherwise | R108 |
 
-**Evidence:** `TimeRepository.kt:229`: timers run on tasks, habits and activities. `TimeRepository.add` (`TimeRepository.kt:208`) works the limit out for every span it writes, a span entered by hand too, since an edit can set one running again, and keeps it as `run_limit`, in whole seconds, in the span's start group (Schema 29; R99 settles the group). `TimeDao.lastCounted` (`TimeSpan.kt:138`) picks the counted spans, and `timerLimit` (`TimerLimit.kt:38`) takes the first row that applies, tripling an even count's middle two before halving them, so the limit is at most half a second short. `planned_run` holds Chronicle's `RunStamp` text, whose second field is the run's length in seconds; text it does not read gives none (`pacedRunLength`, `TimerLimit.kt:30`, after Chronicle's `RunStamp.kt:25`, which is not in this repository). Decision 19 T3b.3 scored the limit with a placeholder usual length of 45 minutes. Chronicle and Tendril compute no usual length, and no session data from either app is in the project. Built 2026-11-29. Not checked: the formula is not tried against real spans.
+**Evidence:** `TimeRepository.kt:231`: timers run on tasks, habits and activities. `TimeRepository.add` (`TimeRepository.kt:210`) works the limit out for every span it writes, a span entered by hand too, since an edit can set one running again, and keeps it as `run_limit`, in whole seconds, in the span's start group (Schema 29; R99 settles the group). `TimeDao.lastCounted` (`TimeSpan.kt:138`) picks the counted spans, and `timerLimit` (`TimerLimit.kt:38`) takes the first row that applies, tripling an even count's middle two before halving them, so the limit is at most half a second short. `planned_run` holds Chronicle's `RunStamp` text, whose second field is the run's length in seconds; text it does not read gives none (`pacedRunLength`, `TimerLimit.kt:30`, after Chronicle's `RunStamp.kt:25`, which is not in this repository). Decision 19 T3b.3 scored the limit with a placeholder usual length of 45 minutes. Chronicle and Tendril compute no usual length, and no session data from either app is in the project. Built 2026-11-29. Not checked: the formula is not tried against real spans.
 
 **Acceptance:** In `TimeCasesTest`, `aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans` gives an item with ended spans of 45, 45, 50 and 600 minutes, one of 30 seconds and a deleted one a timer whose limit is 142.5 minutes; `aPacedRunTakesThreeTimesItsLength` gives a paced run of 25 minutes 75 minutes; `aSpanKeepsTheLimitItStartedWithOnEveryDevice` keeps the limit on a second device that holds other spans of the item, and keeps a running span's limit when `long_run_hours` changes; `onlyTheLastTenCountedSpansByStartSetTheUsualLength` and `TimerLimitTest` pass.
 
@@ -2021,11 +2023,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** A change imported from another device then applies at once, and no repository can be built that ignores them.
 
-**Evidence:** `TimeRepository.kt:52` takes both through `PersonalSettings`. `LedgerRepository.kt:40` and `RegulationRepository.kt:40` take the concrete `SettingsRepository`, also required; no test checks the constructors.
+**Evidence:** `TimeRepository.kt:63` takes both through `PersonalSettings`. `LedgerRepository.kt:40` and `RegulationRepository.kt:40` take the concrete `SettingsRepository`, also required; no test checks the constructors.
 
 **Acceptance:** `SettingsCasesTest.theDayStartSetOnOneDeviceDecidesTheDayOnAnotherAtOnce` passes, and every repository that reads the day boundary takes it through a required parameter.
 
-**Since:** 2026-11-27 · builder
+**Since:** 2026-11-29 · builder
 
 ### D-R123 · The settings part of a backup
 

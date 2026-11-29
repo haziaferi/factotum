@@ -437,3 +437,10 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-29 · R106 · changed · Evidence: runningLong and stopAtLimit read the span's own limit; built · builder
 - 2026-11-29 · R107 · changed · Evidence, Acceptance: built; `run_limit` in the start group; tests named · builder
 - 2026-11-29 · R108 · changed · Evidence, Acceptance: built; the setting as the timer starts; tests named · builder
+- 2026-11-29 · R102 · changed · an amount is at most 24 h, refused where written and by the triggers · builder
+- 2026-11-29 · R79 · changed · Evidence: `TrackerType` at `TrackerRepository.kt:25`; units without HOURS (R102) · builder
+- 2026-11-29 · R122 · changed · Evidence: `TimeRepository.kt:63` after R102 and R107 · builder
+- 2026-11-29 · R106 · changed · Evidence: `TimeRepository.kt:183` after the amount guard · builder
+- 2026-11-29 · R107 · changed · Evidence: `TimeRepository.kt:210`, `:231` after the amount guard · builder
+- 2026-11-29 · spec · changed · glossary: "Counted span", "Usual length" (R107) · builder
+- 2026-11-29 · R102 · changed · the owner confirms an amount is at most 24 h; R106, R107 citations confirmed · owner

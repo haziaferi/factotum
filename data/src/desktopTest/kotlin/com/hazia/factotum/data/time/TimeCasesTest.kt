@@ -593,10 +593,13 @@ class TimeCasesTest {
         assertFailsWith<IllegalArgumentException> { runBlocking { time.addAmount(stretch, 600, monday) } }
         assertFailsWith<IllegalArgumentException> { runBlocking { time.addAmount(reading, 0, monday) } }
         assertFailsWith<IllegalArgumentException> { runBlocking { time.addAmount(reading, -60, monday) } }
+        // "+100 h" typed for "+1 h 00": no day holds more than 24 h.
+        assertFailsWith<IllegalArgumentException> { runBlocking { time.addAmount(reading, 24 * 3600L + 1, monday) } }
 
         val columns = "(id, item_id, day, seconds, amount_hlc, amount_device, gone_hlc, gone_device)"
         refused("INSERT INTO time_amount $columns VALUES ('x', '$report', '2026-10-05', 600, 1, 'A', 1, 'A')")
         refused("INSERT INTO time_amount $columns VALUES ('x', '$reading', '2026-10-05', 0, 1, 'A', 1, 'A')")
+        refused("INSERT INTO time_amount $columns VALUES ('x', '$reading', '2026-10-05', 86401, 1, 'A', 1, 'A')")
         refused("INSERT INTO time_amount $columns VALUES ('x', '$reading', '2026-10-05', 1.5, 1, 'A', 1, 'A')")
         refused("INSERT INTO time_amount $columns VALUES ('x', '$reading', 'Monday', 600, 1, 'A', 1, 'A')")
         val amount = runBlocking { time.addAmount(reading, 600, monday) }
