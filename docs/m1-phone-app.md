@@ -80,6 +80,18 @@ Not chosen: "3 glasses today · next block 14:00" (2026-10-13). The block start 
 
 Not chosen: the tint alone. It shows at 1.2:1 (light) and 1.8:1 (dark) against the sheet, so understood words were marked by colour alone.
 
+**When sheet: T1.5 + T1.6 in Material 3, owner 2026-11-30.** Mockup `docs/screens/m1/when-m3.html`; behaviour as `docs/screens/t1/when-prototype.html`.
+
+| Part | Ruling |
+|---|---|
+| Layout | the chooser above; the sentence and the "Next: … · last: …" readout pinned at the sheet's foot, with Undo and Redo under the sentence |
+| Sentence | 20 sp; the tappable words in primary text with a 2 dp underline; their hit areas grow with the text and never overlap; it wraps at 200% text |
+| Done | a filled primary button, the only filled one; Cancel is a text button |
+| Choice chips | drawn 32 dp, hit area 48 dp |
+| Time | Android's Material 3 time picker, 24-hour dial (1–12 outer, 13–00 inner) with its keyboard toggle for typed entry. Its inner-ring spacing is measured on the 9 Pro before building on it |
+
+Not chosen: the custom 250 dp dial (2026-10-08). The platform's 24-hour dial has the same two rings at about the same size, so it isn't worth building and keeping a dial of our own. Fixed from the October prototype: text at 4.4 to 4.9:1, sideways scrolling at 200% text, and a Done styled like Cancel.
+
 Not chosen for the header and bar: A, the Hub's tonal circle always on. It is the same shade as the current-tab pill, so the Hub read as the current tab on every screen, and the pill shows at only 1.1:1 against the bar.
 
 ## Process for M1
