@@ -79,6 +79,7 @@ ITEMTABLES = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/ItemTables
 SYNCPASS = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/SyncPass.kt"
 BACKUPRULES = "android/src/main/res/xml/backup_rules.xml"
 EXTRACTRULES = "android/src/main/res/xml/data_extraction_rules.xml"
+MANIFEST = "android/src/main/AndroidManifest.xml"
 WINMAIN = "windows/src/main/kotlin/com/hazia/factotum/windows/Main.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
@@ -1158,10 +1159,30 @@ SLICES = {
         ("the launcher's trailing space is kept", WINMAIN, "?.trimEnd()?.removeSuffix", "?.removeSuffix",
          ":windows:test", {"aQuoteLeftByATrailingBackslashIsDropped"}),
         ("Auto Backup takes the device id", BACKUPRULES, 'path="device-id"', 'path="device_id"',
-         ":data:desktopTest", {"autoBackupLeavesTheDeviceIdOut"}),
+         ":data:desktopTest", {"everyBackupLeavesTheDeviceIdOut"}),
         ("device transfer takes the device id", EXTRACTRULES,
-         '    <device-transfer>\n        <exclude domain="file" path="device-id" />\n    </device-transfer>', "    <device-transfer />",
-         ":data:desktopTest", {"cloudBackupAndDeviceTransferLeaveTheDeviceIdOut"}),
+         '        <exclude domain="file" path="device-id" />\n    </device-transfer>', "    </device-transfer>",
+         ":data:desktopTest", {"everyBackupLeavesTheDeviceIdOut"}),
+    ],
+    # SPEC:R214: Android's own backup is off; each mutant lets one channel take the app's data again.
+    "r214": [
+        ("Android's backup allowed", MANIFEST, 'android:allowBackup="false"', 'android:allowBackup="true"',
+         ":data:desktopTest", {"theManifestTurnsBackupOffAndNamesBothRuleFiles"}),
+        ("Android 11's Auto Backup takes the database", BACKUPRULES, '<exclude domain="database" path="." />', "",
+         ":data:desktopTest", {"everyBackupExcludesEveryDomain"}),
+        ("cloud backup takes the app's root", EXTRACTRULES,
+         '    <cloud-backup>\n        <exclude domain="root" path="." />', "    <cloud-backup>",
+         ":data:desktopTest", {"everyBackupExcludesEveryDomain"}),
+        ("device transfer takes the app's root", EXTRACTRULES,
+         '    <device-transfer>\n        <exclude domain="root" path="." />', "    <device-transfer>",
+         ":data:desktopTest", {"everyBackupExcludesEveryDomain"}),
+        ("device transfer takes the device-protected files", EXTRACTRULES,
+         '        <exclude domain="device_file" path="." />\n        <exclude domain="device_database" path="." />\n        <exclude domain="device_sharedpref" path="." />\n        <exclude domain="file" path="device-id" />\n    </device-transfer>',
+         '        <exclude domain="device_database" path="." />\n        <exclude domain="device_sharedpref" path="." />\n        <exclude domain="file" path="device-id" />\n    </device-transfer>',
+         ":data:desktopTest", {"everyBackupExcludesEveryDomain"}),
+        ("cloud backup includes the files", EXTRACTRULES,
+         '    <cloud-backup>\n', '    <cloud-backup>\n        <include domain="file" path="." />\n',
+         ":data:desktopTest", {"everyBackupExcludesEveryDomain"}),
     ],
 }
 
@@ -1190,10 +1211,22 @@ def stale(slices):
             if open(path, encoding="utf-8").read().count(old) != 1]
 
 
+def unnamed(slices):
+    """Mutants that expect a test no test file declares: a renamed test, whose mutant could then never be killed."""
+    declared = set()
+    for path in glob.glob("**/src/**/*Test*.kt", recursive=True):
+        # \w is Unicode in Python, so a name like chronicleAccentsFolded_perché... is read whole.
+        declared |= set(re.findall(r"fun\s+(?:`([^`]+)`|(\w+))\s*\(", open(path, encoding="utf-8").read()))
+    names = {a or b for a, b in declared}
+    return ["%s | %s: no test named %s" % (key, name, test)
+            for key in slices for name, _, _, _, _, expected in SLICES[key]
+            for test in sorted(expected) if test not in names]
+
+
 def main(slices, only=None):
-    # Every pattern first: a stale one should stop the run before any build, not halfway through.
-    bad = stale(slices)
-    assert not bad, "stale patterns:\n" + "\n".join(bad)
+    # Every pattern and test name first: a stale one should stop the run before any build, not halfway through.
+    bad = stale(slices) + unnamed(slices)
+    assert not bad, "stale mutants:\n" + "\n".join(bad)
     unknown = (only or set()) - {m[0] for key in slices for m in SLICES[key]}
     assert not unknown, "no such mutant in these slices: %s" % unknown
     survivors = []
@@ -1235,8 +1268,8 @@ if __name__ == "__main__":
         del sys.argv[i:i + 2]
     args = [a for a in sys.argv[1:] if a != "--check"]
     if "--check" in sys.argv:
-        # No build: only that every pattern still resolves once. Cheap enough to run after any commit.
-        bad = stale(args or sorted(SLICES))
-        print("\n".join(bad) or "%d mutants: every pattern found once" % sum(len(SLICES[k]) for k in args or SLICES))
+        # No build: only that every pattern still resolves once and every test it expects exists. Cheap enough to run after any commit.
+        bad = stale(args or sorted(SLICES)) + unnamed(args or sorted(SLICES))
+        print("\n".join(bad) or "%d mutants: every pattern found once, every expected test declared" % sum(len(SLICES[k]) for k in args or SLICES))
         sys.exit(1 if bad else 0)
     main(args or sorted(SLICES), only)
