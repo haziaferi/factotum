@@ -43,6 +43,22 @@ For each M1 screen, the T1 to T3 pick is redrawn in Material 3 at 7:1, checked a
 
 Then the screens are built on track A's scaffold, one approved screen at a time.
 
+### Approved layouts
+
+**Header and bar: B, owner 2026-11-30.** Built from T1.1 A′ and R191, in Material 3:
+
+| Part | Ruling |
+|---|---|
+| Header | 64 dp; the title on the left; Search, edit and Settings on the right |
+| Bar | 80 dp; Today · Calendar · Hub · Pages · Check-in |
+| The current tab | the secondary-container pill with a 1.5 dp outline in on-secondary-container (7.2:1), and its label in on-surface at weight 500 |
+| Other tabs | the icon and label in on-surface-variant (8.1:1 light, 9.6:1 dark) |
+| The Hub | a filled 44 dp circle in primary, with the icon in on-primary. It reads as a button, never as the current tab |
+| Primary text in light mode | tone 30 instead of tone 40 (8.9:1 instead of 6.1:1), on every screen |
+| Icons | placeholders until R209 |
+
+Not chosen: A, the Hub's tonal circle always on. It is the same shade as the current-tab pill, so the Hub read as the current tab on every screen, and the pill shows at only 1.1:1 against the bar.
+
 ## Process for M1
 
 - Full rigour, a spec rule plus tests with planted faults (`tools/mutants.py`), for whatever can lose or corrupt data: sync, merging, purging, backup and restore. Screens and minor behaviour get plain tests.
