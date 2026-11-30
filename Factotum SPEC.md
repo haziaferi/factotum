@@ -2814,7 +2814,8 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 |---|---|
 | The bar | Today · Calendar · Hub · Pages · the fifth slot, which is "Check-in" by default and can be pinned to any screen in Edit home, on each device apart, as Edit home is |
 | The Windows rail | the bar's five down the left, with Settings at its foot |
-| The Hub's own symbol | a hexagon with a centre dot, on a tonal circle that is always on |
+| The Hub's own symbol | a hexagon with a centre dot, on a filled 44 dp circle in primary with the icon in on-primary, so it reads as a button and never as the current tab |
+| The current tab | the secondary-container pill with a 1.5 dp outline in on-secondary-container, and its label in on-surface at weight 500 |
 | The Hub sheet | the capture line (T1.3 v4, decision 17), then one column of cards, one per group, each listing its screens; every screen shows above the bar. On Windows it is a panel beside the rail, and hides nothing either |
 | The Hub's Pinned and recent | the person's choice, off by default: a switch in the Hub's ⋯ |
 | A long press on the Hub | goes straight to capture |
@@ -2829,8 +2830,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 - Routines in the fifth slot: drawn by the 2026-10-06 re-score; the owner made Check-in the default on 2026-10-07.
 - An App card on the Hub: its screens moved behind the Settings glyph (2026-10-08).
 - P7's module grid as a tab: 59 more steps a week than the bar it was scored against, and 7 screens within two taps (decision 15).
+- The Hub on a tonal circle that is always on: in Material 3 it is the current tab's own pill, so the Hub read as the current tab on every screen (owner, 2026-11-30, `docs/m1-phone-app.md`).
 
-**Since:** 2026-11-26 · owner · agreed rewording
+**Since:** 2026-11-30 · owner · agreed rewording
 
 ### Q-R209 · The Hub's groups, its switch and the icons
 

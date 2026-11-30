@@ -1,0 +1,194 @@
+# M1: a usable phone app first
+
+Decided by the owner on 2026-11-30. Factotum's data layer is built and tested, but neither app has a usable screen yet. M1 ships a phone app the owner uses every day. Details such as the final look (R192), the Hub (R209) and Review are refined afterwards, in the order real use shows they matter.
+
+The rules in `Factotum SPEC.md` stay authoritative. This file records M1's scope and order; each decision below goes into the spec through Changing a rule when it is built.
+
+**The October screens stay the target design (owner, 2026-11-30).** The Material 3 redraws here are M1's provisional look. The screens designed from 2026-10-05 on (T0 to T3: `decisions/15` to `19`, `docs/screens/t0` to `t3`, `tools/screens/`, the prototypes) will most likely replace them once the app is fully functional. So they are kept as they are: never deleted, overwritten or regenerated over by M1 work, and M1's screens live apart in `docs/screens/m1/`. An M1 finding that also holds for an October screen (the Water row's repeated time, a task's dot mark, colour-only selection) is listed below to carry back when those screens return, never applied to them silently.
+
+## Owner's answers (2026-11-30)
+
+| Question | Answer |
+|---|---|
+| Jobs in M1 | Today and ticking (habits, tasks, the item editor); quick capture; reminders (alarms and notifications); sync and backup folders |
+| Look | Material 3 with dynamic colour (the wallpaper's), with the colour relations tightened: text always at least 7:1 against its background |
+| Layouts | Where the T1 to T3 picks (`decisions/17-screens-t1.md`, `18-screens-t2.md`, `19-screens-t3.md`) decide a layout, they are reviewed and adjusted with the owner before approval, then built |
+| Device | OnePlus 9 Pro |
+
+## Two tracks, in parallel
+
+They touch different files, so they run side by side.
+
+### A. Android plumbing (no layout decisions)
+
+1. Compose and Material 3 in `:android`; one Activity; an empty scaffold for the bar of R191.
+2. The data layer on Android: the framework SQLite driver, the composition root (`com.hazia.factotum.data.Factotum`), the device id and DEVICE_STATE (R204), the SECRET store on the Android Keystore (R118), pictures in `pictures/` (R212).
+3. The sync folder and the backup folder chosen with the system folder picker (R45, R215); the sync pass at start and on return to the app, with `backupIfDue` in it (R216).
+4. Alarms and notifications: exact alarms, channels, the permissions of R207 and R208, rescheduling after a reboot and an update; the force-stop sentinel of R206.
+5. The theme: a Material 3 scheme from the wallpaper (Android 12 and later) or from a fixed seed (Android 11, the minimum), adjusted so every text pair reaches 7:1. A test checks every text-on-background pair of the scheme for several seeds.
+
+6. The habit data the Habits screen needs (owed since 2026-10-13): an if shared by habits with a routine's optional name, a habit's energy level with the energy filter setting, and several "at" times per habit. Spec rules first, then data with full rigour.
+
+### B. Layout review (the owner's decisions)
+
+For each M1 screen, the T1 to T3 pick is redrawn in Material 3 at 7:1, checked at realistic counts (40 items, 20 goals) and against the last row above the fold, and put to the owner with any adjustment it needs:
+
+| M1 screen | Picks to start from |
+|---|---|
+| Header and bar | T1.1 |
+| Item rows | T1.2, with T3's counted-habit row |
+| Capture sheet and shorthands | T1.3 v4, the shorthand rules |
+| When sentence (date, time, repeat) | T1.5 and T1.6 merged |
+| Labels | T1.7 |
+| An item's page, the Reminders list, the alarm ringing | T2 |
+| The alarm while the phone is in use, and the upcoming notification | T2's "upcoming"; the in-use form is new (owner, 2026-11-30: Snooze and Open) |
+| Habits as Daily basics, the New habit sheet | T3a.1c, T3a.2 |
+| Today, with its goals row and timer strip | the T0 answers in the spec, T3b.4g, T3b.5b |
+| The Hub sheet, with M1's screens only | T1.4 A0 |
+| Toasts, dialogs and empty states | T1.8, T1.9 |
+| Settings: sync folder, backup folder, passphrase; Settings › Labels and a label's page | none yet for the folders; T1.7 D for labels |
+
+**The tabs M1 does not build (owner, 2026-11-30).** The bar keeps its five tabs. The Hub works: its sheet holds the capture line and M1's own screens (Reminders, Habits, Settings). Calendar, Pages and Check-in show T1.9's empty state, one sentence: "Coming in a later version." Not chosen: hiding them, which would change the bar's shape later; or all four empty, which would leave Reminders and Habits with no way in.
+
+**The alarm while the phone is in use (owner, 2026-11-30).** Android shows a full-screen alarm only when the phone is locked or its screen is off. While the phone is in use, or when the full-screen permission is denied (R208), the alarm is a heads-up notification with two actions: "Snooze 10 min" (the reminder's own length) and "Open", which shows the full ringing screen and its slide to dismiss. There is no one-tap dismiss in any form. Not chosen: a Dismiss button in the notification, where a mis-tap can dismiss an alarm.
+
+Then the screens are built on track A's scaffold, one approved screen at a time.
+
+### Approved layouts
+
+**Header and bar: B, owner 2026-11-30.** Built from T1.1 A′ and R191, in Material 3:
+
+| Part | Ruling |
+|---|---|
+| Header | 64 dp; the title on the left; Search, edit and Settings on the right |
+| Bar | 80 dp; Today · Calendar · Hub · Pages · Check-in |
+| The current tab | the secondary-container pill with a 1.5 dp outline in on-secondary-container (7.2:1), and its label in on-surface at weight 500 |
+| Other tabs | the icon and label in on-surface-variant (8.1:1 light, 9.6:1 dark) |
+| The Hub | a filled 44 dp circle in primary, with the icon in on-primary. It reads as a button, never as the current tab |
+| Primary text in light mode | tone 30 instead of tone 40 (8.9:1 instead of 6.1:1), on every screen |
+| Icons | placeholders until R209 |
+
+**Item rows: D in Material 3, owner 2026-11-30.** T1.2 D, with T3's counted-habit row:
+
+| Part | Ruling |
+|---|---|
+| Row | 56 dp, one line; every target 48 dp |
+| Left column | a time, an event's start over its end, or a quiet kind mark, in on-surface-variant (8.1:1) |
+| Right edge | the Done circle (its outline 8.1:1), or Log, Open or Add in primary text (tone 30 in light) |
+| Events | no Done (decision 02) |
+| Done rows | fold into "Done today · n" |
+| A counted habit | "Water · 3 glasses today", with its next block's start in the left column only |
+
+Not chosen: "3 glasses today · next block 14:00" (2026-10-13). The block start was shown twice, once in the left column, and the second line made the row taller than its neighbours. The same wording applies on Habits, by the consistency rule.
+
+**Capture sheet: v4 in Material 3, owner 2026-11-30.** T1.3 v4 and the shorthand rules (`docs/screens/t1/shorthand-cases.jsonl`, 48 cases), as a bottom sheet over the keyboard:
+
+| Part | Ruling |
+|---|---|
+| Understood words | the primary-container tint with on-primary-container text (13:1 light, 7.2:1 dark), and a 2 dp underline in primary (tone 30 in light) |
+| Hint and kind line | 12 sp, on-surface-variant (8.5:1) |
+| Add | Enter, which is the keyboard's Done key; the screen reader gets an "Add" action |
+
+Not chosen: the tint alone. It shows at 1.2:1 (light) and 1.8:1 (dark) against the sheet, so understood words were marked by colour alone.
+
+**When sheet: T1.5 + T1.6 in Material 3, owner 2026-11-30.** Mockup `docs/screens/m1/when-m3.html`; behaviour as `docs/screens/t1/when-prototype.html`.
+
+| Part | Ruling |
+|---|---|
+| Layout | the chooser above; the sentence and the "Next: … · last: …" readout pinned at the sheet's foot, with Undo and Redo under the sentence |
+| Sentence | 20 sp; the tappable words in primary text with a 2 dp underline; their hit areas grow with the text and never overlap; it wraps at 200% text |
+| Done | a filled primary button, the only filled one; Cancel is a text button |
+| Choice chips | drawn 32 dp, hit area 48 dp |
+| Time | Android's Material 3 time picker, 24-hour dial (1–12 outer, 13–00 inner) with its keyboard toggle for typed entry. Its inner-ring spacing is measured on the 9 Pro before building on it |
+
+Not chosen: the custom 250 dp dial (2026-10-08). The platform's 24-hour dial has the same two rings at about the same size, so it isn't worth building and keeping a dial of our own. Fixed from the October prototype: text at 4.4 to 4.9:1, sideways scrolling at 200% text, and a Done styled like Cancel.
+
+**Labels: T1.7 in Material 3, owner 2026-11-30.** Mockups `labels-m3-*.html` and `picker-m3-*.html` (generated by `make_labels.py`).
+
+| Part | Ruling |
+|---|---|
+| On a row | an 8 dp dot in the label's colour under the time or kind mark, every dot on one vertical line, no added row height; an item carries one label (R111), so Today shows no count |
+| A task's kind mark | a dash (–), never a dot, since dots are labels |
+| Filter bar | chips of named dots under the header; at 200% text it scrolls sideways, the last chip part-cut as the cue |
+| # suggestions | chips above the capture line, which stays put |
+| Picker | a sheet with every label in a grid, alphabetical, the item's current label filled (primary-container, weight 500), the search-and-create box below |
+| Dot colours | the person's, from the guided picker; at least 3:1 against the screen (samples 4.9 to 6.3:1 in light, 8.3 to 10.6:1 in dark) |
+
+**Second gap check (2026-11-30)**, after labels. Every mockup was measured again at 320 and 412 dp, 100% and 200% text, light and dark. It fixed:
+- **Selected chips told apart by hue alone in dark.** On the When sheet, a selected chip and an unselected one differed only in hue. A selected chip now carries a tick and weight 500 as well as the primary-container fill. The same applies to every chip: the When sheet's choosers, the label picker and the filter bar, so a chip reads alike on every screen.
+- **The "Repeat every" heading sat almost as close to the content above it as to its own chips.** The gap above is now 32 dp, against 12 dp below.
+
+Rules for the build that no mockup shows:
+- **A label's colour in both modes.** A label stores one colour (R109). On screen, its lightness is moved, keeping its hue, until the dot reaches 3:1 against the light and the dark surface. So a colour picked in one mode never disappears in the other.
+- **The screen reader.** A row's description includes its label's name ("Dentist, 09:00 to 09:45, label Health"), since the dot itself is hidden from it.
+
+Left for the Settings screen (M1 screen 9): Settings › Labels, the list that serves as the colour legend, and a label's own page (T1.7 D).
+
+Not chosen: a dot as a task's kind mark. It sat above the task's own label dot and read as a second label.
+
+**Checked together (2026-11-30).** `docs/screens/m1/today-m3-light.html` and `-dark.html` (generated by `make_today.py`) draw the header and bar, the item rows and the capture sheet on one screen; `when-m3.html` and `when-m3-dark.html` draw the When sheet. All were measured at 320 and 412 dp, at 100% and 200% text, in light and dark, and every text pair reaches 7:1. The gap check fixed:
+- the time column, which clipped an event's span at 200% text and now grows with the text;
+- the text actions (Log, Open, Add), which now end on the Done circles' right edge;
+- the capture sheet, which barely showed against the screen in light (dE 5.5) and now has a 1 dp top edge in outline-variant;
+- the Hub's label, which sat 4 dp below the others and now shares their baseline;
+- R191 in `Factotum SPEC.md`, which still put the Hub on the always-on tonal circle.
+
+**The bar's labels at large text: capped, owner 2026-11-30.** The labels grow with the system's text size up to 1.3× (15.6 sp) and no further, and the five tabs share the bar's width equally. Drawn at the cap (`today-m3-light-capped.html`), nothing overflows at 320 or 412 dp. Not chosen: icons only at large text, which would depend on icons R209 has not settled.
+
+Kept, by B's own ruling: the Hub's circle is larger than the other tabs, and the current tab's label shares on-surface with plain text, since the outlined pill and weight 500 mark it.
+
+Not chosen for the header and bar: A, the Hub's tonal circle always on. It is the same shade as the current-tab pill, so the Hub read as the current tab on every screen, and the pill shows at only 1.1:1 against the bar.
+
+**T2: an item's page, the Reminders list and the alarm, in Material 3, owner 2026-11-30.** Mockups `item-page-m3-*.html`, `reminders-m3-*.html` and `alarm-m3-*.html` (generated by `make_t2.py`), measured at 320 and 412 dp, 100% and 200% text, light and dark.
+
+| Part | Ruling |
+|---|---|
+| An item's page | the row opens in place, its fields under its title (When, Reminder, Label, Notes), every field listed, an unset one reading "Add a reminder" in primary text; autosave with an Undo toast; a tap on the title closes it |
+| Field indent | grows with the text up to 72 dp, then stops, so it fits 320 dp at 200% text |
+| The Reminders list | soonest first, under Today · Tomorrow · This week · Later, each heading 32 dp below what is above it; a tap opens the row in place, with "Skip for today" under When; "Done today" closes the Today section |
+| The alarm | full screen; Snooze a 96 dp tonal button, its length set in the reminder; slide to dismiss with a plain knob, held to at most 45% of the two controls' weight (measured 44% light, 25% dark) |
+| Header title | grows with the text up to 1.3× (28.6 sp), the bar labels' rule; at the cap nothing overflows at 320 dp |
+
+Fixed on the way: the dismiss slider outweighed Snooze (53%); "Done today" sat below This week; the field indent pushed the page past 320 dp at 200% text; the day headings sat as close to the rows above as to their own.
+
+**Habits: T3a in Material 3, approved 2026-11-30** (the owner approved it on condition of no contradictions and a fit with real use; both checks are below). Mockups `habits-m3-*.html` and `new-habit-m3-*.html` (generated by `make_habits.py`), measured at 320 and 412 dp, 100% and 200% text, light and dark.
+
+| Part | Ruling |
+|---|---|
+| The list | time blocks (Morning, Afternoon, Evening); energy chips High · Mid · Low, High on, resetting to High when the personal day starts; habit rows are the approved item rows (time column, Done or Log); a routine shows its name over its if; a lone habit's if is a small line above its title; done habits fold |
+| The New habit sheet | one sentence, "If [something] then [the habit], every day, no set time, energy", its blanks typed in place; the available ifs above it as chips, 16 dp apart between rows; the sentence, its "Next: …" readout, Undo and Redo pinned at the foot, as on the When sheet |
+| Its button | "Add", filled: it creates a habit, where the When sheet's "Done" changes an item that exists |
+| Reordering untimed habits | in Edit, the header's edit glyph (R191), with drag handles; a long press stays the row's action menu (T1) |
+
+Contradiction resolved: T1 gives a long press to the row's actions, while T3a.2 lets untimed habits be dragged to reorder. Both can't own the long press, so reordering happens in Edit, as Settings › Labels already does (T1.7 D).
+
+Real-use gap: the screen needs data the data layer does not have yet, all owed since 2026-10-13 (`decisions/19-screens-t3.md`):
+- an if shared by habits, chosen from the list, with a routine's optional name;
+- a habit's energy level (High, Mid, Low) and the PERSONAL energy filter setting;
+- a habit's several "at" times, each an occurrence on Today.
+
+The manual order of untimed habits (`sort_order`) and the time blocks (ADR 11's `block`) already exist. The missing three become track A's step 6, as spec rules first (they are the owner's rulings, so `speccheck` asks), then data with full rigour.
+
+### To carry back to the October screens
+
+Findings from M1 that also hold for the October designs. They are not applied to them, which stay as they are; each is to be put to the owner when those screens return.
+
+| Finding | October screen | M1 ruling |
+|---|---|---|
+| The Water row shows its next block's start twice | T1.2 D, amended 2026-10-13 (`tools/screens/tier_t1.py`, `frames_all.py`) | "Water · 3 glasses today", the time in the left column only |
+| A task's kind mark is a dot, like a label dot | T1.2 D with T1.7's dots | a dash (–) |
+| A selected chip differs from an unselected one by colour alone | T1.5 + T1.6 choosers, T1.7 picker and filter bar | a tick and weight 500 as well |
+| Grey text at 4.4 to 4.9:1 | the When prototype (`docs/screens/t1/when-prototype.html`) | 7:1 for all text |
+| The page scrolls sideways at 200% text | the When prototype | the sentence wraps |
+| A label stores one colour, which may fail in the other mode | T1.7 | lightness moved per mode to 3:1, hue kept |
+| The bar's labels and the header title overflow at 200% text | T1.1 A′ | capped at 1.3× |
+
+## Process for M1
+
+- Full rigour, a spec rule plus tests with planted faults (`tools/mutants.py`), for whatever can lose or corrupt data: sync, merging, purging, backup and restore. Screens and minor behaviour get plain tests.
+- The owner's questions are batched, once per screen or per milestone. A provisional answer meanwhile is marked as such.
+- One session builds each track. Changes land by PR against `main` (`CLAUDE.md`).
+
+## Done
+
+M1 is done when the owner has used the app on the 9 Pro for a day: items appear on Today, ticking works, an alarm rings on time, and a change made on the phone reaches the PC through the sync folder.
