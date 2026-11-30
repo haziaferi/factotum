@@ -20,6 +20,7 @@ import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.ui.FolderActions
 import com.hazia.factotum.ui.FolderSettings
 import com.hazia.factotum.ui.FolderState
+import com.hazia.factotum.ui.HubScreen
 import com.hazia.factotum.ui.Shell
 import com.hazia.factotum.ui.ShellActions
 
@@ -32,7 +33,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 var settings by rememberSaveable { mutableStateOf(false) }
-                Shell(actions = ShellActions(settings = { settings = true }))
+                // The header's Settings glyph and the Hub sheet's Settings both open the folder settings until the Settings screen.
+                Shell(actions = ShellActions(settings = { settings = true }, open = { if (it == HubScreen.SETTINGS) settings = true }))
                 if (settings) {
                     BackHandler { settings = false }
                     val last by app.lastPass.collectAsState()
