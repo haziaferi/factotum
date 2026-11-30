@@ -4,6 +4,8 @@ Decided by the owner on 2026-11-30. Factotum's data layer is built and tested, b
 
 The rules in `Factotum SPEC.md` stay authoritative. This file records M1's scope and order; each decision below goes into the spec through Changing a rule when it is built.
 
+**The October screens stay the target design (owner, 2026-11-30).** The Material 3 redraws here are M1's provisional look. The screens designed from 2026-10-05 on (T0 to T3: `decisions/15` to `19`, `docs/screens/t0` to `t3`, `tools/screens/`, the prototypes) will most likely replace them once the app is fully functional. So they are kept as they are: never deleted, overwritten or regenerated over by M1 work, and M1's screens live apart in `docs/screens/m1/`. An M1 finding that also holds for an October screen (the Water row's repeated time, a task's dot mark, colour-only selection) is listed below to carry back when those screens return, never applied to them silently.
+
 ## Owner's answers (2026-11-30)
 
 | Question | Answer |
@@ -120,14 +122,27 @@ Not chosen: a dot as a task's kind mark. It sat above the task's own label dot a
 - the text actions (Log, Open, Add), which now end on the Done circles' right edge;
 - the capture sheet, which barely showed against the screen in light (dE 5.5) and now has a 1 dp top edge in outline-variant;
 - the Hub's label, which sat 4 dp below the others and now shares their baseline;
-- R191 in `Factotum SPEC.md`, which still put the Hub on the always-on tonal circle;
-- `tools/screens/tier_t1.py`, which still drew "next block 14:00" in the Water row.
+- R191 in `Factotum SPEC.md`, which still put the Hub on the always-on tonal circle.
 
 **The bar's labels at large text: capped, owner 2026-11-30.** The labels grow with the system's text size up to 1.3× (15.6 sp) and no further, and the five tabs share the bar's width equally. Drawn at the cap (`today-m3-light-capped.html`), nothing overflows at 320 or 412 dp. Not chosen: icons only at large text, which would depend on icons R209 has not settled.
 
 Kept, by B's own ruling: the Hub's circle is larger than the other tabs, and the current tab's label shares on-surface with plain text, since the outlined pill and weight 500 mark it.
 
 Not chosen for the header and bar: A, the Hub's tonal circle always on. It is the same shade as the current-tab pill, so the Hub read as the current tab on every screen, and the pill shows at only 1.1:1 against the bar.
+
+### To carry back to the October screens
+
+Findings from M1 that also hold for the October designs. They are not applied to them, which stay as they are; each is to be put to the owner when those screens return.
+
+| Finding | October screen | M1 ruling |
+|---|---|---|
+| The Water row shows its next block's start twice | T1.2 D, amended 2026-10-13 (`tools/screens/tier_t1.py`, `frames_all.py`) | "Water · 3 glasses today", the time in the left column only |
+| A task's kind mark is a dot, like a label dot | T1.2 D with T1.7's dots | a dash (–) |
+| A selected chip differs from an unselected one by colour alone | T1.5 + T1.6 choosers, T1.7 picker and filter bar | a tick and weight 500 as well |
+| Grey text at 4.4 to 4.9:1 | the When prototype (`docs/screens/t1/when-prototype.html`) | 7:1 for all text |
+| The page scrolls sideways at 200% text | the When prototype | the sentence wraps |
+| A label stores one colour, which may fail in the other mode | T1.7 | lightness moved per mode to 3:1, hue kept |
+| The bar's labels and the header title overflow at 200% text | T1.1 A′ | capped at 1.3× |
 
 ## Process for M1
 
