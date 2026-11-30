@@ -45,7 +45,7 @@ For each M1 screen, the T1 to T3 pick is redrawn in Material 3 at 7:1, checked a
 | Habits as Daily basics, the New habit sheet | T3a.1c, T3a.2 |
 | Today, with its goals row and timer strip | the T0 answers in the spec, T3b.4g, T3b.5b |
 | The Hub sheet, with M1's screens only | T1.4 A0 |
-| Toasts, dialogs and empty states | T1.8, T1.9 |
+| Toasts, dialogs, empty states and Trash (Restore, Delete forever, Empty Trash) | T1.8, T1.9 |
 | Settings: sync folder, backup folder, passphrase; Settings › Labels and a label's page | none yet for the folders; T1.7 D for labels |
 
 **The tabs M1 does not build (owner, 2026-11-30).** The bar keeps its five tabs. The Hub works: its sheet holds the capture line and M1's own screens (Reminders, Habits, Settings). Calendar, Pages and Check-in show T1.9's empty state, one sentence: "Coming in a later version." Not chosen: hiding them, which would change the bar's shape later; or all four empty, which would leave Reminders and Habits with no way in.
@@ -158,9 +158,9 @@ Fixed on the way: the dismiss slider outweighed Snooze (53%); "Done today" sat b
 | The list | time blocks (Morning, Afternoon, Evening); energy chips High · Mid · Low, High on, resetting to High when the personal day starts; habit rows are the approved item rows (time column, Done or Log); a routine shows its name over its if; a lone habit's if is a small line above its title; done habits fold |
 | The New habit sheet | one sentence, "If [something] then [the habit], every day, no set time, energy", its blanks typed in place; the available ifs above it as chips, 16 dp apart between rows; the sentence, its "Next: …" readout, Undo and Redo pinned at the foot, as on the When sheet |
 | Its button | "Add", filled: it creates a habit, where the When sheet's "Done" changes an item that exists |
-| Reordering untimed habits | in Edit, the header's edit glyph (R191), with drag handles; a long press stays the row's action menu (T1) |
+| Reordering untimed habits | in Edit, the header's edit glyph (R191, T1.8 N: ✎ holds the screen's own edits), with drag handles; a long press begins a selection (T1.8 I and S) |
 
-Contradiction resolved: T1 gives a long press to the row's actions, while T3a.2 lets untimed habits be dragged to reorder. Both can't own the long press, so reordering happens in Edit, as Settings › Labels already does (T1.7 D).
+Contradiction resolved: T1.8 gives a long press to selection (2026-10-09, replacing T1's action menu of 2026-10-07), while T3a.2 lets untimed habits be dragged to reorder. Both can't own the long press, so reordering happens in Edit, which T1.8 N already gives the screen's own edits, as Settings › Labels does (T1.7 D). Corrected 2026-11-30: this line first named T1's action menu, which T1.8 had replaced.
 
 Real-use gap: the screen needs data the data layer does not have yet, all owed since 2026-10-13 (`decisions/19-screens-t3.md`):
 - an if shared by habits, chosen from the list, with a routine's optional name;
