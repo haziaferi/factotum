@@ -25,4 +25,15 @@ class KeystoreSealOnDeviceTest {
         assertNull(AndroidKeystoreSeal("factotum-secrets-absent").open(sealed))
         assertNull(seal.open(sealed.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }))
     }
+
+    /** A file cut short reads as no secret, whatever its length, rather than failing the read. */
+    @Test
+    fun aSecretFileCutShortReadsAsNone() {
+        val seal = AndroidKeystoreSeal("factotum-secrets-test")
+        val sealed = seal.seal(plain)
+
+        for (length in listOf(0, 12, 13, 20, 27, 28, sealed.size - 1)) {
+            assertNull(seal.open(sealed.copyOf(length)), "cut to $length bytes")
+        }
+    }
 }

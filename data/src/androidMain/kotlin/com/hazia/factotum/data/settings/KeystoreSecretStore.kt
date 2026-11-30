@@ -8,7 +8,9 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.KeyStore
 import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -64,17 +66,22 @@ class AndroidKeystoreSeal(private val alias: String = "factotum-secrets") : Secr
     }
 
     /**
-     * The plain bytes, or null when the key is gone or [sealed] was not sealed with it (its tag does not
-     * match). Any other failure, a Keystore that does not answer for a moment, is thrown: read as no
-     * secret, it would let a different backup passphrase replace the one set (SPEC:R218).
+     * The plain bytes, or null when the key is gone or [sealed] is no secret it sealed: too short to
+     * hold an IV and a tag, cut, or changed (its tag does not match). Any other failure, a Keystore that
+     * does not answer for a moment, is thrown: read as no secret, it would let a different backup
+     * passphrase replace the one set (SPEC:R218).
      */
     override fun open(sealed: ByteArray): ByteArray? {
-        if (sealed.size <= IV_BYTES) return null
+        if (sealed.size < IV_BYTES + TAG_BITS / 8) return null
         val key = existingKey() ?: return null
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES)) }
         return try {
             cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
         } catch (_: AEADBadTagException) {
+            null
+        } catch (_: BadPaddingException) {
+            null
+        } catch (_: IllegalBlockSizeException) {
             null
         }
     }
