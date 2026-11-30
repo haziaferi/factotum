@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Labels on Today in Material 3 (dark)</title>
+<style>
+:root{--surface:#141218;--container:#211F26;--low:#1D1B20;--field:#36343B;--on:#E6E0E9;--onv:#CAC4D0;--primary:#D0BCFF;--onp:#381E72;--sc:#4A4458;--onsc:#E8DEF8;--pc:#4F378B;--onpc:#EADDFF;--outline:#938F99;--outlinev:#49454F}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--on);font:16px/1.5 Roboto,"Segoe UI",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+header{height:64px;display:flex;align-items:center;padding:0 4px 0 16px}
+header h1{flex:1;min-width:0;font-size:22px;line-height:1.25;font-weight:400;margin:0}
+.icon{font:inherit;font-size:20px;color:var(--on);background:none;border:0;width:48px;height:48px;border-radius:50%}
+main{flex:1}
+ul{list-style:none;margin:0;padding:0}
+.row{display:flex;align-items:center;min-height:56px;padding:0 4px 0 16px}
+.lead{min-width:52px;width:4.4em;flex:none;padding-right:8px;font-size:12px;line-height:1.2;color:var(--onv)}
+.mark{font-size:16px}
+.title{flex:1}
+.q{font-size:14px;color:var(--onv)}
+.done{width:48px;height:48px;background:none;border:0;position:relative}
+.done::after{content:"";position:absolute;left:13px;top:13px;width:22px;height:22px;border:2px solid var(--onv);border-radius:50%;box-sizing:border-box}
+.txt{font:inherit;font-size:14px;font-weight:500;color:var(--primary);background:none;border:0;min-width:48px;min-height:48px;padding:0 13px 0 8px;border-radius:20px;text-align:right}
+.slot{width:48px}
+.fold{display:flex;align-items:center;min-height:48px;padding:0 16px;font-size:14px;color:var(--onv);border-top:1px solid var(--outlinev);background:none;border-left:0;border-right:0;border-bottom:0;width:100%;font-family:inherit;text-align:left}
+.sheet{background:var(--low);border-top:1px solid var(--outlinev);border-radius:28px 28px 0 0;padding:8px 4px 8px 16px}
+.handle{width:32px;height:4px;border-radius:2px;background:var(--onv);margin:8px auto 12px}
+.line{display:flex;align-items:center;gap:4px}
+.field{flex:1;background:var(--field);border-radius:4px 4px 0 0;border-bottom:2px solid var(--primary);padding:12px;font-size:16px}
+.hl{background:var(--pc);color:var(--onpc);border-bottom:2px solid var(--primary)}
+.hint{font-size:12px;color:var(--onv);margin:6px 0 0;padding-right:12px}
+nav{height:80px;background:var(--container);display:flex;justify-content:space-around;align-items:center}
+.tab{font:inherit;font-size:12px;color:var(--onv);background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:56px;flex:1;padding:0}
+.tab .pill{width:56px;height:32px;display:grid;place-items:center;border-radius:16px;font-size:18px}
+.tab[aria-current=page]{color:var(--on);font-weight:500}
+.tab[aria-current=page] .pill{background:var(--sc);color:var(--onsc);border:1.5px solid var(--onsc)}
+.hub .pill{width:44px;height:44px;border-radius:50%;background:var(--primary);color:var(--onp);margin:-6px 0}
+
+.lead{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.filters{display:flex;gap:8px;padding:4px 16px 8px;overflow-x:auto}
+.fchip{font:inherit;font-size:14px;color:var(--on);background:none;border:1px solid var(--outline);border-radius:8px;min-height:32px;padding:4px 12px;display:flex;align-items:center;gap:8px;position:relative;white-space:nowrap}
+.fchip::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
+.fchip[aria-pressed=true]{background:var(--pc);color:var(--onpc);border-color:var(--pc);font-weight:500}
+.hashes{display:flex;gap:8px;padding:0 0 8px;flex-wrap:wrap}
+.picker{background:var(--low);border-top:1px solid var(--outlinev);border-radius:28px 28px 0 0;padding:8px 16px 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:16px 8px;margin:8px 0 16px}
+.search{background:var(--field);border-radius:4px 4px 0 0;border-bottom:2px solid var(--primary);padding:12px;color:var(--onv)}
+.pick-head{display:flex;align-items:center;justify-content:space-between;min-height:48px}
+.pick-head h2{font-size:16px;font-weight:500;margin:0}
+</style>
+</head>
+<body>
+<header data-text-scale="fixed"><h1>Today</h1><button class="icon" aria-label="Search">&#9906;</button><button class="icon" aria-label="Edit">&#9998;</button><button class="icon" aria-label="Settings">&#9881;</button></header>
+<main>
+<div class="filters" role="toolbar" aria-label="Filter by label"><button class="fchip"><span class="dot" style="background:#81C784" aria-hidden="true"></span>Health</button><button class="fchip"><span class="dot" style="background:#E0A060" aria-hidden="true"></span>Home</button><button class="fchip"><span class="dot" style="background:#90CAF9" aria-hidden="true"></span>Work</button></div>
+<ul>
+<li class="row"><span class="lead"><span>09:00<br>09:45</span><span class="dot" style="background:#81C784" aria-hidden="true"></span></span><span class="title">Dentist</span><span class="slot"></span></li>
+<li class="row"><span class="lead"><span>10:30</span><span class="dot" style="background:#E0A060" aria-hidden="true"></span></span><span class="title">Call the bank</span><button class="done" aria-label="Done"></button></li>
+<li class="row"><span class="lead"><span class="mark" aria-hidden="true">&#8211;</span></span><span class="title">Buy stamps</span><button class="done" aria-label="Done"></button></li>
+<li class="row"><span class="lead"><span>14:00</span><span class="dot" style="background:#81C784" aria-hidden="true"></span></span><span class="title">Water <span class="q">· 3 glasses today</span></span><button class="txt">Log</button></li>
+<li class="row"><span class="lead"><span>18:00</span><span class="dot" style="background:#81C784" aria-hidden="true"></span></span><span class="title">Stretch</span><button class="done" aria-label="Done"></button></li>
+<li class="row"><span class="lead"><span><span class="mark" aria-hidden="true">&#9776;</span></span><span class="dot" style="background:#E0A060" aria-hidden="true"></span></span><span class="title">Packing</span><button class="txt">Open</button></li>
+<li class="row"><span class="lead"><span><span class="mark" aria-hidden="true">&#8597;</span></span><span class="dot" style="background:#81C784" aria-hidden="true"></span></span><span class="title">Weight</span><button class="txt">Add</button></li>
+</ul>
+<button class="fold">Done today · 2 &#9662;</button>
+</main>
+<section class="sheet" aria-label="Capture">
+<div class="handle"></div>
+<div class="hashes" aria-label="Label suggestions"><button class="fchip"><span class="dot" style="background:#81C784" aria-hidden="true"></span>Health</button><button class="fchip"><span class="dot" style="background:#E0A060" aria-hidden="true"></span>Home</button></div>
+<div class="line"><div class="field"><span class="hl">ev</span> Dentist <span class="hl">tomorrow 9</span> <span class="hl">#health</span></div><button class="icon" aria-label="More">&#8943;</button></div>
+<p class="hint">Event · ! reminder · @ calendar · * repeat</p>
+</section>
+<nav aria-label="Main" data-text-scale="fixed">
+<button class="tab" aria-current="page"><span class="pill" aria-hidden="true">&#9745;</span>Today</button>
+<button class="tab"><span class="pill" aria-hidden="true">&#9638;</span>Calendar</button>
+<button class="tab hub"><span class="pill" aria-hidden="true">&#11041;</span>Hub</button>
+<button class="tab"><span class="pill" aria-hidden="true">&#9636;</span>Pages</button>
+<button class="tab"><span class="pill" aria-hidden="true">&#9786;</span>Check-in</button>
+</nav>
+</body>
+</html>
