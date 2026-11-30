@@ -7,6 +7,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -28,6 +29,8 @@ class KeystoreSecretStore(private val dir: File, private val seal: SecretSeal = 
 
     override fun get(key: String): String? = file(key).takeIf { it.isFile }?.readBytes()?.let(seal::open)?.decodeToString()
 
+    /** One write at a time, so two never share a temporary file. */
+    @Synchronized
     override fun put(key: String, value: String?) {
         val target = file(key)
         if (value == null) {
@@ -60,20 +63,30 @@ class AndroidKeystoreSeal(private val alias: String = "factotum-secrets") : Secr
         return cipher.iv + cipher.doFinal(plain)
     }
 
+    /**
+     * The plain bytes, or null when the key is gone or [sealed] was not sealed with it (its tag does not
+     * match). Any other failure, a Keystore that does not answer for a moment, is thrown: read as no
+     * secret, it would let a different backup passphrase replace the one set (SPEC:R218).
+     */
     override fun open(sealed: ByteArray): ByteArray? {
         if (sealed.size <= IV_BYTES) return null
         val key = existingKey() ?: return null
-        return runCatching {
-            Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES)) }
-                .doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
-        }.getOrNull()
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES)) }
+        return try {
+            cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
+        } catch (_: AEADBadTagException) {
+            null
+        }
     }
 
     private fun keyStore() = KeyStore.getInstance(PROVIDER).apply { load(null) }
 
     private fun existingKey(): SecretKey? = (keyStore().getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.secretKey
 
-    private fun key(): SecretKey = existingKey() ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER).run {
+    /** Made once: two first seals at once must not each make a key, the second replacing the first. */
+    private fun key(): SecretKey = synchronized(KEY_LOCK) { existingKey() ?: generate() }
+
+    private fun generate(): SecretKey = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER).run {
         init(
             KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -89,5 +102,8 @@ class AndroidKeystoreSeal(private val alias: String = "factotum-secrets") : Secr
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_BYTES = 12
         const val TAG_BITS = 128
+
+        /** One lock for every seal in the process: each alias's key is made once whichever instance asks. */
+        val KEY_LOCK = Any()
     }
 }

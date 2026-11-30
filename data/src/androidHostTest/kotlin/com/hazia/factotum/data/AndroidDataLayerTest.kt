@@ -1,7 +1,10 @@
 package com.hazia.factotum.data
 
 import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.core.sync.Ulid
+import com.hazia.factotum.data.settings.SETTING
+import kotlinx.datetime.LocalTime
 import com.hazia.factotum.data.image.AndroidImageScaler
 import com.hazia.factotum.data.settings.KeystoreSecretStore
 import com.hazia.factotum.data.settings.SecretSeal
@@ -84,7 +87,7 @@ class AndroidDataLayerTest {
 
     /** SPEC:R37: a new id replaces the file's, and the next start reads the new one. */
     @Test
-    fun aRenewedIdIsTheOneTheNextStartReads() {
+    fun aRenewedIdIsTheOneTheNextStartReads() = runBlocking {
         val layer = open()
         val old = layer.device
         val new = layer.renewDevice()
@@ -94,6 +97,23 @@ class AndroidDataLayerTest {
         assertNotEquals(old, new)
         assertEquals(new, open().device)
     }
+
+    /** SPEC:R37, R25: after a new id, the next write is stamped with it, by the one clock, after the writes before it. */
+    @Test
+    fun aWriteAfterANewIdIsStampedWithTheNewIdAfterTheLastWrite() = runBlocking {
+        val layer = open()
+        layer.set(Settings.DAY_START, LocalTime(4, 0))
+        val before = layer.settingStamp()
+        val new = layer.renewDevice()
+        layer.set(Settings.DAY_START, LocalTime(5, 0))
+        val after = layer.settingStamp()
+
+        assertEquals(new, after.device)
+        assertTrue(after.hlc > before.hlc, "the clock went back: ${before.hlc} then ${after.hlc}")
+    }
+
+    private suspend fun AndroidDataLayer.settingStamp(): Stamp =
+        db.syncedTables().getValue(SETTING).all().single { it.id == "setting:day_start" }.groups.values.single().stamp
 
     /** SPEC:R118: a DEVICE_STATE value is kept on the device across starts. */
     @Test
@@ -115,7 +135,11 @@ class AndroidDataLayerTest {
         assertEquals("correct horse battery staple", layer.get(Settings.BACKUP_PASSPHRASE))
         val file = File(File(context.noBackupFilesDir, SECRETS_FOLDER), "backup_passphrase")
         assertFalse("correct horse" in file.readBytes().decodeToString())
-        assertFalse(context.getDatabasePath("factotum.db").readBytes().decodeToString().contains("correct horse"))
+        // The database file, and the write-ahead log a fresh write sits in before a checkpoint.
+        val db = context.getDatabasePath("factotum.db")
+        val files = listOf(db, File(db.path + "-wal"), File(db.path + "-shm")).filter { it.exists() }
+        assertTrue(files.size > 1, "no write-ahead log beside ${db.name}: ${files.map { it.name }}")
+        for (f in files) assertFalse("correct horse" in f.readBytes().decodeToString(), "the secret is in ${f.name}")
     }
 
     @Test

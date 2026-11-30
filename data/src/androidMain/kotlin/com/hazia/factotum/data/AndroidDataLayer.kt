@@ -11,6 +11,8 @@ import com.hazia.factotum.data.settings.SecretStore
 import com.hazia.factotum.data.sync.SyncFolder
 import com.hazia.factotum.data.sync.loadClock
 import com.hazia.factotum.data.time.localNow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 /** The folder in the app's no-backup files that holds the SECRET store (SPEC:R118). */
@@ -74,18 +76,28 @@ class AndroidDataLayer internal constructor(
         { Ulid.next(wallMillis()) }, wallMillis, ::localNow,
     )
 
-    /** Writes a new id for this device in place of the old one (SPEC:R37); the caller builds again. */
-    internal fun renewDevice(): String = renewDeviceId(files.deviceId, wallMillis).also { device = it }
+    /**
+     * One [Factotum] is current at a time, built under [lock], so one clock stamps every write and is
+     * saved in order (SPEC:R25); a new id drops it, so the next write is stamped with the new id.
+     */
+    private val lock = Mutex()
+    private var current: Factotum? = null
 
-    private var settingsApp: Factotum? = null
+    /** Writes a new id for this device in place of the old one (SPEC:R37); the next call builds again under it. */
+    internal suspend fun renewDevice(): String = lock.withLock {
+        renewDeviceId(files.deviceId, wallMillis).also {
+            device = it
+            current = null
+        }
+    }
 
-    private suspend fun settings() = (settingsApp ?: build().also { settingsApp = it }).settings
+    private suspend fun app(): Factotum = current ?: build().also { current = it }
 
     /** A setting's value on this device, of any scope (SPEC:R118). */
-    suspend fun <T> get(setting: Setting<T>): T = settings().get(setting)
+    suspend fun <T> get(setting: Setting<T>): T = lock.withLock { app().settings.get(setting) }
 
     /** Sets a setting; a DEVICE_STATE value never leaves the device, a SECRET goes to the Keystore store. */
-    suspend fun <T> set(setting: Setting<T>, value: T) = settings().set(setting, value)
+    suspend fun <T> set(setting: Setting<T>, value: T) = lock.withLock { app().settings.set(setting, value) }
 
     fun close() = db.close()
 
