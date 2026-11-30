@@ -5,6 +5,7 @@
          files exclude every domain: fullBackupContent on Android 11, dataExtractionRules from Android 12.
          SPEC:R32: they name the device-id file as well. -->
     <application
+        android:name=".FactotumApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"

@@ -445,3 +445,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-29 · spec · changed · glossary: "Counted span", "Usual length" (R107) · builder
 - 2026-11-29 · R102 · changed · the owner confirms an amount is at most 24 h; R106, R107 citations confirmed · owner
 - 2026-11-30 · R191 · changed · Evidence: header and bar B built (`Shell`, `ShellTest`), with M1's Hub sheet and empty states · builder
+- 2026-11-30 · R204 · changed · Android pictures cell names R212's place; Evidence, Acceptance: `androidDeviceFiles` built · builder
+- 2026-11-30 · R212 · changed · Evidence: built in `AndroidDataLayer`; mutant `pictures kept in the cache` · builder
+- 2026-11-30 · R118 · changed · Evidence: the Android SECRET store built (`KeystoreSecretStore`); mutant `a secret written in the clear` · builder
