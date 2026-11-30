@@ -45,10 +45,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.min
 
 /**
  * The bar's destinations in SPEC:R191's order: Today · Calendar · Hub · Pages · the fifth slot, which
@@ -91,16 +91,19 @@ object ShellSizes {
 }
 
 /**
- * A size in sp before the system's [fontScale] applies, so that once it applies the text reads
- * `min(base × fontScale, max)`: it grows with the text size up to the cap and no further.
+ * A text size that renders as [base] sp does at the system's text size, but never larger than [max] sp
+ * renders at the normal size (1 sp = 1 dp there). Worked in dp through [density], so it holds where
+ * Android 14 and later scale sp non-linearly, not only where the scale is `fontScale` times.
  */
-fun cappedSize(base: Float, max: Float, fontScale: Float): TextUnit = (min(base * fontScale, max) / fontScale).sp
+fun cappedSize(base: Float, max: Float, density: Density): TextUnit = with(density) {
+    minOf(base.sp.toDp(), max.dp).toSp()
+}
 
 /** A bar label: `min(12 sp × fontScale, 15.6 sp)`; at the cap no label overflows the 80 dp bar at 320 dp wide. */
-fun barLabelSize(fontScale: Float): TextUnit = cappedSize(ShellSizes.LABEL_SP, ShellSizes.LABEL_MAX_SP, fontScale)
+fun barLabelSize(density: Density): TextUnit = cappedSize(ShellSizes.LABEL_SP, ShellSizes.LABEL_MAX_SP, density)
 
 /** The header title: `min(22 sp × fontScale, 28.6 sp)`, so it stays inside the 64 dp header. */
-fun headerTitleSize(fontScale: Float): TextUnit = cappedSize(ShellSizes.TITLE_SP, ShellSizes.TITLE_MAX_SP, fontScale)
+fun headerTitleSize(density: Density): TextUnit = cappedSize(ShellSizes.TITLE_SP, ShellSizes.TITLE_MAX_SP, density)
 
 /** The screens M1's Hub sheet lists under its capture line (owner, 2026-11-30). */
 enum class HubScreen(val label: String) {
@@ -188,7 +191,7 @@ private fun Header(title: String, actions: ShellActions) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleLarge,
-                fontSize = headerTitleSize(LocalDensity.current.fontScale),
+                fontSize = headerTitleSize(LocalDensity.current),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -236,7 +239,7 @@ private fun RowScope.Place(d: Destination, modifier: Modifier, labelColor: Color
         Spacer(Modifier.height(4.dp))
         Text(
             d.label,
-            fontSize = barLabelSize(LocalDensity.current.fontScale),
+            fontSize = barLabelSize(LocalDensity.current),
             fontWeight = labelWeight,
             color = labelColor,
             maxLines = 1,

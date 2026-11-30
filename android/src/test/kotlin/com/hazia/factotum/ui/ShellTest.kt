@@ -1,5 +1,6 @@
 package com.hazia.factotum.ui
 
+import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -18,6 +19,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -27,7 +31,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// The plain Application: FactotumApplication would open the real database behind every test.
+@Config(sdk = [36], application = Application::class)
 class ShellTest {
 
     @get:Rule val compose = createComposeRule()
@@ -39,11 +44,15 @@ class ShellTest {
         }
     }
 
-    /** The label's size as drawn, in sp at the system's normal text size: its font size times the font scale. */
-    private fun drawnLabelSp(tag: String, fontScale: Float): Float {
+    /**
+     * The text's size as drawn, in dp (sp at the normal text size), through the density it was laid out
+     * with: on API 34 and later that density scales sp non-linearly, so the font scale alone would not say.
+     */
+    private fun drawnLabelSp(tag: String): Float {
         val results = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
-        return results.single().layoutInput.style.fontSize.value * fontScale
+        val input = results.single().layoutInput
+        return with(input.density) { input.style.fontSize.toDp().value }
     }
 
     /** SPEC:R191: on a fresh install the bar reads Today · Calendar · Hub · Pages · Check-in. */
@@ -138,23 +147,55 @@ class ShellTest {
     @Test
     fun aBarLabelGrowsWithTheTextSizeUpTo15Point6Sp() {
         show(fontScale = 2f)
-        assertEquals(15.6f, drawnLabelSp("label:CALENDAR", 2f), 0.01f)
+        assertEquals(15.6f, drawnLabelSp("label:CALENDAR"), 0.01f)
     }
 
     @Test
     fun aBarLabelIs12SpAtTheNormalTextSizeAndGrowsBelowTheCap() {
-        assertEquals(12f, barLabelSize(1f).value, 0.001f)
-        assertEquals(13.2f, barLabelSize(1.1f).value * 1.1f, 0.001f)
-        assertEquals(15.6f, barLabelSize(1.3f).value * 1.3f, 0.001f)
-        assertEquals(15.6f, barLabelSize(2f).value * 2f, 0.001f)
+        // Below the cap a label is drawn as the system draws 12 sp at that scale; at and above 1.3, at 15.6.
+        for (scale in listOf(1f, 1.1f, 1.3f, 2f)) {
+            val d = Density(1f, scale)
+            val system = with(d) { 12.sp.toDp().value }
+            assertEquals(minOf(system, 15.6f), drawn(barLabelSize(d), d), 0.001f, "at $scale")
+        }
+        assertEquals(12f, drawn(barLabelSize(Density(1f, 1f)), Density(1f, 1f)), 0.001f)
+    }
+
+    /** Android 14 and later scale sp non-linearly: the cap holds there too, and a size below it is left as the system scales it. */
+    @Test
+    fun theCapsHoldWhereTheSystemScalesTextNonLinearly() {
+        // At 2.0 the system draws 12 sp at 20 dp, not 24, and 22 sp at 30 dp, not 44.
+        val large = NonLinear(2f) { sp -> if (sp <= 12f) sp * 5f / 3f else 20f + (sp - 12f) }
+        assertEquals(15.6f, drawn(barLabelSize(large), large), 0.001f)
+        assertEquals(28.6f, drawn(headerTitleSize(large), large), 0.001f)
+        // At 1.15 it draws 12 sp at 13 dp, under the cap: left as it is.
+        val mild = NonLinear(1.15f) { sp -> sp + 1f }
+        assertEquals(13f, drawn(barLabelSize(mild), mild), 0.001f)
     }
 
     /** The header title grows with the text size up to 1.3 × 22 sp (owner, 2026-11-30, T2). */
     @Test
     fun theHeaderTitleGrowsWithTheTextSizeUpTo28Point6Sp() {
         show(fontScale = 2f)
-        assertEquals(28.6f, drawnLabelSp("header-title", 2f), 0.01f)
-        assertEquals(22f, headerTitleSize(1f).value, 0.001f)
-        assertEquals(24.2f, headerTitleSize(1.1f).value * 1.1f, 0.001f)
+        assertEquals(28.6f, drawnLabelSp("header-title"), 0.01f)
+        assertEquals(22f, drawn(headerTitleSize(Density(1f, 1f)), Density(1f, 1f)), 0.001f)
+        val mild = Density(1f, 1.1f)
+        assertEquals(with(mild) { 22.sp.toDp().value }, drawn(headerTitleSize(mild), mild), 0.001f)
+    }
+
+    /** The size [size] is drawn at under [density], in dp. */
+    private fun drawn(size: TextUnit, density: Density): Float = with(density) { size.toDp().value }
+
+    /** A density whose sp scale by [toDp] rather than times [fontScale], as Android 14's do. */
+    private class NonLinear(override val fontScale: Float, private val toDp: (Float) -> Float) : Density {
+        override val density = 1f
+        override fun TextUnit.toDp(): Dp = Dp(toDp(value))
+        override fun Dp.toSp(): TextUnit {
+            // The inverse, by bisection: the converters Android uses are monotonic.
+            var lo = 0f
+            var hi = 200f
+            repeat(60) { val mid = (lo + hi) / 2; if (toDp(mid) < value) lo = mid else hi = mid }
+            return ((lo + hi) / 2).sp
+        }
     }
 }
