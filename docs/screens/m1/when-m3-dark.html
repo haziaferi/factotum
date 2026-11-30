@@ -25,13 +25,13 @@ body{margin:0;background:var(--surface);color:var(--on);font:16px/1.5 Roboto,"Se
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .next{font-size:14px;color:var(--onv);margin:0}
 .icon{font:inherit;font-size:20px;color:var(--on);background:none;border:0;width:48px;height:48px;border-radius:50%}
-.chooser{margin-top:24px;padding-bottom:8px}
+.chooser{margin-top:32px;padding-bottom:8px}
 .pinned{border-top:1px solid var(--outline);padding-top:8px}
-.chooser h3{font-size:14px;font-weight:500;color:var(--onv);margin:0 0 16px}
+.chooser h3{font-size:14px;font-weight:500;color:var(--onv);margin:0 0 12px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{font:inherit;font-size:14px;color:var(--on);background:none;border:1px solid var(--outline);border-radius:8px;min-height:32px;padding:4px 16px;position:relative}
 .chips{row-gap:16px}
-.chip[aria-pressed=true]{background:var(--pc);color:var(--onpc);border-color:var(--pc)}
+.chip[aria-pressed=true]{background:var(--pc);color:var(--onpc);border-color:var(--pc);font-weight:500}
 .start{display:flex;align-items:center;justify-content:space-between;min-height:56px;font-size:16px}
 </style>
 </head>
@@ -46,7 +46,7 @@ body{margin:0;background:var(--surface);color:var(--on);font:16px/1.5 Roboto,"Se
 <div class="head"><button class="btn">Cancel</button><h2 id="when-title">When</h2><button class="btn filled" data-primary>Done</button></div>
 <div class="chooser">
 <h3>Repeat every</h3>
-<div class="chips"><button class="chip">Day</button><button class="chip" aria-pressed="true">2 weeks</button><button class="chip">Month</button><button class="chip">Year</button><button class="chip">Custom</button></div>
+<div class="chips"><button class="chip">Day</button><button class="chip" aria-pressed="true"><span aria-hidden="true">&#10003; </span>2 weeks</button><button class="chip">Month</button><button class="chip">Year</button><button class="chip">Custom</button></div>
 <div class="start"><span>Starting</span><button class="btn">Mon 30 Nov</button></div>
 </div>
 <div class="pinned">

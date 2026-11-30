@@ -41,7 +41,8 @@ def dot(colour):
 
 def chip(name, colour, on=False):
     pressed = ' aria-pressed="true"' if on else ""
-    return f'<button class="fchip"{pressed}>{dot(colour)}{name}</button>'
+    tick = '<span aria-hidden="true">&#10003;</span>' if on else ""
+    return f'<button class="fchip"{pressed}>{tick}{dot(colour)}{name}</button>'
 
 
 def labels_page(mode):

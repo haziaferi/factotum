@@ -39,7 +39,7 @@ For each M1 screen, the T1 to T3 pick is redrawn in Material 3 at 7:1, checked a
 | An item's page, the Reminders list, the alarm ringing | T2 |
 | Habits as Daily basics, the New habit sheet | T3a.1c, T3a.2 |
 | Today, with its goals row and timer strip | the T0 answers in the spec, T3b.4g, T3b.5b |
-| Settings: sync folder, backup folder, passphrase | none yet: new |
+| Settings: sync folder, backup folder, passphrase; Settings › Labels and a label's page | none yet for the folders; T1.7 D for labels |
 
 Then the screens are built on track A's scaffold, one approved screen at a time.
 
@@ -102,6 +102,16 @@ Not chosen: the custom 250 dp dial (2026-10-08). The platform's 24-hour dial has
 | # suggestions | chips above the capture line, which stays put |
 | Picker | a sheet with every label in a grid, alphabetical, the item's current label filled (primary-container, weight 500), the search-and-create box below |
 | Dot colours | the person's, from the guided picker; at least 3:1 against the screen (samples 4.9 to 6.3:1 in light, 8.3 to 10.6:1 in dark) |
+
+**Second gap check (2026-11-30)**, after labels. Every mockup was measured again at 320 and 412 dp, 100% and 200% text, light and dark. It fixed:
+- **Selected chips told apart by hue alone in dark.** On the When sheet, a selected chip and an unselected one differed only in hue. A selected chip now carries a tick and weight 500 as well as the primary-container fill. The same applies to every chip: the When sheet's choosers, the label picker and the filter bar, so a chip reads alike on every screen.
+- **The "Repeat every" heading sat almost as close to the content above it as to its own chips.** The gap above is now 32 dp, against 12 dp below.
+
+Rules for the build that no mockup shows:
+- **A label's colour in both modes.** A label stores one colour (R109). On screen, its lightness is moved, keeping its hue, until the dot reaches 3:1 against the light and the dark surface. So a colour picked in one mode never disappears in the other.
+- **The screen reader.** A row's description includes its label's name ("Dentist, 09:00 to 09:45, label Health"), since the dot itself is hidden from it.
+
+Left for the Settings screen (M1 screen 9): Settings › Labels, the list that serves as the colour legend, and a label's own page (T1.7 D).
 
 Not chosen: a dot as a task's kind mark. It sat above the task's own label dot and read as a second label.
 
