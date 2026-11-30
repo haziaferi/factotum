@@ -39,9 +39,16 @@ For each M1 screen, the T1 to T3 pick is redrawn in Material 3 at 7:1, checked a
 | When sentence (date, time, repeat) | T1.5 and T1.6 merged |
 | Labels | T1.7 |
 | An item's page, the Reminders list, the alarm ringing | T2 |
+| The alarm while the phone is in use, and the upcoming notification | T2's "upcoming"; the in-use form is new (owner, 2026-11-30: Snooze and Open) |
 | Habits as Daily basics, the New habit sheet | T3a.1c, T3a.2 |
 | Today, with its goals row and timer strip | the T0 answers in the spec, T3b.4g, T3b.5b |
+| The Hub sheet, with M1's screens only | T1.4 A0 |
+| Toasts, dialogs and empty states | T1.8, T1.9 |
 | Settings: sync folder, backup folder, passphrase; Settings › Labels and a label's page | none yet for the folders; T1.7 D for labels |
+
+**The tabs M1 does not build (owner, 2026-11-30).** The bar keeps its five tabs. The Hub works: its sheet holds the capture line and M1's own screens (Reminders, Habits, Settings). Calendar, Pages and Check-in show T1.9's empty state, one sentence: "Coming in a later version." Not chosen: hiding them, which would change the bar's shape later; or all four empty, which would leave Reminders and Habits with no way in.
+
+**The alarm while the phone is in use (owner, 2026-11-30).** Android shows a full-screen alarm only when the phone is locked or its screen is off. While the phone is in use, or when the full-screen permission is denied (R208), the alarm is a heads-up notification with two actions: "Snooze 10 min" (the reminder's own length) and "Open", which shows the full ringing screen and its slide to dismiss. There is no one-tap dismiss in any form. Not chosen: a Dismiss button in the notification, where a mis-tap can dismiss an alarm.
 
 Then the screens are built on track A's scaffold, one approved screen at a time.
 
