@@ -444,4 +444,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-29 · R107 · changed · Evidence: `TimeRepository.kt:210`, `:231` after the amount guard · builder
 - 2026-11-29 · spec · changed · glossary: "Counted span", "Usual length" (R107) · builder
 - 2026-11-29 · R102 · changed · the owner confirms an amount is at most 24 h; R106, R107 citations confirmed · owner
-- 2026-11-30 · R191 · changed · Evidence: the phone's bar built as a placeholder (`Shell`, `ShellTest`) · builder
+- 2026-11-30 · R191 · changed · Evidence: the phone's header and bar built as header and bar B (`Shell`, `ShellTest`) · builder

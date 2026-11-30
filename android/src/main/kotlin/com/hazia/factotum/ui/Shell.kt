@@ -1,12 +1,31 @@
 package com.hazia.factotum.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,12 +34,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.min
 
 /**
  * The bar's destinations in SPEC:R191's order: Today · Calendar · Hub · Pages · the fifth slot, which
- * is Check-in until Edit home pins it to another screen. Placeholders: what each holds, the icons (R209)
- * and the final look (R192) come with track B's approved screens.
+ * is Check-in until Edit home pins it to another screen. The Hub is a button that opens its sheet,
+ * never a tab. Icons are placeholders until R209; each screen is track B's.
  */
 enum class Destination(val label: String) {
     TODAY("Today"),
@@ -33,35 +63,166 @@ enum class Destination(val label: String) {
 /** The bar as it reads on a fresh install (SPEC:R191). */
 val barOnFreshInstall: List<Destination> = Destination.entries
 
+/** Header and bar B, owner 2026-11-30 (`docs/m1-phone-app.md`, Approved layouts). */
+object ShellSizes {
+    val header = 64.dp
+    val bar = 80.dp
+    /** The slot every tab's icon sits in, the Hub's included, so all five labels share one baseline. */
+    val slotHeight = 32.dp
+    val pillWidth = 64.dp
+    /** The Hub's circle, overhanging its 32 dp slot by 6 dp above and below. */
+    val hub = 44.dp
+    val pillOutline = 1.5.dp
+
+    /** A bar label's size at the system's normal text size. */
+    const val LABEL_SP = 12f
+
+    /** The most a bar label grows with the system text size: 1.3 × 12 sp (owner, 2026-11-30). */
+    const val LABEL_MAX_SP = 15.6f
+}
+
 /**
- * The app's one scaffold: the bar at the foot and the chosen destination above it. Every
- * destination is a placeholder until its screen is approved.
+ * A bar label's size in sp before the system's [fontScale] applies, so that once it applies the label
+ * reads `min(12 sp × fontScale, 15.6 sp)`: it grows with the text size up to 1.3 × and no further, and
+ * at the cap no label overflows the 80 dp bar at 320 dp wide.
+ */
+fun barLabelSize(fontScale: Float): TextUnit = (min(ShellSizes.LABEL_SP * fontScale, ShellSizes.LABEL_MAX_SP) / fontScale).sp
+
+/** What the header's three glyphs and the Hub do; each is a placeholder until its screen is built. */
+class ShellActions(
+    val search: () -> Unit = {},
+    val edit: () -> Unit = {},
+    val settings: () -> Unit = {},
+    /** Opens the Hub's sheet (SPEC:R191). */
+    val hub: () -> Unit = {},
+    /** A long press on the Hub goes straight to capture (SPEC:R191). */
+    val capture: () -> Unit = {},
+)
+
+/**
+ * The app's one scaffold: the 64 dp header with the screen's title and Search, edit and Settings on
+ * the right, the chosen destination, and the 80 dp bar. Every destination is a placeholder until its
+ * screen is approved.
  */
 @Composable
 fun Shell(
     bar: List<Destination> = barOnFreshInstall,
+    actions: ShellActions = ShellActions(),
     content: @Composable (Destination, Modifier) -> Unit = { d, m -> Placeholder(d, m) },
 ) {
     var current by rememberSaveable { mutableStateOf(Destination.TODAY) }
     Scaffold(
-        bottomBar = {
-            NavigationBar(Modifier.testTag("bar")) {
-                bar.forEach { d ->
-                    NavigationBarItem(
-                        selected = d == current,
-                        onClick = { current = d },
-                        // No icons yet (R209): the initial stands in.
-                        icon = { Text(d.label.take(1)) },
-                        label = { Text(d.label) },
-                        modifier = Modifier.testTag("bar:${d.name}"),
-                    )
-                }
-            }
-        },
+        topBar = { Header(current.label, actions) },
+        bottomBar = { Bar(bar, current, onSelect = { current = it }, actions) },
     ) { padding ->
         content(current, Modifier.padding(padding).fillMaxSize())
     }
 }
+
+@Composable
+private fun Header(title: String, actions: ShellActions) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            Modifier.statusBarsPadding().fillMaxWidth().height(ShellSizes.header).padding(start = 16.dp, end = 4.dp).testTag("header"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            // Placeholder glyphs until R209, named for the screen reader.
+            HeaderButton("Search", "S", actions.search)
+            HeaderButton("Edit", "E", actions.edit)
+            HeaderButton("Settings", "⚙", actions.settings)
+        }
+    }
+}
+
+@Composable
+private fun HeaderButton(name: String, glyph: String, onClick: () -> Unit) {
+    IconButton(onClick, Modifier.semantics { contentDescription = name }.testTag("header:$name")) {
+        Text(glyph, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Bar(bar: List<Destination>, current: Destination, onSelect: (Destination) -> Unit, actions: ShellActions) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            Modifier.navigationBarsPadding().fillMaxWidth().height(ShellSizes.bar).selectableGroup().testTag("bar"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            bar.forEach { d ->
+                if (d == Destination.HUB) HubButton(actions) else Tab(d, d == current) { onSelect(d) }
+            }
+        }
+    }
+}
+
+/** One of the bar's five equal places: the 32 dp slot, then the label, the same for every tab and the Hub. */
+@Composable
+private fun RowScope.Place(d: Destination, modifier: Modifier, labelColor: Color, labelWeight: FontWeight?, slot: @Composable () -> Unit) {
+    Column(
+        // The five share the bar's width equally (owner, 2026-11-30).
+        modifier.weight(1f).height(ShellSizes.bar).testTag("bar:${d.name}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.height(ShellSizes.slotHeight), contentAlignment = Alignment.Center) { slot() }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            d.label,
+            fontSize = barLabelSize(LocalDensity.current.fontScale),
+            fontWeight = labelWeight,
+            color = labelColor,
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.testTag("label:${d.name}"),
+        )
+    }
+}
+
+/** A tab: the current one has the secondary-container pill with its outline, and its label in on-surface at weight 500. */
+@Composable
+private fun RowScope.Tab(d: Destination, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Place(
+        d,
+        Modifier.selectable(selected = selected, onClick = onClick, role = Role.Tab),
+        labelColor = if (selected) colors.onSurface else colors.onSurfaceVariant,
+        labelWeight = if (selected) FontWeight.Medium else null,
+    ) {
+        val pill = Modifier.width(ShellSizes.pillWidth).height(ShellSizes.slotHeight)
+        Box(
+            if (selected) {
+                pill.background(colors.secondaryContainer, PILL).border(ShellSizes.pillOutline, colors.onSecondaryContainer, PILL)
+            } else {
+                pill
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(d.label.take(1), color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+        }
+    }
+}
+
+/** The Hub: a filled 44 dp circle in primary over its slot, a button that opens the Hub, never the current tab. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RowScope.HubButton(actions: ShellActions) {
+    val colors = MaterialTheme.colorScheme
+    Place(
+        Destination.HUB,
+        Modifier
+            .combinedClickable(onClickLabel = "Open the Hub", role = Role.Button, onLongClickLabel = "Capture", onLongClick = actions.capture, onClick = actions.hub),
+        labelColor = colors.onSurfaceVariant,
+        labelWeight = null,
+    ) {
+        // requiredSize lets the circle overhang the 32 dp slot, centred, by 6 dp above and below.
+        Box(Modifier.requiredSize(ShellSizes.hub).background(colors.primary, CircleShape).testTag("hub-circle"), contentAlignment = Alignment.Center) {
+            Text("H", color = colors.onPrimary)
+        }
+    }
+}
+
+private val PILL = RoundedCornerShape(16.dp)
 
 @Composable
 private fun Placeholder(destination: Destination, modifier: Modifier) {
