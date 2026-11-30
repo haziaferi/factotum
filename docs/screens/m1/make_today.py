@@ -61,7 +61,7 @@ ul{{list-style:none;margin:0;padding:0}}
 .row{{display:flex;align-items:center;min-height:56px;padding:0 4px 0 16px}}
 .lead{{min-width:52px;width:4.4em;flex:none;padding-right:8px;font-size:12px;line-height:1.2;color:var(--onv)}}
 .mark{{font-size:16px}}
-.title{{flex:1}}
+.title{{flex:1;min-width:0;overflow-wrap:break-word}}
 .q{{font-size:14px;color:var(--onv)}}
 .done{{width:48px;height:48px;background:none;border:0;position:relative}}
 .done::after{{content:"";position:absolute;left:13px;top:13px;width:22px;height:22px;border:2px solid var(--onv);border-radius:50%;box-sizing:border-box}}

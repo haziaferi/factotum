@@ -28,7 +28,7 @@ ul{{list-style:none;margin:0;padding:0}}
 .row{{display:flex;align-items:center;min-height:56px;padding:0 4px 0 16px}}
 .lead{{min-width:52px;width:4.4em;flex:none;padding-right:8px;font-size:12px;line-height:1.2;color:var(--onv);display:flex;flex-direction:column;gap:4px}}
 .dot{{width:8px;height:8px;border-radius:50%;display:inline-block}}
-.title{{flex:1;font:inherit;color:var(--on);background:none;border:0;text-align:left;padding:0;min-height:48px}}
+.title{{flex:1;min-width:0;overflow-wrap:break-word;font:inherit;color:var(--on);background:none;border:0;text-align:left;padding:0;min-height:48px}}
 .done{{width:48px;height:48px;background:none;border:0;position:relative;flex:none}}
 .done::after{{content:"";position:absolute;left:13px;top:13px;width:22px;height:22px;border:2px solid var(--onv);border-radius:50%;box-sizing:border-box}}
 .open{{background:var(--low);border-top:1px solid var(--outlinev);border-bottom:1px solid var(--outlinev)}}
@@ -67,6 +67,25 @@ NAV = """<nav aria-label="Main" data-text-scale="fixed">
 HEADER = """<header data-text-scale="fixed"><h1>{h}</h1><button class="icon" aria-label="Search">&#9906;</button><button class="icon" aria-label="Edit">&#9998;</button><button class="icon" aria-label="Settings">&#9881;</button></header>"""
 
 
+LABEL_DOTS = {"light": {"Health": "#2E7D32", "Home": "#8E4B10", "Work": "#1565C0"},
+              "dark": {"Health": "#81C784", "Home": "#E0A060", "Work": "#90CAF9"}}
+
+
+CHIPS_CSS = """
+.chips{display:flex;flex-wrap:wrap;gap:16px 8px;padding:4px 16px 8px}
+.chip{font:inherit;font-size:14px;color:var(--on);background:none;border:1px solid var(--outline);border-radius:8px;min-height:32px;padding:4px 16px;position:relative}
+.chip::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
+.chip[aria-pressed=true]{background:var(--pc);color:var(--onpc);border-color:var(--pc);font-weight:500}
+"""
+
+
+def label_row(mode):
+    """The label filter row, in the place and form Today has it (T1.7; E, owner 2026-11-30)."""
+    chips = "".join(f'<button class="chip" style="white-space:nowrap;flex:none"><span class="dot" style="background:{c};margin-right:8px" aria-hidden="true"></span>{n}</button>'
+                    for n, c in sorted(LABEL_DOTS[mode].items()))
+    return f'<div class="chips" role="toolbar" aria-label="Filter by label" style="flex-wrap:nowrap;overflow-x:auto;margin-bottom:4px">{chips}</div>'
+
+
 def row(time, title, dot=None, done=True):
     d = f'<span class="dot" style="background:{dot}" aria-hidden="true"></span>' if dot else ""
     act = '<button class="done" aria-label="Done"></button>' if done else '<span style="width:48px"></span>'
@@ -100,13 +119,13 @@ def item_page(mode):
 def reminders(mode):
     dot = DOT[mode]
     skip = '<button class="txt">Skip for today</button>'
-    body = (HEADER.format(h="Reminders") + '<main>'
+    body = (HEADER.format(h="Reminders") + '<main>' + label_row(mode)
             + '<h2 class="day">Today</h2><ul>' + open_row("10:30", "Call the bank", dot, extra_field=f'<div class="field" style="border-top:0">{skip}</div>')
             + row("18:00", "Stretch") + '</ul><div class="fold">Done today · 1 &#9662;</div>'
             + '<h2 class="day">Tomorrow</h2><ul>' + row("08:00", "Take vitamins") + '</ul>'
             + '<h2 class="day">This week</h2><ul>' + row("Thu<br>09:00", "Pay the fine") + '</ul>'
             + '</main>' + NAV.format(today=""))
-    return body, ""
+    return body, CHIPS_CSS
 
 
 ALARM_CSS = """

@@ -169,6 +169,22 @@ Real-use gap: the screen needs data the data layer does not have yet, all owed s
 
 The manual order of untimed habits (`sort_order`) and the time blocks (ADR 11's `block`) already exist. The missing three become track A's step 6, as spec rules first (they are the owner's rulings, so `speccheck` asks), then data with full rigour.
 
+**Two filters on Habits: E, owner 2026-11-30.** The label filter row (T1.7, "on any screen") sits under the header in the place and form Today has it, and Habits' energy chips sit in a second row under it. Both rows are 44 dp, 4 dp apart, so no hit areas touch. The Reminders list gets the same label row in the same place.
+
+Scored with app-register-layout's route cost and the layout tools (`make_filters.py`, `measure_filters.py`, `filters-{A..E}.html`), at 412 × 915 and 360 × 740, 100% and 200% text:
+
+| | Placement | Habits in view | Label chips seen | Taps energy / label | Label row as on Today |
+|---|---|---|---|---|---|
+| A | one row, energy, divider, labels | 12 / 9 | 1 of 4 | 1 / 1 after a swipe | no |
+| B | energy row, label row | 12 / 9 | 4 of 4 | 1 / 1 | no, 44 dp lower |
+| C | energy plus a "Labels" chip | 12 / 9 | none | 1 / 2 | no row |
+| D | label row, energy as a menu chip | 12 / 9 | 2 of 4 | 2 / 1 | no, chips 250 dp right |
+| **E** | **label row, then energy row** | **12 / 9** | **4 of 4** | **1 / 1** | **yes** |
+
+The second row costs 44 dp, which loses no habits at these sizes. A and D hid chips at 320 dp with no sign there were more.
+
+Fixed on the way: a long row title ("Lay out tomorrow's clothes") pushed the page past 320 dp at 200% text; row titles now wrap on every screen.
+
 ### To carry back to the October screens
 
 Findings from M1 that also hold for the October designs. They are not applied to them, which stay as they are; each is to be put to the owner when those screens return.
