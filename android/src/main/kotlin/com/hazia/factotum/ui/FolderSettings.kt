@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.hazia.factotum.data.PassReport
+import com.hazia.factotum.data.backup.BackupOutcome
+import java.net.URLDecoder
 import kotlinx.coroutines.launch
 
 /** What the folder settings do; the app gives the data layer's calls, a test gives its own. */
@@ -33,10 +35,37 @@ class FolderActions(
     val chooseBackup: suspend (tree: String) -> Unit,
     val setPassphrase: suspend (String) -> Unit,
     val syncNow: () -> Unit,
+    /** A manual export now (SPEC:R216). */
+    val backUpNow: suspend () -> BackupOutcome = { BackupOutcome.NoFolder },
 )
 
 /** What the folder settings show. */
-data class FolderState(val syncFolder: String, val backupFolder: String, val lastPass: PassReport?)
+data class FolderState(val syncFolder: String, val backupFolder: String, val lastPass: PassReport?, val passphraseSet: Boolean = false)
+
+/** What a value not yet chosen reads (owner, 2026-11-30, Settings). */
+const val NOT_SET = "Not set"
+
+/**
+ * A folder as the person knows it, by its name, never as the raw tree URI (owner, 2026-11-30): the last
+ * name of a SAF tree's document id (`primary:Sync/Factotum` reads `Factotum`), or "Not set".
+ */
+fun folderName(tree: String): String {
+    if (tree.isEmpty()) return NOT_SET
+    val doc = tree.substringAfter("/tree/", "").substringBefore('/')
+    if (doc.isEmpty()) return tree.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
+    val id = URLDecoder.decode(doc, Charsets.UTF_8)
+    val path = id.substringAfter(':')
+    // The volume's root reads as the volume ("primary" is the phone's own storage).
+    return path.trimEnd('/').substringAfterLast('/').ifEmpty { if (id.startsWith("primary:")) "Internal storage" else id.substringBefore(':') }
+}
+
+/** What "Back up now" says (owner, 2026-11-30): what it made, or what is missing first; the button is never greyed out. */
+fun backUpMessage(outcome: BackupOutcome): String = when (outcome) {
+    is BackupOutcome.Made -> "Backed up."
+    BackupOutcome.NoFolder -> "Choose a backup folder first"
+    BackupOutcome.NoPassphrase -> "Set a backup passphrase first"
+    BackupOutcome.NotDue, BackupOutcome.Unchanged -> "Backed up."
+}
 
 /**
  * SPEC:R45, R215, R218: the sync folder, the backup folder and the backup passphrase, each chosen
@@ -64,13 +93,15 @@ fun FolderSettings(state: FolderState, actions: FolderActions, modifier: Modifie
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp).testTag("folder-settings"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Sync folder", style = MaterialTheme.typography.titleMedium)
-        Text(state.syncFolder.ifEmpty { "none" }, modifier = Modifier.testTag("sync-folder"))
+        Text(folderName(state.syncFolder), modifier = Modifier.testTag("sync-folder"))
         Button({ syncPicker.launch(null) }) { Text("Choose sync folder") }
 
         Text("Backup folder", style = MaterialTheme.typography.titleMedium)
-        Text(state.backupFolder.ifEmpty { "none" }, modifier = Modifier.testTag("backup-folder"))
+        Text(folderName(state.backupFolder), modifier = Modifier.testTag("backup-folder"))
         Button({ backupPicker.launch(null) }) { Text("Choose backup folder") }
 
+        Text("Backup passphrase", style = MaterialTheme.typography.titleMedium)
+        Text(if (state.passphraseSet) "Set" else NOT_SET, modifier = Modifier.testTag("passphrase"))
         OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Backup passphrase") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         Button({
             scope.launch {
@@ -79,8 +110,13 @@ fun FolderSettings(state: FolderState, actions: FolderActions, modifier: Modifie
             }
         }, enabled = passphrase.isNotEmpty()) { Text("Set passphrase") }
 
+        // Never greyed out: it says what is missing instead (owner, 2026-11-30).
+        Button({
+            scope.launch { error = runCatching { backUpMessage(actions.backUpNow()) }.getOrElse { it.message } }
+        }, modifier = Modifier.testTag("back-up-now")) { Text("Back up now") }
+
         Button(actions.syncNow) { Text("Sync now") }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("folder-error")) }
+        error?.let { Text(it, modifier = Modifier.testTag("folder-message")) }
         state.lastPass?.let { Text(describe(it), modifier = Modifier.testTag("last-pass")) }
     }
 }

@@ -11,7 +11,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,9 +41,10 @@ class MainActivity : ComponentActivity() {
                     BackHandler { settings = false }
                     val last by app.lastPass.collectAsState()
                     // Read again after each pass and each choice, which a pass follows.
-                    val state by produceState(FolderState("", "", null), last) {
+                    var refresh by remember { mutableIntStateOf(0) }
+                    val state by produceState(FolderState("", "", null), last, refresh) {
                         val data = app.data.await()
-                        value = FolderState(data.get(Settings.SYNC_FOLDER), data.get(Settings.BACKUP_FOLDER), last)
+                        value = FolderState(data.get(Settings.SYNC_FOLDER), data.get(Settings.BACKUP_FOLDER), last, data.hasBackupPassphrase())
                     }
                     Surface(Modifier.fillMaxSize()) {
                         FolderSettings(
@@ -49,8 +52,9 @@ class MainActivity : ComponentActivity() {
                             FolderActions(
                                 chooseSync = { app.data.await().chooseSyncFolder(it) },
                                 chooseBackup = { app.data.await().chooseBackupFolder(it) },
-                                setPassphrase = { app.data.await().setBackupPassphrase(it) },
+                                setPassphrase = { app.data.await().setBackupPassphrase(it).also { refresh++ } },
                                 syncNow = app::syncNow,
+                                backUpNow = { app.data.await().backUpNow() },
                             ),
                             Modifier.safeDrawingPadding(),
                         )

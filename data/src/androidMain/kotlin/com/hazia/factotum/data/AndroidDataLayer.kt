@@ -6,6 +6,7 @@ import com.hazia.factotum.core.settings.Setting
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.sync.Ulid
 import com.hazia.factotum.data.backup.BackupCipher
+import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.Backups
 import com.hazia.factotum.data.backup.PassphraseCipher
 import com.hazia.factotum.data.image.AndroidImageScaler
@@ -126,6 +127,12 @@ class AndroidDataLayer internal constructor(
 
     /** Sets the passphrase this device's backups are sealed with, once (SPEC:R218). */
     suspend fun setBackupPassphrase(passphrase: String) = lock.withLock { backups().setPassphrase(passphrase) }
+
+    /** Whether this device's backup passphrase is set (SPEC:R218), without handing it out. */
+    suspend fun hasBackupPassphrase(): Boolean = lock.withLock { app().settings.get(Settings.BACKUP_PASSPHRASE).isNotEmpty() }
+
+    /** A manual export now (SPEC:R216): made, or what it is missing (a folder, a passphrase). */
+    suspend fun backUpNow(): BackupOutcome = lock.withLock { backups().export() }
 
     private suspend fun backups() = Backups(app(), device, openFolder, newCipher, wallMillis)
 

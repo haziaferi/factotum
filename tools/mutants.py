@@ -106,7 +106,7 @@ SLICES = {
          "renewDeviceId(files.deviceId, wallMillis).also {", "Ulid.next(wallMillis()).also {",
          ":data:testAndroidHostTest", {"aRenewedIdIsTheOneTheNextStartReads"}),
         ("a new id keeps the old one's data layer", ANDROIDDATA,
-         "            current = null\n", "",
+         "        device = it\n        current = null\n", "        device = it\n",
          ":data:testAndroidHostTest", {"aWriteAfterANewIdIsStampedWithTheNewIdAfterTheLastWrite"}),
         ("a secret written to the database as well", SETTINGS,
          "            SettingScope.SECRET -> secrets.put(key, value)\n",
