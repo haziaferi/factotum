@@ -19,14 +19,15 @@ SCHEMES = {
 ROWS = [
     ("09:00<br>09:45", "Dentist", ""),
     ("10:30", "Call the bank", "done"),
-    ("dot", "Buy stamps", "done"),
+    ("task", "Buy stamps", "done"),
     ("14:00", "Water <span class=\"q\">· 3 glasses today</span>", "Log"),
     ("18:00", "Stretch", "done"),
     ("list", "Packing", "Open"),
     ("ruler", "Weight", "Add"),
 ]
 
-MARKS = {"dot": "&#8226;", "list": "&#9776;", "ruler": "&#8597;"}
+# A task's mark is a dash, never a dot: dots are labels (owner, 2026-11-30).
+MARKS = {"task": "&#8211;", "list": "&#9776;", "ruler": "&#8597;"}
 
 
 def row(lead, title, action):
