@@ -215,6 +215,7 @@ The check against the spec and real use:
 - **Nothing set yet (a new phone).** A folder or passphrase not set reads "Not set" and opens its picker. "Back up now" stays enabled and says what is missing ("Choose a backup folder first"), never a greyed-out row. A restore tries this device's passphrase and asks only if it doesn't open the file (R218).
 - **Theme.** R188's OLED option draws on black; the 7:1 test (track A step 5) also covers that surface.
 - **A label's colour.** A new label takes Tendril's colour for its name (R109), so M1 works without a picker, but changing a colour needs one: the guided picker is added to M1's screens.
+- **The header across screens.** On the Labels screen, ✎ first sat in a different place from Today's. Following R191, every screen's header keeps ⌕ ✎ ⚙ in the same three places, and on Settings and the screens behind it ⚙ marks where you are. Measured across Today, Habits, Settings and Labels, no pinned control moves.
 
 ### To carry back to the October screens
 

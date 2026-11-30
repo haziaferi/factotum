@@ -34,6 +34,10 @@ CSS = """
 """
 
 BACK = '<button class="icon" aria-label="Back">&#8592;</button>'
+# R191: the header's top right holds Search, edit and Settings in fixed places on every screen; on Settings and the
+# screens behind it the Settings glyph marks where you are.
+GLYPHS = ('<button class="icon" aria-label="Search">&#9906;</button><button class="icon" aria-label="Edit">&#9998;</button>'
+          '<button class="icon" aria-label="Settings" aria-current="page">&#9881;</button>')
 
 
 def set_row(key, value, chevron=True):
@@ -43,7 +47,7 @@ def set_row(key, value, chevron=True):
 
 def settings(mode):
     # R191: the Settings glyph's other screens are two taps from Today, so they lead the page (most used first).
-    body = (f'<header class="bar-top" data-text-scale="fixed">{BACK}<h1>Settings</h1></header><main>'
+    body = (f'<header class="bar-top" data-text-scale="fixed">{BACK}<h1>Settings</h1>{GLYPHS}</header><main>'
             + set_row("Labels", "3 labels, and what each colour means")
             + set_row("Trash", "2 items, kept until you empty it")
             + set_row("About", "Version, licences")
@@ -66,13 +70,13 @@ def labels(mode):
         f'<button class="set"><span class="dot" style="background:{c}" aria-hidden="true"></span>'
         f'<span class="t"><span class="k">{n}</span><span class="v">{s}</span></span><span class="chev" aria-hidden="true">&#8250;</span></button>'
         for (n, c), s in zip(sorted(DOTS[mode].items()), ("Items and habits · 6", "Items · 3", "Items and pages · 4")))
-    return (f'<header class="bar-top" data-text-scale="fixed">{BACK}<h1>Labels</h1><button class="icon" aria-label="Edit">&#9998;</button></header>'
+    return (f'<header class="bar-top" data-text-scale="fixed">{BACK}<h1>Labels</h1>{GLYPHS}</header>'
             f'<main>{rows}</main>' + NAV.format(today=""))
 
 
 def label_page(mode):
     c = DOTS[mode]["Health"]
-    return (f'<header class="bar-top" data-text-scale="fixed">{BACK}<h1>Health</h1></header><main>'
+    return (f'<header class="bar-top" data-text-scale="fixed">{BACK}<h1>Health</h1>{GLYPHS}</header><main>'
             '<div class="field"><span class="k">Name</span><span>Health</span></div>'
             f'<div class="field"><span class="k">Colour</span><span style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:{c}" aria-hidden="true"></span>Green</span></div>'
             '<div class="field"><span class="k">Carried by</span><span>Dentist, Water, Stretch and 3 more</span></div>'
