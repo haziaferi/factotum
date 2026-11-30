@@ -70,10 +70,11 @@ jobs:
       - name: Test the Windows app
         run: ./gradlew :windows:test
 
-      # The Android host tests run on Robolectric (KeepFileOnCorruptionDriverTest), so a Robolectric or
-      # Android plugin update that breaks them fails here instead of passing unrun.
+      # The Android host tests run on Robolectric (KeepFileOnCorruptionDriverTest, and the app's own, such
+      # as ShellTest), so a Robolectric or Android plugin update that breaks them fails here instead of
+      # passing unrun.
       - name: Run the Android host tests
-        run: ./gradlew :data:testAndroidHostTest
+        run: ./gradlew :data:testAndroidHostTest :android:testDebugUnitTest
 
       # SPEC:R61, R196, R197, R206: the device tests need a device to run (tools/device/run.sh); here they
       # are only built, so a change elsewhere cannot leave them broken unnoticed.
