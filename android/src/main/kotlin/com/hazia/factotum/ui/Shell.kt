@@ -3,6 +3,7 @@ package com.hazia.factotum.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +23,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -99,21 +102,34 @@ fun barLabelSize(fontScale: Float): TextUnit = cappedSize(ShellSizes.LABEL_SP, S
 /** The header title: `min(22 sp × fontScale, 28.6 sp)`, so it stays inside the 64 dp header. */
 fun headerTitleSize(fontScale: Float): TextUnit = cappedSize(ShellSizes.TITLE_SP, ShellSizes.TITLE_MAX_SP, fontScale)
 
-/** What the header's three glyphs and the Hub do; each is a placeholder until its screen is built. */
+/** The screens M1's Hub sheet lists under its capture line (owner, 2026-11-30). */
+enum class HubScreen(val label: String) {
+    REMINDERS("Reminders"),
+    HABITS("Habits"),
+    SETTINGS("Settings"),
+}
+
+/** The destinations M1 does not build: each shows an empty state (owner, 2026-11-30). */
+val laterInM1: Set<Destination> = setOf(Destination.CALENDAR, Destination.PAGES, Destination.CHECK_IN)
+
+/** The empty state's words, as the owner gave them. */
+const val COMING_LATER = "Coming in a later version."
+
+/** What the header's three glyphs, the Hub sheet's screens and capture do; each is a placeholder until its screen is built. */
 class ShellActions(
     val search: () -> Unit = {},
     val edit: () -> Unit = {},
     val settings: () -> Unit = {},
-    /** Opens the Hub's sheet (SPEC:R191). */
-    val hub: () -> Unit = {},
-    /** A long press on the Hub goes straight to capture (SPEC:R191). */
+    /** Opens one of the Hub sheet's screens. */
+    val open: (HubScreen) -> Unit = {},
+    /** A long press on the Hub, or the sheet's capture line, goes to capture (SPEC:R191). */
     val capture: () -> Unit = {},
 )
 
 /**
  * The app's one scaffold: the 64 dp header with the screen's title and Search, edit and Settings on
- * the right, the chosen destination, and the 80 dp bar. Every destination is a placeholder until its
- * screen is approved.
+ * the right, the chosen destination, the 80 dp bar, and the Hub's sheet. Every destination is a
+ * placeholder until its screen is approved; the ones M1 does not build say so.
  */
 @Composable
 fun Shell(
@@ -122,11 +138,43 @@ fun Shell(
     content: @Composable (Destination, Modifier) -> Unit = { d, m -> Placeholder(d, m) },
 ) {
     var current by rememberSaveable { mutableStateOf(Destination.TODAY) }
+    var hub by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = { Header(current.label, actions) },
-        bottomBar = { Bar(bar, current, onSelect = { current = it }, actions) },
+        bottomBar = { Bar(bar, current, onSelect = { current = it }, onHub = { hub = true }, actions) },
     ) { padding ->
         content(current, Modifier.padding(padding).fillMaxSize())
+    }
+    if (hub) HubSheet(onDismiss = { hub = false }, actions)
+}
+
+/** SPEC:R191: the Hub's sheet, in M1 the capture line and then M1's screens. Placeholders: track B draws it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HubSheet(onDismiss: () -> Unit, actions: ShellActions) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("hub-sheet")) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            SheetRow("Capture", "hub:capture") {
+                onDismiss()
+                actions.capture()
+            }
+            HubScreen.entries.forEach { s ->
+                SheetRow(s.label, "hub:${s.name}") {
+                    onDismiss()
+                    actions.open(s)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetRow(text: String, tag: String, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 24.dp).testTag(tag),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -162,14 +210,14 @@ private fun HeaderButton(name: String, glyph: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Bar(bar: List<Destination>, current: Destination, onSelect: (Destination) -> Unit, actions: ShellActions) {
+private fun Bar(bar: List<Destination>, current: Destination, onSelect: (Destination) -> Unit, onHub: () -> Unit, actions: ShellActions) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
             Modifier.navigationBarsPadding().fillMaxWidth().height(ShellSizes.bar).selectableGroup().testTag("bar"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             bar.forEach { d ->
-                if (d == Destination.HUB) HubButton(actions) else Tab(d, d == current) { onSelect(d) }
+                if (d == Destination.HUB) HubButton(onHub, actions) else Tab(d, d == current) { onSelect(d) }
             }
         }
     }
@@ -225,12 +273,12 @@ private fun RowScope.Tab(d: Destination, selected: Boolean, onClick: () -> Unit)
 /** The Hub: a filled 44 dp circle in primary over its slot, a button that opens the Hub, never the current tab. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RowScope.HubButton(actions: ShellActions) {
+private fun RowScope.HubButton(onHub: () -> Unit, actions: ShellActions) {
     val colors = MaterialTheme.colorScheme
     Place(
         Destination.HUB,
         Modifier
-            .combinedClickable(onClickLabel = "Open the Hub", role = Role.Button, onLongClickLabel = "Capture", onLongClick = actions.capture, onClick = actions.hub),
+            .combinedClickable(onClickLabel = "Open the Hub", role = Role.Button, onLongClickLabel = "Capture", onLongClick = actions.capture, onClick = onHub),
         labelColor = colors.onSurfaceVariant,
         labelWeight = null,
     ) {
@@ -246,6 +294,10 @@ private val PILL = RoundedCornerShape(16.dp)
 @Composable
 private fun Placeholder(destination: Destination, modifier: Modifier) {
     Box(modifier.testTag("screen:${destination.name}"), contentAlignment = Alignment.Center) {
-        Text(destination.label, style = MaterialTheme.typography.headlineSmall)
+        if (destination in laterInM1) {
+            Text(COMING_LATER, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text(destination.label, style = MaterialTheme.typography.headlineSmall)
+        }
     }
 }

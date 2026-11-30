@@ -13,6 +13,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -65,21 +66,50 @@ class ShellTest {
         compose.onNodeWithTag("screen:TODAY").assertDoesNotExist()
     }
 
-    /** SPEC:R191, header and bar B: the Hub opens its sheet and is never the current tab; a long press captures. */
+    /** SPEC:R191, header and bar B: a long press on the Hub captures, and the Hub is never the current tab. */
     @Test
-    fun theHubIsAButtonThatOpensTheHubAndALongPressCaptures() {
-        var hub = 0
+    fun aLongPressOnTheHubCapturesAndTheHubIsNeverTheCurrentTab() {
         var capture = 0
-        show(actions = ShellActions(hub = { hub++ }, capture = { capture++ }))
+        show(actions = ShellActions(capture = { capture++ }))
 
-        compose.onNodeWithTag("bar:HUB").performClick()
         compose.onNodeWithTag("bar:HUB").performTouchInput { longClick() }
         compose.waitForIdle()
 
-        assertEquals(1, hub)
         assertEquals(1, capture)
+        compose.onNodeWithTag("hub-sheet").assertDoesNotExist()
         compose.onNodeWithTag("bar:TODAY").assertIsSelected()
         compose.onNodeWithTag("screen:TODAY").assertExists()
+    }
+
+    /** M1's Hub sheet (owner, 2026-11-30): the capture line, then Reminders, Habits and Settings; a choice opens it and closes the sheet. */
+    @Test
+    fun theHubOpensASheetWithCaptureRemindersHabitsAndSettings() {
+        val opened = mutableListOf<HubScreen>()
+        show(actions = ShellActions(open = { opened += it }))
+
+        compose.onNodeWithTag("bar:HUB").performClick()
+        compose.waitForIdle()
+        listOf("hub:capture", "hub:REMINDERS", "hub:HABITS", "hub:SETTINGS").forEach { compose.onNodeWithTag(it).assertExists() }
+        compose.onNodeWithTag("bar:TODAY").assertIsSelected()
+
+        compose.onNodeWithTag("hub:SETTINGS").performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf(HubScreen.SETTINGS), opened)
+        compose.onNodeWithTag("hub-sheet").assertDoesNotExist()
+    }
+
+    /** M1 (owner, 2026-11-30): Calendar, Pages and Check-in stay in the bar and say they come later. */
+    @Test
+    fun calendarPagesAndCheckInSayTheyComeInALaterVersion() {
+        show()
+
+        for (d in listOf(Destination.CALENDAR, Destination.PAGES, Destination.CHECK_IN)) {
+            compose.onNodeWithTag("bar:${d.name}").performClick()
+            compose.onNodeWithText("Coming in a later version.").assertExists()
+        }
+        compose.onNodeWithTag("bar:TODAY").performClick()
+        compose.onNodeWithText("Coming in a later version.").assertDoesNotExist()
     }
 
     /** Header and bar B: a 64 dp header with Search, edit and Settings, an 80 dp bar, and five equal places. */
