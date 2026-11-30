@@ -79,14 +79,25 @@ object ShellSizes {
 
     /** The most a bar label grows with the system text size: 1.3 × 12 sp (owner, 2026-11-30). */
     const val LABEL_MAX_SP = 15.6f
+
+    /** The header title's size at the system's normal text size. */
+    const val TITLE_SP = 22f
+
+    /** The most the header title grows with the system text size: 1.3 × 22 sp (owner, 2026-11-30, T2). */
+    const val TITLE_MAX_SP = 28.6f
 }
 
 /**
- * A bar label's size in sp before the system's [fontScale] applies, so that once it applies the label
- * reads `min(12 sp × fontScale, 15.6 sp)`: it grows with the text size up to 1.3 × and no further, and
- * at the cap no label overflows the 80 dp bar at 320 dp wide.
+ * A size in sp before the system's [fontScale] applies, so that once it applies the text reads
+ * `min(base × fontScale, max)`: it grows with the text size up to the cap and no further.
  */
-fun barLabelSize(fontScale: Float): TextUnit = (min(ShellSizes.LABEL_SP * fontScale, ShellSizes.LABEL_MAX_SP) / fontScale).sp
+fun cappedSize(base: Float, max: Float, fontScale: Float): TextUnit = (min(base * fontScale, max) / fontScale).sp
+
+/** A bar label: `min(12 sp × fontScale, 15.6 sp)`; at the cap no label overflows the 80 dp bar at 320 dp wide. */
+fun barLabelSize(fontScale: Float): TextUnit = cappedSize(ShellSizes.LABEL_SP, ShellSizes.LABEL_MAX_SP, fontScale)
+
+/** The header title: `min(22 sp × fontScale, 28.6 sp)`, so it stays inside the 64 dp header. */
+fun headerTitleSize(fontScale: Float): TextUnit = cappedSize(ShellSizes.TITLE_SP, ShellSizes.TITLE_MAX_SP, fontScale)
 
 /** What the header's three glyphs and the Hub do; each is a placeholder until its screen is built. */
 class ShellActions(
@@ -126,7 +137,15 @@ private fun Header(title: String, actions: ShellActions) {
             Modifier.statusBarsPadding().fillMaxWidth().height(ShellSizes.header).padding(start = 16.dp, end = 4.dp).testTag("header"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                fontSize = headerTitleSize(LocalDensity.current.fontScale),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).testTag("header-title"),
+            )
             // Placeholder glyphs until R209, named for the screen reader.
             HeaderButton("Search", "S", actions.search)
             HeaderButton("Edit", "E", actions.edit)

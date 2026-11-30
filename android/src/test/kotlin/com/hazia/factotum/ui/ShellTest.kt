@@ -118,4 +118,13 @@ class ShellTest {
         assertEquals(15.6f, barLabelSize(1.3f).value * 1.3f, 0.001f)
         assertEquals(15.6f, barLabelSize(2f).value * 2f, 0.001f)
     }
+
+    /** The header title grows with the text size up to 1.3 × 22 sp (owner, 2026-11-30, T2). */
+    @Test
+    fun theHeaderTitleGrowsWithTheTextSizeUpTo28Point6Sp() {
+        show(fontScale = 2f)
+        assertEquals(28.6f, drawnLabelSp("header-title", 2f), 0.01f)
+        assertEquals(22f, headerTitleSize(1f).value, 0.001f)
+        assertEquals(24.2f, headerTitleSize(1.1f).value * 1.1f, 0.001f)
+    }
 }
