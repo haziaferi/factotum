@@ -68,8 +68,8 @@ data class BackupName(val automatic: Boolean, val device: String, val madeAt: Lo
  * The app's own backup (SPEC:R213): sealed JSON files in the folder the person chose (SPEC:R215),
  * which apps like Syncthing-fork carry off the device.
  *
- * - [backupIfDue] at a start or a sync pass: one automatic backup a day, only when something it
- *   carries changed; this device's newest [keep] are kept (SPEC:R216).
+ * - [backupIfDue] at a start or a sync pass (on Android, in `devicePass`): one automatic backup a
+ *   day, only when something it carries changed; this device's newest [keep] are kept (SPEC:R216).
  * - [export] whenever the person asks: a manual export, never deleted by the app (SPEC:R216).
  * - [restore] merges a backup or manual export into what this device holds (SPEC:R219).
  *

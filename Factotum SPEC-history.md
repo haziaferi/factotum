@@ -449,3 +449,5 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-30 · R204 · changed · Android pictures cell names R212's place; Evidence, Acceptance: `androidDeviceFiles` built · builder
 - 2026-11-30 · R212 · changed · Evidence: built in `AndroidDataLayer`; mutant `pictures kept in the cache` · builder
 - 2026-11-30 · R118 · changed · Evidence: the Android SECRET store built (`KeystoreSecretStore`); its seal passed on the 9 Pro · builder
+- 2026-11-30 · R45 · changed · `SafSyncFolder` on Android: new files renamed into place, existing ones written in place; a pass at each start · builder
+- 2026-11-30 · R216 · changed · Evidence: `backupIfDue` in the Android pass; mutant `the phone's pass makes no backup` · builder

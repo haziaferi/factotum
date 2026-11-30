@@ -967,13 +967,15 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R45 · Folder implementations
 
-**Rule:** The folder is `DirectorySyncFolder` on Windows and in app storage. A SAF folder on Android's shared storage comes with the Android shell.
+**Rule:** The folder is `DirectorySyncFolder` on Windows and in app storage, and `SafSyncFolder` on Android's shared storage, over a tree the system folder picker granted, whose read and write grant the app keeps across restarts. SAF cannot rename onto a name in use, so a file new to the folder is written under a temporary name and renamed into place, and a file that exists is written over in place, truncated first; a reader that meets it torn reads it again (R40). The Android app syncs at each start and each return to the foreground, and only once a folder is chosen.
 
-**Evidence:** Not checked: the SAF folder is not built.
+**Evidence:** Built 2026-11-30: `SafSyncFolder` (`data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt`) over `Documents`, which `ContractDocuments` gives through `DocumentsContract` with the write mode `wt`; `AndroidDataLayer.syncPass` runs `devicePass` from `FactotumApplication` each time the app comes to the foreground, the first start included (`ProcessLifecycleOwner`). Android's external storage provider renames onto a name in use by taking a new one, `name (1)`; `SafSyncFolderTest` runs over `SafDocuments`, a model of that, and kills mutants `an existing file renamed over` and `a temporary file left behind is doubled`; `DevicePassTest.aTaskWrittenOnOnePhoneReachesAnotherThroughTheFolder` kills `the phone's pass never exports`, and `anUnreachableSyncFolderIsReportedAndTheBackupStillRuns` kills `an unreachable sync folder stops the pass` (`tools/mutants.py`, slice `r45`). The pass takes a new id as R37 rules, at start and after the import (`aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne` kills `a clone the import finds keeps its id`); the backup folder is chosen with the same picker (R215) and saved through `AndroidDataLayer.chooseBackupFolder`, which is `Backups.chooseFolder`. Not checked: `ContractDocuments` against a real provider on a phone; that `wt` truncates there; a grant revoked in Settings.
 
-**Acceptance:** `DirectorySyncFolderTest` passes; the SAF folder passes the same tests on a device.
+**Acceptance:** `DirectorySyncFolderTest`, `SafSyncFolderTest` and `DevicePassTest` pass; on the phone, a folder chosen with the system folder picker carries a change to the PC at the next pass.
 
-**Since:** 2026-10-01 · builder · migrated
+**Not:** Writing a file that exists through a temporary file, then deleting the old one and renaming: between the two, Syncthing could see the file gone and carry the deletion to every device.
+
+**Since:** 2026-11-30 · builder · migrated
 
 ## 5. Items
 
@@ -2956,13 +2958,13 @@ Not checked: a phone, and Android 11.
 
 **Why:** A daily backup bounds what a loss costs to a day. Skipping a day with no change keeps 7 backups from being 7 copies of a week the app sat unused, which would push out the older ones. Several devices may share one backup folder through Syncthing, which would carry a deletion of another device's backups to every device. 7 undo a mistake noticed within a week, at 7 times the space.
 
-**Evidence:** Owner, 2026-11-28: the proposed default, with the two changes above (skip when unchanged; each device rotates its own), as it suits real cases and contradicts no rule; the owner's words for R206 name "a previous automatic backup or manual export". Built 2026-11-29 as `Backups.backupIfDue` and `Backups.export`: the day counts from the name of this device's newest automatic backup, and a change is told by a digest of what a backup would carry against the one in that backup's plain header (R218), so a folder emptied by hand gets a backup at once. `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` kills mutants `an unchanged day is backed up`, `a backup less than a day old is due`, `eight automatic backups kept`, `a manual export rotated out` and `another device's backups taken as this one's` (slice `r213`). Not checked: no shell calls them at a start or a sync pass yet: the Windows app makes no backup before the screens (R215), and Android's data layer is not built (R204).
+**Evidence:** Owner, 2026-11-28: the proposed default, with the two changes above (skip when unchanged; each device rotates its own), as it suits real cases and contradicts no rule; the owner's words for R206 name "a previous automatic backup or manual export". Built 2026-11-29 as `Backups.backupIfDue` and `Backups.export`: the day counts from the name of this device's newest automatic backup, and a change is told by a digest of what a backup would carry against the one in that backup's plain header (R218), so a folder emptied by hand gets a backup at once. `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` kills mutants `an unchanged day is backed up`, `a backup less than a day old is due`, `eight automatic backups kept`, `a manual export rotated out` and `another device's backups taken as this one's` (slice `r213`). The Android app calls `backupIfDue` in its pass at each start and each return to the foreground (`devicePass`, 2026-11-30), after the sync and whether or not the sync folder was reached; `DevicePassTest.aPassMakesABackupWhenOneIsDueAndNotAgainTheSameDay` kills mutant `the phone's pass makes no backup` (slice `r45`). The Windows app makes no backup before the screens (R215). Not checked: on a phone; the manual export, which waits for the Settings screen.
 
 **Acceptance:** `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` makes backups on 9 days with a change each day and on 2 days with none: 7 automatic backups remain, none for the unchanged days; one asked for under a day after the last is not made; a manual export and a backup another device wrote into the same folder are kept.
 
 **Not:** A backup after every change: the sync folder over again.
 
-**Since:** 2026-11-29 · owner · agreed rewording
+**Since:** 2026-11-30 · owner · agreed rewording
 
 ### D-R217 · What a backup carries
 
@@ -3063,7 +3065,7 @@ Not checked: a phone, and Android 11.
 - R42 · A row whose parent has not arrived waits: A completion imported before its item waits, then applies once the item arrives; one whose item was purged is dropped.
 - R43 · A deleted row takes its merge state: Purging a row with a pending question leaves no base or question behind.
 - R44 · Tables reach the importer through RowTable: Every synced table of R18 has its `RowTable`, and a snapshot of a large table is written with bounded memory.
-- R45 · Folder implementations: `DirectorySyncFolderTest` passes; the SAF folder passes the same tests on a device.
+- R45 · Folder implementations: `DirectorySyncFolderTest`, `SafSyncFolderTest` and `DevicePassTest` pass; on the phone, a folder chosen with the system folder picker carries a change to the PC at the next pass.
 - R46 · One item table: The 9 cases of `decisions/cases/02-task.jsonl` pass as tests against the real database: eight in `ItemCasesTest`, and `tendril-reminder-fk` in `ReminderCasesTest`.
 - R47 · Names in code: No class, table or column in `core/` or `data/` is named Entry.
 - R48 · Item field groups: `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` asks for a schedule clash, and `theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` merges the details and status groups changed on two devices with no question, the later write standing.

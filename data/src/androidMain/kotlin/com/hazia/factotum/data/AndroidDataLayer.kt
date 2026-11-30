@@ -1,13 +1,20 @@
 package com.hazia.factotum.data
 
 import android.content.Context
+import android.net.Uri
 import com.hazia.factotum.core.settings.Setting
+import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.sync.Ulid
+import com.hazia.factotum.data.backup.BackupCipher
+import com.hazia.factotum.data.backup.Backups
+import com.hazia.factotum.data.backup.PassphraseCipher
 import com.hazia.factotum.data.image.AndroidImageScaler
 import com.hazia.factotum.data.image.DirectoryBlobStore
 import com.hazia.factotum.data.image.ImageScaler
 import com.hazia.factotum.data.settings.KeystoreSecretStore
 import com.hazia.factotum.data.settings.SecretStore
+import com.hazia.factotum.data.sync.ContractDocuments
+import com.hazia.factotum.data.sync.SafSyncFolder
 import com.hazia.factotum.data.sync.SyncFolder
 import com.hazia.factotum.data.sync.loadClock
 import com.hazia.factotum.data.time.localNow
@@ -33,31 +40,23 @@ fun androidDeviceFiles(context: Context): DeviceFiles {
 }
 
 /**
- * The folder before one is chosen. Nothing reads or writes it: the app syncs only once a folder is
- * chosen, and then builds its data layer again over that folder. Any call means a sync ran without a
- * folder, which would lose what it exported, so it throws.
- */
-internal object NoSyncFolder : SyncFolder {
-    private fun none(): Nothing = error("no sync folder chosen")
-    override fun list(dir: String) = none()
-    override fun size(path: String) = none()
-    override fun read(path: String) = none()
-    override fun replace(path: String, bytes: ByteArray) = none()
-    override fun delete(path: String) = none()
-}
-
-/**
  * The Android app's data layer (SPEC:R33): one database, this device's id, its secrets in the
  * Keystore (SPEC:R118) and its pictures in `pictures/` (SPEC:R212), with every repository built over
  * them by [Factotum]. [open] once at start, off the main thread; the screens reach the repositories
  * through it as they are built.
+ *
+ * One [Factotum] is current at a time, so one clock stamps every write (SPEC:R25); a [syncPass]
+ * replaces it, under a new id or over the sync folder, and every call here waits for a running pass.
  */
 class AndroidDataLayer internal constructor(
     val files: DeviceFiles,
     private val opened: DatabaseOpen<FactotumDatabase>,
     internal val secrets: SecretStore,
     internal val scaler: ImageScaler,
-    private val wallMillis: () -> Long,
+    /** Opens a folder as this device keeps it: a SAF tree URI (SPEC:R45, R215). */
+    private val openFolder: (String) -> SyncFolder,
+    private val newCipher: () -> BackupCipher = { PassphraseCipher() },
+    private val wallMillis: () -> Long = System::currentTimeMillis,
 ) {
     /** This device's sync identity (SPEC:R32), read from or made in [DeviceFiles.deviceId]. */
     var device: String = deviceId(files.deviceId, wallMillis)
@@ -70,28 +69,33 @@ class AndroidDataLayer internal constructor(
 
     internal val blobs = DirectoryBlobStore(files.pictures)
 
+    private val lock = Mutex()
+    private var current: Factotum? = null
+
     /** The data layer over [folder] for this device's id; built again under a new id or a new folder (SPEC:R37). */
-    internal suspend fun build(folder: SyncFolder = NoSyncFolder): Factotum = Factotum(
+    internal suspend fun build(folder: SyncFolder): Factotum = Factotum(
         db, folder, device, db.syncDao().loadClock(device, wallMillis), secrets, blobs, scaler,
         { Ulid.next(wallMillis()) }, wallMillis, ::localNow,
     )
 
     /**
-     * One [Factotum] is current at a time, built under [lock], so one clock stamps every write and is
-     * saved in order (SPEC:R25); a new id drops it, so the next write is stamped with the new id.
+     * Writes a new id for this device in place of the old one (SPEC:R37) and drops the data layer built
+     * under the old one, so the next write is stamped with the new id. A pass calls it holding [lock]; a
+     * Mutex does not re-enter, so it takes none itself.
      */
-    private val lock = Mutex()
-    private var current: Factotum? = null
-
-    /** Writes a new id for this device in place of the old one (SPEC:R37); the next call builds again under it. */
-    internal suspend fun renewDevice(): String = lock.withLock {
-        renewDeviceId(files.deviceId, wallMillis).also {
-            device = it
-            current = null
-        }
+    internal fun renewDevice(): String = renewDeviceId(files.deviceId, wallMillis).also {
+        device = it
+        current = null
     }
 
-    private suspend fun app(): Factotum = current ?: build().also { current = it }
+    /** This layer as a pass sees it. */
+    private val core = object : DeviceCore {
+        override val device get() = this@AndroidDataLayer.device
+        override suspend fun build(folder: SyncFolder) = this@AndroidDataLayer.build(folder)
+        override fun renewDevice() = this@AndroidDataLayer.renewDevice()
+    }
+
+    private suspend fun app(): Factotum = current ?: build(NoSyncFolder).also { current = it }
 
     /** A setting's value on this device, of any scope (SPEC:R118). */
     suspend fun <T> get(setting: Setting<T>): T = lock.withLock { app().settings.get(setting) }
@@ -99,18 +103,44 @@ class AndroidDataLayer internal constructor(
     /** Sets a setting; a DEVICE_STATE value never leaves the device, a SECRET goes to the Keystore store. */
     suspend fun <T> set(setting: Setting<T>, value: T) = lock.withLock { app().settings.set(setting, value) }
 
+    /**
+     * The sync pass at start and on each return to the app (SPEC:R45, R216): imports from and exports to
+     * the sync folder when one is chosen, takes a new id while one is owed (SPEC:R37), and makes a backup
+     * when one is due. Two passes never overlap.
+     */
+    suspend fun syncPass(): PassReport = lock.withLock {
+        val (app, report) = devicePass(core, openFolder, newCipher, wallMillis)
+        current = app
+        report
+    }
+
+    /** Saves the tree the system folder picker granted as this device's sync folder (SPEC:R45); the next pass syncs with it. */
+    suspend fun chooseSyncFolder(tree: String) = lock.withLock {
+        app().settings.set(Settings.SYNC_FOLDER, tree)
+        // Built again at the next pass, over the new folder.
+        current = null
+    }
+
+    /** Saves the tree as this device's backup folder, refusing the sync folder, one inside it and one holding it (SPEC:R215). */
+    suspend fun chooseBackupFolder(tree: String) = lock.withLock { backups().chooseFolder(tree) }
+
+    /** Sets the passphrase this device's backups are sealed with, once (SPEC:R218). */
+    suspend fun setBackupPassphrase(passphrase: String) = lock.withLock { backups().setPassphrase(passphrase) }
+
+    private suspend fun backups() = Backups(app(), device, openFolder, newCipher, wallMillis)
+
     fun close() = db.close()
 
     companion object {
         /** Opens the app's data layer, recovering a corrupt database (SPEC:R13). Blocks; call it off the main thread. */
-        fun open(context: Context, wallMillis: () -> Long = System::currentTimeMillis): AndroidDataLayer {
+        fun open(context: Context): AndroidDataLayer {
             val app = context.applicationContext
             return AndroidDataLayer(
                 androidDeviceFiles(app),
                 openFactotumDatabase(app),
                 KeystoreSecretStore(File(app.noBackupFilesDir, SECRETS_FOLDER)),
                 AndroidImageScaler(),
-                wallMillis,
+                openFolder = { tree -> SafSyncFolder(ContractDocuments(app.contentResolver, Uri.parse(tree))) },
             )
         }
     }

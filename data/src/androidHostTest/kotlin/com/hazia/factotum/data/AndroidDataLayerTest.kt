@@ -51,7 +51,7 @@ class AndroidDataLayerTest {
         val layer = AndroidDataLayer(
             files, openFactotumDatabase(context),
             KeystoreSecretStore(File(context.noBackupFilesDir, SECRETS_FOLDER), MemorySeal()),
-            AndroidImageScaler(), System::currentTimeMillis,
+            AndroidImageScaler(), openFolder = { error("no folder in these tests") },
         )
         return layer.also { opened += it }
     }
