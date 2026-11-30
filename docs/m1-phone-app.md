@@ -100,6 +100,8 @@ Not chosen: the custom 250 dp dial (2026-10-08). The platform's 24-hour dial has
 - R191 in `Factotum SPEC.md`, which still put the Hub on the always-on tonal circle;
 - `tools/screens/tier_t1.py`, which still drew "next block 14:00" in the Water row.
 
+**The bar's labels at large text: capped, owner 2026-11-30.** The labels grow with the system's text size up to 1.3× (15.6 sp) and no further, and the five tabs share the bar's width equally. Drawn at the cap (`today-m3-light-capped.html`), nothing overflows at 320 or 412 dp. Not chosen: icons only at large text, which would depend on icons R209 has not settled.
+
 Kept, by B's own ruling: the Hub's circle is larger than the other tabs, and the current tab's label shares on-surface with plain text, since the outlined pill and weight 500 mark it.
 
 Not chosen for the header and bar: A, the Hub's tonal circle always on. It is the same shade as the current-tab pill, so the Hub read as the current tab on every screen, and the pill shows at only 1.1:1 against the bar.

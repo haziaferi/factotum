@@ -74,7 +74,7 @@ ul{{list-style:none;margin:0;padding:0}}
 .hl{{background:var(--pc);color:var(--onpc);border-bottom:2px solid var(--primary)}}
 .hint{{font-size:12px;color:var(--onv);margin:6px 0 0;padding-right:12px}}
 nav{{height:80px;background:var(--container);display:flex;justify-content:space-around;align-items:center}}
-.tab{{font:inherit;font-size:12px;color:var(--onv);background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:56px;padding:0}}
+.tab{{font:inherit;font-size:12px;color:var(--onv);background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:56px;flex:1;padding:0}}
 .tab .pill{{width:56px;height:32px;display:grid;place-items:center;border-radius:16px;font-size:18px}}
 .tab[aria-current=page]{{color:var(--on);font-weight:500}}
 .tab[aria-current=page] .pill{{background:var(--sc);color:var(--onsc);border:1.5px solid var(--onsc)}}
@@ -94,7 +94,7 @@ nav{{height:80px;background:var(--container);display:flex;justify-content:space-
 <div class="line"><div class="field"><span class="hl">ev</span> Dentist <span class="hl">tomorrow 9</span> <span class="hl">#health</span></div><button class="icon" aria-label="More">&#8943;</button></div>
 <p class="hint">Event · ! reminder · @ calendar · * repeat</p>
 </section>
-<nav aria-label="Main">
+<nav aria-label="Main" data-text-scale="fixed">
 <button class="tab" aria-current="page"><span class="pill" aria-hidden="true">&#9745;</span>Today</button>
 <button class="tab"><span class="pill" aria-hidden="true">&#9638;</span>Calendar</button>
 <button class="tab hub"><span class="pill" aria-hidden="true">&#11041;</span>Hub</button>
