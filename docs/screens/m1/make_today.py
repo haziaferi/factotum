@@ -54,7 +54,7 @@ def page(mode, c):
 *{{box-sizing:border-box}}
 body{{margin:0;background:var(--surface);color:var(--on);font:16px/1.5 Roboto,"Segoe UI",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}}
 header{{height:64px;display:flex;align-items:center;padding:0 4px 0 16px}}
-header h1{{flex:1;font-size:22px;font-weight:400;margin:0}}
+header h1{{flex:1;min-width:0;font-size:22px;line-height:1.25;font-weight:400;margin:0}}
 .icon{{font:inherit;font-size:20px;color:var(--on);background:none;border:0;width:48px;height:48px;border-radius:50%}}
 main{{flex:1}}
 ul{{list-style:none;margin:0;padding:0}}
@@ -83,7 +83,7 @@ nav{{height:80px;background:var(--container);display:flex;justify-content:space-
 </style>
 </head>
 <body>
-<header><h1>Today</h1><button class="icon" aria-label="Search">&#9906;</button><button class="icon" aria-label="Edit">&#9998;</button><button class="icon" aria-label="Settings">&#9881;</button></header>
+<header data-text-scale="fixed"><h1>Today</h1><button class="icon" aria-label="Search">&#9906;</button><button class="icon" aria-label="Edit">&#9998;</button><button class="icon" aria-label="Settings">&#9881;</button></header>
 <main>
 <ul>
 {rows}
