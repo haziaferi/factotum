@@ -30,8 +30,8 @@ status=0
 # A test whose assumption failed counts as OK in the summary: a step that ran is checked by the line it reports.
 expect() { reported | grep -q "^$1" || { echo "MISSING: no '$1' line, so that step did not run"; status=1; }; }
 
-# R196 and R197: every test that runs in one pass.
-out=$(run -e class com.hazia.factotum.data.TriggersOnDeviceTest,com.hazia.factotum.data.search.SearchIndexOnDeviceTest)
+# R196, R197 and R118 (the Keystore seal): every test that runs in one pass.
+out=$(run -e class com.hazia.factotum.data.TriggersOnDeviceTest,com.hazia.factotum.data.search.SearchIndexOnDeviceTest,com.hazia.factotum.data.KeystoreSealOnDeviceTest)
 echo "$out" | grep -E "^OK|^FAILURES|^Tests run|INSTRUMENTATION_STATUS: stack=" || true
 echo "$out" | grep -q "^OK (" || status=1
 expect "R196 triggers="

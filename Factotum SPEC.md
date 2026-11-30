@@ -519,16 +519,16 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 |---|---|---|
 | database | `%LOCALAPPDATA%\Factotum\factotum.db` | `factotum.db` in the app's database folder |
 | device id | `%LOCALAPPDATA%\Factotum\device-id` | `device-id` in the app's files |
-| pictures | `%LOCALAPPDATA%\Factotum\pictures\` | set with the Android data layer |
+| pictures | `%LOCALAPPDATA%\Factotum\pictures\` | `pictures/` in the app's files (R212) |
 | the lock a running sync pass holds (R205) | `%LOCALAPPDATA%\Factotum\sync-pass.lock` | none |
 
-**Evidence:** `DeviceFiles.inFolder` (`SyncPass.kt`) and `windows/src/main/kotlin/com/hazia/factotum/windows/Main.kt`; `openFactotumDatabase(context)` uses `getDatabasePath`; the Android backup rules name `device-id` in the `file` domain (R32). Owner's answer 2026-11-26. Not checked: the Android shell does not build the data layer yet, so nothing writes its device-id file.
+**Evidence:** `DeviceFiles.inFolder` (`SyncPass.kt`) and `windows/src/main/kotlin/com/hazia/factotum/windows/Main.kt`; `openFactotumDatabase(context)` uses `getDatabasePath`; the Android backup rules name `device-id` in the `file` domain (R32). Owner's answer 2026-11-26. The Android data layer is built (2026-11-30): `androidDeviceFiles` (`data/src/androidMain/kotlin/com/hazia/factotum/data/AndroidDataLayer.kt`) gives the three places in the Android column, and `AndroidDataLayer.open` reads or makes the device id there at each start. `AndroidDataLayerTest` (Robolectric) kills mutants `the device id kept in the cache`, `pictures kept in the cache`, `a new device id at every start` and `a renewed id not written`, and `aWriteAfterANewIdIsStampedWithTheNewIdAfterTheLastWrite` kills `a new id keeps the old one's data layer` (`tools/mutants.py`, slice `android`); one data layer is current at a time, under a lock, so one clock stamps every write (R25). Not checked: on a phone.
 
-**Acceptance:** `DEVICE_ID_FILE` is `device-id`, and `AndroidBackupRulesTest` finds that name excluded from every Android backup; the Windows app gives `DeviceFiles.inFolder` the folder `%LOCALAPPDATA%\Factotum`.
+**Acceptance:** `DEVICE_ID_FILE` is `device-id`, and `AndroidBackupRulesTest` finds that name excluded from every Android backup; the Windows app gives `DeviceFiles.inFolder` the folder `%LOCALAPPDATA%\Factotum`; `AndroidDataLayerTest.theDatabaseTheDeviceIdAndThePicturesSitWhereR204AndR212PlaceThem` and `theDeviceIdIsMadeAtTheFirstStartAndKeptAtEveryLaterOne` pass.
 
 **Not:** `~\.factotum`, a dot-folder in the home folder as Tendril's Windows app used: the owner chose `%LOCALAPPDATA%`, where Windows keeps app data that stays on one machine.
 
-**Since:** 2026-11-26 · owner · agreed rewording
+**Since:** 2026-11-30 · owner · agreed rewording
 
 ### D-R205 · The Windows app before the screens
 
@@ -565,11 +565,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Why:** The same folder name as on Windows. Android's own backup is off (R214), so the place decides nothing about a backup; the app's own backup carries pictures (R217).
 
-**Evidence:** Owner, 2026-11-28. `SyncPass.kt:20` names the Windows folder `pictures`. Not checked: not built.
+**Evidence:** Owner, 2026-11-28. `SyncPass.kt:20` names the Windows folder `pictures`. Built 2026-11-30: `AndroidDataLayer` gives its `DirectoryBlobStore` `androidDeviceFiles(context).pictures`, `pictures` in `Context.filesDir`; `AndroidDataLayerTest.theDatabaseTheDeviceIdAndThePicturesSitWhereR204AndR212PlaceThem` kills mutant `pictures kept in the cache` (slice `android`). Not checked: on a phone.
 
 **Acceptance:** The Android data layer gives its `BlobStore` the folder `pictures` in `Context.filesDir`.
 
-**Since:** 2026-11-28 · owner · agreed rewording
+**Since:** 2026-11-30 · owner · agreed rewording
 
 ### D-R214 · Android's own backup is off
 
@@ -1954,13 +1954,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | DEVICE_STATE | local, never leaves the device | no |
 | SECRET | the Keystore or DPAPI | no: neither in the settings part (R123) nor in a full backup (R217) |
 
-**Evidence:** ADR 09 (`decisions/09-settings.md`), scoped-live, the owner's pick against the recommendation; `com.hazia.factotum.core.settings`, `com.hazia.factotum.data.settings`. The backup is the app's own (R213); Android's own backup is off (R214).
+**Evidence:** ADR 09 (`decisions/09-settings.md`), scoped-live, the owner's pick against the recommendation; `com.hazia.factotum.core.settings`, `com.hazia.factotum.data.settings`. The backup is the app's own (R213); Android's own backup is off (R214). The Android SECRET store is built (2026-11-30): `KeystoreSecretStore` keeps each secret in a file of its own under `secrets/` in the app's no-backup files, sealed with AES-GCM under a key the Android Keystore makes and keeps (`AndroidKeystoreSeal`); a file the key no longer opens reads as no secret, to be entered again. `AndroidDataLayerTest.aSecretIsKeptSealedAndReadBack`, which reads the database and its write-ahead log, kills mutants `a secret written in the clear` and `a secret written to the database as well` (`tools/mutants.py`, slice `android`); a Keystore failure other than a lost key or a changed file is thrown, not read as no secret, so it cannot let another backup passphrase in (R218), and `aDeviceStateValueIsKeptAcrossStarts` keeps a DEVICE_STATE value; `KeystoreSealOnDeviceTest`, run by `tools/device/run.sh`, passed on the OnePlus 9 Pro (API 34), 2026-11-30. Not checked: the DPAPI store, which waits for the Windows screens (R205).
 
 **Acceptance:** The 9 cases of `decisions/cases/09-settings.jsonl` pass (`SettingsCasesTest`): A and B share a folder, and C is a phone restored from A's backup.
 
 **Not:** The four source apps' settings stores: replaced by this one.
 
-**Since:** 2026-11-28 · owner · migrated
+**Since:** 2026-11-30 · owner · migrated
 
 ### D-R119 · A typed registry
 
@@ -3032,7 +3032,7 @@ Not checked: a phone, and Android 11.
 - R14 · Committed schema files: `tools/schema_check.py` passes.
 - R15 · Upgrades drop the app's triggers first: A test upgrades a version 9 file holding the triggers and its child rows (`OldSchema.kt`).
 - R17 · Licensing: The `:llm` build links only `llama` and `ggml` on both platforms, and the About screen shows llama.cpp's MIT notice.
-- R204 · Where each device keeps its files: `DEVICE_ID_FILE` is `device-id`, and `AndroidBackupRulesTest` finds that name excluded from every Android backup; the Windows app gives `DeviceFiles.inFolder` the folder `%LOCALAPPDATA%\Factotum`.
+- R204 · Where each device keeps its files: `DEVICE_ID_FILE` is `device-id`, and `AndroidBackupRulesTest` finds that name excluded from every Android backup; the Windows app gives `DeviceFiles.inFolder` the folder `%LOCALAPPDATA%\Factotum`; `AndroidDataLayerTest.theDatabaseTheDeviceIdAndThePicturesSitWhereR204AndR212PlaceThem` and `theDeviceIdIsMadeAtTheFirstStartAndKeptAtEveryLaterOne` pass.
 - R205 · The Windows app before the screens: `SyncPassTest` passes: `aPassWithNoFolderOnlyOpensTheDatabaseAndMakesTheDeviceId`, `aFolderGivenOnceIsSavedAndEveryLaterPassSyncsWithIt`, `aRelativeFolderIsSavedAsAWholePath`, `aFolderThatDoesNotExistIsRefusedNeitherMadeNorSaved`, `aSecondPassWhileOneRunsIsRefused`, `aLockFileAnotherProgramHoldsRefusesThePass`, `aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne`, `aDebtLeftByAStoppedPassIsPaidByTheNext`, `aDebtIsPaidBeforeTheImportSoTheClonesWritingArrivesInTheSamePass`, `aRecoveredDatabaseGetsItsRowsBackAtTheFirstPassThatKnowsTheFolder` and `theShellsSecretStoreHoldsNoneAndRefusesToSaveOne`. `MainTest` (`:windows:test`, run in CI) checks every printed line and exit code above.
 - R212 · Where Android keeps pictures: The Android data layer gives its `BlobStore` the folder `pictures` in `Context.filesDir`.
 - R214 · Android's own backup is off: `AndroidBackupRulesTest` finds `allowBackup="false"` in the manifest, and in each of the three rule sets every domain excluded, no include, and the device-id file named (R32).

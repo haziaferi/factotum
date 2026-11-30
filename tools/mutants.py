@@ -16,6 +16,8 @@ GRADLEW = os.path.abspath("gradlew.bat" if os.name == "nt" else "gradlew")
 MERGE = "core/src/commonMain/kotlin/com/hazia/factotum/core/sync/Merge.kt"
 OPEN = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/OpenDatabase.kt"
 DEVICEID = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/DeviceId.kt"
+ANDROIDDATA = "data/src/androidMain/kotlin/com/hazia/factotum/data/AndroidDataLayer.kt"
+KEYSTORE = "data/src/androidMain/kotlin/com/hazia/factotum/data/settings/KeystoreSecretStore.kt"
 FACTOTUM = "data/src/commonMain/kotlin/com/hazia/factotum/data/Factotum.kt"
 FOLDER = "data/src/commonMain/kotlin/com/hazia/factotum/data/sync/FolderSync.kt"
 STAGED = "data/src/commonMain/kotlin/com/hazia/factotum/data/sync/StagedStore.kt"
@@ -86,6 +88,32 @@ WINMAIN = "windows/src/main/kotlin/com/hazia/factotum/windows/Main.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
 SLICES = {
+    # SPEC:R204, R212, R32, R118: the Android data layer's files, its device id and its secret store,
+    # on Robolectric (AndroidDataLayerTest).
+    "android": [
+        ("the device id kept in the cache", ANDROIDDATA,
+         "deviceId = File(app.filesDir, DEVICE_ID_FILE)", "deviceId = File(app.cacheDir, DEVICE_ID_FILE)",
+         ":data:testAndroidHostTest", {"theDatabaseTheDeviceIdAndThePicturesSitWhereR204AndR212PlaceThem"}),
+        ("pictures kept in the cache", ANDROIDDATA,
+         "pictures = File(app.filesDir, PICTURES_FOLDER)", "pictures = File(app.cacheDir, PICTURES_FOLDER)",
+         ":data:testAndroidHostTest", {"theDatabaseTheDeviceIdAndThePicturesSitWhereR204AndR212PlaceThem"}),
+        ("a new device id at every start", ANDROIDDATA,
+         "var device: String = deviceId(files.deviceId, wallMillis)", "var device: String = Ulid.next(wallMillis())",
+         ":data:testAndroidHostTest", {"theDeviceIdIsMadeAtTheFirstStartAndKeptAtEveryLaterOne"}),
+        ("a renewed id not written", ANDROIDDATA,
+         "renewDeviceId(files.deviceId, wallMillis).also {", "Ulid.next(wallMillis()).also {",
+         ":data:testAndroidHostTest", {"aRenewedIdIsTheOneTheNextStartReads"}),
+        ("a new id keeps the old one's data layer", ANDROIDDATA,
+         "            current = null\n", "",
+         ":data:testAndroidHostTest", {"aWriteAfterANewIdIsStampedWithTheNewIdAfterTheLastWrite"}),
+        ("a secret written to the database as well", SETTINGS,
+         "            SettingScope.SECRET -> secrets.put(key, value)\n",
+         "            SettingScope.SECRET -> { secrets.put(key, value); if (value != null) dao.putDeviceSetting(DeviceSettingEntity(key, value)) }\n",
+         ":data:testAndroidHostTest", {"aSecretIsKeptSealedAndReadBack"}),
+        ("a secret written in the clear", KEYSTORE,
+         "tmp.writeBytes(seal.seal(value.encodeToByteArray()))", "tmp.writeBytes(value.encodeToByteArray())",
+         ":data:testAndroidHostTest", {"aSecretIsKeptSealedAndReadBack"}),
+    ],
     # SPEC:R215 to R219: the app's own backup; each mutant breaks one clause, and BackupTest names it.
     "r213": [
         ("a folder holding the sync folder is allowed", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/BackupFolders.kt",

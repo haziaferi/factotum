@@ -8,7 +8,8 @@ import java.nio.file.StandardCopyOption
 
 /**
  * The device-id file's name (SPEC:R204): beside the database on Windows, in the app's files on
- * Android, where the backup rules keep it out of Auto Backup and device transfer (SPEC:R32).
+ * Android (`androidDeviceFiles`), where the backup rules keep it out of Auto Backup and device
+ * transfer (SPEC:R32).
  */
 const val DEVICE_ID_FILE = "device-id"
 

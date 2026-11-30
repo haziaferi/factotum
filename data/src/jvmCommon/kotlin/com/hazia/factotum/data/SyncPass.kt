@@ -16,7 +16,7 @@ import java.io.FileNotFoundException
 import java.io.RandomAccessFile
 import java.nio.channels.OverlappingFileLockException
 
-/** The pictures folder's name, beside the database on Windows (SPEC:R204). */
+/** The pictures folder's name: beside the database on Windows, in the app's files on Android (SPEC:R204, R212). */
 const val PICTURES_FOLDER = "pictures"
 
 /** The file a running sync pass holds locked, beside the database (SPEC:R204). */

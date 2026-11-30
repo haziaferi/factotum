@@ -13,7 +13,7 @@ import kotlin.system.exitProcess
 /**
  * The Windows app until the screens (SPEC:R205): one sync pass, then exit. The one optional
  * argument is the sync folder, saved for later passes. Its files live in `%LOCALAPPDATA%\Factotum`
- * (SPEC:R204).
+ * (SPEC:R204); the Android app's places are `androidDeviceFiles`.
  */
 fun main(args: Array<String>) {
     exitProcess(run(args, System.getenv("LOCALAPPDATA"), System.out, System.err))

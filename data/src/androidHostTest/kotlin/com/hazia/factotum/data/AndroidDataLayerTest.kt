@@ -1,0 +1,158 @@
+package com.hazia.factotum.data
+
+import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.core.sync.Ulid
+import com.hazia.factotum.data.settings.SETTING
+import kotlinx.datetime.LocalTime
+import com.hazia.factotum.data.image.AndroidImageScaler
+import com.hazia.factotum.data.settings.KeystoreSecretStore
+import com.hazia.factotum.data.settings.SecretSeal
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.GCMParameterSpec
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** AES-GCM under a key in memory: Robolectric has no Android Keystore, which the device test covers. */
+private class MemorySeal : SecretSeal {
+    private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    override fun seal(plain: ByteArray): ByteArray {
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
+        return c.iv + c.doFinal(plain)
+    }
+    override fun open(sealed: ByteArray): ByteArray? = runCatching {
+        Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, 12)) }
+            .doFinal(sealed, 12, sealed.size - 12)
+    }.getOrNull()
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class AndroidDataLayerTest {
+
+    private val context = RuntimeEnvironment.getApplication()
+    private val opened = mutableListOf<AndroidDataLayer>()
+
+    private fun open(): AndroidDataLayer {
+        val files = androidDeviceFiles(context)
+        val layer = AndroidDataLayer(
+            files, openFactotumDatabase(context),
+            KeystoreSecretStore(File(context.noBackupFilesDir, SECRETS_FOLDER), MemorySeal()),
+            AndroidImageScaler(), System::currentTimeMillis,
+        )
+        return layer.also { opened += it }
+    }
+
+    @After
+    fun closeAll() = opened.forEach { it.close() }
+
+    /**
+     * SPEC:R204, R212, R32: the database in the app's database folder, and the device-id file and the
+     * pictures in the app's files, the `file` domain the backup rules exclude the id from.
+     */
+    @Test
+    fun theDatabaseTheDeviceIdAndThePicturesSitWhereR204AndR212PlaceThem() {
+        val files = androidDeviceFiles(context)
+
+        assertEquals(context.getDatabasePath("factotum.db"), files.database)
+        assertEquals(File(context.filesDir, "device-id"), files.deviceId)
+        assertEquals(File(context.filesDir, "pictures"), files.pictures)
+    }
+
+    /** SPEC:R32: the device keeps one identity across starts, written to its own file at the first. */
+    @Test
+    fun theDeviceIdIsMadeAtTheFirstStartAndKeptAtEveryLaterOne() {
+        val first = open()
+        val id = first.device
+        first.close()
+        opened.clear()
+
+        assertTrue(Ulid.isValid(id))
+        assertEquals(id, File(context.filesDir, DEVICE_ID_FILE).readText().trim())
+        assertEquals(id, open().device)
+    }
+
+    /** SPEC:R37: a new id replaces the file's, and the next start reads the new one. */
+    @Test
+    fun aRenewedIdIsTheOneTheNextStartReads() = runBlocking {
+        val layer = open()
+        val old = layer.device
+        val new = layer.renewDevice()
+        layer.close()
+        opened.clear()
+
+        assertNotEquals(old, new)
+        assertEquals(new, open().device)
+    }
+
+    /** SPEC:R37, R25: after a new id, the next write is stamped with it, by the one clock, after the writes before it. */
+    @Test
+    fun aWriteAfterANewIdIsStampedWithTheNewIdAfterTheLastWrite() = runBlocking {
+        val layer = open()
+        layer.set(Settings.DAY_START, LocalTime(4, 0))
+        val before = layer.settingStamp()
+        val new = layer.renewDevice()
+        layer.set(Settings.DAY_START, LocalTime(5, 0))
+        val after = layer.settingStamp()
+
+        assertEquals(new, after.device)
+        assertTrue(after.hlc > before.hlc, "the clock went back: ${before.hlc} then ${after.hlc}")
+    }
+
+    private suspend fun AndroidDataLayer.settingStamp(): Stamp =
+        db.syncedTables().getValue(SETTING).all().single { it.id == "setting:day_start" }.groups.values.single().stamp
+
+    /** SPEC:R118: a DEVICE_STATE value is kept on the device across starts. */
+    @Test
+    fun aDeviceStateValueIsKeptAcrossStarts() = runBlocking {
+        val layer = open()
+        layer.set(Settings.SYNC_FOLDER, "content://com.android.externalstorage.documents/tree/primary%3ASync")
+        layer.close()
+        opened.clear()
+
+        assertEquals("content://com.android.externalstorage.documents/tree/primary%3ASync", open().get(Settings.SYNC_FOLDER))
+    }
+
+    /** SPEC:R118, R121: a SECRET reaches the secret store sealed, never the database nor its file in the clear. */
+    @Test
+    fun aSecretIsKeptSealedAndReadBack() = runBlocking {
+        val layer = open()
+        layer.set(Settings.BACKUP_PASSPHRASE, "correct horse battery staple")
+
+        assertEquals("correct horse battery staple", layer.get(Settings.BACKUP_PASSPHRASE))
+        val file = File(File(context.noBackupFilesDir, SECRETS_FOLDER), "backup_passphrase")
+        assertFalse("correct horse" in file.readBytes().decodeToString())
+        // The database file, and the write-ahead log a fresh write sits in before a checkpoint.
+        val db = context.getDatabasePath("factotum.db")
+        val files = listOf(db, File(db.path + "-wal"), File(db.path + "-shm")).filter { it.exists() }
+        assertTrue(files.size > 1, "no write-ahead log beside ${db.name}: ${files.map { it.name }}")
+        for (f in files) assertFalse("correct horse" in f.readBytes().decodeToString(), "the secret is in ${f.name}")
+    }
+
+    @Test
+    fun aSecretSetToNoneIsRemovedAndASealThatNoLongerOpensReadsAsNone() {
+        val dir = File(context.noBackupFilesDir, "secrets-test")
+        val store = KeystoreSecretStore(dir, MemorySeal())
+        store.put("ai_key", "k")
+        store.put("ai_key", null)
+        assertFalse(File(dir, "ai_key").exists())
+
+        store.put("ai_key", "k")
+        // Another key: as after the Keystore lost the app's key.
+        assertNull(KeystoreSecretStore(dir, MemorySeal()).get("ai_key"))
+        assertContentEquals(emptyList(), dir.list()!!.filter { it.startsWith(".tmp-") })
+    }
+}
