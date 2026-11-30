@@ -59,7 +59,8 @@ jobs:
           queries: security-extended
 
       # The main source sets only, so tests are not scanned: commonMain, jvmCommon, desktopMain,
-      # androidMain and Room's KSP output, through the desktop and Android compiles. CodeQL sees only
+      # androidMain and Room's KSP output, through the desktop and Android compiles, and the Android
+      # app's own code through its debug compile (the build installed, R09). CodeQL sees only
       # a compiler that runs in front of it, so nothing comes from Gradle's build cache (on in
       # gradle.properties), a Gradle daemon or a Kotlin daemon, and every task runs.
       - if: matrix.build-mode == 'manual'
@@ -67,7 +68,7 @@ jobs:
         run: >-
           ./gradlew --no-daemon --no-build-cache --rerun-tasks
           -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.incremental=false
-          :core:compileKotlinDesktop :data:compileKotlinDesktop :data:compileAndroidMain
+          :core:compileKotlinDesktop :data:compileKotlinDesktop :data:compileAndroidMain :android:compileDebugKotlin
 
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
