@@ -2775,11 +2775,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** The theme is System, Light or Dark, plus an OLED option on the phone only.
 
-**Evidence:** Decision 15 (owner, 2026-10-05). Not checked: not built.
+**Evidence:** Decision 15 (owner, 2026-10-05). The phone's scheme is built (`ui/Theme.kt`, 2026-12-01): the wallpaper's on Android 12 and later, on Android 11 the seed `#6750A4` (Material's baseline, as the M1 mockups; provisional, as the layout pass's choices are, the palette being R192's), light or dark as the system is, every text pair tightened in tone to 7:1 and marks to 3:1. `ThemeTest` checks every text pair at 7:1 across 15 seeds, 12 scheme styles and contrast levels, light, dark and OLED; OLED's black background is built as `oledOf`. Seen on a OnePlus 6T (Android 11) in both modes. Not built: the setting that chooses among the four, which comes with the Settings screen.
 
 **Acceptance:** The settings offer the four choices on the phone and three on Windows.
 
-**Since:** 2026-10-05 · owner · migrated
+**Since:** 2026-12-01 · owner · migrated
 
 ### D-R189 · Settings in two sections
 

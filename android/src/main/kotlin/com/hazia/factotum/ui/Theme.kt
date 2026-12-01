@@ -34,7 +34,7 @@ const val MARK_CONTRAST = 3.0
 
 /**
  * The seed on Android 11, which has no wallpaper colours: Material 3's baseline, as the M1 mockups
- * use. Provisional, as every choice of the layout pass is; the palette is Q-R192's.
+ * use. Provisional, as every choice of the layout pass is; the palette is R192's.
  */
 const val SEED: Int = 0xFF6750A4.toInt()
 
