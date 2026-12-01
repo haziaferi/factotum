@@ -90,10 +90,12 @@ class AndroidDataLayer internal constructor(
     }
 
     /** This layer as a pass sees it. */
-    private val core = object : DeviceCore {
-        override val device get() = this@AndroidDataLayer.device
-        override suspend fun build(folder: SyncFolder) = this@AndroidDataLayer.build(folder)
-        override fun renewDevice() = this@AndroidDataLayer.renewDevice()
+    private val core: DeviceCore = PassView(this)
+
+    private class PassView(private val layer: AndroidDataLayer) : DeviceCore {
+        override val device get() = layer.device
+        override suspend fun build(folder: SyncFolder) = layer.build(folder)
+        override fun renewDevice() = layer.renewDevice()
     }
 
     private suspend fun app(): Factotum = current ?: build(NoSyncFolder).also { current = it }
