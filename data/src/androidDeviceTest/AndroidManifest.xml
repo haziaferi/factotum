@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SPEC:R206: the probe's job service, and the exact-alarm permissions R207 declares, so the probe can set an alarm clock. -->
+<!-- SPEC:R206: the probe's job service, and the exact-alarm permissions R207 declares, so the probe can set an alarm clock.
+     The app's own manifest (android/src/main) declares the same for `SentinelJob` and its alarms. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />

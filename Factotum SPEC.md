@@ -1115,11 +1115,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** A snooze is stored as `snoozed_until` in the reminder's status group, and it syncs. It holds for the firing it snoozed and never overwrites the next occurrence or changes the item's schedule; once the item is rescheduled or the reminder retimed, the reminder fires at its new time.
 
-**Evidence:** ADR 03; Mnemo's reminders behave the same when a reschedule replaces the next fire.
+**Evidence:** ADR 03; Mnemo's reminders behave the same when a reschedule replaces the next fire. A snoozed firing names the firing it snoozed (`Firing.of`, 2026-12-01), so snoozing it again holds: named by its snooze time, which is no firing of the reminder, the second snooze was read as stale and the alarm skipped to the next day (review, 2026-12-01). `ReminderCasesTest.aSnoozedFiringSnoozedAgainMovesAgain` kills mutant `a snoozed firing stands for itself` (`tools/mutants.py`, slice `r57`); the Android alarm snoozes by `Ring.of`.
 
-**Acceptance:** `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time.
+**Acceptance:** `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time; `aSnoozedFiringSnoozedAgainMovesAgain` snoozes a snoozed firing again and gets the later time.
 
-**Since:** 2026-10-02 · owner · migrated
+**Since:** 2026-12-01 · owner · migrated
 
 ### D-R58 · A reminder needs a start date
 
@@ -1150,11 +1150,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Android | held by the OS through `setAlarmClock`; rings even while the app is dead; set again at boot, which clears every alarm | fires at its time | an ALARM rings; a NOTIFICATION fires once, late, at boot or the next start, then continues |
 | Windows | the app lives in the tray; a toast keeps ringing, as its nag settings say, until dismissed | not ruled on | an ALARM missed while the app was not running is shown once at the next start, since nothing holds an alarm then |
 
-**Evidence:** ADR 04 (`decisions/04-recurrence.md`: a missed fire is delivered once, late, when the phone boots or the app next starts; a missed ALARM rings as soon as the phone boots); owner's answer 2026-10-04 for Windows, as Tendril's desktop does. On the API 32 and API 36 emulators a reboot cleared an alarm clock (`ForceStopTraceOnDeviceTest`, 2026-11-27). Not checked: both shells' alarm code is not built.
+**Evidence:** ADR 04 (`decisions/04-recurrence.md`: a missed fire is delivered once, late, when the phone boots or the app next starts; a missed ALARM rings as soon as the phone boots); owner's answer 2026-10-04 for Windows, as Tendril's desktop does. On the API 32 and API 36 emulators a reboot cleared an alarm clock (`ForceStopTraceOnDeviceTest`, 2026-11-27). Built on Android 2026-12-01 (`android/src/main/kotlin/com/hazia/factotum/alarm/`): `Alarms.refresh` sets each reminder's next firing, an ALARM through `setAlarmClock` and a NOTIFICATION through an exact alarm, at each start, after each sync pass and each firing, and after a reboot, an update and a change of time or zone (`RescheduleReceiver`); it rings once, late, each reminder's firing missed since the last refresh, leaving out only the firing an alarm has just rung, and nothing at a device's first refresh; each firing has a ringing-screen intent of its own, so setting the next never changes one already shown. An ALARM's notification is on an alarm channel with the alarm sound, insistent, with the ringing screen as its full-screen intent; shown as a heads-up it offers "Snooze 10 min" and "Open" and no Dismiss, and the ringing screen dismisses by a slide (owner, 2026-11-30). `AlarmsTest` checks each of these on Robolectric. Not checked: the Windows app's alarms, which wait for its screens; any of this on a phone.
 
 **Acceptance:** On each platform an alarm set before the app is closed rings (Android) or is shown at the next start (Windows), and a missed NOTIFICATION fires once. On Android an alarm set before a reboot rings after it.
 
-**Since:** 2026-11-27 · owner · migrated
+**Since:** 2026-12-01 · owner · migrated
 
 ### D-R61 · A force-stopped app says so
 
@@ -1190,7 +1190,7 @@ Not checked: a phone; `ApplicationStartInfo.wasForceStopped()` (Android 15), who
 - The same APK installed over it: the job pending, the alarm clock set.
 - A reboot: the job pending, the alarm clock gone, as every alarm is.
 
-The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 runs reported the same values. Not checked: not built (the value joins R120 when it is declared); a phone; API 33 to 35; a job that has run once stays pending (a periodic job should); "Clear data"; whether revoking `SCHEDULE_EXACT_ALARM` on Android 12 (R207) cancels the job too; other ends of a process (a swipe from Recents, a low-memory kill).
+The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 runs reported the same values. Built 2026-12-01: `SentinelJob` (job id 206) and `Readiness.forceStopped` (`android/src/main/kotlin/com/hazia/factotum/alarm/Readiness.kt`), read and set at each start of the process, with the value `force_stop_sentinel` (R120); the app says R61's notice inside the app. `AlarmsTest.theSentinelTellsAForceStopAndNothingElse` checks a first start, a plain start, a force-stop and another device's value on Robolectric. Not checked: a phone; API 33 to 35; a job that has run once stays pending (a periodic job should); "Clear data"; whether revoking `SCHEDULE_EXACT_ALARM` on Android 12 (R207) cancels the job too; other ends of a process (a swipe from Recents, a low-memory kill).
 
 **Acceptance:** `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh`, finds the job gone after a force-stop of a running and of an idle app, and pending after a plain end, an update and a reboot. On a device, the app shows R61's notice after either force-stop, and not after a reboot, an update, a first start, "Clear data" or an import of a previous automatic backup or manual export of the app's settings and contents, from the device's memory files.
 
@@ -1200,7 +1200,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 - The alarm's PendingIntent: it outlives a force-stop on API 32 in most runs, not all.
 - A heartbeat alarm that writes when it fires: it tells only after a day, at a wake-up a day.
 
-**Since:** 2026-11-28 · owner · agreed rewording
+**Since:** 2026-12-01 · owner · agreed rewording
 
 ### D-R207 · The exact-alarm permission
 
@@ -1208,7 +1208,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** R60's alarms use `setAlarmClock`, which fails without an exact-alarm permission. `USE_EXACT_ALARM` cannot be taken away, and Play's limit on it does not bind an app that is never distributed (R09).
 
-**Evidence:** Android's alarm guide (`developer.android.com/develop/background-work/services/alarms/schedule`) and its Android 14 change page (`developer.android.com/about/versions/14/changes/schedule-exact-alarms`), read 2026-11-26: `setAlarmClock` throws `SecurityException` without the permission on Android 12 and later; revoking `SCHEDULE_EXACT_ALARM` stops the app and cancels its future exact alarms; a grant sends the broadcast above. Android 13's feature page (`developer.android.com/about/versions/13/features`): `USE_EXACT_ALARM` is new in Android 13 and granted automatically. Android 11, the oldest supported (`minSdk` 30), needs no permission. On the API 32 and API 36 emulators (`ForceStopTraceOnDeviceTest`, 2026-11-27), a fresh install of a test APK that declares `SCHEDULE_EXACT_ALARM` with `maxSdkVersion="32"` beside `USE_EXACT_ALARM` reads `canScheduleExactAlarms()` as true and sets an alarm clock through `setAlarmClock` without asking. Not checked: a phone; API 31; the app's own manifest, which is not built.
+**Evidence:** Android's alarm guide (`developer.android.com/develop/background-work/services/alarms/schedule`) and its Android 14 change page (`developer.android.com/about/versions/14/changes/schedule-exact-alarms`), read 2026-11-26: `setAlarmClock` throws `SecurityException` without the permission on Android 12 and later; revoking `SCHEDULE_EXACT_ALARM` stops the app and cancels its future exact alarms; a grant sends the broadcast above. Android 13's feature page (`developer.android.com/about/versions/13/features`): `USE_EXACT_ALARM` is new in Android 13 and granted automatically. Android 11, the oldest supported (`minSdk` 30), needs no permission. On the API 32 and API 36 emulators (`ForceStopTraceOnDeviceTest`, 2026-11-27), a fresh install of a test APK that declares `SCHEDULE_EXACT_ALARM` with `maxSdkVersion="32"` beside `USE_EXACT_ALARM` reads `canScheduleExactAlarms()` as true and sets an alarm clock through `setAlarmClock` without asking. The app's manifest declares both, with `SCHEDULE_EXACT_ALARM` up to API 32, and `RescheduleReceiver` sets the alarms again on the broadcast (2026-12-01). Without the permission an alarm is set inexact, to ring late rather than never, and the app says so (`AlarmsTest.withoutTheExactAlarmPermissionAlarmsAreStillSetAndTheAppSaysSo`). Not checked: a phone; API 31.
 
 **Acceptance:** On Android 13 or later, a fresh install sets an alarm through `setAlarmClock` without asking for anything. On Android 12 with exact alarms turned off in Settings, the next start says so, and turning them on again sets the alarms again.
 
@@ -1216,7 +1216,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 - `SCHEDULE_EXACT_ALARM` alone: Android 14 denies it by default on fresh installs, and revoking it stops the app and cancels its exact alarms, as a force-stop does (R61).
 - Inexact alarms: they need no permission, but break R60's "rings at its time".
 
-**Since:** 2026-11-27 · owner · agreed rewording
+**Since:** 2026-12-01 · owner · agreed rewording
 
 ### D-R208 · Notification and full-screen permissions
 
@@ -1224,13 +1224,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** Without notifications, R60's NOTIFICATION reminders stay silent and an ALARM has nothing to show; without the full-screen intent, an alarm shows only as a heads-up notification, not over the lock screen.
 
-**Evidence:** Android's notification-permission page (`developer.android.com/develop/ui/views/notifications/notification-permission`) and its Android 14 behaviour changes (`developer.android.com/about/versions/14/behavior-changes-14`), read 2026-11-26: a denied notification permission blocks every channel; for apps targeting Android 14, the full-screen intent is limited to calling and alarm apps, and the user can turn it off. Not checked: whether Android 14 grants `USE_FULL_SCREEN_INTENT` to an app installed outside Play, since the page covers only Play's policy; nothing is built or ran on a device.
+**Evidence:** Android's notification-permission page (`developer.android.com/develop/ui/views/notifications/notification-permission`) and its Android 14 behaviour changes (`developer.android.com/about/versions/14/behavior-changes-14`), read 2026-11-26: a denied notification permission blocks every channel; for apps targeting Android 14, the full-screen intent is limited to calling and alarm apps, and the user can turn it off. Built 2026-12-01: the manifest declares both; `AskForNotificationsWhenNeeded` asks on Android 13 and later once the firings, read after each pass, hold a reminder, and not before; `Readiness.missing` reads `areNotificationsEnabled()` and, on Android 14 and later, `canUseFullScreenIntent()` at each foreground start once a reminder exists, and the app says which is off (before one it says nothing, as it asks nothing). Not checked: whether Android 14 grants `USE_FULL_SCREEN_INTENT` to an app installed outside Play, since the page covers only Play's policy; any of this on a device.
 
 **Acceptance:** On Android 13 or later, a fresh install asks for notifications when its first reminder is set, and not before; a fresh install that syncs a folder already holding reminders asks at the first open after the import. With notifications, or on Android 14 full-screen alarms, turned off in Settings, the next start says which is off.
 
 **Not:** Asking at first open: it asks before the person knows why.
 
-**Since:** 2026-11-26 · owner · agreed rewording
+**Since:** 2026-12-01 · owner · agreed rewording
 
 ## 7. Recurrence
 
@@ -2002,14 +2002,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | this device's language model | `llm_model` | DEVICE_STATE | none | R06 |
 | this device's backup folder | `backup_folder` | DEVICE_STATE | none | R215 |
 | the passphrase this device's backups are sealed with | `backup_passphrase` | SECRET | none | R218 |
+| the device that set the force-stop sentinel | `force_stop_sentinel` | DEVICE_STATE | none | R206 |
 
-**Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the last seven rows as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29. `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`).
+**Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the last seven rows as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29; R206's value `force_stop_sentinel`, which R206 names, declared 2026-12-01 (`SettingsCasesTest` reads its scope and default). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`).
 
 **Acceptance:** `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` reads each key's scope and default in the table and syncs the PERSONAL ones to a second device.
 
 **Not:** Crisis contacts kept per device, out of the folder: the owner chose to have them on every device (2026-11-24); the folder reaches only the person's own devices (R20).
 
-**Since:** 2026-11-29 · owner · agreed rewording
+**Since:** 2026-12-01 · owner · agreed rewording
 
 ### D-R121 · Where each scope lives
 
@@ -3079,7 +3080,7 @@ Not checked: a phone, and Android 11.
 - R54 · Reminder field groups: `FolderSyncTest.aSnoozeOnOneDeviceAndAnAlertChangeOnAnotherBothStayWithoutAQuestion` passes.
 - R55 · Standalone reminders on the day view: `ReminderCasesTest` reads the day with the setting off and on.
 - R56 · Fire time: `ReminderCasesTest` computes fire times across a DST change and after an item is done, skipped and deleted, and a firing writes no synced row.
-- R57 · Snooze syncs: `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time.
+- R57 · Snooze syncs: `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time; `aSnoozedFiringSnoozedAgainMovesAgain` snoozes a snoozed firing again and gets the later time.
 - R58 · A reminder needs a start date: `ReminderCasesTest` is refused in each of the three cases and keeps the synced reminder silent.
 - R59 · A standalone reminder's last reminder: `ReminderCasesTest` deletes the last reminder and keeps both on a clash.
 - R60 · Alarms and missed occurrences: On each platform an alarm set before the app is closed rings (Android) or is shown at the next start (Windows), and a missed NOTIFICATION fires once. On Android an alarm set before a reboot rings after it.

@@ -10,6 +10,7 @@ import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.Backups
 import com.hazia.factotum.data.backup.PassphraseCipher
 import com.hazia.factotum.data.image.AndroidImageScaler
+import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.image.DirectoryBlobStore
 import com.hazia.factotum.data.image.ImageScaler
 import com.hazia.factotum.data.settings.KeystoreSecretStore
@@ -20,6 +21,7 @@ import com.hazia.factotum.data.sync.SyncFolder
 import com.hazia.factotum.data.sync.loadClock
 import com.hazia.factotum.data.time.localNow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.datetime.LocalDateTime
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 
@@ -137,6 +139,22 @@ class AndroidDataLayer internal constructor(
     suspend fun backUpNow(): BackupOutcome = lock.withLock { backups().export() }
 
     private suspend fun backups() = Backups(app(), device, openFolder, newCipher, wallMillis)
+
+    /**
+     * Each live reminder's next firing after [after] (all of them when null), with what the alarm
+     * shows: the item's title and the reminder's kind (SPEC:R56, R60). Reading writes nothing (SPEC:R36).
+     */
+    suspend fun firings(after: LocalDateTime?): List<Ring> = lock.withLock {
+        val app = app()
+        app.reminders.firings(after).map { f ->
+            Ring(f.reminderId, f.itemId, f.at, app.items.item(f.itemId)?.title.orEmpty(), app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION, f.of)
+        }
+    }
+
+    /** Snoozes the [firing] of [reminderId] that just rang until [until]; the snooze syncs (SPEC:R57). */
+    suspend fun snooze(reminderId: String, firing: LocalDateTime, until: LocalDateTime) = lock.withLock {
+        app().reminders.snooze(reminderId, firing, until)
+    }
 
     fun close() = db.close()
 

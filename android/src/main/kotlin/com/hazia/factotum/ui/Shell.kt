@@ -295,7 +295,7 @@ private fun RowScope.HubButton(onHub: () -> Unit, actions: ShellActions) {
 private val PILL = RoundedCornerShape(16.dp)
 
 @Composable
-private fun Placeholder(destination: Destination, modifier: Modifier) {
+fun Placeholder(destination: Destination, modifier: Modifier) {
     Box(modifier.testTag("screen:${destination.name}"), contentAlignment = Alignment.Center) {
         if (destination in laterInM1) {
             Text(COMING_LATER, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

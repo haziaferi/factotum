@@ -99,9 +99,16 @@ object Settings {
     /** The passphrase this device's backups are encrypted with (SPEC:R218); it never leaves the secret store. */
     val BACKUP_PASSPHRASE = text("backup_passphrase", SettingScope.SECRET)
 
+    /**
+     * The device id that set the Android app's force-stop sentinel (SPEC:R206), empty before the first
+     * start. A start finding this device's id here and the sentinel job gone was force-stopped.
+     */
+    val FORCE_STOP_SENTINEL = text("force_stop_sentinel", SettingScope.DEVICE_STATE)
+
     val all: List<Setting<*>> = listOf(
         DAY_START, LONG_RUN, BURNOUT_THRESHOLD, CRISIS_CONTACTS, ONBOARDING_ANSWER, MIXED_MODE, SLEEP_TRACKER, SHOW_REMINDERS_ON_DAY, DEFAULT_ALERT_MODE, APP_LOCK, APP_LOCK_GRACE,
         FIRST_RUN_DONE, SYNC_FOLDER, WINDOW_FRAME, LLM_MODEL, AI_KEY, LLM_ENDPOINT_KEY, APP_LOCK_PIN, BACKUP_FOLDER, BACKUP_PASSPHRASE,
+        FORCE_STOP_SENTINEL,
     )
 
     fun byKey(key: String): Setting<*>? = all.firstOrNull { it.key == key }

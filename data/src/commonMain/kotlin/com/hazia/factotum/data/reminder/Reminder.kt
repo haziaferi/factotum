@@ -23,5 +23,8 @@ data class Alert(
     val exact: Boolean = false,
 )
 
-/** When one reminder next fires, and for which item. */
-data class Firing(val reminderId: String, val itemId: String, val at: LocalDateTime)
+/**
+ * When one reminder next fires, and for which item. [of] is the firing this one stands for: [at] itself,
+ * or for a snoozed firing the one it snoozed, which a further snooze must name (SPEC:R57).
+ */
+data class Firing(val reminderId: String, val itemId: String, val at: LocalDateTime, val of: LocalDateTime = at)
