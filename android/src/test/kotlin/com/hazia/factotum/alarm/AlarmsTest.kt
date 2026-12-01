@@ -57,6 +57,37 @@ class AlarmsTest {
         assertEquals(listOf("2026-12-02T09:00", "2026-12-01T13:00"), plan.upcoming.map { it.at.toString() })
     }
 
+    /**
+     * The firing an alarm has just rung is not rung again as missed, and only it: another reminder's
+     * firing due before it, still on its way, rings late at this refresh rather than never.
+     */
+    @Test
+    fun onlyTheFiringJustRungIsLeftOutOfTheMissedOnes() {
+        val now = LocalDateTime.parse("2026-12-01T09:05")
+        val a = ring("a", "2026-12-01T09:05", AlertKind.ALARM)
+        val plan = AlarmPlan.of(missed = listOf(ring("b", "2026-12-01T09:01"), a), next = emptyList(), now = now, handled = a)
+
+        assertEquals(listOf("b"), plan.late.map { it.reminderId })
+    }
+
+    /** SPEC:R57: a ring carries the firing it stands for through its intent, so a snooze of a snooze names it. */
+    @Test
+    fun aRingCarriesTheFiringItStandsForThroughItsIntent() {
+        val snoozed = ring("a", "2026-12-01T09:15", AlertKind.ALARM).copy(of = LocalDateTime.parse("2026-12-01T09:05"))
+        val read = AlarmReceiver.ringOf(AlarmReceiver.putRing(android.content.Intent(), snoozed))
+
+        assertEquals(snoozed, read)
+    }
+
+    /** Two firings of one reminder get ringing screens of their own: setting tomorrow's never changes today's. */
+    @Test
+    fun eachFiringHasARingingScreenIntentOfItsOwn() {
+        val today = RingingActivity.intent(context, ring("a", "2026-12-01T09:05", AlertKind.ALARM))
+        val tomorrow = RingingActivity.intent(context, ring("a", "2026-12-02T09:05", AlertKind.ALARM))
+
+        assertFalse(today.filterEquals(tomorrow))
+    }
+
     /** SPEC:R60: an ALARM is set as an alarm clock, which Android rings while the app is dead; a NOTIFICATION as an exact alarm. */
     @Test
     fun anAlarmIsSetAsAnAlarmClockAndANotificationAsAnExactAlarm() {

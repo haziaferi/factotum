@@ -11,8 +11,16 @@ import kotlinx.datetime.LocalDateTime
  */
 data class AlarmPlan(val late: List<Ring>, val upcoming: List<Ring>) {
     companion object {
-        fun of(missed: List<Ring>, next: List<Ring>, now: LocalDateTime): AlarmPlan =
-            AlarmPlan(late = missed.filter { it.at <= now }, upcoming = next.filter { it.at > now })
+        /**
+         * [handled] is the firing the caller has just rung itself: it alone is left out of the late
+         * ones. Moving the whole window up to it instead would pass over another reminder's firing
+         * that was due before it and is still on its way (an inexact alarm, one Doze held back), and
+         * setting that reminder's next firing would then take back the one on its way.
+         */
+        fun of(missed: List<Ring>, next: List<Ring>, now: LocalDateTime, handled: Ring? = null): AlarmPlan = AlarmPlan(
+            late = missed.filter { it.at <= now && !(handled != null && it.reminderId == handled.reminderId && it.of == handled.of) },
+            upcoming = next.filter { it.at > now },
+        )
     }
 }
 

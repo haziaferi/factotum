@@ -3,6 +3,7 @@ package com.hazia.factotum.alarm
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -50,9 +51,13 @@ class RingingActivity : ComponentActivity() {
                     onSnooze = {
                         Notifier.cancel(this, ring.reminderId)
                         app.scope.launch {
-                            val data = app.data.await()
-                            AlarmReceiver.snooze(data, ring)
-                            Alarms.refresh(appContext, data, handled = ring)
+                            try {
+                                val data = app.data.await()
+                                AlarmReceiver.snooze(data, ring)
+                                Alarms.refresh(appContext, data, handled = ring)
+                            } catch (e: Exception) {
+                                Log.e("Factotum", "snooze failed", e)
+                            }
                         }
                         finish()
                     },
@@ -66,8 +71,17 @@ class RingingActivity : ComponentActivity() {
     }
 
     companion object {
-        fun intent(context: Context, ring: Ring): Intent =
-            AlarmReceiver.putRing(Intent(context, RingingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION), ring)
+        /**
+         * The ringing screen for [ring]. Its data names the firing, so the PendingIntents built from it
+         * for one firing (the alarm clock's, the notification's) are never updated with the next
+         * firing's extras when the next one is set.
+         */
+        fun intent(context: Context, ring: Ring): Intent = AlarmReceiver.putRing(
+            Intent(context, RingingActivity::class.java)
+                .setData(android.net.Uri.parse("factotum://ring/${ring.reminderId}/${ring.at}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+            ring,
+        )
     }
 }
 

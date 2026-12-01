@@ -1115,11 +1115,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** A snooze is stored as `snoozed_until` in the reminder's status group, and it syncs. It holds for the firing it snoozed and never overwrites the next occurrence or changes the item's schedule; once the item is rescheduled or the reminder retimed, the reminder fires at its new time.
 
-**Evidence:** ADR 03; Mnemo's reminders behave the same when a reschedule replaces the next fire.
+**Evidence:** ADR 03; Mnemo's reminders behave the same when a reschedule replaces the next fire. A snoozed firing names the firing it snoozed (`Firing.of`, 2026-12-01), so snoozing it again holds: named by its snooze time, which is no firing of the reminder, the second snooze was read as stale and the alarm skipped to the next day (review, 2026-12-01). `ReminderCasesTest.aSnoozedFiringSnoozedAgainMovesAgain` kills mutant `a snoozed firing stands for itself` (`tools/mutants.py`, slice `r57`); the Android alarm snoozes by `Ring.of`.
 
-**Acceptance:** `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time.
+**Acceptance:** `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time; `aSnoozedFiringSnoozedAgainMovesAgain` snoozes a snoozed firing again and gets the later time.
 
-**Since:** 2026-10-02 · owner · migrated
+**Since:** 2026-12-01 · owner · migrated
 
 ### D-R58 · A reminder needs a start date
 
@@ -1150,7 +1150,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Android | held by the OS through `setAlarmClock`; rings even while the app is dead; set again at boot, which clears every alarm | fires at its time | an ALARM rings; a NOTIFICATION fires once, late, at boot or the next start, then continues |
 | Windows | the app lives in the tray; a toast keeps ringing, as its nag settings say, until dismissed | not ruled on | an ALARM missed while the app was not running is shown once at the next start, since nothing holds an alarm then |
 
-**Evidence:** ADR 04 (`decisions/04-recurrence.md`: a missed fire is delivered once, late, when the phone boots or the app next starts; a missed ALARM rings as soon as the phone boots); owner's answer 2026-10-04 for Windows, as Tendril's desktop does. On the API 32 and API 36 emulators a reboot cleared an alarm clock (`ForceStopTraceOnDeviceTest`, 2026-11-27). Built on Android 2026-12-01 (`android/src/main/kotlin/com/hazia/factotum/alarm/`): `Alarms.refresh` sets each reminder's next firing, an ALARM through `setAlarmClock` and a NOTIFICATION through an exact alarm, at each start, after each sync pass and each firing, and after a reboot, an update and a change of time or zone (`RescheduleReceiver`); it rings once, late, each reminder's firing missed since the last refresh, and nothing at a device's first refresh. An ALARM's notification is on an alarm channel with the alarm sound, insistent, with the ringing screen as its full-screen intent; shown as a heads-up it offers "Snooze 10 min" and "Open" and no Dismiss, and the ringing screen dismisses by a slide (owner, 2026-11-30). `AlarmsTest` checks each of these on Robolectric. Not checked: the Windows app's alarms, which wait for its screens; any of this on a phone.
+**Evidence:** ADR 04 (`decisions/04-recurrence.md`: a missed fire is delivered once, late, when the phone boots or the app next starts; a missed ALARM rings as soon as the phone boots); owner's answer 2026-10-04 for Windows, as Tendril's desktop does. On the API 32 and API 36 emulators a reboot cleared an alarm clock (`ForceStopTraceOnDeviceTest`, 2026-11-27). Built on Android 2026-12-01 (`android/src/main/kotlin/com/hazia/factotum/alarm/`): `Alarms.refresh` sets each reminder's next firing, an ALARM through `setAlarmClock` and a NOTIFICATION through an exact alarm, at each start, after each sync pass and each firing, and after a reboot, an update and a change of time or zone (`RescheduleReceiver`); it rings once, late, each reminder's firing missed since the last refresh, leaving out only the firing an alarm has just rung, and nothing at a device's first refresh; each firing has a ringing-screen intent of its own, so setting the next never changes one already shown. An ALARM's notification is on an alarm channel with the alarm sound, insistent, with the ringing screen as its full-screen intent; shown as a heads-up it offers "Snooze 10 min" and "Open" and no Dismiss, and the ringing screen dismisses by a slide (owner, 2026-11-30). `AlarmsTest` checks each of these on Robolectric. Not checked: the Windows app's alarms, which wait for its screens; any of this on a phone.
 
 **Acceptance:** On each platform an alarm set before the app is closed rings (Android) or is shown at the next start (Windows), and a missed NOTIFICATION fires once. On Android an alarm set before a reboot rings after it.
 
@@ -3080,7 +3080,7 @@ Not checked: a phone, and Android 11.
 - R54 · Reminder field groups: `FolderSyncTest.aSnoozeOnOneDeviceAndAnAlertChangeOnAnotherBothStayWithoutAQuestion` passes.
 - R55 · Standalone reminders on the day view: `ReminderCasesTest` reads the day with the setting off and on.
 - R56 · Fire time: `ReminderCasesTest` computes fire times across a DST change and after an item is done, skipped and deleted, and a firing writes no synced row.
-- R57 · Snooze syncs: `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time.
+- R57 · Snooze syncs: `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time; `aSnoozedFiringSnoozedAgainMovesAgain` snoozes a snoozed firing again and gets the later time.
 - R58 · A reminder needs a start date: `ReminderCasesTest` is refused in each of the three cases and keeps the synced reminder silent.
 - R59 · A standalone reminder's last reminder: `ReminderCasesTest` deletes the last reminder and keeps both on a clash.
 - R60 · Alarms and missed occurrences: On each platform an alarm set before the app is closed rings (Android) or is shown at the next start (Windows), and a missed NOTIFICATION fires once. On Android an alarm set before a reboot rings after it.

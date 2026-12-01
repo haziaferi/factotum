@@ -285,7 +285,7 @@ SLICES = {
          ":data:desktopTest", {"aDeletedReminderNoLongerFires"}),
         ("the anchor is ignored", REMREPO, "private val anchor = s.anchorTime?.let(LocalTime::parse) ?: MIDNIGHT", "private val anchor = MIDNIGHT",
          ":data:desktopTest", {"tendrilAnchorDateOnly_theDayBeforeAtNine"}),
-        ("a snooze is ignored", REMREPO, "return listOfNotNull(snoozed, first(after, skip = snoozedFrom)).minOrNull()", "return first(after, skip = snoozedFrom)",
+        ("a snooze is ignored", REMREPO, "snoozed != null && (natural == null || snoozed <= natural) ->", "snoozed != null && snoozed.year < 0 ->",
          ":data:desktopTest", {"aSnoozeMovesTheFiringAndLeavesTheItemsTimeAlone"}),
         ("a snooze outlives the firing it snoozed", REMREPO, "snoozedFrom != null && isDue(snoozedFrom)", "snoozedFrom != null",
          ":data:desktopTest", {"aSnoozeFromBeforeARescheduleNoLongerApplies", "aRescheduleThatDoesNotPassTheSnoozeStillMovesTheFiring", "aRetimedReminderDropsItsSnooze"}),

@@ -32,16 +32,15 @@ object Alarms {
     private val lock = Mutex()
 
     /**
-     * Reads the firings and sets them. [handled] is a firing the caller has just rung itself, so it is
-     * not rung again as missed.
+     * Reads the firings and sets them. [handled] is a firing the caller has just rung itself, so it,
+     * and only it, is not rung again as missed.
      */
     suspend fun refresh(context: Context, data: AndroidDataLayer, handled: Ring? = null, now: LocalDateTime = localNow()) = lock.withLock {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val checked = prefs.getString(CHECKED, null)?.let(LocalDateTime::parse)
-            ?.let { if (handled != null && handled.at > it) handled.at else it }
         // The first refresh on a device rings nothing late: a fresh install would ring history.
         val missed = if (checked == null) emptyList() else data.firings(after = checked)
-        val plan = AlarmPlan.of(missed, data.firings(after = now), now)
+        val plan = AlarmPlan.of(missed, data.firings(after = now), now, handled)
         plan.late.forEach { Notifier.post(context, it) }
         apply(context, plan.upcoming)
         prefs.edit().putString(CHECKED, now.toString()).apply()

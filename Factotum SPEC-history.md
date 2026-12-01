@@ -458,3 +458,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-01 · R208 · changed · Evidence: the manifest, the ask once a reminder exists, and the start's check · builder
 - 2026-12-01 · R206 · changed · Evidence: built (`SentinelJob`, `Readiness.forceStopped`), its value declared in R120 · builder
 - 2026-12-01 · R120 · changed · `force_stop_sentinel`, DEVICE_STATE, none (R206) · builder
+- 2026-12-01 · R57 · changed · Evidence, Acceptance: a snoozed firing names the one it snoozed (`Firing.of`); mutant `a snoozed firing stands for itself` · builder

@@ -50,26 +50,31 @@ class AlarmReceiver : BroadcastReceiver() {
         private const val AT = "at"
         private const val TITLE = "title"
         private const val KIND = "kind"
+        private const val OF = "of"
 
         fun putRing(intent: Intent, ring: Ring): Intent = intent
             .putExtra(REMINDER, ring.reminderId).putExtra(ITEM, ring.itemId).putExtra(AT, ring.at.toString())
-            .putExtra(TITLE, ring.title).putExtra(KIND, ring.kind.name)
+            .putExtra(TITLE, ring.title).putExtra(KIND, ring.kind.name).putExtra(OF, ring.of.toString())
 
         fun ringOf(intent: Intent): Ring? {
             val reminder = intent.getStringExtra(REMINDER) ?: return null
             val at = intent.getStringExtra(AT)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: return null
             val kind = AlertKind.entries.firstOrNull { it.name == intent.getStringExtra(KIND) } ?: AlertKind.NOTIFICATION
-            return Ring(reminder, intent.getStringExtra(ITEM).orEmpty(), at, intent.getStringExtra(TITLE).orEmpty(), kind)
+            val of = intent.getStringExtra(OF)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: at
+            return Ring(reminder, intent.getStringExtra(ITEM).orEmpty(), at, intent.getStringExtra(TITLE).orEmpty(), kind, of)
         }
 
         fun snoozeIntent(context: Context, ring: Ring): Intent =
             putRing(Intent(context, AlarmReceiver::class.java).setAction(SNOOZE).setData(android.net.Uri.parse("factotum://snooze/${ring.reminderId}")), ring)
 
-        /** Snoozes [ring] for [SNOOZE_MINUTES] from now; the snooze syncs and holds for this firing only (SPEC:R57). */
+        /**
+         * Snoozes [ring] for [SNOOZE_MINUTES] from now; the snooze syncs and holds for this firing only
+         * (SPEC:R57). It names the firing the ring stands for, so snoozing a snoozed alarm snoozes it again.
+         */
         suspend fun snooze(data: com.hazia.factotum.data.AndroidDataLayer, ring: Ring) {
             val zone = TimeZone.currentSystemDefault()
             val until = Alarms.localNow().toInstant(zone).plus(SNOOZE_MINUTES, DateTimeUnit.MINUTE).toLocalDateTime(zone)
-            data.snooze(ring.reminderId, ring.at, until)
+            data.snooze(ring.reminderId, ring.of, until)
         }
     }
 }
