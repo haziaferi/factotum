@@ -53,7 +53,8 @@ fun folderName(tree: String): String {
     if (tree.isEmpty()) return NOT_SET
     val doc = tree.substringAfter("/tree/", "").substringBefore('/')
     if (doc.isEmpty()) return tree.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
-    val id = URLDecoder.decode(doc, Charsets.UTF_8)
+    // The charset-name overload: the Charset one is API 33, past minSdk 30 (tools/apicheck.py).
+    val id = URLDecoder.decode(doc, "UTF-8")
     val path = id.substringAfter(':')
     // The volume's root reads as the volume ("primary" is the phone's own storage).
     return path.trimEnd('/').substringAfterLast('/').ifEmpty { if (id.startsWith("primary:")) "Internal storage" else id.substringBefore(':') }

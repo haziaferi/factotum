@@ -71,3 +71,17 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// tools/apicheck.py follows a call on a library class (androidx, Kotlin) up to the platform class
+// that declares it, so it reads the class jars the debug APK is built from, listed here.
+val apicheckClasspath = tasks.register("apicheckClasspath") {
+    val jars = configurations.named("debugRuntimeClasspath").map { config ->
+        config.incoming.artifactView {
+            attributes { attribute(Attribute.of("artifactType", String::class.java), "android-classes-jar") }
+        }.files
+    }
+    inputs.files(jars)
+    val out = layout.buildDirectory.file("apicheck-classpath.txt")
+    outputs.file(out)
+    doLast { out.get().asFile.writeText(jars.get().files.joinToString("\n") { it.absolutePath }) }
+}
