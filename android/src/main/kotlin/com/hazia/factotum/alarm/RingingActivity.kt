@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import com.hazia.factotum.ui.FactotumTheme
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,13 +41,14 @@ import kotlinx.coroutines.launch
 class RingingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         val ring = AlarmReceiver.ringOf(intent) ?: return finish()
         val app = application as FactotumApplication
         val appContext = applicationContext
         setContent {
-            MaterialTheme {
+            FactotumTheme {
                 Ringing(
                     ring,
                     onSnooze = {

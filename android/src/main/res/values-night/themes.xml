@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Black behind Compose, so the OLED theme never shows a grey window first and the dark one starts near its own. -->
+    <style name="Theme.Factotum" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
