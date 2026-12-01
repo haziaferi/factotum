@@ -110,31 +110,60 @@ class ThemeTest {
         assertTrue(failures.isEmpty(), "${failures.size} pairs below 7:1, e.g.\n" + failures.take(20).joinToString("\n"))
     }
 
-    /** The set of pairs is the one the screens draw: each on-colour on its own, and text on each surface. */
+    /** [ColorScheme]'s roles as Compose has them, read from the class, so a role added later shows up here. */
+    private val roles: List<String> = ColorScheme::class.java.methods.map { it.name }
+        .filter { it.startsWith("get") && it.contains("-") }.map { it.removePrefix("get").substringBefore('-').replaceFirstChar(Char::lowercase) }
+
+    /**
+     * Every text role Compose's scheme has is checked: each on-colour against its own colour (a fixed
+     * one against the fixed and the dim), text against every surface role, and the inverse pairs.
+     * The roles come from ColorScheme itself, not from the theme's list.
+     */
     @Test
     fun theCheckedPairsCoverEveryTextRole() {
         val names = textPairs(lightColorScheme()).map { it.name }.toSet()
+        assertTrue(roles.size >= 45, "roles read: $roles")
+        val surfaces = roles.filter { (it.startsWith("surface") && it != "surfaceTint") || it == "background" }
+        assertEquals(surfacesOf(lightColorScheme()).size, surfaces.size, "a surface role the theme does not know: $surfaces")
         for (text in listOf("onBackground", "onSurface", "onSurfaceVariant", "primary", "secondary", "tertiary", "error")) {
-            for (on in listOf("background", "surface", "surfaceContainerLowest", "surfaceContainer", "surfaceContainerHighest", "surfaceVariant")) {
-                assertTrue("$text on $on" in names, "$text on $on")
-            }
+            for (on in surfaces) assertTrue("$text on $on" in names, "$text on $on")
         }
-        for (role in listOf("Primary", "Secondary", "Tertiary", "Error")) {
-            assertTrue("on$role on ${role.lowercase()}" in names, role)
-            assertTrue("on${role}Container on ${role.lowercase()}Container" in names, "$role container")
+        for (on in roles.filter { it.startsWith("on") && it !in setOf("onBackground", "onSurface", "onSurfaceVariant") }) {
+            // onPrimary on primary, onPrimaryContainer on primaryContainer, onPrimaryFixedVariant on primaryFixed.
+            val base = on.removePrefix("on").removeSuffix("Variant").replaceFirstChar(Char::lowercase)
+            assertTrue("$on on $base" in names, "$on on $base")
         }
         assertTrue("inverseOnSurface on inverseSurface" in names)
         assertTrue("inversePrimary on inverseSurface" in names)
     }
 
-    /** The outline, drawn as a mark, reaches 3:1 against every surface. */
+    /** Both outlines, drawn as marks and as chips' and cards' boundaries, reach 3:1 against every surface. */
     @Test
-    fun theOutlineReachesThreeToOne() {
+    fun bothOutlinesReachThreeToOne() {
         val failures = inputs().flatMap { (name, s, dark) ->
             val t = tightened(s, dark)
-            surfacesOf(t).filter { ratio(t.outline, it) < 3.0 }.map { "$name: %.2f".format(ratio(t.outline, it)) }
+            listOf("outline" to t.outline, "outlineVariant" to t.outlineVariant).flatMap { (role, c) ->
+                surfacesOf(t).filter { ratio(c, it) < 3.0 }.map { "$name: $role %.2f".format(ratio(c, it)) }
+            }
         }
         assertTrue(failures.isEmpty(), failures.take(20).joinToString("\n"))
+    }
+
+    /** On Android 11 the scheme is the seed's, tightened. */
+    @Test
+    @Config(sdk = [30])
+    fun onAndroid11TheSchemeIsTheSeeds() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        for (dark in listOf(false, true)) {
+            assertEquals(tightened(seedScheme(SEED, dark), dark).toString(), schemeFor(context, dark, oled = false).toString(), "dark=$dark")
+        }
+    }
+
+    /** A selected chip's label is weight 500, an unselected one's normal. */
+    @Test
+    fun aSelectedChipsLabelIsWeight500() {
+        assertEquals(500, chipWeight(true).weight)
+        assertEquals(400, chipWeight(false).weight)
     }
 
     /**
@@ -195,7 +224,7 @@ class ThemeTest {
                 val s = tightened(seedScheme(seed, dark), dark)
                 for (label in labels) {
                     val dot = labelDot(label, s, dark)
-                    for (surface in surfacesOf(s)) {
+                    for (surface in surfacesOf(s) + s.primaryContainer) { // the selected chip's and the picker's fill too
                         assertTrue(ratio(dot, surface) >= 3.0, "%08X on %08X, dark=$dark: %.2f".format(label, surface.toArgb(), ratio(dot, surface)))
                     }
                     val b = hct(Color(label))

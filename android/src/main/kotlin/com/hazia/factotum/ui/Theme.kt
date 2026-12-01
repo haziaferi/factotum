@@ -44,6 +44,8 @@ private const val LIGHT_PRIMARY_TONE = 30.0
 /**
  * Factotum's Material 3 theme: the wallpaper's scheme on Android 12 and later, the [SEED]'s on
  * Android 11, light or dark as the system is, tightened so every text pair reaches [TEXT_CONTRAST].
+ * Disabled controls are the exception: Material draws them at 38% on purpose, faint enough to read as
+ * unavailable, and WCAG exempts inactive controls from contrast.
  * [oled] makes the dark scheme's background black; R188's setting that chooses it comes with the
  * Settings screen.
  */
@@ -71,7 +73,7 @@ fun schemeFor(context: Context, dark: Boolean, oled: Boolean): ColorScheme {
 fun seedScheme(seed: Int, dark: Boolean, style: (Hct, Boolean) -> DynamicScheme = { hct, d -> SchemeTonalSpot(hct, d, 0.0) }): ColorScheme =
     schemeOf(style(Hct.fromInt(seed), dark))
 
-/** The dynamic scheme's roles as Compose's. The fixed roles, alike in both modes, keep Compose's defaults. */
+/** The dynamic scheme's roles as Compose's, every one, so none keeps Compose's baseline purple. */
 fun schemeOf(s: DynamicScheme): ColorScheme = lightColorScheme(
     primary = Color(s.primary), onPrimary = Color(s.onPrimary),
     primaryContainer = Color(s.primaryContainer), onPrimaryContainer = Color(s.onPrimaryContainer),
@@ -92,6 +94,13 @@ fun schemeOf(s: DynamicScheme): ColorScheme = lightColorScheme(
     surfaceContainer = Color(s.surfaceContainer), surfaceContainerHigh = Color(s.surfaceContainerHigh),
     surfaceContainerHighest = Color(s.surfaceContainerHighest), surfaceContainerLow = Color(s.surfaceContainerLow),
     surfaceContainerLowest = Color(s.surfaceContainerLowest),
+).copy(
+    primaryFixed = Color(s.primaryFixed), primaryFixedDim = Color(s.primaryFixedDim),
+    onPrimaryFixed = Color(s.onPrimaryFixed), onPrimaryFixedVariant = Color(s.onPrimaryFixedVariant),
+    secondaryFixed = Color(s.secondaryFixed), secondaryFixedDim = Color(s.secondaryFixedDim),
+    onSecondaryFixed = Color(s.onSecondaryFixed), onSecondaryFixedVariant = Color(s.onSecondaryFixedVariant),
+    tertiaryFixed = Color(s.tertiaryFixed), tertiaryFixedDim = Color(s.tertiaryFixedDim),
+    onTertiaryFixed = Color(s.onTertiaryFixed), onTertiaryFixedVariant = Color(s.onTertiaryFixedVariant),
 )
 
 /** The OLED option (R188): the dark scheme with a black background; raised containers keep their tones. */
@@ -130,7 +139,19 @@ fun textPairs(s: ColorScheme): List<TextPair> {
         TextPair("onErrorContainer on errorContainer", s.onErrorContainer, s.errorContainer),
         TextPair("inverseOnSurface on inverseSurface", s.inverseOnSurface, s.inverseSurface),
         TextPair("inversePrimary on inverseSurface", s.inversePrimary, s.inverseSurface),
-    )
+    ) + listOf(
+        Triple("Primary", s.primaryFixed, s.primaryFixedDim) to listOf("" to s.onPrimaryFixed, "Variant" to s.onPrimaryFixedVariant),
+        Triple("Secondary", s.secondaryFixed, s.secondaryFixedDim) to listOf("" to s.onSecondaryFixed, "Variant" to s.onSecondaryFixedVariant),
+        Triple("Tertiary", s.tertiaryFixed, s.tertiaryFixedDim) to listOf("" to s.onTertiaryFixed, "Variant" to s.onTertiaryFixedVariant),
+    ).flatMap { (bgs, texts) ->
+        val (role, fixed, dim) = bgs
+        texts.flatMap { (variant, text) ->
+            listOf(
+                TextPair("on${role}Fixed$variant on ${role.lowercase()}Fixed", text, fixed),
+                TextPair("on${role}Fixed$variant on ${role.lowercase()}FixedDim", text, dim),
+            )
+        }
+    }
 }
 
 /** WCAG 2's contrast ratio. */
@@ -207,18 +228,52 @@ fun tightened(s: ColorScheme, dark: Boolean): ColorScheme {
         tertiaryContainer = tertiaryContainer, onTertiaryContainer = onTertiaryContainer,
         errorContainer = errorContainer, onErrorContainer = onErrorContainer,
         inversePrimary = inversePrimary, inverseSurface = inverseSurfaceOk, inverseOnSurface = inverseOnSurface,
+        // Both outlines are marks: outlineVariant is the boundary of an unselected chip, an assist
+        // or suggestion chip and an outlined card, so it reaches 3:1 too, dividers with it.
         outline = moved(s.outline, surfaces, MARK_CONTRAST, dark) ?: end,
+        outlineVariant = moved(s.outlineVariant, surfaces, MARK_CONTRAST, dark) ?: end,
         surfaceTint = primaryOk,
-    )
+    ).let { t ->
+        val p = fixedGroup(s.onPrimaryFixed, s.onPrimaryFixedVariant, s.primaryFixed, s.primaryFixedDim)
+        val q = fixedGroup(s.onSecondaryFixed, s.onSecondaryFixedVariant, s.secondaryFixed, s.secondaryFixedDim)
+        val r = fixedGroup(s.onTertiaryFixed, s.onTertiaryFixedVariant, s.tertiaryFixed, s.tertiaryFixedDim)
+        t.copy(
+            onPrimaryFixed = p.on, onPrimaryFixedVariant = p.onVariant, primaryFixed = p.fixed, primaryFixedDim = p.dim,
+            onSecondaryFixed = q.on, onSecondaryFixedVariant = q.onVariant, secondaryFixed = q.fixed, secondaryFixedDim = q.dim,
+            onTertiaryFixed = r.on, onTertiaryFixedVariant = r.onVariant, tertiaryFixed = r.fixed, tertiaryFixedDim = r.dim,
+        )
+    }
+}
+
+private data class FixedGroup(val on: Color, val onVariant: Color, val fixed: Color, val dim: Color)
+
+/**
+ * A fixed colour, its dim one and the two texts drawn on both, at [TEXT_CONTRAST]: the texts moved
+ * away from the two first; when one cannot get there, the two move away from the end it leans to.
+ */
+private fun fixedGroup(on: Color, onVariant: Color, fixed: Color, dim: Color): FixedGroup {
+    val lighter = tone(on) >= tone(fixed)
+    val end = if (lighter) Color.White else Color.Black
+    var f = fixed
+    var d = dim
+    fun text(c: Color) = moved(c, listOf(f, d), TEXT_CONTRAST, lighter)
+    if (text(on) == null || text(onVariant) == null) {
+        f = moved(f, listOf(end), TEXT_CONTRAST, !lighter)!!
+        d = moved(d, listOf(end), TEXT_CONTRAST, !lighter)!!
+    }
+    return FixedGroup(text(on) ?: end, text(onVariant) ?: end, f, d)
 }
 
 /**
  * A label's dot in [s]: the label's one stored colour (R109) with its lightness moved, its hue kept,
- * until it reaches [MARK_CONTRAST] against every surface, so a colour picked in one mode never
- * disappears in the other (docs/m1-phone-app.md, labels).
+ * until it reaches [MARK_CONTRAST] against everything a dot sits on (docs/m1-phone-app.md, labels),
+ * so a colour picked in one mode never disappears in the other.
  */
 fun labelDot(argb: Int, s: ColorScheme, dark: Boolean): Color =
-    moved(Color(argb), surfacesOf(s), MARK_CONTRAST, dark) ?: if (dark) Color.White else Color.Black
+    moved(Color(argb), dotBackgrounds(s), MARK_CONTRAST, dark) ?: if (dark) Color.White else Color.Black
+
+/** What a label's dot sits on: the surfaces, and the selected chip's and the picker's current cell's fill. */
+fun dotBackgrounds(s: ColorScheme): List<Color> = surfacesOf(s) + s.primaryContainer
 
 /**
  * A chip that can be selected. A selected one carries a tick and weight 500 as well as the
@@ -231,7 +286,7 @@ fun SelectableChip(selected: Boolean, onClick: () -> Unit, label: String, modifi
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(label, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal) },
+        label = { Text(label, fontWeight = chipWeight(selected)) },
         leadingIcon = if (selected) ({ Text(TICK) }) else null,
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = colors.primaryContainer,
@@ -241,6 +296,9 @@ fun SelectableChip(selected: Boolean, onClick: () -> Unit, label: String, modifi
         modifier = modifier,
     )
 }
+
+/** A chip label's weight: 500 when selected. */
+fun chipWeight(selected: Boolean): FontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
 
 /** The tick a selected chip carries. */
 const val TICK = "✓"
