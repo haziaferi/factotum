@@ -22,7 +22,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Factotum">
         <!-- The one Activity: every screen is a Compose destination inside it. -->
         <activity
             android:name=".MainActivity"

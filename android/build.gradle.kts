@@ -63,6 +63,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.lifecycle.process)
+    implementation(libs.material.color.utilities)
 
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.junit)

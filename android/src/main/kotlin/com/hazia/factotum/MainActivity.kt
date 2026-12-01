@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
+import com.hazia.factotum.ui.FactotumTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as FactotumApplication
         setContent {
-            MaterialTheme {
+            FactotumTheme {
                 var settings by rememberSaveable { mutableStateOf(false) }
                 val last by app.lastPass.collectAsState()
                 val notices by app.alarmNotices.collectAsState()
