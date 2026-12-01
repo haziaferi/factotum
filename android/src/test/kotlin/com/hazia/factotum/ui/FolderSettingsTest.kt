@@ -30,9 +30,10 @@ class FolderSettingsTest {
     fun thePassIsSaidInPlainWords() {
         assertEquals("No sync folder chosen. Backup: NotDue", describe(report(folder = null)))
         assertEquals("Synced: 3 rows changed. This device took a new id. Backup: NotDue", describe(report(renewed = true)))
+        // By name, never the raw link (owner, 2026-11-30).
         assertEquals(
-            "The sync folder could not be reached: revoked Backup: NotDue",
-            describe(report(unavailable = FolderUnavailable("content://tree/Sync", "revoked"))),
+            "The sync folder Factotum could not be reached. Backup: NotDue",
+            describe(report(unavailable = FolderUnavailable(syncTree, "the sync folder cannot be listed: $syncTree"))),
         )
     }
 
