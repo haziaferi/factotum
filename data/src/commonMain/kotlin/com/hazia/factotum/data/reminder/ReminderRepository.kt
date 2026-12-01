@@ -138,7 +138,7 @@ internal class ReminderRepository(
             return null
         }
         val resolved = if (recurrence == null) emptySet() else items.completionsOf(s.itemId).map { LocalDateTime.parse(it.occurrence) }.toSet()
-        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks).next(after)?.let { Firing(s.reminderId, s.itemId, it) }
+        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks).next(after)?.let { (at, of) -> Firing(s.reminderId, s.itemId, at, of) }
     }
 
     /** One reminder's firings, from its item's start, [recurrence] and occurrence [edits] (ADR 11), less the [resolved] occurrence dates. */
@@ -174,12 +174,18 @@ internal class ReminderRepository(
             return null
         }
 
-        fun next(after: LocalDateTime?): LocalDateTime? {
+        /** The next firing after [after], and the firing it stands for: a snooze stands for the firing it snoozed (SPEC:R57). */
+        fun next(after: LocalDateTime?): Pair<LocalDateTime, LocalDateTime>? {
             val snoozedFrom = s.snoozedFrom?.let(LocalDateTime::parse)
             val snoozed = s.snoozedUntil?.let(LocalDateTime::parse)?.takeIf { until ->
                 (after == null || until > after) && snoozedFrom != null && isDue(snoozedFrom)
             }
-            return listOfNotNull(snoozed, first(after, skip = snoozedFrom)).minOrNull()
+            val natural = first(after, skip = snoozedFrom)
+            return when {
+                snoozed != null && (natural == null || snoozed <= natural) -> snoozed to snoozedFrom!!
+                natural != null -> natural to natural
+                else -> null
+            }
         }
 
         /** Whether [at] is still one of this reminder's firings: a reschedule or a retime makes an old snooze stale. */

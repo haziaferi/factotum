@@ -137,6 +137,12 @@ SLICES = {
          "            if (!e.isUnreachableFolder()) throw e\n            unavailable", "            throw e\n            unavailable",
          ":data:desktopTest", {"anUnreachableSyncFolderIsReportedAndTheBackupStillRuns"}),
     ],
+    # SPEC:R57: a snoozed firing names the firing it snoozed, so a further snooze holds.
+    "r57": [
+        ("a snoozed firing stands for itself", REMREPO,
+         "snoozed != null && (natural == null || snoozed <= natural) -> snoozed to snoozedFrom!!", "snoozed != null && (natural == null || snoozed <= natural) -> snoozed to snoozed",
+         ":data:desktopTest", {"aSnoozedFiringSnoozedAgainMovesAgain"}),
+    ],
     # SPEC:R215 to R219: the app's own backup; each mutant breaks one clause, and BackupTest names it.
     "r213": [
         ("a folder holding the sync folder is allowed", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/BackupFolders.kt",

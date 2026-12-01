@@ -147,7 +147,7 @@ class AndroidDataLayer internal constructor(
     suspend fun firings(after: LocalDateTime?): List<Ring> = lock.withLock {
         val app = app()
         app.reminders.firings(after).map { f ->
-            Ring(f.reminderId, f.itemId, f.at, app.items.item(f.itemId)?.title.orEmpty(), app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION)
+            Ring(f.reminderId, f.itemId, f.at, app.items.item(f.itemId)?.title.orEmpty(), app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION, f.of)
         }
     }
 

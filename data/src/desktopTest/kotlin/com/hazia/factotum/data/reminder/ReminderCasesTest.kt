@@ -194,6 +194,25 @@ class ReminderCasesTest {
         assertEquals(LocalTime(14, 0), runBlocking { items.item(task) }?.at)
     }
 
+    /**
+     * SPEC:R57: a snoozed firing snoozed again moves again. The snooze names the firing it stands for,
+     * not the snooze time, which is no firing of the reminder and would be dropped as stale.
+     */
+    @Test
+    fun aSnoozedFiringSnoozedAgainMovesAgain() {
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        val reminder = runBlocking { reminders.add(task, -5) }
+        val first = runBlocking { reminders.firings() }.single { it.reminderId == reminder }
+        runBlocking { reminders.snooze(reminder, first.of, LocalDateTime(MONDAY, LocalTime(14, 10))) }
+
+        val snoozed = runBlocking { reminders.firings() }.single { it.reminderId == reminder }
+        assertEquals(LocalDateTime(MONDAY, LocalTime(14, 10)), snoozed.at)
+        assertEquals(first.at, snoozed.of)
+
+        runBlocking { reminders.snooze(reminder, snoozed.of, LocalDateTime(MONDAY, LocalTime(14, 20))) }
+        assertEquals(LocalDateTime(MONDAY, LocalTime(14, 20)), firesAt(reminder))
+    }
+
     @Test
     fun aSnoozeFromBeforeARescheduleNoLongerApplies() {
         val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
