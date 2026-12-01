@@ -18,6 +18,8 @@ OPEN = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/OpenDatabase.kt"
 DEVICEID = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/DeviceId.kt"
 ANDROIDDATA = "data/src/androidMain/kotlin/com/hazia/factotum/data/AndroidDataLayer.kt"
 KEYSTORE = "data/src/androidMain/kotlin/com/hazia/factotum/data/settings/KeystoreSecretStore.kt"
+SAF = "data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt"
+PASS = "data/src/commonMain/kotlin/com/hazia/factotum/data/DevicePass.kt"
 FACTOTUM = "data/src/commonMain/kotlin/com/hazia/factotum/data/Factotum.kt"
 FOLDER = "data/src/commonMain/kotlin/com/hazia/factotum/data/sync/FolderSync.kt"
 STAGED = "data/src/commonMain/kotlin/com/hazia/factotum/data/sync/StagedStore.kt"
@@ -104,7 +106,7 @@ SLICES = {
          "renewDeviceId(files.deviceId, wallMillis).also {", "Ulid.next(wallMillis()).also {",
          ":data:testAndroidHostTest", {"aRenewedIdIsTheOneTheNextStartReads"}),
         ("a new id keeps the old one's data layer", ANDROIDDATA,
-         "            current = null\n", "",
+         "        device = it\n        current = null\n", "        device = it\n",
          ":data:testAndroidHostTest", {"aWriteAfterANewIdIsStampedWithTheNewIdAfterTheLastWrite"}),
         ("a secret written to the database as well", SETTINGS,
          "            SettingScope.SECRET -> secrets.put(key, value)\n",
@@ -113,6 +115,38 @@ SLICES = {
         ("a secret written in the clear", KEYSTORE,
          "tmp.writeBytes(seal.seal(value.encodeToByteArray()))", "tmp.writeBytes(value.encodeToByteArray())",
          ":data:testAndroidHostTest", {"aSecretIsKeptSealedAndReadBack"}),
+    ],
+    # SPEC:R45, R37, R216: the SAF sync folder over a model of Android's documents, and the phone's sync pass.
+    "r45": [
+        ("an existing file renamed over", SAF,
+         "        val old = children.file(name)?.let { docs.rename(it.id, OLD_PREFIX + name) }\n", "        val old: String? = null\n",
+         ":data:desktopTest", {"aReplaceLandsWholeAndLeavesNoTemporaryFile"}),
+        ("a temporary file left behind is doubled", SAF,
+         "children.file(TEMP_PREFIX + name)?.id ?: docs.createFile(dir, TEMP_PREFIX + name)", "docs.createFile(dir, TEMP_PREFIX + name)",
+         ":data:desktopTest", {"aTemporaryFileAStoppedWriteLeftIsUsedAgain"}),
+        ("an existing file written in place", SAF,
+         "        val old = children.file(name)?.let { docs.rename(it.id, OLD_PREFIX + name) }\n",
+         "        children.file(name)?.let {\n            docs.write(it.id, bytes)\n            docs.delete(tmp)\n            return\n        }\n        val old: String? = null\n",
+         ":data:desktopTest", {"aReplaceStoppedAtAnyPointLeavesTheOldFileOrTheNewOneWhole"}),
+        ("the old copy deleted by its id before the rename", SAF,
+         "        val old = children.file(name)?.let { docs.rename(it.id, OLD_PREFIX + name) }\n",
+         "        val old = children.file(name)?.also { docs.rename(it.id, OLD_PREFIX + name) }?.id\n",
+         ":data:desktopTest", {"aReplaceLandsWholeAndLeavesNoTemporaryFile"}),
+        ("a swap stopped part way is not healed", SAF,
+         "!it.directory && it.name.startsWith(OLD_PREFIX)", "false",
+         ":data:desktopTest", {"aReplaceStoppedAtAnyPointLeavesTheOldFileOrTheNewOneWhole"}),
+        ("the phone's pass never exports", PASS,
+         "            app.export()\n", "",
+         ":data:desktopTest", {"aTaskWrittenOnOnePhoneReachesAnotherThroughTheFolder"}),
+        ("a clone the import finds keeps its id", PASS,
+         "            renewIfOwed()\n            // After a new id this export", "            // After a new id this export",
+         ":data:desktopTest", {"aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne"}),
+        ("the phone's pass makes no backup", PASS,
+         "backup = Backups(app, core.device, openFolder, newCipher, wallMillis).backupIfDue()", "backup = BackupOutcome.NoFolder",
+         ":data:desktopTest", {"aPassMakesABackupWhenOneIsDueAndNotAgainTheSameDay"}),
+        ("an unreachable sync folder stops the pass", PASS,
+         "            if (!e.isUnreachableFolder()) throw e\n            unavailable", "            throw e\n            unavailable",
+         ":data:desktopTest", {"anUnreachableSyncFolderIsReportedAndTheBackupStillRuns"}),
     ],
     # SPEC:R215 to R219: the app's own backup; each mutant breaks one clause, and BackupTest names it.
     "r213": [

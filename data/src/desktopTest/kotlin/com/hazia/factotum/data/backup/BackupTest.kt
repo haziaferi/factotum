@@ -198,7 +198,10 @@ class BackupTest {
         assertEquals(1, dir.list(Backups.pictureDir(b.id)).size, "another device's picture was collected")
     }
 
-    /** SPEC:R216: one a day while something changed, 7 kept per device, and a manual export and another device's backup never deleted. */
+    /**
+     * SPEC:R216: one a day while something changed, 7 kept per device, and a manual export and another
+     * device's backup never deleted. `DevicePassTest` checks that the phone's pass asks for one.
+     */
     @Test
     fun nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups() = world(6) {
         val a = Device("a")
