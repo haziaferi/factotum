@@ -125,10 +125,11 @@ fun FolderSettings(state: FolderState, actions: FolderActions, modifier: Modifie
 fun describe(p: PassReport): String = buildList {
     when {
         p.folder == null -> add("No sync folder chosen.")
-        p.unavailable != null -> add("The sync folder could not be reached: ${p.unavailable!!.reason}")
+        // By name, never the raw folder link (owner, 2026-11-30); the reason, which holds the link, goes to the log.
+        p.unavailable != null -> add("The sync folder ${folderName(p.unavailable!!.folder)} could not be reached.")
         else -> add("Synced: ${p.changed} rows changed.")
     }
     if (p.renewed) add("This device took a new id.")
-    p.backupUnavailable?.let { add("The backup folder could not be reached: ${it.reason}") }
+    p.backupUnavailable?.let { add("The backup folder ${folderName(it.folder)} could not be reached.") }
     p.backup?.let { add("Backup: ${it::class.simpleName}") }
 }.joinToString(" ")
