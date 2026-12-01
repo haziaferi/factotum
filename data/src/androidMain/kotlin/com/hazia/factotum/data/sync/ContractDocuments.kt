@@ -19,11 +19,27 @@ class ContractDocuments(private val resolver: ContentResolver, private val tree:
     override fun children(dir: String?): List<Documents.Doc> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, dir ?: rootId)
         val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID, Document.COLUMN_MIME_TYPE)
-        return resolver.query(uri, columns, null, null, null)?.use { c ->
-            buildList {
-                while (c.moveToNext()) add(Documents.Doc(c.getString(0), c.getString(1), c.getString(2) == Document.MIME_TYPE_DIR))
+        val rows = gone(emptyList<Documents.Doc>().takeIf { dir != null }) {
+            resolver.query(uri, columns, null, null, null)?.use { c ->
+                buildList {
+                    while (c.moveToNext()) add(Documents.Doc(c.getString(0), c.getString(1), c.getString(2) == Document.MIME_TYPE_DIR))
+                }
             }
-        } ?: throw FileNotFoundException("the sync folder cannot be listed: $tree")
+        }
+        return rows ?: throw FileNotFoundException("the sync folder cannot be listed: $tree")
+    }
+
+    /**
+     * [block], or [whenGone] when the document it names was deleted under it, as Syncthing deletes a
+     * peer's older segments while a pass reads: Android's external storage provider then throws
+     * IllegalArgumentException ("Failed to determine if ... is child of ..."), not FileNotFoundException.
+     * The tree's own root gone is no such case: [whenGone] is null there, and the pass reports the folder
+     * unreachable.
+     */
+    private inline fun <T> gone(whenGone: T?, block: () -> T?): T? = try {
+        block()
+    } catch (e: IllegalArgumentException) {
+        if (whenGone == null) throw FileNotFoundException(e.message) else whenGone
     }
 
     override fun createFile(dir: String?, name: String): String = create(dir, OCTET, name)
@@ -42,21 +58,30 @@ class ContractDocuments(private val resolver: ContentResolver, private val tree:
     }
 
     override fun read(id: String): ByteArray? = try {
-        resolver.openInputStream(uri(id))?.use { it.readBytes() }
+        gone(null) { resolver.openInputStream(uri(id))?.use { it.readBytes() } }
     } catch (_: FileNotFoundException) {
         null
     }
 
-    override fun size(id: String): Long? =
-        resolver.query(uri(id), arrayOf(Document.COLUMN_SIZE), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+    override fun size(id: String): Long? = try {
+        gone(null) {
+            resolver.query(uri(id), arrayOf(Document.COLUMN_SIZE), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+        }
+    } catch (_: FileNotFoundException) {
+        null
+    }
 
     override fun rename(id: String, name: String): String {
         val renamed = DocumentsContract.renameDocument(resolver, uri(id), name) ?: return id
         return DocumentsContract.getDocumentId(renamed)
     }
 
+    /** Deleting a document already gone does nothing. */
     override fun delete(id: String) {
-        DocumentsContract.deleteDocument(resolver, uri(id))
+        try {
+            gone(null) { DocumentsContract.deleteDocument(resolver, uri(id)) }
+        } catch (_: FileNotFoundException) {
+        }
     }
 
     private companion object {

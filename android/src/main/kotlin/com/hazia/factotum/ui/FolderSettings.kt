@@ -79,17 +79,41 @@ fun FolderSettings(state: FolderState, actions: FolderActions, modifier: Modifie
     var error by remember { mutableStateOf<String?>(null) }
     var passphrase by remember { mutableStateOf("") }
 
-    fun granted(uri: Uri?, then: suspend (String) -> Unit) {
+    val resolver = context.contentResolver
+    val readWrite = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+    /** Gives back a folder's grant unless the other folder setting still uses it; Android keeps at most 512. */
+    fun release(tree: String, keep: Set<String>) {
+        if (tree.isEmpty() || tree in keep) return
+        runCatching { resolver.releasePersistableUriPermission(Uri.parse(tree), readWrite) }
+    }
+
+    /**
+     * Keeps the grant the picker gave for [uri], saves it with [then], and gives back the grant of
+     * [previous], the folder it replaces. A grant Android will not keep, or a folder [then] refuses
+     * (a backup folder inside the sync folder, SPEC:R215), is said, and its grant given back.
+     */
+    fun granted(uri: Uri?, previous: String, other: String, then: suspend (String) -> Unit) {
         uri ?: return
-        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val tree = uri.toString()
+        if (runCatching { resolver.takePersistableUriPermission(uri, readWrite) }.isFailure) {
+            error = "Android did not let Factotum keep that folder. Choose it again."
+            return
+        }
         scope.launch {
-            error = runCatching { then(uri.toString()) }.exceptionOrNull()?.message
+            val refused = runCatching { then(tree) }.exceptionOrNull()
+            error = refused?.message
+            if (refused == null) release(previous, keep = setOf(tree, other)) else release(tree, keep = setOf(previous, other))
             actions.syncNow()
         }
     }
 
-    val syncPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { granted(it, actions.chooseSync) }
-    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { granted(it, actions.chooseBackup) }
+    val syncPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+        granted(it, previous = state.syncFolder, other = state.backupFolder, actions.chooseSync)
+    }
+    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+        granted(it, previous = state.backupFolder, other = state.syncFolder, actions.chooseBackup)
+    }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp).testTag("folder-settings"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Sync folder", style = MaterialTheme.typography.titleMedium)

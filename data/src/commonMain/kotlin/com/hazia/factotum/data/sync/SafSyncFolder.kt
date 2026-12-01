@@ -27,15 +27,23 @@ interface Documents {
 
 /**
  * SPEC:R45: the sync folder on Android's shared storage, chosen with the system folder picker. SAF has
- * no replace in one step: a rename onto a name in use makes a second name ("log (1)"), not a
- * replace. So a new file is written whole under `TEMP_PREFIX + name` and renamed into place, which is
- * a replace in one step; a file that exists is written in place, and a reader that meets it torn
- * reads it again from the start (SPEC:R36, R40).
+ * no replace in one step: a rename onto a name in use makes a second name ("log (1)"), not a replace,
+ * and a write in place that stops part way leaves the file cut short (SPEC:R36). So a file is always
+ * written whole under `TEMP_PREFIX + name` first, and then swapped in:
+ *
+ * 1. the old file, if any, is renamed `OLD_PREFIX + name`;
+ * 2. the new one is renamed `name`;
+ * 3. the old one is deleted.
+ *
+ * A stop between the steps is finished or undone the next time the directory is read ([heal]): with
+ * `name` gone, a `.tmp-` beside an `.old-` was written whole before the swap began, so it goes into
+ * place; an `.old-` alone goes back. A reader therefore meets one whole version or the other, never a
+ * file cut short, and `name` is missing only for the moment between steps 1 and 2.
  */
 class SafSyncFolder(private val docs: Documents) : SyncFolder {
 
     override fun list(dir: String): List<String> = dirId(dir.parts(), create = false).let { id ->
-        if (id == MISSING) emptyList() else docs.children(id).map { it.name }
+        if (id == MISSING) emptyList() else heal(id).map { it.name }
     }
 
     override fun size(path: String): Long? = find(path)?.let(docs::size)
@@ -46,16 +54,15 @@ class SafSyncFolder(private val docs: Documents) : SyncFolder {
         val parts = path.parts()
         val dir = dirId(parts.dropLast(1), create = true)
         val name = parts.last()
-        val existing = docs.children(dir).firstOrNull { it.name == name && !it.directory }
-        if (existing != null) {
-            docs.write(existing.id, bytes)
-            return
-        }
+        val children = heal(dir)
         // A temp file a stopped write left behind is written over, not doubled.
-        val tmpName = TEMP_PREFIX + name
-        val tmp = docs.children(dir).firstOrNull { it.name == tmpName }?.id ?: docs.createFile(dir, tmpName)
+        val tmp = children.file(TEMP_PREFIX + name)?.id ?: docs.createFile(dir, TEMP_PREFIX + name)
         docs.write(tmp, bytes)
+        // A rename can give the document a new id (Android's external storage provider names them by
+        // path), so the old copy is deleted by the id its rename returned, never by its id before.
+        val old = children.file(name)?.let { docs.rename(it.id, OLD_PREFIX + name) }
         docs.rename(tmp, name)
+        if (old != null) docs.delete(old)
     }
 
     override fun delete(path: String) {
@@ -66,8 +73,33 @@ class SafSyncFolder(private val docs: Documents) : SyncFolder {
         val parts = path.parts()
         val dir = dirId(parts.dropLast(1), create = false)
         if (dir == MISSING) return null
-        return docs.children(dir).firstOrNull { it.name == parts.last() && !it.directory }?.id
+        return heal(dir).file(parts.last())?.id
     }
+
+    /**
+     * The children of [dir], once any swap a stop left part way is finished or undone (see the class).
+     * A `.tmp-` with no `.old-` beside it is a write that stopped before its swap began: left as it is,
+     * and written over by the next replace.
+     */
+    private fun heal(dir: String?): List<Documents.Doc> {
+        val children = docs.children(dir)
+        var changed = false
+        for (old in children.filter { !it.directory && it.name.startsWith(OLD_PREFIX) }) {
+            val name = old.name.removePrefix(OLD_PREFIX)
+            when {
+                children.file(name) != null -> docs.delete(old.id)
+                children.file(TEMP_PREFIX + name) != null -> {
+                    docs.rename(children.file(TEMP_PREFIX + name)!!.id, name)
+                    docs.delete(old.id)
+                }
+                else -> docs.rename(old.id, name)
+            }
+            changed = true
+        }
+        return if (changed) docs.children(dir) else children
+    }
+
+    private fun List<Documents.Doc>.file(name: String) = firstOrNull { it.name == name && !it.directory }
 
     /** The id of the directory at [parts] under the root (null is the root), made when [create]. */
     private fun dirId(parts: List<String>, create: Boolean): String? {
@@ -85,5 +117,8 @@ class SafSyncFolder(private val docs: Documents) : SyncFolder {
 
     private companion object {
         const val MISSING = "\u0000missing"
+
+        /** The old copy of a file being swapped out (see the class); readers skip it, as they skip `TEMP_PREFIX`. */
+        const val OLD_PREFIX = ".old-"
     }
 }
