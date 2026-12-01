@@ -29,7 +29,8 @@ fun deviceId(file: File, now: () -> Long = System::currentTimeMillis): String {
     }
     val dir = requireNotNull(file.absoluteFile.parentFile) { "no directory for ${file.path}" }.apply { mkdirs() }
     val tmp = Files.createTempFile(dir.toPath(), file.name, ".tmp")
-    Files.writeString(tmp, Ulid.next(now()))
+    // Not Files.writeString: Android has it only from API 33, and this runs on Android 11 (tools/apicheck.py).
+    tmp.toFile().writeText(Ulid.next(now()))
     try {
         Files.move(tmp, file.toPath())
     } catch (_: FileAlreadyExistsException) {
@@ -47,7 +48,7 @@ fun renewDeviceId(file: File, now: () -> Long = System::currentTimeMillis): Stri
     val dir = requireNotNull(file.absoluteFile.parentFile) { "no directory for ${file.path}" }.apply { mkdirs() }
     val tmp = Files.createTempFile(dir.toPath(), file.name, ".tmp")
     val id = Ulid.next(now())
-    Files.writeString(tmp, id)
+    tmp.toFile().writeText(id)
     Files.move(tmp, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     return id
 }

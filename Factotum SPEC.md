@@ -340,11 +340,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** Factotum runs on Android and Windows, as Tendril ships.
 
-**Evidence:** Tendril is the only source app on both: a Kotlin Multiplatform `shared/` module with Room declared in common code (`shared/src/commonMain/kotlin/com/tendril/app/data/TendrilDatabase.kt`), plus `Tendril android/` and `Tendril windows/`. The other three apps are Android-only Kotlin.
+**Evidence:** Tendril is the only source app on both: a Kotlin Multiplatform `shared/` module with Room declared in common code (`shared/src/commonMain/kotlin/com/tendril/app/data/TendrilDatabase.kt`), plus `Tendril android/` and `Tendril windows/`. The other three apps are Android-only Kotlin. Android 11 is the minimum (`minSdk` 30): `tools/apicheck.py`, run in CI after the Android build, fails on any platform call in the built classes that Android 11 lacks outside a version check. Lint misses the code the data layer shares with the desktop, where `Files.writeString` crashed the app at its first start on a OnePlus 6T on Android 11, fixed with `tools/apicheck.py`'s first run (2026-12-01).
 
 **Acceptance:** `:android` and `:windows` build from the repository root (`./gradlew --offline`).
 
-**Since:** 2026-10-01 · owner · migrated
+**Since:** 2026-12-01 · owner · migrated
 
 ### D-R06 · Every sole-owner module moves across
 

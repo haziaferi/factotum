@@ -66,6 +66,11 @@ jobs:
       - name: Build the shells
         run: ./gradlew :android:assembleDebug :windows:assemble
 
+      # Lint does not see the code the data layer shares with the desktop, where a Java 11 call once
+      # crashed the app on Android 11; this checks every platform call in the built classes against minSdk.
+      - name: Check platform calls against minSdk
+        run: python3 tools/apicheck.py
+
       # SPEC:R205: the Windows app's printed lines and exit codes.
       - name: Test the Windows app
         run: ./gradlew :windows:test
