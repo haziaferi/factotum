@@ -5,6 +5,10 @@ import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.hazia.factotum.alarm.Alarms
+import com.hazia.factotum.alarm.Notice
+import com.hazia.factotum.alarm.Notifier
+import com.hazia.factotum.alarm.Readiness
 import com.hazia.factotum.data.AndroidDataLayer
 import com.hazia.factotum.data.PassReport
 import kotlinx.coroutines.CoroutineScope
@@ -18,8 +22,12 @@ import kotlinx.coroutines.launch
 
 /**
  * The process's one data layer (SPEC:R33), opened once, off the main thread, as the process starts:
- * every screen, receiver and job awaits [data] rather than opening its own. Each time the app comes to
- * the foreground, the first start included, it runs a sync pass with its backup (SPEC:R45, R216).
+ * every screen, receiver and job awaits [data] rather than opening its own.
+ *
+ * - At each start of the process it reads R206's force-stop sentinel and sets it again.
+ * - Each time the app comes to the foreground, the first start included, it runs a sync pass with its
+ *   backup (SPEC:R45, R216), then sets the alarms again (SPEC:R60) and reads which alarm permissions are
+ *   off (SPEC:R207, R208).
  */
 class FactotumApplication : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -28,13 +36,24 @@ class FactotumApplication : Application() {
         private set
 
     private val passes = MutableStateFlow<PassReport?>(null)
+    private val notices = MutableStateFlow<Set<Notice>>(emptySet())
+    private val forceStopped = MutableStateFlow(false)
 
     /** The last pass's report, for the screens to say what it found (an unreachable folder, a new id). */
     val lastPass: StateFlow<PassReport?> get() = passes
 
+    /** What the app says about its alarms now (SPEC:R61, R207, R208). */
+    val alarmNotices: StateFlow<Set<Notice>> get() = notices
+
     override fun onCreate() {
         super.onCreate()
+        Notifier.createChannels(this)
         data = scope.async { AndroidDataLayer.open(this@FactotumApplication) }
+        scope.launch {
+            runCatching { forceStopped.value = Readiness.forceStopped(this@FactotumApplication, data.await()) }
+                .onFailure { Log.e(TAG, "force-stop sentinel failed", it) }
+            readNotices(runCatching { data.await() }.getOrNull())
+        }
         // ON_START for the process: the first activity started, and each return from the background.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
@@ -43,12 +62,24 @@ class FactotumApplication : Application() {
         })
     }
 
-    /** Runs a sync pass now, as at a start; a running one finishes first. */
+    private suspend fun readNotices(layer: AndroidDataLayer?) {
+        val hasReminders = layer?.let { runCatching { it.firings(after = null).isNotEmpty() }.getOrDefault(false) } ?: false
+        notices.value = Readiness.missing(this, hasReminders) + if (forceStopped.value) setOf(Notice.FORCE_STOPPED) else emptySet()
+    }
+
+    /** Runs a sync pass now, as at a start, then sets the alarms again; a running pass finishes first. */
     fun syncNow() {
         scope.launch {
-            runCatching { data.await().syncPass() }
+            val layer = runCatching { data.await() }.getOrElse {
+                Log.e(TAG, "the data layer did not open", it)
+                return@launch
+            }
+            runCatching { layer.syncPass() }
                 .onSuccess { passes.value = it }
                 .onFailure { Log.e(TAG, "sync pass failed", it) }
+            runCatching { Alarms.refresh(this@FactotumApplication, layer) }
+                .onFailure { Log.e(TAG, "alarm refresh failed", it) }
+            readNotices(layer)
         }
     }
 

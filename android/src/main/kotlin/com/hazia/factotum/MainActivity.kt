@@ -5,7 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,10 +21,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.ui.AlarmNotices
+import com.hazia.factotum.ui.AskForNotificationsWhenNeeded
 import com.hazia.factotum.ui.FolderActions
 import com.hazia.factotum.ui.FolderSettings
 import com.hazia.factotum.ui.FolderState
 import com.hazia.factotum.ui.HubScreen
+import com.hazia.factotum.ui.Placeholder
 import com.hazia.factotum.ui.Shell
 import com.hazia.factotum.ui.ShellActions
 
@@ -35,11 +40,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 var settings by rememberSaveable { mutableStateOf(false) }
+                val last by app.lastPass.collectAsState()
+                val notices by app.alarmNotices.collectAsState()
+                // SPEC:R208: notifications are asked for once there is a reminder to notify, read after each pass.
+                val hasReminders by produceState(false, last) { value = app.data.await().firings(after = null).isNotEmpty() }
+                AskForNotificationsWhenNeeded(hasReminders, onAnswer = app::syncNow)
                 // The header's Settings glyph and the Hub sheet's Settings both open the folder settings until the Settings screen.
-                Shell(actions = ShellActions(settings = { settings = true }, open = { if (it == HubScreen.SETTINGS) settings = true }))
+                Shell(
+                    actions = ShellActions(settings = { settings = true }, open = { if (it == HubScreen.SETTINGS) settings = true }),
+                    content = { d, m ->
+                        Column(m) {
+                            AlarmNotices(notices)
+                            Placeholder(d, Modifier.weight(1f).fillMaxWidth())
+                        }
+                    },
+                )
                 if (settings) {
                     BackHandler { settings = false }
-                    val last by app.lastPass.collectAsState()
                     // Read again after each pass and each choice, which a pass follows.
                     var refresh by remember { mutableIntStateOf(0) }
                     val state by produceState(FolderState("", "", null), last, refresh) {

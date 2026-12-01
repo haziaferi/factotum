@@ -451,3 +451,8 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-30 · R118 · changed · Evidence: the Android SECRET store built (`KeystoreSecretStore`); its seal passed on the 9 Pro · builder
 - 2026-11-30 · R45 · changed · `SafSyncFolder` on Android: new files renamed into place, existing ones written in place; a pass at each start · builder
 - 2026-11-30 · R216 · changed · Evidence: `backupIfDue` in the Android pass; mutant `the phone's pass makes no backup` · builder
+- 2026-12-01 · R60 · changed · Evidence: the Android alarms built (`Alarms`, `Notifier`, `RescheduleReceiver`, `AlarmsTest`) · builder
+- 2026-12-01 · R207 · changed · Evidence: the app's manifest; an inexact alarm and a notice without the permission · builder
+- 2026-12-01 · R208 · changed · Evidence: the manifest, the ask once a reminder exists, and the start's check · builder
+- 2026-12-01 · R206 · changed · Evidence: built (`SentinelJob`, `Readiness.forceStopped`), its value declared in R120 · builder
+- 2026-12-01 · R120 · changed · `force_stop_sentinel`, DEVICE_STATE, none (R206) · builder

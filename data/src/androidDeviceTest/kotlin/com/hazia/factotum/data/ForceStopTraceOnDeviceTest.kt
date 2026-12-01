@@ -34,7 +34,8 @@ class ForceStopTraceJob : JobService() {
  * beyond R61's exit history: a pending job, an alarm clock, a PendingIntent, and on Android 15 and
  * later `ApplicationStartInfo.wasForceStopped()`. Each step is its own `am instrument` run
  * (`tools/device/run.sh`). Every trace is reported; only the sentinel job is asserted, the one
- * R206 reads.
+ * R206 reads. The app's own sentinel is `SentinelJob` (`android/.../alarm/Readiness.kt`), the same
+ * periodic, persisted job under the same id, 206, in the app's package rather than this probe's.
  */
 @RunWith(AndroidJUnit4::class)
 class ForceStopTraceOnDeviceTest {

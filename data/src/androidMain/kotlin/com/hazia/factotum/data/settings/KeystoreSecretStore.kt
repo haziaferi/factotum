@@ -45,7 +45,10 @@ class KeystoreSecretStore(private val dir: File, private val seal: SecretSeal = 
         Files.move(tmp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
     }
 
-    /** Setting keys are lower-case words joined by `_` (SPEC:R120), so no key walks out of [dir]. */
+    /**
+     * Setting keys are lower-case words joined by `_` (SPEC:R120), so no key walks out of [dir]. Only
+     * SECRET keys reach this store; a DEVICE_STATE key such as `force_stop_sentinel` never does.
+     */
     private fun file(key: String) = File(dir, key.also { require(KEY.matches(it)) { "not a setting key: $it" } })
 
     private companion object {
