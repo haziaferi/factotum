@@ -452,3 +452,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-11-30 · R45 · changed · `SafSyncFolder` on Android: new files renamed into place, existing ones written in place; a pass at each start · builder
 - 2026-11-30 · R216 · changed · Evidence: `backupIfDue` in the Android pass; mutant `the phone's pass makes no backup` · builder
 - 2026-12-01 · R45 · changed · Evidence: the SAF folder checked on the 9 Pro: picker, grant, import, both writes, an unreachable folder · builder
+- 2026-12-01 · R45 · changed · a file that exists is swapped, never written in place; a swap stopped part way healed at the next read · builder
