@@ -1,0 +1,4 @@
+# Platform calls above minSdk that tools/apicheck.py lets through, each behind a Build.VERSION.SDK_INT
+# check. One per line: the member as apicheck prints it, then where the check is.
+android/app/AlarmManager.canScheduleExactAlarms()Z  alarm/Alarms.kt canExact: SDK_INT < S ||
+android/app/NotificationManager.canUseFullScreenIntent()Z  alarm/Readiness.kt missing: SDK_INT >= UPSIDE_DOWN_CAKE &&
