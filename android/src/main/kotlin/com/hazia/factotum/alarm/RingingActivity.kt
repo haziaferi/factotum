@@ -42,6 +42,7 @@ class RingingActivity : ComponentActivity() {
         setTurnScreenOn(true)
         val ring = AlarmReceiver.ringOf(intent) ?: return finish()
         val app = application as FactotumApplication
+        val appContext = applicationContext
         setContent {
             MaterialTheme {
                 Ringing(
@@ -51,7 +52,7 @@ class RingingActivity : ComponentActivity() {
                         app.scope.launch {
                             val data = app.data.await()
                             AlarmReceiver.snooze(data, ring)
-                            Alarms.refresh(this@RingingActivity.applicationContext, data, handled = ring)
+                            Alarms.refresh(appContext, data, handled = ring)
                         }
                         finish()
                     },
