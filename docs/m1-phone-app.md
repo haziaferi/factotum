@@ -26,6 +26,7 @@ They touch different files, so they run side by side.
 3. The sync folder and the backup folder chosen with the system folder picker (R45, R215); the sync pass at start and on return to the app, with `backupIfDue` in it (R216).
 4. Alarms and notifications: exact alarms, channels, the permissions of R207 and R208, rescheduling after a reboot and an update; the force-stop sentinel of R206.
 5. The theme: a Material 3 scheme from the wallpaper (Android 12 and later) or from a fixed seed (Android 11, the minimum), adjusted so every text pair reaches 7:1. A test checks every text-on-background pair of the scheme for several seeds.
+5b. A picture on a reminded item (R220, owner 2026-12-02): one picture on the item, Keep or Until done, shown in its reminders' notifications and on the ringing screen; taken with the camera or picked. The data, the notification and the ringing screen are built; the item page (T2, track B) places taking, picking, the setting and removing, through `rememberPictureSources` and `AndroidDataLayer.setItemPicture`.
 
 6. The habit data the Habits screen needs (owed since 2026-10-13): an if shared by habits with a routine's optional name, a habit's energy level with the energy filter setting, and several "at" times per habit. Spec rules first, then data with full rigour.
 

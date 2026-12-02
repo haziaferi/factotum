@@ -40,7 +40,9 @@ LIBRARY, MISSING, UNKNOWN = "library", "missing", "unknown"
 # A reference, with or without its owner (javap leaves the owner out when a class names itself).
 REF = re.compile(r"// (Method|InterfaceMethod|Field) (?:([\w/$]+)\.)?\"?([\w<>$]+)\"?:(\S+)")
 CLASS_REF = re.compile(r"// class ([\w/$]+)\s*$")
-HEADER = re.compile(r"^(?:[\w ]+ )?(class|interface) ([\w.$]+)(?:<.*?>)?(?: extends ([\w.$, <>?]+?))?(?: implements ([\w.$, <>?]+?))?\s*\{$")
+# Type arguments may name arrays (a lambda's `Continuation<? super byte[]>`).
+HEADER = re.compile(r"^(?:[\w ]+ )?(class|interface) ([\w.$]+)(?:<.*?>)?(?: extends ([\w.$, <>?\[\]]+?))?(?: implements ([\w.$, <>?\[\]]+?))?\s*\{$")
+LOOKS_LIKE_HEADER = re.compile(r"^(?:[\w ]+ )?(?:class|interface) \S.*\{$")
 
 
 def min_sdk():
@@ -101,6 +103,9 @@ def parse_header(line):
     """(internal name, [supertypes]) of a javap class header line, or None."""
     m = HEADER.match(line.strip())
     if not m:
+        # A header not read would charge its class's calls to the class before it: stop instead.
+        if LOOKS_LIKE_HEADER.match(line.strip()):
+            sys.exit(f"apicheck: a class header this check cannot read: {line.strip()[:300]}")
         return None
     kind, name, extends, implements = m.groups()
     supers = [internal(s) for s in re.split(r",\s*(?![^<]*>)", extends or "") if s.strip()]

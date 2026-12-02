@@ -217,9 +217,10 @@ internal class Backups(
     private suspend fun content(): Content {
         val records = app.sync.records().sorted()
         val prefs = settings.export().device.toSortedMap()
-        // Every picture a synced row names that this device holds, the Trash's included; History is the device's own (SPEC:R149).
+        // Every picture a synced row names that this device holds, a block's or an item's (SPEC:R220), the Trash's included; History is the device's own (SPEC:R149).
         val held = app.blobs.list().toSet()
-        val pictures = app.db.pageDao().pictured().mapNotNull { it.image }.filter { it in held }.distinct().sorted()
+        val named = app.db.pageDao().pictured().mapNotNull { it.image } + app.db.itemDao().pictured().mapNotNull { it.picture }
+        val pictures = named.filter { it in held }.distinct().sorted()
         val digest = sha256Hex(JsonObject(mapOf(
             RECORDS_KEY to JsonArray(records.map { JsonPrimitive(it) }),
             PREFS_KEY to JsonObject(prefs.mapValues { JsonPrimitive(it.value) }),

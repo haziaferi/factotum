@@ -25,15 +25,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val ring = ringOf(intent) ?: return
         val app = context.applicationContext as FactotumApplication
         val done = goAsync()
-        when (intent.action) {
-            FIRE -> Notifier.post(context, ring)
-            SNOOZE -> Notifier.cancel(context, ring.reminderId)
-        }
+        if (intent.action == SNOOZE) Notifier.cancel(context, ring.reminderId)
         app.scope.launch {
             try {
-                val data = app.data.await()
-                if (intent.action == SNOOZE) snooze(data, ring)
-                Alarms.refresh(context, data, handled = ring)
+                handle(context, intent.action, ring, app.data)
             } catch (e: Exception) {
                 Log.e("Factotum", "alarm refresh failed", e)
             } finally {
@@ -43,6 +38,18 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        /**
+         * What a firing or a snooze does once received: a firing posts its notification with the item's
+         * picture (SPEC:R220), waiting [ReminderPictures.WAIT_MS] at most for the data layer, so it rings
+         * without the picture rather than late or not at all; then the next firings are set.
+         */
+        suspend fun handle(context: Context, action: String?, ring: Ring, data: kotlinx.coroutines.Deferred<com.hazia.factotum.data.AndroidDataLayer>) {
+            if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
+            val layer = data.await()
+            if (action == SNOOZE) snooze(layer, ring)
+            Alarms.refresh(context, layer, handled = ring)
+        }
+
         const val FIRE = "com.hazia.factotum.FIRE"
         const val SNOOZE = "com.hazia.factotum.SNOOZE"
         private const val REMINDER = "reminder"

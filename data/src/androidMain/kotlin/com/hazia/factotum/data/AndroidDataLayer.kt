@@ -13,6 +13,7 @@ import com.hazia.factotum.data.image.AndroidImageScaler
 import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.image.DirectoryBlobStore
 import com.hazia.factotum.data.image.ImageScaler
+import com.hazia.factotum.data.image.ItemPicture
 import com.hazia.factotum.data.settings.KeystoreSecretStore
 import com.hazia.factotum.data.settings.SecretStore
 import com.hazia.factotum.data.sync.ContractDocuments
@@ -150,6 +151,25 @@ class AndroidDataLayer internal constructor(
             Ring(f.reminderId, f.itemId, f.at, app.items.item(f.itemId)?.title.orEmpty(), app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION, f.of)
         }
     }
+
+    /**
+     * The picture [itemId]'s reminders show now, as stored (a JPEG or PNG of at most 2048 px), or null:
+     * none, hidden as done (Until done), or its bytes not yet arrived from the device that took it (SPEC:R220).
+     */
+    suspend fun reminderPicture(itemId: String): ByteArray? = lock.withLock {
+        val pictures = app().itemPictures
+        pictures.shown(itemId)?.let(pictures::bytes)
+    }
+
+    /** [itemId]'s picture, for its page: Keep or Until done, and whether its reminders show it now (SPEC:R220). */
+    suspend fun itemPicture(itemId: String): ItemPicture? = lock.withLock { app().itemPictures.picture(itemId) }
+
+    /** Sets [itemId]'s picture from a photo taken or picked ([picked], as read), Until done unless [keep] (SPEC:R220). */
+    suspend fun setItemPicture(itemId: String, picked: ByteArray, keep: Boolean = false) = lock.withLock { app().itemPictures.set(itemId, picked, keep) }
+
+    suspend fun setItemPictureKeep(itemId: String, keep: Boolean) = lock.withLock { app().itemPictures.setKeep(itemId, keep) }
+
+    suspend fun removeItemPicture(itemId: String) = lock.withLock { app().itemPictures.remove(itemId) }
 
     /** Snoozes the [firing] of [reminderId] that just rang until [until]; the snooze syncs (SPEC:R57). */
     suspend fun snooze(reminderId: String, firing: LocalDateTime, until: LocalDateTime) = lock.withLock {

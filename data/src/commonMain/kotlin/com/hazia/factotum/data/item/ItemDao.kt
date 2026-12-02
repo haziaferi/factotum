@@ -75,6 +75,18 @@ internal data class ItemEntity(
     @ColumnInfo(name = "label_id") val labelId: String? = null,
     @ColumnInfo(name = "label_hlc", defaultValue = "0") val labelHlc: Long = 0,
     @ColumnInfo(name = "label_device", defaultValue = "''") val labelDevice: String = "",
+    /**
+     * The item's picture (SPEC:R220), which its reminders show, in a group of its own that exists
+     * once a picture was first set ([pictureHlc] not null): its blob name and size, whether it is
+     * kept at every firing or only until done, and the day the group was last written.
+     */
+    val picture: String? = null,
+    @ColumnInfo(name = "picture_width") val pictureWidth: Long? = null,
+    @ColumnInfo(name = "picture_height") val pictureHeight: Long? = null,
+    @ColumnInfo(name = "picture_keep") val pictureKeep: Boolean? = null,
+    @ColumnInfo(name = "picture_day") val pictureDay: String? = null,
+    @ColumnInfo(name = "picture_hlc") val pictureHlc: Long? = null,
+    @ColumnInfo(name = "picture_device") val pictureDevice: String? = null,
 )
 
 /** One resolved occurrence of a recurring task (ADR 02): an append-only log, one group. */
@@ -118,6 +130,10 @@ internal interface ItemDao {
 
     @Query("SELECT * FROM item WHERE parent_id = :id")
     suspend fun children(id: String): List<ItemEntity>
+
+    /** Every item that names a picture (SPEC:R220), in the Trash too: what [com.hazia.factotum.data.image.BlobSync] and a backup carry. */
+    @Query("SELECT * FROM item WHERE picture IS NOT NULL")
+    suspend fun pictured(): List<ItemEntity>
 
     /** Everything in the Trash; [ItemRepository.trashed] picks what is shown there by itself. */
     @Query("SELECT * FROM item WHERE deleted_at IS NOT NULL ORDER BY id")

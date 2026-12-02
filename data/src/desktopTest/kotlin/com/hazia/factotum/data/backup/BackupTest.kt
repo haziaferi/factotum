@@ -281,6 +281,25 @@ class BackupTest {
         assertEquals(newer, a.rows().getValue(item), "the older backup outranked a newer edit")
     }
 
+    /** SPEC:R220, SPEC:R217: an item's picture, in the Trash too, goes into a backup and comes back with it. */
+    @Test
+    fun anItemsPictureIsCarriedByABackupAndComesBack() = world(30) {
+        val a = Device("a")
+        val bill = go { a.items.createTask("Pay the bill", kotlinx.datetime.LocalDate(2026, 12, 10)) }
+        val binned = go { a.items.createTask("Old bill", kotlinx.datetime.LocalDate(2026, 12, 1)) }
+        go { a.itemPictures.set(bill, picture(Color.BLUE)) }
+        go { a.itemPictures.set(binned, picture(Color.GREEN)) }
+        go { a.items.delete(binned) }
+        val path = made(go { backups(a).export() })
+
+        val c = Device("c")
+        val restored = assertIs<RestoreOutcome.Restored>(go { backups(c, folder = "bak-a").restore(path) })
+        assertEquals(2, restored.pictures)
+        val image = assertNotNull(go { c.itemPictures.shown(bill) })
+        assertEquals(a.blobs.read(image.name)?.toList(), c.itemPictures.bytes(image)?.toList())
+        assertEquals(a.blobs.files.keys, c.blobs.files.keys)
+    }
+
     /** SPEC:R219: rows of a table this version lacks are left out and counted; only known settings come back, and app lock never on (R123). */
     @Test
     fun aRestoreLeavesOutUnknownTablesAndSettingsAndNeverTurnsAppLockOn() = world(9) {
