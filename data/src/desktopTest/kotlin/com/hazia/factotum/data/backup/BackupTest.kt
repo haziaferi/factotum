@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlinx.datetime.LocalDate
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -261,6 +262,23 @@ class BackupTest {
         assertTrue(restored.changed >= 2)
         assertEquals(1, restored.pictures)
         assertEquals(a.blobs.files.keys, c.blobs.files.keys, "the backup's picture did not come back")
+    }
+
+    /** SPEC:R219: a device's own backup is its own past: restored over later edits of the same groups, it asks nothing and keeps them. */
+    @Test
+    fun aDevicesOwnBackupRestoredOverItsLaterEditsAsksNothing() = world(10) {
+        val a = Device("a")
+        val item = a.create()
+        go { a.items.reschedule(item, LocalDate(2026, 12, 3)) }
+        val ab = backups(a)
+        val path = made(go { ab.export() })
+        syncthing.now += 1_000
+        go { a.items.reschedule(item, LocalDate(2026, 12, 4)) }
+        val newer = a.rows().getValue(item)
+
+        assertIs<RestoreOutcome.Restored>(go { ab.restore(path) })
+        assertEquals(emptyList(), go { a.items.questions() }, "a restore asked about the device's own two edits")
+        assertEquals(newer, a.rows().getValue(item), "the older backup outranked a newer edit")
     }
 
     /** SPEC:R220, SPEC:R217: an item's picture, in the Trash too, goes into a backup and comes back with it. */

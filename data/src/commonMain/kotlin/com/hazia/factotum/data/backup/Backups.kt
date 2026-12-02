@@ -164,7 +164,8 @@ internal class Backups(
                 lines += text
             }
         }
-        val merged = app.sync.restore(lines)
+        // This device's own backup holds its own past: read as its own files are, it asks nothing (SPEC:R219).
+        val merged = app.sync.restore(lines, own = maker == device)
         val prefs = (body[PREFS_KEY] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }?.toMap().orEmpty()
         settings.restore(SettingsBackup(personal, prefs))
 

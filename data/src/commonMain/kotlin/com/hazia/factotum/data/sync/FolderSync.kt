@@ -343,9 +343,11 @@ internal class FolderSync(
      * Merges a backup's record [lines] into what this device holds, as an import merges a peer's
      * (SPEC:R219): under their stamps, so a newer edit stays and a later purge holds (SPEC:R27). The
      * merged rows reach the outbox, as an import's do, and the after-import rules run. Lines of a
-     * table this version lacks are left out and counted by table in [RestoreMerge.leftOut].
+     * table this version lacks are left out and counted by table in [RestoreMerge.leftOut]. A backup
+     * this device made is read as its own folder files are ([own], SPEC:R34): a version there no newer
+     * than the one held is its own past, so it asks nothing and moves no base.
      */
-    suspend fun restore(lines: List<String>): RestoreMerge = lock.withLock {
+    suspend fun restore(lines: List<String>, own: Boolean = false): RestoreMerge = lock.withLock {
         val leftOut = mutableMapOf<String, Int>()
         for (text in lines) {
             val record = try { RecordCodec.decode(text) } catch (_: IllegalArgumentException) { continue }
@@ -353,7 +355,7 @@ internal class FolderSync(
         }
         undidPurge = false
         var at = 0
-        val report = merge(lines.map { text -> Line(text, ++at) }, path = null) + retryWaiting()
+        val report = merge(lines.map { text -> Line(text, ++at) }, path = null, own = own) + retryWaiting()
         // A backup row edited after a purge here takes it back (SPEC:R28): the rows under it are in
         // folder files already read, so the next import reads every file again from its start.
         val tookBackAPurge = undidPurge
