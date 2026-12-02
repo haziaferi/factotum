@@ -6,6 +6,7 @@ import com.hazia.factotum.core.sync.HybridClock
 import com.hazia.factotum.core.sync.Merger
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
+import com.hazia.factotum.data.SCHEMA_VERSION
 import com.hazia.factotum.data.isConstraintViolation
 import com.hazia.factotum.data.item.ASK_GROUPS
 import com.hazia.factotum.data.page.KEEP_LOSER_GROUPS
@@ -44,6 +45,8 @@ internal class FolderSync(
     private val tables: Map<String, RowTable>,
     private val segmentBytes: Int = 16 * 1024,
     private val snapshotEvery: Int = 64,
+    /** This version's schema (SPEC:R41): a new one reads every file again, as a new table set does. */
+    private val schemaVersion: Int = SCHEMA_VERSION,
     /**
      * Runs after every import, inside the import's lock: rules that follow from what peers wrote. It
      * runs whether or not this import changed anything, so a step a crash cut short is done next time.
@@ -83,9 +86,10 @@ internal class FolderSync(
     suspend fun newIdOwed(): Boolean = lock.withLock { dao.idOwedBy() == device }
 
     private suspend fun readFiles(): ImportReport {
-        val names = tables.keys.sorted().joinToString(",")
+        val names = tables.keys.sorted().joinToString(",") + ";schema $schemaVersion"
         val known = dao.knownTables()
-        // A table added or removed since the last import: every file is read again from its start.
+        // A table added or removed, or a new schema, since the last import: every file is read again
+        // from its start, so a group an older version read past (an item's picture) is applied now.
         if (known != names) dao.clearReads()
         // A database's first import reads this device's own files too (SPEC:R34), so one made anew
         // under an id that already wrote, after a recovery or a lost file, gets back what it wrote,
@@ -122,7 +126,9 @@ internal class FolderSync(
                 }
             }
         }
-        dao.keepReads(present)
+        // Positions in files no longer in the folder are forgotten, a chunk at a time: one list of
+        // every file read would pass the 999 variables SQLite allows on Android 11.
+        (dao.reads().map { it.path } - present.toSet()).chunked(StagedStore.CHUNK).forEach { dao.forgetReads(it) }
         if (known != names) dao.saveKnownTables(KnownTablesEntity(names = names))
         readOwn = false
         return report

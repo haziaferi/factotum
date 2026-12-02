@@ -27,6 +27,8 @@ import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.syncedTables
 import com.hazia.factotum.data.tracker.TrackerType
 import com.hazia.factotum.core.checkin.Outcome as RegulationOutcome
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -367,6 +369,57 @@ class FolderSyncTest {
 
         val upgraded = w.Device("old", extra = mapOf("future_table" to MemoryTable()))
         assertEquals(ImportReport(changed = 1, skipped = 1), upgraded.import())
+    }
+
+    /** A table as an older version saves it: the groups it knows, the rest dropped (an item's picture before Schema 30). */
+    private class OlderTable(private val inner: MemoryTable, private val knows: Set<String>) : RowTable by inner {
+        override suspend fun save(rows: Collection<Row>) = inner.save(rows.map { r -> r.copy(groups = r.groups.filterKeys { it in knows }) })
+    }
+
+    /** SPEC:R41: a group an older version read past, in a table it had, is applied once a new schema reads every file again. */
+    @Test
+    fun aGroupAnOlderVersionReadPastIsAppliedAfterTheUpgrade() {
+        val w = world()
+        val note = Row("future_table", "n", mapOf(
+            "a" to Group(Stamp(1, "A"), mapOf("title" to "notes")),
+            "b" to Group(Stamp(1, "A"), mapOf("picture" to "x")),
+        ))
+        w.syncthing.folder("old").replace(FolderLayout.segment("A", 0), "${RecordCodec.encode(RowRecord(note))}\n".encodeToByteArray())
+        val memory = MemoryTable()
+
+        val old = w.Device("old", extra = mapOf("future_table" to OlderTable(memory, setOf("a"))), schemaVersion = com.hazia.factotum.data.SCHEMA_VERSION - 1)
+        old.import()
+        assertEquals(setOf("a"), memory.rows.getValue("n").groups.keys)
+        old.db.close()
+
+        val upgraded = w.Device("old", extra = mapOf("future_table" to memory))
+        upgraded.import()
+        assertEquals(note, memory.rows.getValue("n"), "the group the older version dropped was never read again")
+    }
+
+    /**
+     * A pass clears what it no longer tracks a chunk at a time: one statement naming every picture or
+     * file would pass the variables SQLite allows (999 on Android 11, 32766 here), and stop every pass.
+     */
+    @Test
+    fun aPassForgetsMoreTrackedPicturesAndFilesThanOneStatementTakes() {
+        val w = world()
+        val b = w.Device("B")
+        val many = 40_000
+        // A first pass drops every read position wholesale (R41), so the tables are known before the test begins.
+        b.import()
+        val numbers = "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${many - 1})"
+        runBlocking {
+            b.db.useWriterConnection {
+                it.execSQL("INSERT INTO blob_seen (name, folder_since, local_since) $numbers SELECT 'gone' || i, 1, NULL FROM n")
+                it.execSQL("INSERT INTO sync_read (path, read_bytes) $numbers SELECT 'devices/Z/gone' || i, 1 FROM n")
+            }
+        }
+        b.import()
+        runBlocking {
+            assertEquals(emptyList(), b.db.blobDao().seen(), "pictures no longer anywhere were not forgotten")
+            assertEquals(emptyList(), b.db.syncDao().reads().filter { it.path.startsWith("devices/Z/") }, "files no longer in the folder were not forgotten")
+        }
     }
 
     @Test

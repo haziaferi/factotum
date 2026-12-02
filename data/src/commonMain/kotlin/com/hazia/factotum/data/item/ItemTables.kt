@@ -1,11 +1,13 @@
 package com.hazia.factotum.data.item
 
+import com.hazia.factotum.core.image.BlobName
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.sync.RowTable
 import com.hazia.factotum.data.label.LABELLED
 import com.hazia.factotum.data.tracker.TRACKER
+import kotlinx.datetime.LocalDate
 
 internal const val ITEM = "item"
 internal const val COMPLETION = "completion"
@@ -13,6 +15,7 @@ internal const val DETAILS = "details"
 internal const val SCHEDULE = "schedule"
 internal const val STATUS = "status"
 internal const val WHOLE = "row"
+internal const val PICTURE = "picture"
 
 /** ADR 01: only an item's schedule asks a person when both sides changed it. */
 internal val ASK_GROUPS = setOf(SCHEDULE)
@@ -61,7 +64,12 @@ internal fun ItemEntity.toRow() = Row(ITEM, id, mapOf(
     ),
     STATUS to Group(Stamp(statusHlc, statusDevice), mapOf("status" to status, "importance" to importance, "capacity_rank" to capacityRank)),
     LABELLED to Group(Stamp(labelHlc, labelDevice), mapOf("label_id" to labelId)),
-))
+) + listOfNotNull(pictureHlc?.let {
+    PICTURE to Group(Stamp(it, requireNotNull(pictureDevice)), mapOf(
+        "picture" to picture, "picture_width" to pictureWidth, "picture_height" to pictureHeight,
+        "picture_keep" to pictureKeep, "picture_day" to pictureDay,
+    ))
+}))
 
 /** Throws when [this] lacks an item's groups, holds a value of the wrong type, or a recurrence this version cannot read. */
 internal fun Row.toItemEntity(): ItemEntity {
@@ -69,6 +77,19 @@ internal fun Row.toItemEntity(): ItemEntity {
     val s = groups.getValue(SCHEDULE)
     val st = groups.getValue(STATUS)
     val label = groups.getValue(LABELLED)
+    // An item that never had a picture has no such group (SPEC:R220), as a line from before pictures.
+    val p = groups[PICTURE]
+    val picture = p?.values?.get("picture") as String?
+    val pictureWidth = p?.values?.get("picture_width") as Long?
+    val pictureHeight = p?.values?.get("picture_height") as Long?
+    val pictureKeep = p?.values?.get("picture_keep") as Boolean?
+    val pictureDay = p?.values?.get("picture_day") as String?
+    if (picture != null) {
+        require(BlobName.isValid(picture) && pictureWidth != null && pictureWidth > 0 && pictureHeight != null && pictureHeight > 0 && pictureKeep != null) {
+            "not an item picture: $picture ${pictureWidth}x$pictureHeight"
+        }
+        LocalDate.parse(requireNotNull(pictureDay) { "an item picture has its day" })
+    }
     return ItemEntity(
         id = id,
         kind = d.values["kind"] as String,
@@ -103,6 +124,13 @@ internal fun Row.toItemEntity(): ItemEntity {
         labelId = label.values["label_id"] as String?,
         labelHlc = label.stamp.hlc,
         labelDevice = label.stamp.device,
+        picture = picture,
+        pictureWidth = pictureWidth,
+        pictureHeight = pictureHeight,
+        pictureKeep = pictureKeep,
+        pictureDay = pictureDay,
+        pictureHlc = p?.stamp?.hlc,
+        pictureDevice = p?.stamp?.device,
     ).also { it.recurrence() }
 }
 

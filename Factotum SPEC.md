@@ -82,6 +82,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R206 | How a force-stop is told | 6. Reminders |
 | D-R207 | The exact-alarm permission | 6. Reminders |
 | D-R208 | Notification and full-screen permissions | 6. Reminders |
+| D-R220 | A picture on a reminded item | 6. Reminders |
 | D-R62 | Recurrence kinds | 7. Recurrence |
 | D-R63 | Random forms | 7. Recurrence |
 | D-R64 | Seeded random draws | 7. Recurrence |
@@ -929,13 +930,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R41 · Lines this version cannot read
 
-**Rule:** A line this version cannot read, or a row that does not fit its table (missing groups, wrong value types), is skipped. When the set of synced tables changes in an upgrade, the read positions are dropped and every peer file is read once more. A line the database refuses is applied again one line at a time; one refused with its parents present is dropped and counted as skipped, never kept waiting.
+**Rule:** A line this version cannot read, or a row that does not fit its table (missing groups, wrong value types), is skipped. When the set of synced tables or the schema version changes in an upgrade, the read positions are dropped and every peer file is read once more, so a group an older version read past in a table it had is applied too. A line the database refuses is applied again one line at a time; one refused with its parents present is dropped and counted as skipped, never kept waiting.
 
 **Why:** Peers' snapshots and segments hold their whole state, so a record for a table this version lacked is applied after the upgrade, and nothing skipped is lost.
 
-**Acceptance:** `FolderSyncTest` skips an unreadable line, applies it after the table set changes, and drops a line that breaks its table's rules.
+**Acceptance:** `FolderSyncTest` skips an unreadable line, applies it after the table set changes, applies a group an older version dropped after the schema changes (`aGroupAnOlderVersionReadPastIsAppliedAfterTheUpgrade`, mutant `a new schema reads no file again`), and drops a line that breaks its table's rules.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-02 · owner · agreed rewording
 
 ### D-R42 · A row whose parent has not arrived waits
 
@@ -1231,6 +1232,27 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 **Not:** Asking at first open: it asks before the person knows why.
 
 **Since:** 2026-12-01 · owner · agreed rewording
+
+### D-R220 · A picture on a reminded item
+
+**Rule:** An item can carry one picture, stored as a page's is (R168, R169) in a group of its own (`picture`: its name and size, `picture_keep`, and `picture_day`), which every reminder of the item shows in its notification and on the ringing screen while its setting below allows; a picture set on two devices at once keeps the later, as any group that does not ask (R23). It travels while an item not deleted forever names it, published while the item is not in the Trash (R170) and collected as R171 rules, and a backup carries it (R217).
+
+**Why:** One picture serves every reminder of the item: the sink before each reminder to wash the dishes, the bill a week and a day before it is due. A snapshot is true until the job is done, a reference (the right pills, the plant, a face) every time.
+
+**Values:**
+
+| Setting | Its reminders show the picture |
+|---|---|
+| Until done (the default) | until an occurrence falling on `picture_day` or later (where it was moved to, if moved, R71), both days read by `day_start` (R94) and `picture_day` the day the group was last written, is resolved in the completion log (done or skipped) after that write; undoing it brings the picture back, and writing the group again starts it over |
+| Keep | at every firing |
+| either, on a one-off item | at every firing: it is never in the completion log, and its reminders are quiet once it is done (R56) |
+| either, on a habit | at every firing: a habit is done by a Log (R83, R88), not in the completion log |
+
+**Evidence:** Owner, 2026-12-02: one picture on the item, with Keep or Until done, for v1, after weighing a picture per reminder. Nothing is cleared when an occurrence is done: Until done is read from the completion log against the picture group's stamp, so a done undone, or a picture set on another device as one is done, settles alike everywhere. Built 2026-12-02 (Schema 30): `ItemPictureRepository` in `com.hazia.factotum.data.image`; the group exists once a picture was first set, so a line from before it is read as no picture; `BlobSync.exchange` and `Backups` name item pictures. On Android, `ReminderPictures` decodes the picture to at most 1024 px for the notification (`Notifier`, a big picture on either kind) and to the screen for `RingingActivity`; a firing waits at most 2 s for the data layer, then rings without it, and missed firings rung late wait 2 s in all; the ringing screen, already up, waits as long as a sync pass holds the data layer. `rememberPictureSources` takes a photo with the camera app (through a FileProvider into the cache, so no camera permission) or picks one, for the item page to place. Mutants of slice `r220` (`tools/mutants.py`) are killed: `Until done hidden by an older occurrence`, `Until done hidden by a done before it`, `Keep hidden once done`, `the picture's day by the calendar`, `an item in the Trash takes a picture`, `an item's picture never published`, `a trashed item's picture published`, `a trashed item's picture dropped here`, `a backup leaves item pictures out`, `a picture that is no name read`, `a notification without its picture`, `an alarm waits long for its picture`, `a notification's picture at full size`, `an occurrence's day by the calendar`, `a new schema reads no file again` (R41), `the ringing screen gives up on its picture`. After an independent review (2026-12-02), fixed: an occurrence's day read by the calendar while the picture's was read by the day start; a device that read a picture line before Schema 30 never read it again (R41); the ringing screen giving up after 2 s; late firings' pictures read with no time limit; a photo left from a stopped camera, or none written, handed on. A completion names its occurrence where the series put it, so one named on an earlier day is read where it was moved to, among the occurrences from the picture's day to a week after today (`aDoneOccurrenceMovedFromAnEarlierDayCountsWhereItWasMovedTo_SPEC_R220` kills mutant `a moved occurrence read where the series put it`); one moved further ahead and done that early is read where the series put it. `AlarmReceiver.handle` posts a firing whose data layer never opens or fails (`aFiringIsPostedWhenTheDataLayerNeverOpensOrFails_SPEC_R220` kills mutant `a firing waits for the data layer before posting`). Known limit: the earlier of two pictures set at once is not offered back, as a page's is (R168), since an item has no notices. Not checked: on a device; the item page that places taking and picking, which is track B's (T2).
+
+**Acceptance:** `ItemPictureTest` shows a picture at each firing with Keep, hides it with Until done once an occurrence of its day or later (both by the day start) is resolved after it, brings it back when that is undone, keeps it through a resolution before it or an older occurrence resolved after it, keeps the later of two set at once, keeps it through an older peer's line without it, carries it to a peer, and collects the folder copy 30 days after it is replaced or its item is trashed; `BackupTest.anItemsPictureIsCarriedByABackupAndComesBack` restores it; `ReminderPicturesTest` shows it in both kinds of notification and on the ringing screen. On a phone, a reminder with a picture shows it in its notification and, as an alarm, on the ringing screen.
+
+**Since:** 2026-12-02 · owner · agreed rewording
 
 ## 7. Recurrence
 
@@ -2580,13 +2602,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R171 · Collecting pictures
 
-**Rule:** The folder's copy of a picture goes once a device has named it in no live block or open notice for 30 days, so a block revived within them keeps its picture. A device's own copy stays while anything there names it, History and deleted blocks included.
+**Rule:** The folder's copy of a picture goes once a device has named it in no live block, open notice or item out of the Trash (R220) for 30 days, so a block or item revived within them keeps its picture. A device's own copy stays while anything there names it, History, deleted blocks and items in the Trash included.
 
 **Evidence:** Decision 14, answers 31 and 32. Known limit: a picture that only History or a deleted block names travels no more once its folder copy is collected, so a device away longer than 30 days restores that version without it until a device holding it names it live again.
 
-**Acceptance:** `ImagesTest` collects the folder copy after 30 days unnamed and keeps the device copy History names.
+**Acceptance:** `ImagesTest` collects the folder copy after 30 days unnamed and keeps the device copy History names; `ItemPictureTest` does the same for an item's picture replaced or in the Trash. `FolderSyncTest.aPassForgetsMoreTrackedPicturesAndFilesThanOneStatementTakes` clears what a pass no longer tracks, pictures and read positions, a chunk at a time under the 999 variables SQLite allows on Android 11 (mutants `pictures forgotten in one statement`, `read positions forgotten in one statement`).
 
-**Since:** 2026-10-04 · owner · migrated
+**Since:** 2026-12-02 · owner · agreed rewording
 
 ### D-R172 · Canvas tables
 
@@ -3064,7 +3086,7 @@ Not checked: a phone, and Android 11.
 - R38 · A local outbox decides what to export: A write through any repository, and an import that changes a row, each leave the row queued for export.
 - R39 · Imports in chunks: `FolderSyncTest` imports a snapshot larger than one chunk and stops and resumes it at a chunk boundary.
 - R40 · Read positions: `FolderSyncTest.aPeerFileIsReadOnlyWhenItHasGrown`, `aLineStillBeingWrittenWaitsForItsNewline` and `aFileThatShrankIsReadAgainFromTheStart` pass.
-- R41 · Lines this version cannot read: `FolderSyncTest` skips an unreadable line, applies it after the table set changes, and drops a line that breaks its table's rules.
+- R41 · Lines this version cannot read: `FolderSyncTest` skips an unreadable line, applies it after the table set changes, applies a group an older version dropped after the schema changes (`aGroupAnOlderVersionReadPastIsAppliedAfterTheUpgrade`, mutant `a new schema reads no file again`), and drops a line that breaks its table's rules.
 - R42 · A row whose parent has not arrived waits: A completion imported before its item waits, then applies once the item arrives; one whose item was purged is dropped.
 - R43 · A deleted row takes its merge state: Purging a row with a pending question leaves no base or question behind.
 - R44 · Tables reach the importer through RowTable: Every synced table of R18 has its `RowTable`, and a snapshot of a large table is written with bounded memory.
@@ -3088,6 +3110,7 @@ Not checked: a phone, and Android 11.
 - R206 · How a force-stop is told: `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh`, finds the job gone after a force-stop of a running and of an idle app, and pending after a plain end, an update and a reboot. On a device, the app shows R61's notice after either force-stop, and not after a reboot, an update, a first start, "Clear data" or an import of a previous automatic backup or manual export of the app's settings and contents, from the device's memory files.
 - R207 · The exact-alarm permission: On Android 13 or later, a fresh install sets an alarm through `setAlarmClock` without asking for anything. On Android 12 with exact alarms turned off in Settings, the next start says so, and turning them on again sets the alarms again.
 - R208 · Notification and full-screen permissions: On Android 13 or later, a fresh install asks for notifications when its first reminder is set, and not before; a fresh install that syncs a folder already holding reminders asks at the first open after the import. With notifications, or on Android 14 full-screen alarms, turned off in Settings, the next start says which is off.
+- R220 · A picture on a reminded item: `ItemPictureTest` shows a picture at each firing with Keep, hides it with Until done once an occurrence of its day or later (both by the day start) is resolved after it, brings it back when that is undone, keeps it through a resolution before it or an older occurrence resolved after it, keeps the later of two set at once, keeps it through an older peer's line without it, carries it to a peer, and collects the folder copy 30 days after it is replaced or its item is trashed; `BackupTest.anItemsPictureIsCarriedByABackupAndComesBack` restores it; `ReminderPicturesTest` shows it in both kinds of notification and on the ringing screen. On a phone, a reminder with a picture shows it in its notification and, as an alarm, on the ringing screen.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
 - R63 · Random forms: `RandomKindsTest` and `WhenKindsTest` pass.
 - R64 · Seeded random draws: `RecurrenceCasesTest` compares the draws with the spike's own SplitMix64 in Python and in its Java, and checks the random kinds' properties.
@@ -3197,7 +3220,7 @@ Not checked: a phone, and Android 11.
 - R168 · Pictures in pages: `ImagesTest` passes.
 - R169 · Inserting a picture: `ImagesTest.aPictureIsScaledToAt2048TurnedUprightAndStrippedOfItsMetadata` and `aGifABmpAndAnAnimationAreReadWebpHeicAndCmykRefusedAndAJpegIsWrittenAtQuality85_SPEC_R169`, which also reads a TIFF and a WBMP, pass on the desktop; the device check passes on Android.
 - R170 · Pictures through the folder: `ImagesTest` syncs a picture to a peer, damages a copy, and reads a waiting placeholder.
-- R171 · Collecting pictures: `ImagesTest` collects the folder copy after 30 days unnamed and keeps the device copy History names.
+- R171 · Collecting pictures: `ImagesTest` collects the folder copy after 30 days unnamed and keeps the device copy History names; `ItemPictureTest` does the same for an item's picture replaced or in the Trash. `FolderSyncTest.aPassForgetsMoreTrackedPicturesAndFilesThanOneStatementTakes` clears what a pass no longer tracks, pictures and read positions, a chunk at a time under the 999 variables SQLite allows on Android 11 (mutants `pictures forgotten in one statement`, `read positions forgotten in one statement`).
 - R172 · Canvas tables: `CanvasCasesTest` (`shared-canvas-nodes`) passes.
 - R173 · Moving cards: `CanvasCasesTest.aCardMovedOnTwoDevicesTakesTheLaterPosition` and `aFrameAndACardInItMovedApartEachKeepTheirOwnLaterPosition_SPEC_R173` pass. Dragging a frame on the canvas screen moves the cards inside its box through one `moveNodes` call.
 - R174 · Deleting a card: `CanvasCasesTest` and `VocabularyTest` delete, revive, restore and purge a card with lines and children.
