@@ -462,3 +462,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-01 · R05 · changed · Evidence: Android 11 checked by `tools/apicheck.py` in CI; a Java 11 call that crashed Android 11 fixed · builder
 - 2026-12-01 · R188 · changed · Evidence: the phone's scheme built (wallpaper or provisional seed, text at 7:1, OLED black); the setting not yet · builder
 - 2026-12-02 · R219 · changed · a backup this device made is read as its own files are (R34), so it asks nothing about its own past · builder
+- 2026-12-02 · R219 · changed · wording confirmed by the owner · owner

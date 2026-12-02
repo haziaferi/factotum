@@ -3019,7 +3019,7 @@ Not checked: a phone, and Android 11.
 
 **Not:** Replacing everything with the backup: it undoes newer edits.
 
-**Since:** 2026-12-02 · builder
+**Since:** 2026-12-02 · owner · agreed rewording
 
 ## Acceptance list
 
