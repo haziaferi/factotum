@@ -466,3 +466,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-02 · R220 · changed · an occurrence's day read by the day start; a habit shows its picture at every firing; review fixes · builder
 - 2026-12-02 · R41 · changed · a new schema version reads every peer file again, as a new table set does · builder
 - 2026-12-02 · R220 · changed · a done occurrence moved from an earlier day counts where it was moved to · builder
+- 2026-12-02 · R220 · changed · wording confirmed by the owner · owner
+- 2026-12-02 · R171 · changed · wording confirmed by the owner · owner
+- 2026-12-02 · R41 · changed · wording confirmed by the owner · owner

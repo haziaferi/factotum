@@ -936,7 +936,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** `FolderSyncTest` skips an unreadable line, applies it after the table set changes, applies a group an older version dropped after the schema changes (`aGroupAnOlderVersionReadPastIsAppliedAfterTheUpgrade`, mutant `a new schema reads no file again`), and drops a line that breaks its table's rules.
 
-**Since:** 2026-12-02 · builder
+**Since:** 2026-12-02 · owner · agreed rewording
 
 ### D-R42 · A row whose parent has not arrived waits
 
@@ -1252,7 +1252,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `ItemPictureTest` shows a picture at each firing with Keep, hides it with Until done once an occurrence of its day or later (both by the day start) is resolved after it, brings it back when that is undone, keeps it through a resolution before it or an older occurrence resolved after it, keeps the later of two set at once, keeps it through an older peer's line without it, carries it to a peer, and collects the folder copy 30 days after it is replaced or its item is trashed; `BackupTest.anItemsPictureIsCarriedByABackupAndComesBack` restores it; `ReminderPicturesTest` shows it in both kinds of notification and on the ringing screen. On a phone, a reminder with a picture shows it in its notification and, as an alarm, on the ringing screen.
 
-**Since:** 2026-12-02 · builder
+**Since:** 2026-12-02 · owner · agreed rewording
 
 ## 7. Recurrence
 
@@ -2608,7 +2608,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `ImagesTest` collects the folder copy after 30 days unnamed and keeps the device copy History names; `ItemPictureTest` does the same for an item's picture replaced or in the Trash.
 
-**Since:** 2026-12-02 · builder
+**Since:** 2026-12-02 · owner · agreed rewording
 
 ### D-R172 · Canvas tables
 
