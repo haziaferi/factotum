@@ -41,7 +41,7 @@ object Alarms {
         // The first refresh on a device rings nothing late: a fresh install would ring history.
         val missed = if (checked == null) emptyList() else data.firings(after = checked)
         val plan = AlarmPlan.of(missed, data.firings(after = now), now, handled)
-        plan.late.forEach { Notifier.post(context, it) }
+        plan.late.forEach { Notifier.post(context, it, ReminderPictures.of(data, it.itemId, ReminderPictures.NOTIFICATION_EDGE)) }
         apply(context, plan.upcoming)
         prefs.edit().putString(CHECKED, now.toString()).apply()
         plan

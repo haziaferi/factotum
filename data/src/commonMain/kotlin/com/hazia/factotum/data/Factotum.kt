@@ -10,6 +10,7 @@ import com.hazia.factotum.data.image.BlobStore
 import com.hazia.factotum.data.image.BlobSync
 import com.hazia.factotum.data.image.ImageRepository
 import com.hazia.factotum.data.image.ImageScaler
+import com.hazia.factotum.data.image.ItemPictureRepository
 import com.hazia.factotum.data.item.HabitRepository
 import com.hazia.factotum.data.item.ItemRepository
 import com.hazia.factotum.data.item.OccurrenceRepository
@@ -88,6 +89,7 @@ internal class Factotum(
     val ledger = LedgerRepository(db, writes, newId, settings)
     val rowTasks = RowTaskRepository(db, writes, items, occurrences, databases, settings, now)
     val images = ImageRepository(pages, blobs, scaler)
+    val itemPictures = ItemPictureRepository(db, writes, images, settings, now)
     private val blobSync = BlobSync(db, folder, blobs, wallMillis)
 
     /**

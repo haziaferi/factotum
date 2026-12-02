@@ -98,6 +98,7 @@ internal class World(private val dir: File, seed: Int, private val segmentBytes:
         val ledger = app.ledger
         val rowTasks = app.rowTasks
         val images = app.images
+        val itemPictures = app.itemPictures
         val sync = app.sync
 
         fun create(): String = runBlocking { items.createTask("$name@${syncthing.now}") }.also(::record)

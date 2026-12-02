@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import com.hazia.factotum.MainActivity
@@ -20,6 +21,7 @@ import com.hazia.factotum.data.reminder.AlertKind
  *   phone in use, or the full-screen permission off), it offers "Snooze 10 min" and "Open", and no
  *   Dismiss: dismissing is a slide on the ringing screen (owner, 2026-11-30).
  * - A NOTIFICATION posts on the reminders channel and opens the app.
+ * - Either shows the item's picture, when its reminders show one (SPEC:R220), as a big picture.
  */
 object Notifier {
     const val ALARMS = "alarms"
@@ -45,16 +47,16 @@ object Notifier {
     /** One notification per reminder: a later firing of the same reminder replaces it. */
     fun id(reminderId: String) = reminderId.hashCode()
 
-    fun post(context: Context, ring: Ring) {
+    fun post(context: Context, ring: Ring, picture: Bitmap? = null) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.notify(id(ring.reminderId), build(context, ring))
+        manager.notify(id(ring.reminderId), build(context, ring, picture))
     }
 
     fun cancel(context: Context, reminderId: String) {
         context.getSystemService(NotificationManager::class.java).cancel(id(reminderId))
     }
 
-    fun build(context: Context, ring: Ring): Notification = when (ring.kind) {
+    fun build(context: Context, ring: Ring, picture: Bitmap? = null): Notification = when (ring.kind) {
         AlertKind.ALARM -> {
             val ringing = PendingIntent.getActivity(context, id(ring.reminderId), RingingActivity.intent(context, ring), IMMUTABLE)
             val snooze = PendingIntent.getBroadcast(context, id(ring.reminderId), AlarmReceiver.snoozeIntent(context, ring), IMMUTABLE)
@@ -69,6 +71,7 @@ object Notifier {
                 .setOngoing(true)
                 .addAction(Notification.Action.Builder(null, "Snooze $SNOOZE_MINUTES min", snooze).build())
                 .addAction(Notification.Action.Builder(null, "Open", ringing).build())
+                .picture(picture)
                 .build()
                 .apply { flags = flags or Notification.FLAG_INSISTENT }
         }
@@ -84,9 +87,14 @@ object Notifier {
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .picture(picture)
                 .build()
         }
     }
+
+    /** The item's picture, shown small when folded and whole when the notification opens. */
+    private fun Notification.Builder.picture(picture: Bitmap?): Notification.Builder =
+        if (picture == null) this else setLargeIcon(picture).setStyle(Notification.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Bitmap?))
 
     /** A notice the app gives about itself (R61's force-stop), on its own quiet channel. */
     fun notice(context: Context, id: Int, title: String, text: String) {

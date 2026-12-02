@@ -87,6 +87,10 @@ BACKUPRULES = "android/src/main/res/xml/backup_rules.xml"
 EXTRACTRULES = "android/src/main/res/xml/data_extraction_rules.xml"
 MANIFEST = "android/src/main/AndroidManifest.xml"
 WINMAIN = "windows/src/main/kotlin/com/hazia/factotum/windows/Main.kt"
+ITEMPICS = "data/src/commonMain/kotlin/com/hazia/factotum/data/image/ItemPictures.kt"
+BACKUPS = "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt"
+NOTIFIER = "android/src/main/kotlin/com/hazia/factotum/alarm/Notifier.kt"
+REMPICS = "android/src/main/kotlin/com/hazia/factotum/alarm/ReminderPictures.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
 SLICES = {
@@ -1382,6 +1386,36 @@ SLICES = {
          ":data:desktopTest", {"everyBackupLeavesTheDeviceIdOut"}),
     ],
     # SPEC:R214: Android's own backup is off; each mutant lets one channel take the app's data again.
+    # SPEC:R220: a picture on a reminded item, Keep or Until done, through the folder and a backup, and on the phone.
+    "r220": [
+        ("Until done hidden by an older occurrence", ITEMPICS, "LocalDateTime.parse(it.occurrence).date >= day && ", "",
+         ":data:desktopTest", {"untilDoneHidesThePictureOnceAnOccurrenceFromItsDayIsResolvedAfterItAndKeepShowsItAlways_SPEC_R220"}),
+        ("Until done hidden by a done before it", ITEMPICS, " && Stamp(it.hlc, it.device) > written", "",
+         ":data:desktopTest", {"untilDoneHidesThePictureOnceAnOccurrenceFromItsDayIsResolvedAfterItAndKeepShowsItAlways_SPEC_R220"}),
+        ("Keep hidden once done", ITEMPICS, "keep || !resolvedSince(item)", "!resolvedSince(item)",
+         ":data:desktopTest", {"untilDoneHidesThePictureOnceAnOccurrenceFromItsDayIsResolvedAfterItAndKeepShowsItAlways_SPEC_R220"}),
+        ("the picture's day by the calendar", ITEMPICS, "dayOf(now(), personal.dayStart())", "now().date",
+         ":data:desktopTest", {"thePicturesDayIsReadByTheDayStartAOneOffShowsItWhenDoneAndAnItemInTheTrashTakesNone_SPEC_R220"}),
+        ("an item in the Trash takes a picture", ITEMPICS, "require(!live || item.deletedAt == null)", "require(true)",
+         ":data:desktopTest", {"thePicturesDayIsReadByTheDayStartAOneOffShowsItWhenDoneAndAnItemInTheTrashTakesNone_SPEC_R220"}),
+        ("an item's picture never published", IMG, " + items.filter { it.deletedAt == null }.mapNotNull { it.picture }", "",
+         ":data:desktopTest", {"aPictureTravelsToAPeerAndOneReplacedOrUnnamedLeavesTheFolderAfter30Days_SPEC_R220"}),
+        ("a trashed item's picture published", IMG, "items.filter { it.deletedAt == null }.mapNotNull", "items.mapNotNull",
+         ":data:desktopTest", {"aPictureTravelsToAPeerAndOneReplacedOrUnnamedLeavesTheFolderAfter30Days_SPEC_R220"}),
+        ("a trashed item's picture dropped here", IMG, " + items.mapNotNull { it.picture }", "",
+         ":data:desktopTest", {"aPictureTravelsToAPeerAndOneReplacedOrUnnamedLeavesTheFolderAfter30Days_SPEC_R220"}),
+        ("a backup leaves item pictures out", BACKUPS, " + app.db.itemDao().pictured().mapNotNull { it.picture }", "",
+         ":data:desktopTest", {"anItemsPictureIsCarriedByABackupAndComesBack"}),
+        ("a picture that is no name read", ITEMTABLES, "require(BlobName.isValid(picture) && ", "require(",
+         ":data:desktopTest", {"anItemLineWithNoPictureGroupIsReadAndABrokenPictureIsNot_SPEC_R220"}),
+        ("a notification without its picture", NOTIFIER,
+         "                .setAutoCancel(true)\n                .picture(picture)\n", "                .setAutoCancel(true)\n",
+         ":android:testDebugUnitTest", {"bothKindsOfNotificationShowThePictureAndNoneWithout_SPEC_R220"}),
+        ("an alarm waits long for its picture", REMPICS, "const val WAIT_MS = 2_000L", "const val WAIT_MS = 10_000L",
+         ":android:testDebugUnitTest", {"aFiringRingsWithoutThePictureWhenTheDataLayerIsSlowOrFails_SPEC_R220"}),
+        ("a notification's picture at full size", REMPICS, "        if (longest <= edge) return sampled\n", "        return sampled\n",
+         ":android:testDebugUnitTest", {"aPictureIsDecodedNoLargerThanWhereItIsShown_SPEC_R220"}),
+    ],
     "r214": [
         ("Android's backup allowed", MANIFEST, 'android:allowBackup="false"', 'android:allowBackup="true"',
          ":data:desktopTest", {"theManifestTurnsBackupOffAndNamesBothRuleFiles"}),

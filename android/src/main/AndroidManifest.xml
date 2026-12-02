@@ -62,6 +62,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- SPEC:R220: the camera app writes a photo taken for an item into the app's cache through
+             this provider, granted for that one file; nothing else is shared. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.pictures"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/taken_pictures" />
+        </provider>
+
         <!-- SPEC:R206: the force-stop sentinel's job. -->
         <service
             android:name=".alarm.SentinelJob"

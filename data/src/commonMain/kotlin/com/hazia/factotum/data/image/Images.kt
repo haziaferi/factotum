@@ -68,8 +68,8 @@ internal class ImageRepository(
      */
     fun bytes(image: BlockImage): ByteArray? = verified(blobs, image.name)
 
-    /** Scaling is work for the processor, kept off the caller's thread. */
-    private suspend fun store(picked: ByteArray): BlockImage = withContext(Dispatchers.Default) {
+    /** Scales [picked] and keeps it here by its hash; scaling is work for the processor, kept off the caller's thread. */
+    suspend fun store(picked: ByteArray): BlockImage = withContext(Dispatchers.Default) {
         require(picked.size <= MAX_PICKED_BYTES) { "a picture is at most ${MAX_PICKED_BYTES / (1024 * 1024)} MB" }
         val scaled = scaler.scale(picked)
         val name = BlobName.of(sha256Hex(scaled.bytes), scaled.format)
@@ -131,12 +131,15 @@ internal class BlobSync(
     private val wallMillis: () -> Long,
 ) {
     private val pageDao = db.pageDao()
+    private val itemDao = db.itemDao()
     private val dao = db.blobDao()
 
     suspend fun exchange() {
         val pictured = pageDao.pictured()
-        val shared = (pictured.filter { it.deletedAt == null }.mapNotNull { it.image } + pageDao.lostImages()).toSet()
-        val kept = shared + pictured.mapNotNull { it.image } + pageDao.revisionBlocks().flatMap(::revisionImages)
+        // An item's picture is live as a block's is (SPEC:R220): published while its item is out of the Trash, kept here while any item names it.
+        val items = itemDao.pictured()
+        val shared = (pictured.filter { it.deletedAt == null }.mapNotNull { it.image } + pageDao.lostImages() + items.filter { it.deletedAt == null }.mapNotNull { it.picture }).toSet()
+        val kept = shared + pictured.mapNotNull { it.image } + items.mapNotNull { it.picture } + pageDao.revisionBlocks().flatMap(::revisionImages)
         val listed = folder.list(BLOBS)
         listed.filter(FolderLayout::isConflictCopy).forEach { folder.delete("$BLOBS/$it") }
         val inFolder = listed.filter(BlobName::isValid).toSet()

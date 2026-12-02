@@ -25,12 +25,11 @@ class AlarmReceiver : BroadcastReceiver() {
         val ring = ringOf(intent) ?: return
         val app = context.applicationContext as FactotumApplication
         val done = goAsync()
-        when (intent.action) {
-            FIRE -> Notifier.post(context, ring)
-            SNOOZE -> Notifier.cancel(context, ring.reminderId)
-        }
+        if (intent.action == SNOOZE) Notifier.cancel(context, ring.reminderId)
         app.scope.launch {
             try {
+                // With the item's picture (SPEC:R220), waiting a moment at most for it: it rings without one rather than late.
+                if (intent.action == FIRE) Notifier.post(context, ring, ReminderPictures.of(app.data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
                 val data = app.data.await()
                 if (intent.action == SNOOZE) snooze(data, ring)
                 Alarms.refresh(context, data, handled = ring)

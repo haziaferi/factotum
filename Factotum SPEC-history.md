@@ -461,3 +461,5 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-01 · R57 · changed · Evidence, Acceptance: a snoozed firing names the one it snoozed (`Firing.of`); mutant `a snoozed firing stands for itself` · builder
 - 2026-12-01 · R05 · changed · Evidence: Android 11 checked by `tools/apicheck.py` in CI; a Java 11 call that crashed Android 11 fixed · builder
 - 2026-12-01 · R188 · changed · Evidence: the phone's scheme built (wallpaper or provisional seed, text at 7:1, OLED black); the setting not yet · builder
+- 2026-12-02 · R220 · added · one picture on an item, shown by its reminders, Keep or Until done (owner's choice; wording the builder's); built, Schema 30 · builder
+- 2026-12-02 · R171 · changed · an item's picture is collected as a block's (R220) · builder

@@ -8,9 +8,12 @@ import com.hazia.factotum.ui.FactotumTheme
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
@@ -21,10 +24,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,8 +41,8 @@ import com.hazia.factotum.data.Ring
 import kotlinx.coroutines.launch
 
 /**
- * The ringing screen an ALARM opens over the lock screen (SPEC:R60, R208): the reminder, "Snooze 10
- * min", and a slide to dismiss (owner, 2026-11-30). A placeholder: its layout (T2, dismiss at most 45 %
+ * The ringing screen an ALARM opens over the lock screen (SPEC:R60, R208): the reminder, its item's
+ * picture when it shows one (SPEC:R220), "Snooze 10 min", and a slide to dismiss (owner, 2026-11-30). A placeholder: its layout (T2, dismiss at most 45 %
  * of the two controls' weight) is track B's.
  */
 class RingingActivity : ComponentActivity() {
@@ -47,8 +54,10 @@ class RingingActivity : ComponentActivity() {
         val ring = AlarmReceiver.ringOf(intent) ?: return finish()
         val app = application as FactotumApplication
         val appContext = applicationContext
+        val edge = resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) }
         setContent {
             FactotumTheme {
+                val picture by produceState<ImageBitmap?>(null) { value = ReminderPictures.of(app.data, ring.itemId, edge)?.asImageBitmap() }
                 Ringing(
                     ring,
                     onSnooze = {
@@ -68,6 +77,7 @@ class RingingActivity : ComponentActivity() {
                         Notifier.cancel(this, ring.reminderId)
                         finish()
                     },
+                    picture = picture,
                 )
             }
         }
@@ -92,7 +102,7 @@ class RingingActivity : ComponentActivity() {
 const val DISMISS_AT = 0.9f
 
 @Composable
-fun Ringing(ring: Ring, onSnooze: () -> Unit, onDismiss: () -> Unit) {
+fun Ringing(ring: Ring, onSnooze: () -> Unit, onDismiss: () -> Unit, picture: ImageBitmap? = null) {
     var slide by remember { mutableFloatStateOf(0f) }
     Surface(Modifier.fillMaxSize()) {
         Column(
@@ -102,6 +112,8 @@ fun Ringing(ring: Ring, onSnooze: () -> Unit, onDismiss: () -> Unit) {
         ) {
             Text(ring.at.time.toString(), style = MaterialTheme.typography.displayLarge)
             Text(ring.title.ifEmpty { "Alarm" }, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("ringing-title"))
+            // Provisional size, as the screen's layout is track B's.
+            if (picture != null) Image(picture, "The reminder's picture", Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("ringing-picture"), contentScale = ContentScale.Fit)
             Button(onSnooze, Modifier.testTag("snooze")) { Text("Snooze $SNOOZE_MINUTES min") }
             Slider(
                 value = slide,
