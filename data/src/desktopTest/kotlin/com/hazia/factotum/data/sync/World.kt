@@ -60,6 +60,7 @@ internal class World(private val dir: File, seed: Int, private val segmentBytes:
         extra: Map<String, RowTable> = emptyMap(),
         open: (File) -> FactotumDatabase = { openFactotumDatabase(it).database },
         rowIds: String = name,
+        schemaVersion: Int = com.hazia.factotum.data.SCHEMA_VERSION,
     ) {
         val clock = HybridClock(id, { syncthing.now })
         val db = open(File(dir, "$name.db")).also { opened += it }
@@ -73,7 +74,7 @@ internal class World(private val dir: File, seed: Int, private val segmentBytes:
         /** The production wiring, over this device's database and its copy of the folder. */
         val app = Factotum(
             db, syncthing.folder(name), id, clock, secrets, blobs, DesktopImageScaler(), { "$rowIds-${made++}" }, { syncthing.now }, { now },
-            tables = tables, segmentBytes = segmentBytes, snapshotEvery = snapshotEvery,
+            tables = tables, segmentBytes = segmentBytes, snapshotEvery = snapshotEvery, schemaVersion = schemaVersion,
         )
         val writes = app.writes
         val settings = app.settings

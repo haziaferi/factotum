@@ -20,6 +20,7 @@ import com.hazia.factotum.ui.AUTHORITY_SUFFIX
 import com.hazia.factotum.ui.readAtMost
 import com.hazia.factotum.ui.takenFile
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
 import org.junit.Rule
@@ -92,6 +93,34 @@ class ReminderPicturesTest {
         assertTrue((System.nanoTime() - started) / 1_000_000 < 3_000, "an alarm held back more than 3 s for its picture")
         val failed = CompletableDeferred<AndroidDataLayer>().apply { completeExceptionally(IllegalStateException("no database")) }
         assertNull(ReminderPictures.of(failed, "item", 1024))
+
+        // The ringing screen, already up, waits as long as it takes.
+        val late = CompletableDeferred<AndroidDataLayer>()
+        val opener = launch { kotlinx.coroutines.delay(ReminderPictures.WAIT_MS + 500); late.completeExceptionally(IllegalStateException("opened late")) }
+        // Timed around the call alone: the opener's own delay must not count as the call's wait.
+        val waited = System.nanoTime()
+        assertNull(ReminderPictures.of(late, "item", 1024, wait = null))
+        val took = (System.nanoTime() - waited) / 1_000_000
+        opener.join()
+        assertTrue(took >= ReminderPictures.WAIT_MS + 400, "the ringing screen gave up on its picture after $took ms")
+    }
+
+    /** The receiver posts a firing's notification within the wait even when the data layer never opens, or fails to. */
+    @Test
+    fun aFiringIsPostedWhenTheDataLayerNeverOpensOrFails_SPEC_R220() = runBlocking {
+        Notifier.createChannels(context)
+        val shadow = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        val never = CompletableDeferred<AndroidDataLayer>()
+        val receiving = launch { AlarmReceiver.handle(context, AlarmReceiver.FIRE, ring(AlertKind.ALARM), never) }
+        kotlinx.coroutines.delay(ReminderPictures.WAIT_MS + 1_000)
+        assertEquals(1, shadow.allNotifications.size, "a firing waited on a data layer that never opened")
+        assertNull(shadow.allNotifications.single().getLargeIcon())
+        receiving.cancel()
+
+        context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        val failed = CompletableDeferred<AndroidDataLayer>().apply { completeExceptionally(IllegalStateException("no database")) }
+        kotlin.test.assertFailsWith<IllegalStateException> { AlarmReceiver.handle(context, AlarmReceiver.FIRE, ring(AlertKind.NOTIFICATION), failed) }
+        assertEquals(1, shadow.allNotifications.size, "a firing was lost with the data layer")
     }
 
     @Test

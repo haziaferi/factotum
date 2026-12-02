@@ -121,6 +121,16 @@ class ItemPictureTest {
         a.resolve(dishes, 5)
         assertNull(a.shown(dishes))
 
+        // An occurrence's day is read by the day start too: the 02:00 bins on the 6th are the 5th's,
+        // so done after a picture set later on the 6th they leave it; the 7th's 02:00 are the 6th's.
+        a.now = LocalDateTime(2026, 10, 6, 10, 0)
+        val bins = go { a.items.createTask("Put the bins out", LocalDate(2026, 10, 1), LocalTime(2, 0), recurrence = daily) }
+        go { a.itemPictures.set(bins, jpg(Color.GREEN)) }
+        go { a.items.resolve(bins, LocalDateTime(2026, 10, 6, 2, 0), Outcome.DONE) }
+        assertNotNull(a.shown(bins))
+        go { a.items.resolve(bins, LocalDateTime(2026, 10, 7, 2, 0), Outcome.DONE) }
+        assertNull(a.shown(bins))
+
         // A one-off item is never in the completion log; its reminders go quiet when it is done.
         val bill = go { a.items.createTask("Pay the bill", LocalDate(2026, 10, 12)) }
         go { a.itemPictures.set(bill, jpg(Color.BLUE)) }
@@ -189,6 +199,42 @@ class ItemPictureTest {
         val later = assertNotNull(go { b.itemPictures.picture(dishes) })
         settle(listOf(a, b))
         for (d in listOf(a, b)) assertEquals(later, go { d.itemPictures.picture(dishes) }, d.name)
+    }
+
+    /** A completion names its occurrence where the series put it: one moved from an earlier day counts where it was moved to. */
+    @Test
+    fun aDoneOccurrenceMovedFromAnEarlierDayCountsWhereItWasMovedTo_SPEC_R220() = two(7) { a, _ ->
+        syncthing.now = day
+        a.now = LocalDateTime(2026, 10, 7, 8, 0)
+        val dishes = a.dishes()
+        go { a.itemPictures.set(dishes, jpg(Color.GRAY)) }
+        // The 4th's dishes moved to the 6th, the day before the picture's, and done after it: not the sink in the picture.
+        go { a.occurrences.move(dishes, LocalDateTime(2026, 10, 4, 18, 0), LocalDate(2026, 10, 6)) }
+        a.resolve(dishes, 4)
+        assertNotNull(a.shown(dishes))
+        // The 5th's moved to today and done today: they are.
+        go { a.occurrences.move(dishes, LocalDateTime(2026, 10, 5, 18, 0), LocalDate(2026, 10, 7)) }
+        a.resolve(dishes, 5)
+        assertNull(a.shown(dishes))
+    }
+
+    /** A peer on a version before pictures writes the item without the group: its later edit keeps the picture here. */
+    @Test
+    fun anOlderPeersLineWithoutThePictureKeepsIt_SPEC_R220() = two(6) { a, _ ->
+        syncthing.now = day
+        val dishes = a.dishes()
+        go { a.itemPictures.set(dishes, jpg(Color.GRAY)) }
+        val picture = assertNotNull(go { a.itemPictures.picture(dishes) })
+        val row = a.rows().getValue(dishes)
+        val details = row.groups.getValue(com.hazia.factotum.data.item.DETAILS)
+        val older = row.copy(groups = row.groups - PICTURE + (com.hazia.factotum.data.item.DETAILS to com.hazia.factotum.core.sync.Group(
+            com.hazia.factotum.core.sync.Stamp(details.stamp.hlc + 10 * day, "C"), details.values + ("title" to "Wash up"),
+        )))
+        syncthing.folder("A").replace(com.hazia.factotum.data.sync.FolderLayout.segment("C", 0),
+            "${com.hazia.factotum.data.sync.RecordCodec.encode(com.hazia.factotum.data.sync.RowRecord(older))}\n".encodeToByteArray())
+        a.import()
+        assertEquals("Wash up", go { a.items.item(dishes) }?.title)
+        assertEquals(picture, go { a.itemPictures.picture(dishes) })
     }
 
     @Test

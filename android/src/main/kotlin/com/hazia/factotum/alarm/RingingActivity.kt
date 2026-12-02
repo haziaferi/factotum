@@ -57,7 +57,8 @@ class RingingActivity : ComponentActivity() {
         val edge = resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) }
         setContent {
             FactotumTheme {
-                val picture by produceState<ImageBitmap?>(null) { value = ReminderPictures.of(app.data, ring.itemId, edge)?.asImageBitmap() }
+                // The screen is already up: it waits for the picture as long as a sync pass holds the data layer.
+                val picture by produceState<ImageBitmap?>(null) { value = ReminderPictures.of(app.data, ring.itemId, edge, wait = null)?.asImageBitmap() }
                 Ringing(
                     ring,
                     onSnooze = {

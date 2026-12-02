@@ -29,15 +29,17 @@ import java.io.InputStream
 class PictureSources internal constructor(val take: () -> Boolean, val pick: () -> Unit)
 
 /**
- * The camera writes into `taken/` in the app's cache, through the app's FileProvider, and the file
- * is deleted once read; the photo picker hands a content URI. Either is read whole off the main
- * thread, refused over [MAX_PICKED_BYTES], and handed to [onPicked] as the bytes the data layer
- * scales (SPEC:R169). The app asks for no camera permission: the camera app takes the photo.
+ * The camera writes into `taken/` in the app's cache, through the app's FileProvider; the file is
+ * deleted before the camera opens (one a stopped process left) and once read. The photo picker hands
+ * a content URI. Either is read whole off the main thread and handed to [onPicked] as the bytes the
+ * data layer scales (SPEC:R169); one that is empty, over [MAX_PICKED_BYTES] or unreadable goes to
+ * [onRefused] instead. The app asks for no camera permission: the camera app takes the photo.
  */
 @Composable
-fun rememberPictureSources(onPicked: (ByteArray) -> Unit): PictureSources {
+fun rememberPictureSources(onPicked: (ByteArray) -> Unit, onRefused: () -> Unit = {}): PictureSources {
     val context = LocalContext.current.applicationContext
     val handOn by rememberUpdatedState(onPicked)
+    val refuse by rememberUpdatedState(onRefused)
     val scope = rememberCoroutineScope()
     val target = remember { takenFile(context) }
     val uri = remember { FileProvider.getUriForFile(context, "${context.packageName}$AUTHORITY_SUFFIX", target) }
@@ -52,7 +54,7 @@ fun rememberPictureSources(onPicked: (ByteArray) -> Unit): PictureSources {
                 after()
             }
         }
-        if (bytes != null) handOn(bytes)
+        if (bytes != null && bytes.isNotEmpty()) handOn(bytes) else refuse()
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         if (taken) read(uri) { target.delete() } else target.delete()
@@ -62,6 +64,8 @@ fun rememberPictureSources(onPicked: (ByteArray) -> Unit): PictureSources {
         PictureSources(
             take = {
                 try {
+                    // A camera app that answers OK without writing must not hand over an older photo.
+                    target.delete()
                     camera.launch(uri)
                     true
                 } catch (_: ActivityNotFoundException) {

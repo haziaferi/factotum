@@ -61,15 +61,33 @@ object ReminderPictures {
         }
     }
 
-    /** As [of], waiting at most [WAIT_MS] for the data layer to open, as at a firing that started the app. */
-    suspend fun of(data: Deferred<AndroidDataLayer>, itemId: String, edge: Int): Bitmap? = withTimeoutOrNull(WAIT_MS) {
-        val layer = try {
-            data.await()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return@withTimeoutOrNull null
+    /**
+     * As [of], once the data layer has opened. A firing waits at most [wait] (a firing that started the
+     * app rings without the picture rather than late); the ringing screen, already up, passes null and
+     * waits as long as a sync pass holds the data layer.
+     */
+    suspend fun of(data: Deferred<AndroidDataLayer>, itemId: String, edge: Int, wait: Long? = WAIT_MS): Bitmap? {
+        suspend fun read(): Bitmap? {
+            val layer = try {
+                data.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return null
+            }
+            return of(layer, itemId, edge)
         }
-        of(layer, itemId, edge)
+        return if (wait == null) read() else withTimeoutOrNull(wait) { read() }
+    }
+
+    /**
+     * The pictures of [rings] rung late together (SPEC:R60), read one after another within [WAIT_MS] in
+     * all: those not read by then ring without theirs, so many missed firings never hold the refresh
+     * past a receiver's time.
+     */
+    suspend fun ofAll(data: AndroidDataLayer, rings: List<com.hazia.factotum.data.Ring>, edge: Int = NOTIFICATION_EDGE, wait: Long = WAIT_MS): Map<com.hazia.factotum.data.Ring, Bitmap?> {
+        val read = mutableMapOf<com.hazia.factotum.data.Ring, Bitmap?>()
+        withTimeoutOrNull(wait) { for (ring in rings) read[ring] = of(data, ring.itemId, edge) }
+        return read
     }
 }

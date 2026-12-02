@@ -65,6 +65,8 @@ internal class Factotum(
     tables: Map<String, RowTable> = db.syncedTables(),
     segmentBytes: Int = 16 * 1024,
     snapshotEvery: Int = 64,
+    /** This version's schema; a test passes an older one to play a device before an upgrade (SPEC:R41). */
+    schemaVersion: Int = SCHEMA_VERSION,
 ) {
     val writes = LocalWrites(db, clock)
     val settings = SettingsRepository(db, writes, secrets)
@@ -89,7 +91,7 @@ internal class Factotum(
     val ledger = LedgerRepository(db, writes, newId, settings)
     val rowTasks = RowTaskRepository(db, writes, items, occurrences, databases, settings, now)
     val images = ImageRepository(pages, blobs, scaler)
-    val itemPictures = ItemPictureRepository(db, writes, images, settings, now)
+    val itemPictures = ItemPictureRepository(db, writes, images, occurrences, settings, now)
     private val blobSync = BlobSync(db, folder, blobs, wallMillis)
 
     /**
@@ -99,7 +101,7 @@ internal class Factotum(
      * revive reads it; pages keep what a sync replaced and revive; options and cards settle; rows'
      * tasks follow their rows.
      */
-    val sync = FolderSync(db, folder, device, clock, tables, segmentBytes, snapshotEvery, afterImport = {
+    val sync = FolderSync(db, folder, device, clock, tables, segmentBytes, snapshotEvery, schemaVersion, afterImport = {
         labels.mergeDuplicates()
         trackers.settleChoices()
         time.endFinished(now())

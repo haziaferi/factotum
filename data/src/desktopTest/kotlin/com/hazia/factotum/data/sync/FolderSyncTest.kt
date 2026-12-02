@@ -369,6 +369,32 @@ class FolderSyncTest {
         assertEquals(ImportReport(changed = 1, skipped = 1), upgraded.import())
     }
 
+    /** A table as an older version saves it: the groups it knows, the rest dropped (an item's picture before Schema 30). */
+    private class OlderTable(private val inner: MemoryTable, private val knows: Set<String>) : RowTable by inner {
+        override suspend fun save(rows: Collection<Row>) = inner.save(rows.map { r -> r.copy(groups = r.groups.filterKeys { it in knows }) })
+    }
+
+    /** SPEC:R41: a group an older version read past, in a table it had, is applied once a new schema reads every file again. */
+    @Test
+    fun aGroupAnOlderVersionReadPastIsAppliedAfterTheUpgrade() {
+        val w = world()
+        val note = Row("future_table", "n", mapOf(
+            "a" to Group(Stamp(1, "A"), mapOf("title" to "notes")),
+            "b" to Group(Stamp(1, "A"), mapOf("picture" to "x")),
+        ))
+        w.syncthing.folder("old").replace(FolderLayout.segment("A", 0), "${RecordCodec.encode(RowRecord(note))}\n".encodeToByteArray())
+        val memory = MemoryTable()
+
+        val old = w.Device("old", extra = mapOf("future_table" to OlderTable(memory, setOf("a"))), schemaVersion = com.hazia.factotum.data.SCHEMA_VERSION - 1)
+        old.import()
+        assertEquals(setOf("a"), memory.rows.getValue("n").groups.keys)
+        old.db.close()
+
+        val upgraded = w.Device("old", extra = mapOf("future_table" to memory))
+        upgraded.import()
+        assertEquals(note, memory.rows.getValue("n"), "the group the older version dropped was never read again")
+    }
+
     @Test
     fun aRowThatDoesNotFitItsTableIsSkipped() {
         val w = world()

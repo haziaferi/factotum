@@ -6,11 +6,14 @@ import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.ItemEntity
+import com.hazia.factotum.data.item.OccurrenceRepository
 import com.hazia.factotum.data.item.PICTURE
 import com.hazia.factotum.data.page.BlockImage
 import com.hazia.factotum.data.settings.PersonalSettings
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 
 /** An item's picture as its editor reads it (SPEC:R220): kept at every firing or until done, and whether its reminders show it now. */
 data class ItemPicture(val image: BlockImage, val keep: Boolean, val shown: Boolean)
@@ -26,6 +29,7 @@ internal class ItemPictureRepository(
     db: FactotumDatabase,
     private val writes: LocalWrites,
     private val images: ImageRepository,
+    private val occurrences: OccurrenceRepository,
     private val personal: PersonalSettings,
     private val now: () -> LocalDateTime,
 ) {
@@ -65,11 +69,28 @@ internal class ItemPictureRepository(
         return ItemPicture(image, keep, keep || !resolvedSince(item))
     }
 
-    /** Whether an occurrence dated on or after the picture's day was resolved after the picture group was written. */
+    /**
+     * Whether an occurrence of the picture's day or later was resolved after the picture group was
+     * written; an occurrence's day is read by the day start, as the picture's is, so 02:00 belongs
+     * to the evening before when the day starts at 04:00. A completion names its occurrence where
+     * the series put it, so one named on an earlier day is read where it was moved to, as its
+     * reminders fire there (ADR 11).
+     */
     private suspend fun resolvedSince(item: ItemEntity): Boolean {
         val day = LocalDate.parse(requireNotNull(item.pictureDay))
         val written = Stamp(requireNotNull(item.pictureHlc), requireNotNull(item.pictureDevice))
-        return items.completionsOf(item.id).any { LocalDateTime.parse(it.occurrence).date >= day && Stamp(it.hlc, it.device) > written }
+        val dayStart = personal.dayStart()
+        val after = items.completionsOf(item.id).filter { Stamp(it.hlc, it.device) > written }.map { LocalDateTime.parse(it.occurrence) }
+        if (after.any { dayOf(it, dayStart) >= day }) return true
+        val earlier = after.toSet().ifEmpty { return false }
+        // Moves into the picture's day or up to a week after today: one done that far ahead is rare, and is read where the series put it.
+        val from = LocalDateTime(day, dayStart)
+        val to = LocalDateTime(dayOf(now(), dayStart).plus(MOVED_AHEAD_DAYS, DateTimeUnit.DAY), dayStart)
+        return occurrences.occurrences(item.id, from, to).any { it.original in earlier && dayOf(it.at, dayStart) >= day }
+    }
+
+    private companion object {
+        const val MOVED_AHEAD_DAYS = 8
     }
 
     /** Writes [itemId]'s picture group as [values] makes it from the current one, with today's day (by the day start, SPEC:R94). */
