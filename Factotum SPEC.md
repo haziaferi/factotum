@@ -2606,7 +2606,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** Decision 14, answers 31 and 32. Known limit: a picture that only History or a deleted block names travels no more once its folder copy is collected, so a device away longer than 30 days restores that version without it until a device holding it names it live again.
 
-**Acceptance:** `ImagesTest` collects the folder copy after 30 days unnamed and keeps the device copy History names; `ItemPictureTest` does the same for an item's picture replaced or in the Trash.
+**Acceptance:** `ImagesTest` collects the folder copy after 30 days unnamed and keeps the device copy History names; `ItemPictureTest` does the same for an item's picture replaced or in the Trash. `FolderSyncTest.aPassForgetsMoreTrackedPicturesAndFilesThanOneStatementTakes` clears what a pass no longer tracks, pictures and read positions, a chunk at a time under the 999 variables SQLite allows on Android 11 (mutants `pictures forgotten in one statement`, `read positions forgotten in one statement`).
 
 **Since:** 2026-12-02 · owner · agreed rewording
 
@@ -3220,7 +3220,7 @@ Not checked: a phone, and Android 11.
 - R168 · Pictures in pages: `ImagesTest` passes.
 - R169 · Inserting a picture: `ImagesTest.aPictureIsScaledToAt2048TurnedUprightAndStrippedOfItsMetadata` and `aGifABmpAndAnAnimationAreReadWebpHeicAndCmykRefusedAndAJpegIsWrittenAtQuality85_SPEC_R169`, which also reads a TIFF and a WBMP, pass on the desktop; the device check passes on Android.
 - R170 · Pictures through the folder: `ImagesTest` syncs a picture to a peer, damages a copy, and reads a waiting placeholder.
-- R171 · Collecting pictures: `ImagesTest` collects the folder copy after 30 days unnamed and keeps the device copy History names; `ItemPictureTest` does the same for an item's picture replaced or in the Trash.
+- R171 · Collecting pictures: `ImagesTest` collects the folder copy after 30 days unnamed and keeps the device copy History names; `ItemPictureTest` does the same for an item's picture replaced or in the Trash. `FolderSyncTest.aPassForgetsMoreTrackedPicturesAndFilesThanOneStatementTakes` clears what a pass no longer tracks, pictures and read positions, a chunk at a time under the 999 variables SQLite allows on Android 11 (mutants `pictures forgotten in one statement`, `read positions forgotten in one statement`).
 - R172 · Canvas tables: `CanvasCasesTest` (`shared-canvas-nodes`) passes.
 - R173 · Moving cards: `CanvasCasesTest.aCardMovedOnTwoDevicesTakesTheLaterPosition` and `aFrameAndACardInItMovedApartEachKeepTheirOwnLaterPosition_SPEC_R173` pass. Dragging a frame on the canvas screen moves the cards inside its box through one `moveNodes` call.
 - R174 · Deleting a card: `CanvasCasesTest` and `VocabularyTest` delete, revive, restore and purge a card with lines and children.

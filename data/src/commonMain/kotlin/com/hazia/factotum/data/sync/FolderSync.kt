@@ -126,7 +126,9 @@ internal class FolderSync(
                 }
             }
         }
-        dao.keepReads(present)
+        // Positions in files no longer in the folder are forgotten, a chunk at a time: one list of
+        // every file read would pass the 999 variables SQLite allows on Android 11.
+        (dao.reads().map { it.path } - present.toSet()).chunked(StagedStore.CHUNK).forEach { dao.forgetReads(it) }
         if (known != names) dao.saveKnownTables(KnownTablesEntity(names = names))
         readOwn = false
         return report

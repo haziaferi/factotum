@@ -170,9 +170,9 @@ internal interface SyncDao {
     @Upsert
     suspend fun putRead(read: ReadEntity)
 
-    /** Forgets positions in files no longer in the folder. */
-    @Query("DELETE FROM sync_read WHERE path NOT IN (:present)")
-    suspend fun keepReads(present: List<String>)
+    /** Forgets the positions in [paths]; callers pass at most [StagedStore.CHUNK] at a time. */
+    @Query("DELETE FROM sync_read WHERE path IN (:paths)")
+    suspend fun forgetReads(paths: List<String>)
 
     /** A line already waiting (a peer's snapshot repeats it) is not added twice. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)

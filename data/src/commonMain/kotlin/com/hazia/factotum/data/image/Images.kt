@@ -13,6 +13,7 @@ import com.hazia.factotum.data.page.BlockType
 import com.hazia.factotum.data.page.PageRepository
 import com.hazia.factotum.data.page.revisionImages
 import com.hazia.factotum.data.sync.FolderLayout
+import com.hazia.factotum.data.sync.StagedStore
 import com.hazia.factotum.data.sync.SyncFolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,7 +171,8 @@ internal class BlobSync(
             if (folderSince == null && localSince == null) cleared += name else next += BlobSeenEntity(name, folderSince, localSince)
         }
         dao.putSeen(next)
-        dao.clearSeen(cleared + (seen.keys - inFolder - held))
+        // A chunk at a time: every live picture is cleared on every pass, past the 999 variables SQLite allows on Android 11.
+        (cleared + (seen.keys - inFolder - held)).chunked(StagedStore.CHUNK).forEach { dao.clearSeen(it) }
     }
 
     private companion object {
