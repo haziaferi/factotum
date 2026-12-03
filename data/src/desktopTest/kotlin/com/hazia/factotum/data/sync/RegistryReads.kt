@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The bundled driver, counting every row a query reads from the purge registry, through every
- * connection Room opens (SPEC:R27: the registry is looked up by id, never loaded whole).
+ * connection Room opens (SPEC:R27: the registry, one entry per row, is looked up by id, never loaded whole).
  */
 internal class RegistryReads(private val driver: SQLiteDriver = BundledSQLiteDriver()) : SQLiteDriver by driver {
     val rows = AtomicInteger()

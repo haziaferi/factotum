@@ -201,7 +201,8 @@ internal class FolderSync(
     private suspend fun apply(records: List<Record>, position: ReadEntity?, waiting: List<String> = emptyList(), own: Boolean = false): Int {
         val rows = records.filterIsInstance<RowRecord>().map { it.row }
         val purges = mutableMapOf<String, Stamp>()
-        for (p in records.filterIsInstance<PurgeRecord>()) purges[p.id] = minOf(p.stamp, purges[p.id] ?: p.stamp)
+        // A row deleted forever twice in one read keeps the later delete (SPEC:R27): an edit between the two is gone.
+        for (p in records.filterIsInstance<PurgeRecord>()) purges[p.id] = maxOf(p.stamp, purges[p.id] ?: p.stamp)
         return db.useWriterConnection { connection ->
             connection.immediateTransaction {
                 val store = StagedStore.load(dao, tables, rows.groupBy({ it.table }, { it.id }), purges.keys)
