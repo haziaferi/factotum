@@ -710,12 +710,11 @@ class FolderSyncTest {
     }
 
     /**
-     * SPEC:R27: an import re-checks only the registry entries it added or lowered. A purge this
-     * device already holds, at its stamp or a later one, changes nothing and is not exported again;
-     * an earlier one lowers the entry.
+     * SPEC:R27: the registry keeps a row's latest purge. One this device already holds, or an
+     * earlier one, changes nothing and is not exported again; a later one raises the entry.
      */
     @Test
-    fun aPurgeAlreadyHeldChangesNothingAndAnEarlierOneLowersIt() {
+    fun aPurgeAlreadyHeldOrAnEarlierOneChangesNothingAndALaterOneRaisesIt() {
         val w = world()
         val a = w.Device("A")
         val b = w.Device("B")
@@ -732,14 +731,84 @@ class FolderSyncTest {
             return b.import()
         }
 
-        // The same purge again, as a replayed log brings it, and a later one made by a device that never heard of it.
+        // The same purge again, as a replayed log brings it, and an earlier one from a device that purged it first.
         assertEquals(ImportReport(changed = 0, skipped = 0), arrives(0L, held))
-        assertEquals(ImportReport(changed = 0, skipped = 0), arrives(1L, Stamp(held.hlc + 1, "X")))
+        assertEquals(ImportReport(changed = 0, skipped = 0), arrives(1L, Stamp(held.hlc - 1, "X")))
         assertEquals(listOf(id to held), registry())
 
-        val earlier = Stamp(held.hlc - 1, "X")
-        assertEquals(ImportReport(changed = 1, skipped = 0), arrives(2L, earlier))
-        assertEquals(listOf(id to earlier), registry())
+        // A later one, made by a device that purged the row again after an edit brought it back there.
+        val later = Stamp(held.hlc + 1, "X")
+        assertEquals(ImportReport(changed = 1, skipped = 0), arrives(2L, later))
+        assertEquals(listOf(id to later), registry())
+    }
+
+    /**
+     * SPEC:R27: a row deleted forever, brought back by an edit made before that was seen, and deleted
+     * forever again by a device that saw the edit, stays gone on every device, whichever order the
+     * two deletes and the edit reach it in: a device catching up reads the second delete first.
+     * End to end: R28's re-read of every file also holds this, so the registry's own order is
+     * pinned by the held test and the backup test.
+     */
+    @Test
+    fun aRowDeletedForeverAgainAfterAnEditBroughtItBackStaysGoneEverywhere() {
+        val w = world()
+        val laptop = w.Device("L")
+        val phone = w.Device("P")
+        val desktop = w.Device("D")
+        val tablet = w.Device("T")
+        val id = laptop.create()
+        laptop.export()
+        w.syncthing.session("L", "P")
+        phone.import()
+
+        // The laptop deletes it forever; the phone, not yet told, edits it after.
+        laptop.purge(id)
+        laptop.export()
+        w.syncthing.now += 1_000
+        phone.edit(id, DETAILS)
+        phone.export()
+
+        // The desktop gets both: the edit is newer than the delete, so the row comes back, and is deleted forever again.
+        w.syncthing.session("L", "D")
+        w.syncthing.session("P", "D")
+        desktop.import()
+        assertTrue(id in desktop.rows(), "the edit made after the first delete did not bring the row back")
+        w.syncthing.now += 1_000
+        desktop.purge(id)
+        desktop.export()
+
+        // The tablet hears from the desktop first, then from the laptop and the phone in a later read:
+        // the earlier delete and the edit arrive after the later delete; then everyone syncs.
+        w.syncthing.session("D", "T")
+        tablet.import()
+        for (from in listOf("L", "P")) w.syncthing.session(from, "T")
+        tablet.import()
+        assertFalse(id in tablet.rows(), "a device catching up brought back a row deleted forever after its last edit")
+        tablet.export()
+        val devices = listOf(laptop, phone, desktop, tablet)
+        repeat(2) {
+            for (a in devices) for (b in devices) if (a !== b) w.syncthing.session(a.name, b.name)
+            devices.forEach { it.import(); it.export() }
+        }
+        for (d in devices) assertFalse(id in d.rows(), "${d.name} still holds a row deleted forever after its last edit")
+    }
+
+    /** SPEC:R27: one file naming a row's delete forever twice, with an edit between, keeps the later delete: the edit does not bring the row back. */
+    @Test
+    fun twoDeletesForeverInOneFileKeepTheLater() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        b.import()
+        val id = a.create()
+        val edited = a.rows().getValue(id)
+        val e = edited.newest
+        val lines = listOf(PurgeRecord(edited.id, Stamp(e.hlc - 1, "X")), RowRecord(edited), PurgeRecord(edited.id, Stamp(e.hlc + 1, "X")))
+        w.syncthing.folder("B").replace(FolderLayout.segment("X", 0), lines.joinToString("") { "${RecordCodec.encode(it)}\n" }.encodeToByteArray())
+        b.import()
+
+        assertFalse(edited.id in b.rows(), "an edit between two deletes forever brought the row back")
+        assertEquals(listOf(edited.id to Stamp(e.hlc + 1, "X")), runBlocking { b.db.syncDao().purges() }.map { it.id to it.stamp() })
     }
 
     /** SPEC:R36, requirement 1: a firing is device state, so working out the next firings writes nothing that syncs. */

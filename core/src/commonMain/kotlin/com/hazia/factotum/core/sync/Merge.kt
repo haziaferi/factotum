@@ -31,7 +31,7 @@ interface SyncStore {
  * their base to different values: that one is left alone and handed to a person. A group in
  * [keepLoserGroups] (ADR 12, a page's text) takes the later version even then, and the version it
  * replaced goes to [SyncStore.lost], so nothing typed is lost. A purge holds against every row that
- * has not been edited since it.
+ * has not been edited since it, and a row purged more than once is held to its latest purge.
  */
 class Merger(private val clock: HybridClock, private val askGroups: Set<String>, private val keepLoserGroups: Set<String> = emptySet()) {
 
@@ -65,10 +65,12 @@ class Merger(private val clock: HybridClock, private val askGroups: Set<String>,
      */
     fun import(store: SyncStore, rows: Iterable<Row>, purges: Map<String, Stamp>, own: Boolean = false) {
         purges.values.forEach(clock::observe)
-        // Entries already held were applied when they arrived; only new or earlier ones need a sweep.
+        // The registry keeps each row's latest delete forever (SPEC:R27): one held already or an earlier
+        // one brings nothing, and a later one raises the entry, so an edit made between two deletes
+        // never brings the row back, whichever order they arrive in.
         for ((id, stamp) in purges) {
             val known = store.purge(id)
-            if (known != null && stamp >= known) continue
+            if (known != null && stamp <= known) continue
             store.putPurge(id, stamp)
             val local = store.row(id) ?: continue
             if (local.newest > stamp) store.removePurge(id) else store.remove(id)

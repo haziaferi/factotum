@@ -472,3 +472,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-02 · R171 · changed · acceptance: a pass forgets tracked pictures and read positions a chunk at a time, under Android 11's 999 variables · builder
 - 2026-12-02 · R219 · changed · a backup this device made is read as its own files are (R34), so it asks nothing about its own past · builder
 - 2026-12-02 · R219 · changed · wording confirmed by the owner · owner
+- 2026-12-02 · R27 · changed · the registry keeps a row's latest purge, raised by a later one, so an edit between two purges never brings the row back · builder
+- 2026-12-02 · R219 · changed · evidence: an old backup's earlier purge leaves a later one here (R27) · builder
+- 2026-12-02 · R27 · changed · wording confirmed by the owner · owner

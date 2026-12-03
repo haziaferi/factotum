@@ -9,6 +9,7 @@ import com.hazia.factotum.data.settings.SettingEntity
 import com.hazia.factotum.data.sync.MemoryTable
 import com.hazia.factotum.data.sync.SyncFolder
 import com.hazia.factotum.data.sync.World
+import com.hazia.factotum.data.sync.stamp
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -262,6 +263,37 @@ class BackupTest {
         assertTrue(restored.changed >= 2)
         assertEquals(1, restored.pictures)
         assertEquals(a.blobs.files.keys, c.blobs.files.keys, "the backup's picture did not come back")
+    }
+
+    /**
+     * SPEC:R219, SPEC:R27: a backup holding a row's first delete forever, restored after the row came
+     * back through a peer's edit and was deleted forever again, leaves the later delete as it is.
+     */
+    @Test
+    fun anOldBackupsEarlierPurgeLeavesALaterOneHere() = world(12) {
+        val a = Device("a")
+        val b = Device("b")
+        val id = a.create()
+        a.export()
+        syncthing.session("a", "b")
+        b.import()
+        a.purge(id)
+        val ab = backups(a)
+        val path = made(go { ab.export() })
+        syncthing.now += 1_000
+        b.edit(id, DETAILS)
+        b.export()
+        syncthing.session("b", "a")
+        a.import()
+        assertTrue(id in a.rows(), "the peer's edit after the delete did not bring the row back")
+        syncthing.now += 1_000
+        a.purge(id)
+        fun registry() = go { a.db.syncDao().purges() }.map { it.id to it.stamp() }
+        val later = registry()
+
+        assertIs<RestoreOutcome.Restored>(go { ab.restore(path) })
+        assertEquals(later, registry(), "the backup's earlier delete forever replaced the later one")
+        assertFalse(id in a.rows())
     }
 
     /** SPEC:R219: a device's own backup is its own past: restored over later edits of the same groups, it asks nothing and keeps them. */
