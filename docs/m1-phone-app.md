@@ -236,6 +236,7 @@ Findings from M1 that also hold for the October designs. They are not applied to
 
 - Full rigour, a spec rule plus tests with planted faults (`tools/mutants.py`), for whatever can lose or corrupt data: sync, merging, purging, backup and restore. Screens and minor behaviour get plain tests.
 - The owner's questions are batched, once per screen or per milestone. A provisional answer meanwhile is marked as such.
+- The remaining track B layouts go to the owner as one batch, not one review per screen (owner, 2026-12-03, to speed up M1): every screen not yet approved is drawn, measured and checked as the approved ones were, and its open questions are listed together, each with a recommended answer, in `docs/screens/m1/batch-2026-12-03.html`.
 - One session builds each track. Changes land by PR against `main` (`CLAUDE.md`).
 
 ## Done

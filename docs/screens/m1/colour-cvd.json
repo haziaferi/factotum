@@ -1,0 +1,498 @@
+{
+ "draft as drawn": {
+  "light": {
+   "normal": {
+    "min_dE": 8.6,
+    "pair": "Brown/Orange"
+   },
+   "protan": {
+    "min_dE": 2.0,
+    "pair": "Teal/Grey"
+   },
+   "deutan": {
+    "min_dE": 2.7,
+    "pair": "Red/Orange"
+   },
+   "tritan": {
+    "min_dE": 5.3,
+    "pair": "Red/Orange"
+   }
+  },
+  "dark": {
+   "normal": {
+    "min_dE": 9.4,
+    "pair": "Brown/Orange"
+   },
+   "protan": {
+    "min_dE": 1.7,
+    "pair": "Teal/Grey"
+   },
+   "deutan": {
+    "min_dE": 4.0,
+    "pair": "Green/Red"
+   },
+   "tritan": {
+    "min_dE": 3.8,
+    "pair": "Brown/Red"
+   }
+  }
+ },
+ "draft under R109's rule": {
+  "light": {
+   "normal": {
+    "min_dE": 8.6,
+    "pair": "Brown/Orange"
+   },
+   "protan": {
+    "min_dE": 2.0,
+    "pair": "Teal/Grey"
+   },
+   "deutan": {
+    "min_dE": 2.7,
+    "pair": "Red/Orange"
+   },
+   "tritan": {
+    "min_dE": 5.3,
+    "pair": "Red/Orange"
+   }
+  },
+  "dark": {
+   "normal": {
+    "min_dE": 7.7,
+    "pair": "Brown/Orange"
+   },
+   "protan": {
+    "min_dE": 1.7,
+    "pair": "Brown/Orange"
+   },
+   "deutan": {
+    "min_dE": 1.7,
+    "pair": "Blue/Purple"
+   },
+   "tritan": {
+    "min_dE": 4.2,
+    "pair": "Green/Teal"
+   }
+  }
+ },
+ "Okabe-Ito under R109's rule": {
+  "light": {
+   "normal": {
+    "min_dE": 14.5,
+    "pair": "Sky/Blue"
+   },
+   "protan": {
+    "min_dE": 2.4,
+    "pair": "Orange/Yellow"
+   },
+   "deutan": {
+    "min_dE": 1.2,
+    "pair": "Orange/Yellow"
+   },
+   "tritan": {
+    "min_dE": 6.9,
+    "pair": "Sky/Green"
+   }
+  },
+  "dark": {
+   "normal": {
+    "min_dE": 21.7,
+    "pair": "Orange/Yellow"
+   },
+   "protan": {
+    "min_dE": 12.2,
+    "pair": "Blue/Pink"
+   },
+   "deutan": {
+    "min_dE": 8.2,
+    "pair": "Green/Grey"
+   },
+   "tritan": {
+    "min_dE": 10.9,
+    "pair": "Orange/Pink"
+   }
+  }
+ },
+ "Okabe-Ito colours": {
+  "light": [
+   [
+    "Orange",
+    "#C08403",
+    3.05
+   ],
+   [
+    "Sky",
+    "#3899CD",
+    3.02
+   ],
+   [
+    "Green",
+    "#009E73",
+    3.25
+   ],
+   [
+    "Yellow",
+    "#9D9303",
+    3.02
+   ],
+   [
+    "Blue",
+    "#0072B2",
+    4.93
+   ],
+   [
+    "Vermilion",
+    "#D55E00",
+    3.68
+   ],
+   [
+    "Pink",
+    "#C976A4",
+    3.02
+   ],
+   [
+    "Grey",
+    "#7F7F7F",
+    3.81
+   ]
+  ],
+  "dark": [
+   [
+    "Orange",
+    "#E69F00",
+    8.26
+   ],
+   [
+    "Sky",
+    "#56B4E9",
+    8.06
+   ],
+   [
+    "Green",
+    "#009E73",
+    5.43
+   ],
+   [
+    "Yellow",
+    "#F0E442",
+    14.06
+   ],
+   [
+    "Blue",
+    "#0072B2",
+    3.59
+   ],
+   [
+    "Vermilion",
+    "#D55E00",
+    4.81
+   ],
+   [
+    "Pink",
+    "#CC79A7",
+    6.07
+   ],
+   [
+    "Grey",
+    "#7F7F7F",
+    4.64
+   ]
+  ]
+ },
+ "draft contrast": {
+  "light": [
+   [
+    "Green",
+    "#2E7D32",
+    4.87
+   ],
+   [
+    "Brown",
+    "#8E4B10",
+    6.31
+   ],
+   [
+    "Blue",
+    "#1565C0",
+    5.46
+   ],
+   [
+    "Purple",
+    "#6A1B9A",
+    8.93
+   ],
+   [
+    "Teal",
+    "#00695C",
+    6.29
+   ],
+   [
+    "Red",
+    "#C62828",
+    5.34
+   ],
+   [
+    "Orange",
+    "#B34700",
+    5.23
+   ],
+   [
+    "Grey",
+    "#5F5E5A",
+    6.17
+   ]
+  ],
+  "dark": [
+   [
+    "Green",
+    "#81C784",
+    9.24
+   ],
+   [
+    "Brown",
+    "#E0A060",
+    8.29
+   ],
+   [
+    "Blue",
+    "#90CAF9",
+    10.63
+   ],
+   [
+    "Purple",
+    "#CE93D8",
+    7.78
+   ],
+   [
+    "Teal",
+    "#80CBC4",
+    9.97
+   ],
+   [
+    "Red",
+    "#EF9A9A",
+    8.64
+   ],
+   [
+    "Orange",
+    "#FFB74D",
+    10.74
+   ],
+   [
+    "Grey",
+    "#BDBDBD",
+    9.9
+   ]
+  ]
+ },
+ "searched, 6 swatches": {
+  "worst_dE_any_mode_any_vision": 14.8,
+  "stored": [
+   "#212F82",
+   "#FFA659",
+   "#90C9D3",
+   "#513217",
+   "#B180FC",
+   "#717171"
+  ],
+  "report": {
+   "light": {
+    "normal": {
+     "min_dE": 20.3,
+     "pair": "#90C9D3/#717171"
+    },
+    "protan": {
+     "min_dE": 15.3,
+     "pair": "#90C9D3/#717171"
+    },
+    "deutan": {
+     "min_dE": 14.8,
+     "pair": "#90C9D3/#717171"
+    },
+    "tritan": {
+     "min_dE": 18.3,
+     "pair": "#B180FC/#717171"
+    }
+   },
+   "dark": {
+    "normal": {
+     "min_dE": 17.4,
+     "pair": "#513217/#717171"
+    },
+    "protan": {
+     "min_dE": 15.6,
+     "pair": "#513217/#717171"
+    },
+    "deutan": {
+     "min_dE": 15.7,
+     "pair": "#513217/#717171"
+    },
+    "tritan": {
+     "min_dE": 19.6,
+     "pair": "#513217/#717171"
+    }
+   }
+  },
+  "drawn": {
+   "light": [
+    "#212F82",
+    "#D17C29",
+    "#629AA3",
+    "#513217",
+    "#A877F2",
+    "#717171"
+   ],
+   "dark": [
+    "#455BB2",
+    "#FFA659",
+    "#90C9D3",
+    "#7D5B3F",
+    "#B180FC",
+    "#717171"
+   ]
+  }
+ },
+ "searched, 7 swatches": {
+  "worst_dE_any_mode_any_vision": 14.0,
+  "stored": [
+   "#212F82",
+   "#FFA659",
+   "#41B2B2",
+   "#513217",
+   "#B180FC",
+   "#717171",
+   "#809873"
+  ],
+  "report": {
+   "light": {
+    "normal": {
+     "min_dE": 19.6,
+     "pair": "#41B2B2/#809873"
+    },
+    "protan": {
+     "min_dE": 14.0,
+     "pair": "#FFA659/#809873"
+    },
+    "deutan": {
+     "min_dE": 14.0,
+     "pair": "#41B2B2/#717171"
+    },
+    "tritan": {
+     "min_dE": 15.3,
+     "pair": "#717171/#809873"
+    }
+   },
+   "dark": {
+    "normal": {
+     "min_dE": 17.4,
+     "pair": "#513217/#717171"
+    },
+    "protan": {
+     "min_dE": 14.7,
+     "pair": "#FFA659/#809873"
+    },
+    "deutan": {
+     "min_dE": 15.7,
+     "pair": "#513217/#717171"
+    },
+    "tritan": {
+     "min_dE": 15.7,
+     "pair": "#717171/#809873"
+    }
+   }
+  },
+  "drawn": {
+   "light": [
+    "#212F82",
+    "#D17C29",
+    "#289F9F",
+    "#513217",
+    "#A877F2",
+    "#717171",
+    "#7F9672"
+   ],
+   "dark": [
+    "#455BB2",
+    "#FFA659",
+    "#41B2B2",
+    "#7D5B3F",
+    "#B180FC",
+    "#717171",
+    "#809873"
+   ]
+  }
+ },
+ "searched, 8 swatches": {
+  "worst_dE_any_mode_any_vision": 12.1,
+  "stored": [
+   "#212F82",
+   "#FFA659",
+   "#90C9D3",
+   "#54301F",
+   "#B180FC",
+   "#717171",
+   "#8FA782",
+   "#A14206"
+  ],
+  "report": {
+   "light": {
+    "normal": {
+     "min_dE": 18.7,
+     "pair": "#54301F/#A14206"
+    },
+    "protan": {
+     "min_dE": 14.2,
+     "pair": "#FFA659/#8FA782"
+    },
+    "deutan": {
+     "min_dE": 14.8,
+     "pair": "#90C9D3/#717171"
+    },
+    "tritan": {
+     "min_dE": 12.7,
+     "pair": "#90C9D3/#8FA782"
+    }
+   },
+   "dark": {
+    "normal": {
+     "min_dE": 13.6,
+     "pair": "#54301F/#A14206"
+    },
+    "protan": {
+     "min_dE": 12.7,
+     "pair": "#FFA659/#8FA782"
+    },
+    "deutan": {
+     "min_dE": 12.5,
+     "pair": "#54301F/#A14206"
+    },
+    "tritan": {
+     "min_dE": 12.1,
+     "pair": "#54301F/#A14206"
+    }
+   }
+  },
+  "drawn": {
+   "light": [
+    "#212F82",
+    "#D17C29",
+    "#629AA3",
+    "#54301F",
+    "#A877F2",
+    "#717171",
+    "#809873",
+    "#A14206"
+   ],
+   "dark": [
+    "#455BB2",
+    "#FFA659",
+    "#90C9D3",
+    "#805946",
+    "#B180FC",
+    "#717171",
+    "#8FA782",
+    "#A4450C"
+   ]
+  }
+ }
+}
