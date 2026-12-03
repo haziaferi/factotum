@@ -1,6 +1,9 @@
 package com.hazia.factotum.data.item
 
+import com.hazia.factotum.core.habit.Connective
+import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.HabitPresence
+import com.hazia.factotum.core.habit.HabitTimes
 import com.hazia.factotum.core.habit.Log
 import com.hazia.factotum.core.habit.dayOf
 import com.hazia.factotum.core.habit.presenceOf
@@ -77,6 +80,8 @@ internal class HabitRepository(
         blockId: String? = null,
         durationMin: Long? = null,
         trackerId: String? = null,
+        energy: Energy = Energy.DEFAULT,
+        takes: IfChoice? = null,
     ): String {
         require(type != TrackerType.CHOICE) { "a habit Logs a yes, a rating or a number; a choice tracker has no presence" }
         if (trackerId != null && dailyGoal != null) {
@@ -86,14 +91,122 @@ internal class HabitRepository(
         val tracker = trackerId ?: newId()
         val goal = dailyGoal?.let { newId() to it }
         val made = if (trackerId == null) listOf(tracker) else emptyList()
-        writes.write(mapOf(ITEM to listOf(habit), TRACKER to made, GOAL to listOfNotNull(goal?.first))) { store ->
+        val newIf = (takes as? IfChoice.New)?.let { newId() }
+        writes.write({ ifTargets(takes, newIf) + mapOf(ITEM to listOf(habit) + stepsOf(takes), TRACKER to made, GOAL to listOfNotNull(goal?.first)) }) { store, targets ->
             if (trackerId == null) writes.merger.created(store, trackers.trackerRow(tracker, title, type, unit, unitLabel, amountPerLog))
             goal?.let { (id, value) -> writes.merger.created(store, trackers.trackerGoalRow(id, tracker, "DAY", value)) }
             val schedule = schedule(start, at, null, null, null) + recurrenceValues(recurrence) + ("duration_min" to durationMin)
-            writes.merger.created(store, itemRow(habit, clock.tick(), ItemKind.HABIT, title, null, schedule, null, 0, null, trackerId = tracker, blockId = blockId))
+            val s = clock.tick()
+            val row = itemRow(habit, s, ItemKind.HABIT, title, null, schedule, null, 0, null, trackerId = tracker, blockId = blockId)
+            writes.merger.created(store, row.copy(groups = row.groups + (ENERGY to Group(s, mapOf("energy" to energy.name)))))
+            if (takes != null) join(store, habit, takes, newIf, targets.getValue(ITEM) - habit)
         }
         return habit
     }
+
+    /**
+     * The ifs offered and shown (SPEC:R221): each one that live habits name, with those habits in
+     * their manual order (`sort_order`, then the item). One habit is a lone habit's if; two or more
+     * make a routine. An if no live habit names is left out, and kept.
+     */
+    suspend fun ifs(): List<HabitIf> {
+        val habits = items.liveHabits().filter { it.ifId != null }
+        val rows = habits.mapNotNull { it.ifId }.distinct().chunked(StagedStore.CHUNK).flatMap { items.ifs(it) }.associateBy { it.id }
+        return habits.groupBy { requireNotNull(it.ifId) }.mapNotNull { (id, steps) ->
+            val row = rows[id] ?: return@mapNotNull null
+            HabitIf(id, Connective.valueOf(row.connective), row.premise, row.name, steps.sortedWith(STEP_ORDER).map { Step(it.id, it.energyLevel()) })
+        }.sortedBy { it.id }
+    }
+
+    /** [habitId] takes an offered if or new words (SPEC:R221), or leaves its if with null; it keeps its days and times when it leaves. */
+    suspend fun setIf(habitId: String, takes: IfChoice?) {
+        val newIf = (takes as? IfChoice.New)?.let { newId() }
+        writes.write({ liveHabit(habitId); ifTargets(takes, newIf) + mapOf(ITEM to listOf(habitId) + stepsOf(takes)) }) { store, targets ->
+            if (takes == null) {
+                val row = requireNotNull(store.row(habitId))
+                store.put(row.set(IF, clock.tick(), mapOf("if_id" to null)))
+            } else {
+                join(store, habitId, takes, newIf, targets.getValue(ITEM) - habitId)
+            }
+        }
+    }
+
+    /** New words for [ifId], for every habit naming it. */
+    suspend fun rewordIf(ifId: String, connective: Connective, premise: String) {
+        require(premise.isNotBlank()) { "an if has words of its own" }
+        writes.edit(HABIT_IF, ifId, WHOLE) { mapOf("connective" to connective.name, "premise" to premise.trim()) }
+    }
+
+    /** A routine's name, or none (SPEC:R221). */
+    suspend fun nameIf(ifId: String, name: String?) = writes.edit(HABIT_IF, ifId, WHOLE) { mapOf("name" to name?.trim()?.takeIf { it.isNotEmpty() }) }
+
+    /** [habitId]'s days and "at" times (SPEC:R224), or null for a rule they cannot say (PLANNED, ROLLING, cron). */
+    suspend fun timesOf(habitId: String): HabitTimes? = liveHabit(habitId).let { h ->
+        runCatching { h.recurrence() }.getOrNull()?.let { HabitTimes.of(h.startTime?.let(LocalTime::parse), it) }
+    }
+
+    /**
+     * Gives [habitId] [times] (SPEC:R224); a step of a routine gives them to every live step of it, in
+     * one write (SPEC:R221), as a routine's days and times are each step's own copy.
+     */
+    suspend fun setTimes(habitId: String, times: HabitTimes) {
+        writes.write({ mapOf(ITEM to listOf(habitId) + stepsAlongside(liveHabit(habitId))) }) { store, targets ->
+            val (at, recurrence) = times.schedule()
+            val values = mapOf("start_time" to at?.toString()) + recurrenceValues(recurrence)
+            val s = clock.tick()
+            for (id in targets.getValue(ITEM)) store.put(requireNotNull(store.row(id)).edit(SCHEDULE, s, values))
+        }
+    }
+
+    /** [habitId]'s energy level (SPEC:R222): MID when it has none. */
+    suspend fun energyOf(habitId: String): Energy = liveHabit(habitId).energyLevel()
+
+    suspend fun setEnergy(habitId: String, energy: Energy) = writes.write({ liveHabit(habitId); mapOf(ITEM to listOf(habitId)) }) { store, _ ->
+        store.put(requireNotNull(store.row(habitId)).set(ENERGY, clock.tick(), mapOf("energy" to energy.name)))
+    }
+
+    /** The ids a write touching an if needs: the new if's, or the offered one's. */
+    private suspend fun ifTargets(takes: IfChoice?, newIf: String?): Map<String, List<String>> = when (takes) {
+        is IfChoice.New -> mapOf(HABIT_IF to listOf(requireNotNull(newIf)))
+        is IfChoice.Existing -> mapOf(HABIT_IF to listOf(takes.ifId)).also { require(items.ifs(listOf(takes.ifId)).isNotEmpty()) { "no if ${takes.ifId}" } }
+        null -> emptyMap()
+    }
+
+    /** The live steps of the offered if [takes] names, read in the write's transaction. */
+    private suspend fun stepsOf(takes: IfChoice?): List<String> =
+        (takes as? IfChoice.Existing)?.let { t -> items.liveHabits().filter { it.ifId == t.ifId }.sortedWith(STEP_ORDER).map { it.id } }.orEmpty()
+
+    /** The other live steps of [habit]'s routine, when it is in one. */
+    private suspend fun stepsAlongside(habit: ItemEntity): List<String> =
+        habit.ifId?.let { id -> items.liveHabits().filter { it.ifId == id && it.id != habit.id }.map { it.id } }.orEmpty()
+
+    /**
+     * [habitId] names the if [takes] gives: a new one made from its words, or an offered one, whose
+     * first live step's days and times it takes, placed after its last step (SPEC:R221).
+     */
+    private fun join(store: StagedStore, habitId: String, takes: IfChoice, newIf: String?, steps: List<String>) {
+        val s = clock.tick()
+        val ifId = when (takes) {
+            is IfChoice.New -> requireNotNull(newIf).also { id ->
+                require(takes.premise.isNotBlank()) { "an if has words of its own" }
+                writes.merger.created(store, Row(HABIT_IF, id, mapOf(WHOLE to Group(s, mapOf(
+                    "connective" to takes.connective.name, "premise" to takes.premise.trim(), "name" to takes.name?.trim()?.takeIf { it.isNotEmpty() },
+                )))))
+            }
+            is IfChoice.Existing -> takes.ifId
+        }
+        var row = requireNotNull(store.row(habitId)).set(IF, s, mapOf("if_id" to ifId))
+        val live = steps.filter { it != habitId }.mapNotNull { store.row(it) }
+        live.firstOrNull()?.let { first ->
+            val theirs = first.groups.getValue(SCHEDULE).values
+            row = row.edit(SCHEDULE, s, TIMES.associateWith { theirs[it] })
+            val last = live.maxOf { (it.groups.getValue(DETAILS).values["sort_order"] as Double?) ?: 0.0 }
+            row = row.edit(DETAILS, s, mapOf("sort_order" to last + 1))
+        }
+        store.put(row)
+    }
+
+    private suspend fun liveHabit(habitId: String): ItemEntity = habitAndTracker(habitId).first
 
     /**
      * Logs [habitId] at [at]. With no value, a yes/no habit Logs "yes" and a number habit its

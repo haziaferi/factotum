@@ -105,10 +105,18 @@ object Settings {
      */
     val FORCE_STOP_SENTINEL = text("force_stop_sentinel", SettingScope.DEVICE_STATE)
 
+    /**
+     * The habits' energy filter (SPEC:R223), one for the person on every device (owner, 2026-10-13):
+     * the level with the personal day it was set on, High on any other day.
+     */
+    val HABIT_ENERGY_FILTER = Setting("habit_energy_filter", SettingScope.PERSONAL, com.hazia.factotum.core.habit.EnergyFilter.NONE, { it.encode() }, {
+        com.hazia.factotum.core.habit.EnergyFilter.decode(it)
+    })
+
     val all: List<Setting<*>> = listOf(
         DAY_START, LONG_RUN, BURNOUT_THRESHOLD, CRISIS_CONTACTS, ONBOARDING_ANSWER, MIXED_MODE, SLEEP_TRACKER, SHOW_REMINDERS_ON_DAY, DEFAULT_ALERT_MODE, APP_LOCK, APP_LOCK_GRACE,
         FIRST_RUN_DONE, SYNC_FOLDER, WINDOW_FRAME, LLM_MODEL, AI_KEY, LLM_ENDPOINT_KEY, APP_LOCK_PIN, BACKUP_FOLDER, BACKUP_PASSPHRASE,
-        FORCE_STOP_SENTINEL,
+        FORCE_STOP_SENTINEL, HABIT_ENERGY_FILTER,
     )
 
     fun byKey(key: String): Setting<*>? = all.firstOrNull { it.key == key }

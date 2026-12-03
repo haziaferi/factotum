@@ -91,6 +91,7 @@ ITEMPICS = "data/src/commonMain/kotlin/com/hazia/factotum/data/image/ItemPicture
 BACKUPS = "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt"
 NOTIFIER = "android/src/main/kotlin/com/hazia/factotum/alarm/Notifier.kt"
 REMPICS = "android/src/main/kotlin/com/hazia/factotum/alarm/ReminderPictures.kt"
+SHAPE = "core/src/commonMain/kotlin/com/hazia/factotum/core/habit/HabitShape.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
 SLICES = {
@@ -1461,6 +1462,33 @@ SLICES = {
         ("cloud backup includes the files", EXTRACTRULES,
          '    <cloud-backup>\n', '    <cloud-backup>\n        <include domain="file" path="." />\n',
          ":data:desktopTest", {"everyBackupExcludesEveryDomain"}),
+    ],
+    # Track A step 6: a habit's if and routines (R221), energy (R222), the energy filter (R223), several "at" times (R224).
+    "habits6": [
+        ("the filter shows above its level", SHAPE, "fun shownUnder(filter: Energy): Boolean = this <= filter", "fun shownUnder(filter: Energy): Boolean = this >= filter",
+         ":core:desktopTest", {"theEnergyFilterIsCumulativeFromLow"}),
+        ("the filter held on every day", SHAPE, "fun on(today: LocalDate): Energy = if (day == today) level else Energy.HIGH", "fun on(today: LocalDate): Energy = level",
+         ":core:desktopTest", {"theEnergyFilterIsHighOnAnyDayButTheOneItWasSetOn"}),
+        ("a habit's default energy High", SHAPE, "val DEFAULT = MID", "val DEFAULT = HIGH",
+         ":core:desktopTest", {"aHabitsDefaultEnergyIsMid"}),
+        ("two times written as one", SHAPE, "if (times.size < 2) return", "if (times.size < 3) return",
+         ":core:desktopTest", {"aHabitsDaysAndTimesWriteTheScheduleAndReadBack"}),
+        ("a daily rule on weekdays read as every day", SHAPE, "r.frequency == Frequency.DAILY && r.byDay.isEmpty() ->", "r.frequency == Frequency.DAILY ->",
+         ":core:desktopTest", {"aRuleThatIsNotDaysAndTimesReadsAsNone"}),
+        ("a step keeps its own times", HABITS, "            row = row.edit(SCHEDULE, s, TIMES.associateWith { theirs[it] })\n", "",
+         ":data:desktopTest", {"aRoutinesDaysAndTimesAreEveryStepsOwn"}),
+        ("a routine's change writes one step", HABITS, "mapOf(ITEM to listOf(habitId) + stepsAlongside(liveHabit(habitId)))", "mapOf(ITEM to listOf(habitId).also { liveHabit(habitId) })",
+         ":data:desktopTest", {"aRoutinesDaysAndTimesAreEveryStepsOwn"}),
+        ("a step taking an if goes first", HABITS, '"sort_order" to last + 1', '"sort_order" to -1.0',
+         ":data:desktopTest", {"anIfIsSharedOnlyWhenTakenFromTheList"}),
+        ("an item's energy never read", ITEMTABLES, "val energyGroup = groups[ENERGY]", "val energyGroup = groups[ENERGY].takeIf { false }",
+         ":data:desktopTest", {"aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf", "ifsAndEnergyReachAPeerAndAnOlderLineLeavesThem"}),
+        ("an item's if never read", ITEMTABLES, 'ifId = ifGroup?.values?.get("if_id") as String?,', "ifId = null,",
+         ":data:desktopTest", {"anIfIsSharedOnlyWhenTakenFromTheList", "ifsAndEnergyReachAPeerAndAnOlderLineLeavesThem"}),
+        ("energy and an if on any kind", TRIGGERS, "            AND (NEW.kind = 'HABIT' OR (NEW.if_id IS NULL AND NEW.energy IS NULL))\n", "",
+         ":data:desktopTest", {"aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf"}),
+        ("an if with no words", TRIGGERS, " AND length(trim(NEW.premise)) > 0", "",
+         ":data:desktopTest", {"aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf"}),
     ],
 }
 

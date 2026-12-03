@@ -3,6 +3,7 @@ package com.hazia.factotum.data
 import androidx.room.RoomDatabase
 import com.hazia.factotum.data.item.COMPLETION
 import com.hazia.factotum.data.item.HABIT_BLOCK
+import com.hazia.factotum.data.item.HABIT_IF
 import com.hazia.factotum.data.checkin.CHECK_IN
 import com.hazia.factotum.data.search.rebuildSearchIfStale
 import com.hazia.factotum.data.search.searchTriggers
@@ -119,6 +120,8 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
             AND (NEW.tracker_id IS NOT NULL) = (NEW.kind = 'HABIT')
             AND (NEW.kind = 'HABIT' OR (NEW.pause_from IS NULL AND NEW.pause_until IS NULL AND NEW.block_id IS NULL AND NEW.duration_min IS NULL))
             AND (NEW.kind = 'HABIT' OR NEW.recurrence_kind IS NULL OR NEW.recurrence_kind NOT IN ('ROLLING', 'PLANNED'))
+            AND (NEW.kind = 'HABIT' OR (NEW.if_id IS NULL AND NEW.energy IS NULL))
+            AND (NEW.energy IS NULL OR NEW.energy IN ('LOW', 'MID', 'HIGH'))
             AND (NEW.pause_until IS NULL OR (NEW.pause_from IS NOT NULL AND NEW.pause_until >= NEW.pause_from))
             AND (NEW.duration_min IS NULL OR NEW.duration_min > 0)
             AND (NEW.kind = 'ACTIVITY' OR (NEW.icon IS NULL AND NEW.color IS NULL))
@@ -202,6 +205,9 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
     /** A block is a stretch of one day (Tendril's planner); its weekday times are checked where they are read. */
     private val blockRules = "COALESCE(NEW.start_minute >= 0 AND NEW.end_minute > NEW.start_minute AND NEW.end_minute <= 1440 AND NEW.position >= 0, 0)"
 
+    /** SPEC:R221: an if opens with a known connective and has words of its own. */
+    private val ifRules = "COALESCE(NEW.connective IN ('IF', 'AFTER', 'BEFORE', 'WHEN', 'DURING') AND length(trim(NEW.premise)) > 0, 0)"
+
     /** ADR 11: each scope names what it covers, a date-time or a date, and nothing else. */
     private val editRules = """
         COALESCE(
@@ -227,6 +233,7 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
         TRACKER_READING to readingRules,
         GOAL to goalRules,
         HABIT_BLOCK to blockRules,
+        HABIT_IF to ifRules,
         TIME_SPAN to spanRules,
         TIME_AMOUNT to amountRules,
         CHECK_IN to checkInRules,

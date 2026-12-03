@@ -11,6 +11,9 @@ import androidx.sqlite.SQLiteConnection
 import com.hazia.factotum.data.item.COMPLETION
 import com.hazia.factotum.data.item.HABIT_BLOCK
 import com.hazia.factotum.data.item.HabitBlockEntity
+import com.hazia.factotum.data.item.HABIT_IF
+import com.hazia.factotum.data.item.HabitIfEntity
+import com.hazia.factotum.data.item.habitIfTable
 import com.hazia.factotum.data.item.habitBlockTable
 import com.hazia.factotum.data.item.seedBlocks
 import com.hazia.factotum.data.item.CompletionEntity
@@ -157,7 +160,7 @@ import com.hazia.factotum.data.sync.LostEntity
         PurgeEntity::class, ClockEntity::class,
         BaseEntity::class, AskEntity::class, ReadEntity::class, OutboxEntity::class, KnownTablesEntity::class,
         WaitingEntity::class, ItemEntity::class, CompletionEntity::class, ReminderEntity::class, OccurrenceEditEntity::class,
-        TrackerEntity::class, TrackerChoiceEntity::class, TrackerReadingEntity::class, GoalEntity::class, HabitBlockEntity::class,
+        TrackerEntity::class, TrackerChoiceEntity::class, TrackerReadingEntity::class, GoalEntity::class, HabitBlockEntity::class, HabitIfEntity::class,
         TimeSpanEntity::class, LabelEntity::class, SettingEntity::class, DeviceSettingEntity::class,
         SearchTextEntity::class, SearchKeyEntity::class, CheckInEntity::class,
         PageEntity::class, BlockEntity::class, PageLabelEntity::class, PageNoticeEntity::class, PageRevisionEntity::class, LostEntity::class,
@@ -177,7 +180,7 @@ import com.hazia.factotum.data.sync.LostEntity
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24, spec = DropArchived::class),
         AutoMigration(from = 24, to = 25, spec = DropLabelScope::class), AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27), AutoMigration(from = 27, to = 28), AutoMigration(from = 28, to = 29),
-        AutoMigration(from = 29, to = 30),
+        AutoMigration(from = 29, to = 30), AutoMigration(from = 30, to = 31),
     ],
 )
 @ConstructedBy(FactotumDatabaseConstructor::class)
@@ -202,7 +205,7 @@ abstract class FactotumDatabase : RoomDatabase() {
 }
 
 /** The synced tables, by the name their folder records carry; [SchemaTriggers] queues writes to each for export. */
-internal val SYNCED_TABLES = listOf(SETTING, LABEL, TRACKER, TRACKER_CHOICE, HABIT_BLOCK, ITEM, TIME_SPAN, TIME_AMOUNT, COMPLETION, REMINDER, OCCURRENCE_EDIT, TRACKER_READING, GOAL, CHECK_IN, PAGE, PAGE_DATABASE, PROPERTY, PROPERTY_OPTION, PAGE_VIEW, PAGE_CANVAS, CANVAS_NODE, CANVAS_EDGE, BLOCK, PAGE_LABEL, PAGE_NOTICE, PROPERTY_VALUE, VALUE_PICK, PAGE_RELATION, RELATION_LINK, CHECKLIST, CHECKLIST_ITEM, SAVED_CHART, CHART_SOURCE, SENSORY_LOG, MASKING_ENTRY, REGULATION_EVENT)
+internal val SYNCED_TABLES = listOf(SETTING, LABEL, TRACKER, TRACKER_CHOICE, HABIT_BLOCK, HABIT_IF, ITEM, TIME_SPAN, TIME_AMOUNT, COMPLETION, REMINDER, OCCURRENCE_EDIT, TRACKER_READING, GOAL, CHECK_IN, PAGE, PAGE_DATABASE, PROPERTY, PROPERTY_OPTION, PAGE_VIEW, PAGE_CANVAS, CANVAS_NODE, CANVAS_EDGE, BLOCK, PAGE_LABEL, PAGE_NOTICE, PROPERTY_VALUE, VALUE_PICK, PAGE_RELATION, RELATION_LINK, CHECKLIST, CHECKLIST_ITEM, SAVED_CHART, CHART_SOURCE, SENSORY_LOG, MASKING_ENTRY, REGULATION_EVENT)
 
 /** In [SYNCED_TABLES]' order, parents before children, which is the order a snapshot is written in. */
 internal fun FactotumDatabase.syncedTables(): Map<String, RowTable> {
@@ -213,7 +216,7 @@ internal fun FactotumDatabase.syncedTables(): Map<String, RowTable> {
     val canvases = canvasDao()
     val links = linkDao()
     return mapOf(
-        SETTING to settingTable(settingDao()), LABEL to labelTable(labelDao()), TRACKER to trackerTable(trackers), TRACKER_CHOICE to choiceTable(trackers), HABIT_BLOCK to habitBlockTable(items), ITEM to itemTable(items),
+        SETTING to settingTable(settingDao()), LABEL to labelTable(labelDao()), TRACKER to trackerTable(trackers), TRACKER_CHOICE to choiceTable(trackers), HABIT_BLOCK to habitBlockTable(items), HABIT_IF to habitIfTable(items), ITEM to itemTable(items),
         TIME_SPAN to timeSpanTable(timeDao()), TIME_AMOUNT to timeAmountTable(timeDao()),
         COMPLETION to completionTable(items), REMINDER to reminderTable(reminderDao()), OCCURRENCE_EDIT to occurrenceEditTable(items),
         TRACKER_READING to readingTable(trackers), GOAL to goalTable(trackers), CHECK_IN to checkInTable(checkInDao()),
@@ -257,4 +260,4 @@ expect object FactotumDatabaseConstructor : RoomDatabaseConstructor<FactotumData
 const val DATABASE_NAME = "factotum.db"
 
 /** The schema's version; a file below it is upgraded by Room's migrations on open. */
-internal const val SCHEMA_VERSION = 30
+internal const val SCHEMA_VERSION = 31

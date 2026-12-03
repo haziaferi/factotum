@@ -1,5 +1,6 @@
 package com.hazia.factotum.data.item
 
+import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.image.BlobName
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
@@ -69,7 +70,8 @@ internal fun ItemEntity.toRow() = Row(ITEM, id, mapOf(
         "picture" to picture, "picture_width" to pictureWidth, "picture_height" to pictureHeight,
         "picture_keep" to pictureKeep, "picture_day" to pictureDay,
     ))
-}))
+}, ifHlc?.let { IF to Group(Stamp(it, requireNotNull(ifDevice)), mapOf("if_id" to ifId)) },
+    energyHlc?.let { ENERGY to Group(Stamp(it, requireNotNull(energyDevice)), mapOf("energy" to energy)) }))
 
 /** Throws when [this] lacks an item's groups, holds a value of the wrong type, or a recurrence this version cannot read. */
 internal fun Row.toItemEntity(): ItemEntity {
@@ -90,6 +92,11 @@ internal fun Row.toItemEntity(): ItemEntity {
         }
         LocalDate.parse(requireNotNull(pictureDay) { "an item picture has its day" })
     }
+    // A habit given no if or no energy yet has no such group (SPEC:R221, R222), as a line from before them.
+    val ifGroup = groups[IF]
+    val energyGroup = groups[ENERGY]
+    val energy = energyGroup?.values?.get("energy") as String?
+    require(energy == null || Energy.entries.any { it.name == energy }) { "not an energy level: $energy" }
     return ItemEntity(
         id = id,
         kind = d.values["kind"] as String,
@@ -131,6 +138,12 @@ internal fun Row.toItemEntity(): ItemEntity {
         pictureDay = pictureDay,
         pictureHlc = p?.stamp?.hlc,
         pictureDevice = p?.stamp?.device,
+        ifId = ifGroup?.values?.get("if_id") as String?,
+        ifHlc = ifGroup?.stamp?.hlc,
+        ifDevice = ifGroup?.stamp?.device,
+        energy = energy,
+        energyHlc = energyGroup?.stamp?.hlc,
+        energyDevice = energyGroup?.stamp?.device,
     ).also { it.recurrence() }
 }
 

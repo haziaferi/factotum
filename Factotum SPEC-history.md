@@ -475,3 +475,8 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-02 · R27 · changed · the registry keeps a row's latest purge, raised by a later one, so an edit between two purges never brings the row back · builder
 - 2026-12-02 · R219 · changed · evidence: an old backup's earlier purge leaves a later one here (R27) · builder
 - 2026-12-02 · R27 · changed · wording confirmed by the owner · owner
+- 2026-12-03 · R221 · added · a habit's if, shared when chosen; a routine's days and times copied to each step (owner's rulings); built, Schema 31 · builder
+- 2026-12-03 · R222 · added · a habit's energy level, Mid unless set (owner's rulings; wording the builder's); built, Schema 31 · builder
+- 2026-12-03 · R223 · added · the energy filter, one setting for the person, High again each personal day (owner's rulings; wording the builder's) · builder
+- 2026-12-03 · R224 · added · a habit's several "at" times, a RULE_SET of one rule per time (owner's rulings; wording the builder's) · builder
+- 2026-12-03 · R120 · changed · adds `habit_energy_filter` (R223) · builder
