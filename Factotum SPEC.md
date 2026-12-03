@@ -1728,7 +1728,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Holding the days and times on the if, read through it by every reader of a schedule: the owner chose the copy (2026-12-03). Matching ifs by their words: ifs are shared only when chosen from the list (owner, 2026-10-13).
 
-**Since:** 2026-12-03 · owner · rulings of 2026-10-13 and 2026-12-03, wording the builder's
+**Since:** 2026-12-03 · owner · rulings of 2026-10-13 and 2026-12-03, wording the builder's, confirmed by the owner 2026-12-03
 
 ### O-R222 · A habit's energy
 
@@ -1740,7 +1740,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `HabitShapeTest.aHabitsDefaultEnergyIsMid` passes; `HabitIfTest.aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf` reads a habit made without a level, and one with no energy group, as Mid, and refuses an energy or an if on a task; `ifsAndEnergyReachAPeerAndAnOlderLineLeavesThem` keeps a peer's Low through a later line written without energy.
 
-**Since:** 2026-12-03 · owner · rulings of 2026-10-13 and 2026-12-03, wording the builder's
+**Since:** 2026-12-03 · owner · rulings of 2026-10-13 and 2026-12-03, wording the builder's, confirmed by the owner 2026-12-03
 
 ### O-R223 · The energy filter
 
@@ -1762,7 +1762,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Resetting the setting with a write when the day starts: every device would write it, and a device asleep at that hour would show yesterday's level.
 
-**Since:** 2026-12-03 · owner · rulings of 2026-10-13, wording the builder's
+**Since:** 2026-12-03 · owner · rulings of 2026-10-13, wording the builder's, confirmed by the owner 2026-12-03
 
 ### O-R224 · A habit's several "at" times
 
@@ -1774,7 +1774,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `HabitShapeTest.aHabitsDaysAndTimesWriteTheScheduleAndReadBack` and `aRuleThatIsNotDaysAndTimesReadsAsNone` pass; `HabitIfTest.aHabitWithSeveralTimesHasAnOccurrenceAtEachLoggedOnItsOwn` gives a habit at 08:00 and 20:00 two occurrences a day, and a Log naming the first leaves the second.
 
-**Since:** 2026-12-03 · owner · rulings of 2026-10-13, wording the builder's
+**Since:** 2026-12-03 · owner · rulings of 2026-10-13, wording the builder's, confirmed by the owner 2026-12-03
 
 ## 10. Time
 
