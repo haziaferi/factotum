@@ -47,7 +47,8 @@ class KeystoreSecretStore(private val dir: File, private val seal: SecretSeal = 
 
     /**
      * Setting keys are lower-case words joined by `_` (SPEC:R120), so no key walks out of [dir]. Only
-     * SECRET keys reach this store; a DEVICE_STATE key such as `force_stop_sentinel` never does.
+     * SECRET keys reach this store; a DEVICE_STATE key such as `force_stop_sentinel`, or a PERSONAL one such as
+     * `habit_energy_filter`, never does.
      */
     private fun file(key: String) = File(dir, key.also { require(KEY.matches(it)) { "not a setting key: $it" } })
 

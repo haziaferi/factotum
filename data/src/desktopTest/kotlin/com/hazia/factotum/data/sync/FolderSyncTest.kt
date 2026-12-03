@@ -622,6 +622,7 @@ class FolderSyncTest {
             val calm = a.trackers.addChoice(mood, "calm")
             a.trackers.log(mood, noon, choiceId = calm)
             a.habits.addBlock(480, 540, "Morning")
+            a.habits.create("Make the bed", MONDAY, takes = com.hazia.factotum.data.item.IfChoice.New(com.hazia.factotum.core.habit.Connective.AFTER, "waking"))
             val walk = a.items.createTask("walk", MONDAY, LocalTime(9, 0), recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY"))))
             a.items.resolve(walk, LocalDateTime(MONDAY, LocalTime(9, 0)), Outcome.DONE)
             a.reminders.add(walk, -5)

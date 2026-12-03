@@ -1,5 +1,7 @@
 package com.hazia.factotum.data.settings
 
+import com.hazia.factotum.core.habit.Energy
+import com.hazia.factotum.core.habit.EnergyFilter
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
 import com.hazia.factotum.core.checkin.MixedMode
@@ -305,6 +307,7 @@ class SettingsCasesTest {
             assertEquals(key to scope, setting.key to setting.scope, key)
             assertEquals(default, runBlocking { a.settings.get(setting) }, key)
         }
+        val low = EnergyFilter.set(Energy.LOW, LocalDate(2026, 12, 3))
         declared(Settings.DAY_START, "day_start", SettingScope.PERSONAL, LocalTime(0, 0))
         declared(Settings.LONG_RUN, "long_run_hours", SettingScope.PERSONAL, 12.hours)
         declared(Settings.SHOW_REMINDERS_ON_DAY, "show_reminders_on_day", SettingScope.DEVICE_PREF, false)
@@ -326,6 +329,7 @@ class SettingsCasesTest {
         declared(Settings.BACKUP_FOLDER, "backup_folder", SettingScope.DEVICE_STATE, "")
         declared(Settings.BACKUP_PASSPHRASE, "backup_passphrase", SettingScope.SECRET, "")
         declared(Settings.FORCE_STOP_SENTINEL, "force_stop_sentinel", SettingScope.DEVICE_STATE, "")
+        declared(Settings.HABIT_ENERGY_FILTER, "habit_energy_filter", SettingScope.PERSONAL, EnergyFilter.NONE)
 
         runBlocking {
             a.settings.set(Settings.DAY_START, LocalTime(5, 0))
@@ -334,15 +338,17 @@ class SettingsCasesTest {
             a.settings.set(Settings.SLEEP_TRACKER, "sleep")
             a.settings.set(Settings.BURNOUT_THRESHOLD, 0.7)
             a.settings.set(Settings.CRISIS_CONTACTS, "Ada 555-0100")
+            a.settings.set(Settings.HABIT_ENERGY_FILTER, low)
         }
         settle(listOf(a, b))
 
         assertEquals(
-            listOf(LocalTime(5, 0), OnboardingAnswer.LESS, MixedMode.AUTO, "sleep", 0.7, "Ada 555-0100"),
+            listOf(LocalTime(5, 0), OnboardingAnswer.LESS, MixedMode.AUTO, "sleep", 0.7, "Ada 555-0100", low),
             runBlocking {
                 listOf(
                     b.settings.get(Settings.DAY_START), b.settings.get(Settings.ONBOARDING_ANSWER), b.settings.get(Settings.MIXED_MODE),
                     b.settings.get(Settings.SLEEP_TRACKER), b.settings.get(Settings.BURNOUT_THRESHOLD), b.settings.get(Settings.CRISIS_CONTACTS),
+                    b.settings.get(Settings.HABIT_ENERGY_FILTER),
                 )
             },
         )

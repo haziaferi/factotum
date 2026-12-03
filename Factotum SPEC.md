@@ -119,6 +119,10 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R94 | Timed and whole-day occurrences | 9. Habits and trackers |
 | D-R95 | An occurrence's block and order | 9. Habits and trackers |
 | D-R96 | Reminders on an "n a day" habit | 9. Habits and trackers |
+| O-R221 | A habit's if, and routines | 9. Habits and trackers |
+| O-R222 | A habit's energy | 9. Habits and trackers |
+| O-R223 | The energy filter | 9. Habits and trackers |
+| O-R224 | A habit's several "at" times | 9. Habits and trackers |
 | D-R97 | Activities | 10. Time |
 | D-R98 | One span table, several timers | 10. Time |
 | D-R99 | Span field groups | 10. Time |
@@ -1697,6 +1701,81 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Since:** 2026-10-02 · owner · migrated
 
+### O-R221 · A habit's if, and routines
+
+**Rule:** A habit's if is a row of the synced `habit_if` table, one group holding a connective (IF, AFTER, BEFORE, WHEN or DURING), a premise in the person's words and an optional name; a habit names it in `if_id`, a group of its own (`if`) that merges silently, without a foreign key, as it names its block (R89). Two habits share an if only when one takes it from the ifs offered, and an if that two or more live habits name is a routine: its name shows above its if, and its habits are its steps in their manual order (`sort_order`, R95). A routine's days and times are each step's own copy, taken from the first step by a habit that joins and written to every live step in one write when they change; an if no live habit names is not offered, and is kept, so a habit restored from the Trash finds it again, until the last habit naming it is deleted forever, which deletes the if forever too.
+
+**Why:** The owner's model (2026-10-13): the if is the one entity, a routine is an if with two or more habits, and a routine carries the if and the time, its steps inheriting them. Copying the days and times keeps every schedule on its item, read by the one recurrence engine (R69) for reminders, Today, pause and Logs; the if's words are one row, so renaming a routine renames it for every step.
+
+**Values:**
+
+| Case | What happens |
+|---|---|
+| a new habit with words of its own | a new if, made in the habit's write |
+| a habit taking an offered if | `if_id` set; with live steps there, the first step's days and times, and a place after the last step |
+| an if's connective, premise or name changed | changed for every habit naming it |
+| a routine's days or times changed, on the Habits screen or as an item's repeat or set time | every live step's days and times, in one write |
+| a step restored from the Trash, alone or with its tracker | the days and times its live steps have at the restore |
+| the last habit naming an if deleted forever, alone or with its tracker | the if deleted forever in the same write, its purge travelling (R27) |
+| a habit leaving its if, for another or none | it keeps its days and times |
+| steps whose days or times differ after a sync | the routine reads its first step's, and its next change writes every step alike |
+| two devices change a routine's time while apart | each step's schedule asks, as any schedule clash (R23) |
+| a habit naming an if this device lacks | read as having no if until the if arrives |
+
+**Evidence:** Owner, 2026-10-13 (`decisions/19-screens-t3.md`, ifs and routines one entity; ifs shared only when chosen) and 2026-12-03 (the days and times copied to each step). Built 2026-12-03 (Schema 31): `habit_if` (`HabitIf.kt`), the item's `if` group, `HabitRepository.create(takes =)`, `setIf`, `rewordIf`, `nameIf`, `setTimes` and `ifs`; `ItemRepository.setRecurrence` and `reschedule` write every step, `ItemRepository.restore` and `TrackerRepository.restore` give a step its routine's days and times, and their `purge` takes the ifs only the purged habits name (`ifsLeftBy`); a trigger refuses an if on another kind, an unknown connective and a premise of no words. Mutants of slice `habits6` (`tools/mutants.py`) are killed: `a step keeps its own times`, `a routine's change writes one step`, `a step taking an if goes first`, `an item's if never read`, `an if with no words`, `a step changed as an item changes alone`, `a step restored keeps its old times`, `a step restored with its tracker keeps its old times`, `an if outlives its last habit`, `an if outlives its last habit's tracker`, `a habit in the Trash keeps no if`. Not checked: the Habits screen and the New habit sheet, which are track B's.
+
+**Acceptance:** `HabitIfTest.anIfIsSharedOnlyWhenTakenFromTheList` makes two ifs from the same words and a routine from one taken from the list, its new step last; `aRoutinesDaysAndTimesAreEveryStepsOwn` gives a step taking an if its first step's days and times, writes every step when one step's change, and leaves a habit that left its if with its own; `aStepsTimesChangedAsAnItemsAreEveryStepsToo` changes a step's repeat and set time as an item's and finds them on every step, a lone habit's left alone; `aStepRestoredTakesItsRoutinesTimesNow` restores one step alone and one with its tracker after the routine's times changed, and both have the new ones; `anIfGoesForeverWithTheLastHabitNamingIt` keeps an if while a habit in the Trash names it, deletes it forever with the last such habit and with a tracker's, and finds it gone on a peer; `anIfNoLiveHabitNamesIsKeptForAHabitRestored` hides an if whose habit is in the Trash and finds it again on restore; `anIfsWordsAndNameChangeForEveryStep` rewords and names a routine once for its steps; `ifsAndEnergyReachAPeerAndAnOlderLineLeavesThem` carries a routine to a peer and keeps it through a later line written without ifs.
+
+**Not:** Holding the days and times on the if, read through it by every reader of a schedule: the owner chose the copy (2026-12-03). Matching ifs by their words: ifs are shared only when chosen from the list (owner, 2026-10-13).
+
+**Since:** 2026-12-03 · owner · rulings of 2026-10-13 and 2026-12-03, wording the builder's, confirmed by the owner 2026-12-03
+
+### O-R222 · A habit's energy
+
+**Rule:** A habit has an energy level, LOW, MID or HIGH, in `energy`, a group of its own (`energy`) that merges silently, on a HABIT only. A habit made without one is MID, and a habit from before energy existed reads as MID.
+
+**Why:** The owner (2026-10-13): a habit is made with an energy level, so the energy filter (R223) shows only the habits a person can take on at that moment. MID is the owner's default (2026-12-03).
+
+**Evidence:** Owner, 2026-10-13 and 2026-12-03 (Mid). Built 2026-12-03 (Schema 31): the item's `energy` group, `HabitRepository.create(energy =)`, `setEnergy` and `energyOf`; a trigger refuses an energy on another kind or one not LOW, MID or HIGH, and a line naming another level does not fit the table (R41). Mutants of slice `habits6` are killed: `a habit's default energy High`, `an item's energy never read`, `energy and an if on any kind`.
+
+**Acceptance:** `HabitShapeTest.aHabitsDefaultEnergyIsMid` passes; `HabitIfTest.aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf` reads a habit made without a level, and one with no energy group, as Mid, and refuses an energy or an if on a task; `ifsAndEnergyReachAPeerAndAnOlderLineLeavesThem` keeps a peer's Low through a later line written without energy.
+
+**Since:** 2026-12-03 · owner · rulings of 2026-10-13 and 2026-12-03, wording the builder's, confirmed by the owner 2026-12-03
+
+### O-R223 · The energy filter
+
+**Rule:** The energy filter is the PERSONAL setting `habit_energy_filter` (R120), filtering habits on Habits and Today and nothing else. It is High when the personal day starts (R94): a level is kept with the personal day it was set on and reads as High on any other day, so no device writes anything when a day starts and every device reads the same. A routine whose steps the filter hides stays, counting the steps it shows of its live steps ("2 of 3 steps").
+
+**Why:** The owner (2026-10-13): "Default filter is High (High + Medium + Low). Medium only includes Low. Low is standalone", reset when the day starts, one setting for the person on every device.
+
+**Values:**
+
+| Filter | Shows habits of energy |
+|---|---|
+| HIGH (the default) | LOW, MID, HIGH |
+| MID | LOW, MID |
+| LOW | LOW |
+
+**Evidence:** Owner, 2026-10-13 (`decisions/19-screens-t3.md`, T3a.1 approved). Built 2026-12-03: `Settings.HABIT_ENERGY_FILTER` holds an `EnergyFilter`, its level and the personal day, as `MID@2026-12-03`; `EnergyFilter.on` reads High on any other day; `HabitIf.shown` gives a routine's steps under a level. Mutants of slice `habits6` are killed: `the filter shows above its level`, `the filter held on every day`. Not checked: the chips on Habits and Today, track B's.
+
+**Acceptance:** `HabitShapeTest.theEnergyFilterIsCumulativeFromLow`, `theEnergyFilterIsHighOnAnyDayButTheOneItWasSetOn` and `theEnergyFilterReadsBackAndRefusesWhatNoVersionWrote` pass; `HabitIfTest.theEnergyFilterFollowsThePersonAndIsHighTheNextDay` carries Low to a peer for that day only, High the next, and shows a routine's 1, 2 and 3 steps under Low, Mid and High.
+
+**Not:** Resetting the setting with a write when the day starts: every device would write it, and a device asleep at that hour would show yesterday's level.
+
+**Since:** 2026-12-03 · owner · rulings of 2026-10-13, wording the builder's, confirmed by the owner 2026-12-03
+
+### O-R224 · A habit's several "at" times
+
+**Rule:** A habit's days are every day or chosen weekdays, and it has no set time, one "at" time, or several. One time is the item's set time; several are a RULE_SET (R65) of one rule per time on the same days, each time an occurrence of its own, Logged on its own (R88). `HabitTimes` reads a habit's days and times from its schedule and writes them back; a rule it cannot read as days and times (a PLANNED or ROLLING habit, a cron rule) reads as none, and is changed only when the person gives the habit days and times.
+
+**Why:** The owner (2026-10-13): a habit with several times is "same habit, shown twice (or more) in screens where time constraints matter", and a habit repeats daily or on chosen weekdays. A RULE_SET is what several set times a day already are (R65), so no new column is needed.
+
+**Evidence:** Owner, 2026-10-13 (`decisions/19-screens-t3.md`). Built 2026-12-03: `HabitTimes` in `com.hazia.factotum.core.habit` writes and reads a habit's days and times, and `HabitRepository.timesOf` reads them; the expander (R67) and the Logs (R88) were not changed. Mutants of slice `habits6` are killed: `two times written as one`, `a daily rule on weekdays read as every day`.
+
+**Acceptance:** `HabitShapeTest.aHabitsDaysAndTimesWriteTheScheduleAndReadBack` and `aRuleThatIsNotDaysAndTimesReadsAsNone` pass; `HabitIfTest.aHabitWithSeveralTimesHasAnOccurrenceAtEachLoggedOnItsOwn` gives a habit at 08:00 and 20:00 two occurrences a day, and a Log naming the first leaves the second.
+
+**Since:** 2026-12-03 · owner · rulings of 2026-10-13, wording the builder's, confirmed by the owner 2026-12-03
+
 ## 10. Time
 
 ### D-R97 · Activities
@@ -2025,6 +2104,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | this device's backup folder | `backup_folder` | DEVICE_STATE | none | R215 |
 | the passphrase this device's backups are sealed with | `backup_passphrase` | SECRET | none | R218 |
 | the device that set the force-stop sentinel | `force_stop_sentinel` | DEVICE_STATE | none | R206 |
+| the habits' energy filter, with the personal day it was set on | `habit_energy_filter` | PERSONAL | High | R223 |
 
 **Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the last seven rows as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29; R206's value `force_stop_sentinel`, which R206 names, declared 2026-12-01 (`SettingsCasesTest` reads its scope and default). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`).
 
@@ -2032,7 +2112,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Crisis contacts kept per device, out of the folder: the owner chose to have them on every device (2026-11-24); the folder reaches only the person's own devices (R20).
 
-**Since:** 2026-12-01 · owner · agreed rewording
+**Since:** 2026-12-03 · builder · a key added (R223)
 
 ### D-R121 · Where each scope lives
 
@@ -3146,6 +3226,10 @@ Not checked: a phone, and Android 11.
 - R94 · Timed and whole-day occurrences: `PlannerCasesTest.aWholeDayOccurrenceIsPausedOnItsOwnDateWhenTheDayStartsLater` and `aTimedOccurrenceBeforeTheDayStartBelongsToTheDayBefore` (a pause and its reminder read an occurrence before the day start as the day before's) pass.
 - R95 · An occurrence's block and order: `OccurrenceEditSyncTest.anOccurrencesBlockMovedOnTwoDevicesMergesWithoutAQuestion` moves an occurrence's block on one device while the other retimes it, and moves another's block on both, with no question and one result on both devices; `PlannerTest.habitsInABlockFollowTheirManualOrderThenTheirId` passes.
 - R96 · Reminders on an "n a day" habit: `PlannerCasesTest` fires each occurrence at its block's start and an unblocked one at the anchor.
+- R221 · A habit's if, and routines: `HabitIfTest.anIfIsSharedOnlyWhenTakenFromTheList` makes two ifs from the same words and a routine from one taken from the list, its new step last; `aRoutinesDaysAndTimesAreEveryStepsOwn` gives a step taking an if its first step's days and times, writes every step when one step's change, and leaves a habit that left its if with its own; `aStepsTimesChangedAsAnItemsAreEveryStepsToo` changes a step's repeat and set time as an item's and finds them on every step, a lone habit's left alone; `aStepRestoredTakesItsRoutinesTimesNow` restores one step alone and one with its tracker after the routine's times changed, and both have the new ones; `anIfGoesForeverWithTheLastHabitNamingIt` keeps an if while a habit in the Trash names it, deletes it forever with the last such habit and with a tracker's, and finds it gone on a peer; `anIfNoLiveHabitNamesIsKeptForAHabitRestored` hides an if whose habit is in the Trash and finds it again on restore; `anIfsWordsAndNameChangeForEveryStep` rewords and names a routine once for its steps; `ifsAndEnergyReachAPeerAndAnOlderLineLeavesThem` carries a routine to a peer and keeps it through a later line written without ifs.
+- R222 · A habit's energy: `HabitShapeTest.aHabitsDefaultEnergyIsMid` passes; `HabitIfTest.aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf` reads a habit made without a level, and one with no energy group, as Mid, and refuses an energy or an if on a task; `ifsAndEnergyReachAPeerAndAnOlderLineLeavesThem` keeps a peer's Low through a later line written without energy.
+- R223 · The energy filter: `HabitShapeTest.theEnergyFilterIsCumulativeFromLow`, `theEnergyFilterIsHighOnAnyDayButTheOneItWasSetOn` and `theEnergyFilterReadsBackAndRefusesWhatNoVersionWrote` pass; `HabitIfTest.theEnergyFilterFollowsThePersonAndIsHighTheNextDay` carries Low to a peer for that day only, High the next, and shows a routine's 1, 2 and 3 steps under Low, Mid and High.
+- R224 · A habit's several "at" times: `HabitShapeTest.aHabitsDaysAndTimesWriteTheScheduleAndReadBack` and `aRuleThatIsNotDaysAndTimesReadsAsNone` pass; `HabitIfTest.aHabitWithSeveralTimesHasAnOccurrenceAtEachLoggedOnItsOwn` gives a habit at 08:00 and 20:00 two occurrences a day, and a Log naming the first leaves the second.
 - R97 · Activities: `TimeCasesTest.activitiesKeepTheirOrderAndTheirColumnsStayTheirs` makes and orders activities, `reorderingAnActivityMovesItBetweenItsNewNeighbours` moves one to a fractional key between two others, and `PlannerTest.habitsInABlockFollowTheirManualOrderThenTheirId` orders a block's habits by `sort_order`, then id.
 - R98 · One span table, several timers: The 9 cases of `decisions/cases/07-timelog.jsonl` pass (`TimeCasesTest`), two of them as later rulings changed them: `chronicle-activity-delete-refused` as R104, and `chronicle-activity-and-category-totals` without its category half (R117).
 - R99 · Span field groups: `TimeCasesTest.aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each, the start's limit kept through its edit) pass.

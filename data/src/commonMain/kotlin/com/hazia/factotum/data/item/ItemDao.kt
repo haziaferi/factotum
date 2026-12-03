@@ -87,6 +87,17 @@ internal data class ItemEntity(
     @ColumnInfo(name = "picture_day") val pictureDay: String? = null,
     @ColumnInfo(name = "picture_hlc") val pictureHlc: Long? = null,
     @ColumnInfo(name = "picture_device") val pictureDevice: String? = null,
+    /**
+     * A habit's if (SPEC:R221), in a group of its own that exists once one was first set
+     * ([ifHlc] not null): the `habit_if` row it names, without a foreign key, as [blockId].
+     */
+    @ColumnInfo(name = "if_id") val ifId: String? = null,
+    @ColumnInfo(name = "if_hlc") val ifHlc: Long? = null,
+    @ColumnInfo(name = "if_device") val ifDevice: String? = null,
+    /** A habit's energy level (SPEC:R222), in a group of its own; none reads as MID. */
+    val energy: String? = null,
+    @ColumnInfo(name = "energy_hlc") val energyHlc: Long? = null,
+    @ColumnInfo(name = "energy_device") val energyDevice: String? = null,
 )
 
 /** One resolved occurrence of a recurring task (ADR 02): an append-only log, one group. */
@@ -214,6 +225,22 @@ internal interface ItemDao {
 
     @Query("SELECT * FROM habit_block WHERE deleted_at IS NULL ORDER BY position, id")
     suspend fun liveBlocks(): List<HabitBlockEntity>
+
+    @Query("SELECT * FROM habit_if WHERE id IN (:ids)")
+    suspend fun ifs(ids: List<String>): List<HabitIfEntity>
+
+    @Query("SELECT * FROM habit_if ORDER BY id")
+    suspend fun allIfs(): List<HabitIfEntity>
+
+    /** Every item naming one of the ifs [ifIds], live or in the Trash. */
+    @Query("SELECT * FROM item WHERE if_id IN (:ifIds)")
+    suspend fun naming(ifIds: List<String>): List<ItemEntity>
+
+    @Upsert
+    suspend fun putIfs(rows: List<HabitIfEntity>)
+
+    @Query("DELETE FROM habit_if WHERE id IN (:ids)")
+    suspend fun deleteIfs(ids: List<String>)
 
     /** Live habits whose tracker is live too: a habit on a deleted tracker reads as deleted (ADR 06). */
     @Query(
