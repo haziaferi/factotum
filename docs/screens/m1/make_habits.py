@@ -6,7 +6,7 @@ Run: python docs/screens/m1/make_habits.py
 from pathlib import Path
 
 from make_today import SCHEMES
-from make_t2 import BASE, NAV, HEADER, row
+from make_t2 import BASE, NAV, HEADER, row, label_row
 
 HERE = Path(__file__).parent
 
@@ -41,7 +41,7 @@ CSS = """
 
 def habits_list(mode):
     tick = '<span aria-hidden="true">&#10003; </span>'
-    body = (HEADER.format(h="Habits") + '<main>'
+    body = (HEADER.format(h="Habits") + '<main>' + label_row(mode)
             + f'<div class="chips" role="toolbar" aria-label="Energy"><button class="chip" aria-pressed="true">{tick}High</button><button class="chip">Mid</button><button class="chip">Low</button></div>'
             + '<h2 class="block">Morning</h2>'
             + '<div class="routine"><p class="name">Morning routine</p><p class="cue">After waking</p></div><ul>'

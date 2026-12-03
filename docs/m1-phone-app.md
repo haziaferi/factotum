@@ -46,8 +46,9 @@ For each M1 screen, the T1 to T3 pick is redrawn in Material 3 at 7:1, checked a
 | Habits as Daily basics, the New habit sheet | T3a.1c, T3a.2 |
 | Today, with its goals row and timer strip | the T0 answers in the spec, T3b.4g, T3b.5b |
 | The Hub sheet, with M1's screens only | T1.4 A0 |
-| Toasts, dialogs and empty states | T1.8, T1.9 |
+| Toasts, dialogs, empty states and Trash (Restore, Delete forever, Empty Trash) | T1.8, T1.9 |
 | Settings: sync folder, backup folder, passphrase; Settings › Labels and a label's page | none yet for the folders; T1.7 D for labels |
+| A label's colour picker, guided so colours stay apart for colour-blind vision | T1.7 (the owner's "advanced colour picker", T0's series contest) |
 
 **The tabs M1 does not build (owner, 2026-11-30).** The bar keeps its five tabs. The Hub works: its sheet holds the capture line and M1's own screens (Reminders, Habits, Settings). Calendar, Pages and Check-in show T1.9's empty state, one sentence: "Coming in a later version." Not chosen: hiding them, which would change the bar's shape later; or all four empty, which would leave Reminders and Habits with no way in.
 
@@ -159,9 +160,9 @@ Fixed on the way: the dismiss slider outweighed Snooze (53%); "Done today" sat b
 | The list | time blocks (Morning, Afternoon, Evening); energy chips High · Mid · Low, High on, resetting to High when the personal day starts; habit rows are the approved item rows (time column, Done or Log); a routine shows its name over its if; a lone habit's if is a small line above its title; done habits fold |
 | The New habit sheet | one sentence, "If [something] then [the habit], every day, no set time, energy", its blanks typed in place; the available ifs above it as chips, 16 dp apart between rows; the sentence, its "Next: …" readout, Undo and Redo pinned at the foot, as on the When sheet |
 | Its button | "Add", filled: it creates a habit, where the When sheet's "Done" changes an item that exists |
-| Reordering untimed habits | in Edit, the header's edit glyph (R191), with drag handles; a long press stays the row's action menu (T1) |
+| Reordering untimed habits | in Edit, the header's edit glyph (R191, T1.8 N: ✎ holds the screen's own edits), with drag handles; a long press begins a selection (T1.8 I and S) |
 
-Contradiction resolved: T1 gives a long press to the row's actions, while T3a.2 lets untimed habits be dragged to reorder. Both can't own the long press, so reordering happens in Edit, as Settings › Labels already does (T1.7 D).
+Contradiction resolved: T1.8 gives a long press to selection (2026-10-09, replacing T1's action menu of 2026-10-07), while T3a.2 lets untimed habits be dragged to reorder. Both can't own the long press, so reordering happens in Edit, which T1.8 N already gives the screen's own edits, as Settings › Labels does (T1.7 D). Corrected 2026-11-30: this line first named T1's action menu, which T1.8 had replaced.
 
 Real-use gap: the screen needs data the data layer does not have yet, all owed since 2026-10-13 (`decisions/19-screens-t3.md`):
 - an if shared by habits, chosen from the list, with a routine's optional name;
@@ -169,6 +170,53 @@ Real-use gap: the screen needs data the data layer does not have yet, all owed s
 - a habit's several "at" times, each an occurrence on Today.
 
 The manual order of untimed habits (`sort_order`) and the time blocks (ADR 11's `block`) already exist. The missing three become track A's step 6, as spec rules first (they are the owner's rulings, so `speccheck` asks), then data with full rigour.
+
+**Two filters on Habits: E, owner 2026-11-30.** The label filter row (T1.7, "on any screen") sits under the header in the place and form Today has it, and Habits' energy chips sit in a second row under it. Both rows are 44 dp, 4 dp apart, so no hit areas touch. The Reminders list gets the same label row in the same place.
+
+Scored with app-register-layout's route cost and the layout tools (`make_filters.py`, `measure_filters.py`, `filters-{A..E}.html`), at 412 × 915 and 360 × 740, 100% and 200% text:
+
+| | Placement | Habits in view | Label chips seen | Taps energy / label | Label row as on Today |
+|---|---|---|---|---|---|
+| A | one row, energy, divider, labels | 12 / 9 | 1 of 4 | 1 / 1 after a swipe | no |
+| B | energy row, label row | 12 / 9 | 4 of 4 | 1 / 1 | no, 44 dp lower |
+| C | energy plus a "Labels" chip | 12 / 9 | none | 1 / 2 | no row |
+| D | label row, energy as a menu chip | 12 / 9 | 2 of 4 | 2 / 1 | no, chips 250 dp right |
+| **E** | **label row, then energy row** | **12 / 9** | **4 of 4** | **1 / 1** | **yes** |
+
+The second row costs 44 dp, which loses no habits at these sizes. A and D hid chips at 320 dp with no sign there were more.
+
+Fixed on the way: a long row title ("Lay out tomorrow's clothes") pushed the page past 320 dp at 200% text; row titles now wrap on every screen.
+
+**Today: decision 15's zones in Material 3, capture at the top, owner 2026-11-30.** Mockups `today-top-*.html` (generated by `make_today_m1.py`), measured at 412 × 915 and 360 × 740, 100% and 200% text, light and dark.
+
+| Part | Ruling |
+|---|---|
+| Order, top to bottom | the label filter row; the capture line ("Add anything…", ⋯ beside it); "Still open from earlier · n", folded and neutral; the Agenda; Routines due |
+| Done rows | each zone ends with its own "Done today · n" (decision 15) |
+| Capture | tapping the line opens the approved capture sheet over the keyboard; a long press on the Hub opens it too (R191) |
+| Left out in M1 | running timers, check-in beside the ledger, the journal beside pinned pages, and the goals row (T3b.5b): their modules come later, and each takes its October place when it arrives |
+
+Kept at the top by the owner's choice, against the measures: the line sits at 4.0 bits from the resting thumb (over 3.5 for an action this frequent), and shows one row fewer on a 360 × 740 phone (5 of 7 against 6). Not chosen: docked above the bar (`today-bottom-*.html`), which moved decision 15's zone 1 to the bottom. The earlier `today-m3-*.html`, with the line docked, is superseded for Today's order but still draws the approved header, bar, rows and capture sheet.
+
+**Settings, Settings › Labels and a label's page, approved 2026-11-30** (on the owner's condition of no contradictions and a fit with real use; the check is below). Mockups `settings-m3-*.html`, `labels-list-m3-*.html` and `label-page-m3-*.html` (generated by `make_settings.py`), measured at 320 and 412 dp, 100% and 200% text, light and dark.
+
+| Part | Ruling |
+|---|---|
+| Reached | the header's ⚙, one tap from Today (R191) |
+| First | the other screens behind ⚙: Labels, Trash, About, opened more often than any setting |
+| On every device (R189) | Day starts at (`day_start`, R94) |
+| On this device (R189) | Theme (R188); New reminders (`default_alert_mode`); Sync folder; Backup folder; Backup passphrase; Back up now; Restore from a backup, last |
+| Order | a setting before what depends on it (folder, then passphrase, then a backup); the restore last, as it changes the data |
+| Folders | shown by name ("Phone › Sync › Factotum"), as Android's folder picker gives them, never a raw path |
+| Settings › Labels | T1.7 D's legend: dot, name, what carries it and how many; reordering behind ✎ |
+| A label's page | name, colour, what carries it; Delete, to Trash with Undo (T1.8's vocabulary) |
+
+The check against the spec and real use:
+- **Only M1's settings show.** R189's acceptance asks for every PERSONAL and DEVICE_PREF setting. The others (app lock, Mixed mode, the burnout threshold and the rest) belong to features M1 doesn't build, and appear when those are built; a setting for a missing feature would do nothing. R189's sections are kept as ruled.
+- **Nothing set yet (a new phone).** A folder or passphrase not set reads "Not set" and opens its picker. "Back up now" stays enabled and says what is missing ("Choose a backup folder first"), never a greyed-out row. A restore tries this device's passphrase and asks only if it doesn't open the file (R218).
+- **Theme.** R188's OLED option draws on black; the 7:1 test (track A step 5) also covers that surface.
+- **A label's colour.** A new label takes Tendril's colour for its name (R109), so M1 works without a picker, but changing a colour needs one: the guided picker is added to M1's screens.
+- **The header across screens.** On the Labels screen, ✎ first sat in a different place from Today's. Following R191, every screen's header keeps ⌕ ✎ ⚙ in the same three places, and on Settings and the screens behind it ⚙ marks where you are. Measured across Today, Habits, Settings and Labels, no pinned control moves.
 
 ### To carry back to the October screens
 
