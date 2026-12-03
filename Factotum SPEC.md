@@ -83,6 +83,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R207 | The exact-alarm permission | 6. Reminders |
 | D-R208 | Notification and full-screen permissions | 6. Reminders |
 | D-R220 | A picture on a reminded item | 6. Reminders |
+| O-R225 | The upcoming notification | 6. Reminders |
 | D-R62 | Recurrence kinds | 7. Recurrence |
 | D-R63 | Random forms | 7. Recurrence |
 | D-R64 | Seeded random draws | 7. Recurrence |
@@ -1257,6 +1258,33 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 **Acceptance:** `ItemPictureTest` shows a picture at each firing with Keep, hides it with Until done once an occurrence of its day or later (both by the day start) is resolved after it, brings it back when that is undone, keeps it through a resolution before it or an older occurrence resolved after it, keeps the later of two set at once, keeps it through an older peer's line without it, carries it to a peer, and collects the folder copy 30 days after it is replaced or its item is trashed; `BackupTest.anItemsPictureIsCarriedByABackupAndComesBack` restores it; `ReminderPicturesTest` shows it in both kinds of notification and on the ringing screen. On a phone, a reminder with a picture shows it in its notification and, as an alarm, on the ringing screen.
 
 **Since:** 2026-12-02 · owner · agreed rewording
+
+### O-R225 · The upcoming notification
+
+**Rule:** An hour before each ALARM firing (R56), the Android app posts a quiet notification naming the item and the alarm's time, on a channel of its own with no sound, vibration or heads-up, and takes it away when the alarm rings or its occurrence is done, skipped, Logged (R88) or deleted. A repeating item's carries "Skip for today", which skips the occurrence that firing is for (R71), so the alarm stays quiet on every device; a one-off's carries "Open", which opens the item's page, as a tap on either does. It is posted at that moment only: none for a firing set or synced less than an hour before it, and none late for one missed while the phone was off or the app force-stopped.
+
+**Why:** The owner (T2, 2026-10; batch B9, 2026-12-03): a quiet notice an hour ahead lets a person skip a repeating alarm before it rings, without a Skip on the ringing screen, which a half-asleep tap could hit. A one-off has nothing to skip, and a NOTIFICATION reminder is quiet enough already.
+
+**Values:**
+
+| Case | What happens |
+|---|---|
+| a NOTIFICATION reminder | no upcoming notification |
+| an alarm on a repeating task, event or habit | "Skip for today" |
+| an alarm on a one-off item or a standalone reminder that does not repeat | "Open" |
+| a habit with several times (R224), skipped from the 08:00 one | only the 08:00 occurrence is skipped; the 20:00 one gets its own upcoming notification, as a Log naming one leaves the others (R88) |
+| two alarms on one occurrence, a day before and at its time | one upcoming notification for each firing; a skip from either quiets both |
+| the occurrence skipped, done or Logged elsewhere, or the item rescheduled | the notification goes at this device's next refresh (R60), and one for the new time comes at its hour |
+| a skip undone | the alarm rings again as set; the upcoming notification is not posted again |
+| Windows | none yet: R60 has not ruled its notifications |
+
+**Evidence:** Owner, `decisions/18-screens-t2.md` ("Skip for today from the upcoming notification") and the M1 batch of 2026-12-03 (B9 as recommended, `docs/m1-phone-app.md`, "The upcoming notification"). Not built: track A builds it with the Android reminders, through `Alarms.refresh`, which sets an exact alarm for each upcoming moment beside the firing's own.
+
+**Acceptance:** On Robolectric, `AlarmsTest` posts an upcoming notification an hour before a repeating alarm, on its quiet channel, with "Skip for today"; the skip writes an occurrence skip and the alarm does not ring; a one-off's carries "Open"; a NOTIFICATION reminder, a firing set 30 minutes ahead and a firing missed across a reboot get none; and the notification is taken away when the alarm rings and when its occurrence is Logged on a peer. On a phone, the notification shows in the shade without sound or a heads-up.
+
+**Not:** An upcoming notification for every reminder, or none in M1 (owner, B9). Skip on the ringing screen (T2). Skipping the whole day from it: an item with several times keeps its later ones, as a Log does (R88). Posting it late, after a reboot or a sync: it would promise an hour that is no longer there, and the alarm still rings (R60).
+
+**Since:** 2026-12-03 · owner · ruling B9 of 2026-12-03, wording the builder's
 
 ## 7. Recurrence
 
@@ -3191,6 +3219,7 @@ Not checked: a phone, and Android 11.
 - R207 · The exact-alarm permission: On Android 13 or later, a fresh install sets an alarm through `setAlarmClock` without asking for anything. On Android 12 with exact alarms turned off in Settings, the next start says so, and turning them on again sets the alarms again.
 - R208 · Notification and full-screen permissions: On Android 13 or later, a fresh install asks for notifications when its first reminder is set, and not before; a fresh install that syncs a folder already holding reminders asks at the first open after the import. With notifications, or on Android 14 full-screen alarms, turned off in Settings, the next start says which is off.
 - R220 · A picture on a reminded item: `ItemPictureTest` shows a picture at each firing with Keep, hides it with Until done once an occurrence of its day or later (both by the day start) is resolved after it, brings it back when that is undone, keeps it through a resolution before it or an older occurrence resolved after it, keeps the later of two set at once, keeps it through an older peer's line without it, carries it to a peer, and collects the folder copy 30 days after it is replaced or its item is trashed; `BackupTest.anItemsPictureIsCarriedByABackupAndComesBack` restores it; `ReminderPicturesTest` shows it in both kinds of notification and on the ringing screen. On a phone, a reminder with a picture shows it in its notification and, as an alarm, on the ringing screen.
+- R225 · The upcoming notification: On Robolectric, `AlarmsTest` posts an upcoming notification an hour before a repeating alarm, on its quiet channel, with "Skip for today"; the skip writes an occurrence skip and the alarm does not ring; a one-off's carries "Open"; a NOTIFICATION reminder, a firing set 30 minutes ahead and a firing missed across a reboot get none; and the notification is taken away when the alarm rings and when its occurrence is Logged on a peer. On a phone, the notification shows in the shade without sound or a heads-up.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
 - R63 · Random forms: `RandomKindsTest` and `WhenKindsTest` pass.
 - R64 · Seeded random draws: `RecurrenceCasesTest` compares the draws with the spike's own SplitMix64 in Python and in its Java, and checks the random kinds' properties.
