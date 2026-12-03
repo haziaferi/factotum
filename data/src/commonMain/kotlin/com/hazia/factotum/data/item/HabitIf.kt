@@ -57,6 +57,26 @@ internal val STEP_ORDER: Comparator<ItemEntity> = compareBy({ it.sortOrder ?: 0.
 /** The schedule values that are a habit's days and times (SPEC:R224), which a routine's steps share: the set time and the rule. */
 internal val TIMES: List<String> = listOf("start_time") + recurrenceValues(null).keys
 
+/** [this] item row's days and times (SPEC:R224), the values a routine's steps share. */
+internal fun Row.times(): Map<String, Any?> = groups.getValue(SCHEDULE).values.let { v -> TIMES.associateWith { v[it] } }
+
+/** The other live steps of [habit]'s routine in their order, when it is a habit naming an if (SPEC:R221). */
+internal suspend fun ItemDao.stepsAlongside(habit: ItemEntity): List<String> =
+    habit.ifId?.takeIf { habit.kind == ItemKind.HABIT.name }
+        ?.let { id -> liveHabits().filter { it.ifId == id && it.id != habit.id }.sortedWith(STEP_ORDER).map { it.id } }.orEmpty()
+
+/**
+ * The ifs that only [habits] name, live or in the Trash: deleting those habits forever deletes these
+ * ifs with them (SPEC:R221), so the words leave every device as the habits do.
+ */
+internal suspend fun ItemDao.ifsLeftBy(habits: List<ItemEntity>): List<String> {
+    val ids = habits.mapNotNull { it.ifId }.distinct()
+    if (ids.isEmpty()) return emptyList()
+    val going = habits.map { it.id }.toSet()
+    val kept = naming(ids).filter { it.id !in going }.mapNotNull { it.ifId }.toSet()
+    return ids.filter { it !in kept }
+}
+
 internal fun habitIfTable(dao: ItemDao) =
     EntityTable(dao::ifs, dao::allIfs, dao::putIfs, dao::deleteIfs, HabitIfEntity::toRow, Row::toIfEntity) { emptyList() }
 

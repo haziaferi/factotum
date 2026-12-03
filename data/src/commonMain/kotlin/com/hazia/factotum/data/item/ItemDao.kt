@@ -232,6 +232,10 @@ internal interface ItemDao {
     @Query("SELECT * FROM habit_if ORDER BY id")
     suspend fun allIfs(): List<HabitIfEntity>
 
+    /** Every item naming one of the ifs [ifIds], live or in the Trash. */
+    @Query("SELECT * FROM item WHERE if_id IN (:ifIds)")
+    suspend fun naming(ifIds: List<String>): List<ItemEntity>
+
     @Upsert
     suspend fun putIfs(rows: List<HabitIfEntity>)
 

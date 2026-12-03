@@ -92,6 +92,7 @@ BACKUPS = "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt"
 NOTIFIER = "android/src/main/kotlin/com/hazia/factotum/alarm/Notifier.kt"
 REMPICS = "android/src/main/kotlin/com/hazia/factotum/alarm/ReminderPictures.kt"
 SHAPE = "core/src/commonMain/kotlin/com/hazia/factotum/core/habit/HabitShape.kt"
+HABITIF = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/HabitIf.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
 SLICES = {
@@ -1477,7 +1478,7 @@ SLICES = {
          ":core:desktopTest", {"aRuleThatIsNotDaysAndTimesReadsAsNone"}),
         ("a step keeps its own times", HABITS, "            row = row.edit(SCHEDULE, s, TIMES.associateWith { theirs[it] })\n", "",
          ":data:desktopTest", {"aRoutinesDaysAndTimesAreEveryStepsOwn"}),
-        ("a routine's change writes one step", HABITS, "mapOf(ITEM to listOf(habitId) + stepsAlongside(liveHabit(habitId)))", "mapOf(ITEM to listOf(habitId).also { liveHabit(habitId) })",
+        ("a routine's change writes one step", HABITS, "mapOf(ITEM to listOf(habitId) + items.stepsAlongside(liveHabit(habitId)))", "mapOf(ITEM to listOf(habitId).also { liveHabit(habitId) })",
          ":data:desktopTest", {"aRoutinesDaysAndTimesAreEveryStepsOwn"}),
         ("a step taking an if goes first", HABITS, '"sort_order" to last + 1', '"sort_order" to -1.0',
          ":data:desktopTest", {"anIfIsSharedOnlyWhenTakenFromTheList"}),
@@ -1489,6 +1490,18 @@ SLICES = {
          ":data:desktopTest", {"aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf"}),
         ("an if with no words", TRIGGERS, " AND length(trim(NEW.premise)) > 0", "",
          ":data:desktopTest", {"aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf"}),
+        ("a step changed as an item changes alone", ITEMREPO, "        for (step in steps) store.put(requireNotNull(store.row(step)).edit(SCHEDULE, s, times))\n", "",
+         ":data:desktopTest", {"aStepsTimesChangedAsAnItemsAreEveryStepsToo"}),
+        ("a step restored keeps its old times", ITEMREPO, 'mapOf("deleted_at" to null) + if (it == id) times else emptyMap()', 'mapOf("deleted_at" to null)',
+         ":data:desktopTest", {"aStepRestoredTakesItsRoutinesTimesNow"}),
+        ("a step restored with its tracker keeps its old times", TRACKERS, 'mapOf("deleted_at" to null) + times)', 'mapOf("deleted_at" to null))',
+         ":data:desktopTest", {"aStepRestoredTakesItsRoutinesTimesNow"}),
+        ("an if outlives its last habit", ITEMREPO, "HABIT_IF to dao.ifsLeftBy(listOf(item))", "HABIT_IF to emptyList()",
+         ":data:desktopTest", {"anIfGoesForeverWithTheLastHabitNamingIt"}),
+        ("an if outlives its last habit's tracker", TRACKERS, "HABIT_IF to items.ifsLeftBy(items.habitsOf(trackerId))", "HABIT_IF to emptyList()",
+         ":data:desktopTest", {"anIfGoesForeverWithTheLastHabitNamingIt"}),
+        ("a habit in the Trash keeps no if", HABITIF, "naming(ids).filter { it.id !in going }", "naming(ids).filter { it.id !in going && it.deletedAt == null }",
+         ":data:desktopTest", {"anIfGoesForeverWithTheLastHabitNamingIt"}),
     ],
 }
 

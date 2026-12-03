@@ -7,9 +7,13 @@ import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.item.HABIT_IF
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.SCHEDULE
 import com.hazia.factotum.data.item.WHOLE
+import com.hazia.factotum.data.item.ifsLeftBy
+import com.hazia.factotum.data.item.stepsAlongside
+import com.hazia.factotum.data.item.times
 import com.hazia.factotum.data.label.LABELLED
 import com.hazia.factotum.data.label.labelKey
 import com.hazia.factotum.data.label.nfc
@@ -278,20 +282,29 @@ internal class TrackerRepository(
     /**
      * Restores [trackerId] from the Trash (owner, 2026-10-09), with the habits and goals its deletion
      * took, in that one stamp; a habit or goal deleted by hand before stays deleted. A new stamp, so
-     * the restore syncs as any edit does.
+     * the restore syncs as any edit does. A habit that is a step of a routine comes back with the
+     * days and times its live steps have now (SPEC:R221).
      */
-    suspend fun restore(trackerId: String) = writes.write({
-        val tracker = requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt != null }) { "tracker $trackerId is not in the Trash" }
-        mapOf(
-            TRACKER to listOf(trackerId),
-            ITEM to items.habitsOf(trackerId).filter { it.deletedAt == tracker.deletedAt }.map { it.id },
-            GOAL to dao.goals(dao.everyGoalOf("TRACKER", trackerId)).filter { it.deletedAt == tracker.deletedAt }.map { it.id },
-        )
-    }) { store, targets ->
-        val s = clock.tick()
-        store.put(requireNotNull(store.row(trackerId)).edit(WHOLE, s, mapOf("deleted_at" to null)))
-        for (habit in targets.getValue(ITEM)) store.put(requireNotNull(store.row(habit)).edit(SCHEDULE, s, mapOf("deleted_at" to null)))
-        for (goal in targets.getValue(GOAL)) store.put(requireNotNull(store.row(goal)).edit(WHOLE, s, mapOf("deleted_at" to null)))
+    suspend fun restore(trackerId: String) {
+        var stepOf = emptyMap<String, String>()
+        writes.write({
+            val tracker = requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt != null }) { "tracker $trackerId is not in the Trash" }
+            val habits = items.habitsOf(trackerId).filter { it.deletedAt == tracker.deletedAt }
+            stepOf = habits.mapNotNull { h -> items.stepsAlongside(h).firstOrNull()?.let { h.id to it } }.toMap()
+            mapOf(
+                TRACKER to listOf(trackerId),
+                ITEM to habits.map { it.id } + stepOf.values.distinct(),
+                GOAL to dao.goals(dao.everyGoalOf("TRACKER", trackerId)).filter { it.deletedAt == tracker.deletedAt }.map { it.id },
+            )
+        }) { store, targets ->
+            val s = clock.tick()
+            store.put(requireNotNull(store.row(trackerId)).edit(WHOLE, s, mapOf("deleted_at" to null)))
+            for (habit in targets.getValue(ITEM) - stepOf.values.toSet()) {
+                val times = stepOf[habit]?.let { requireNotNull(store.row(it)).times() }.orEmpty()
+                store.put(requireNotNull(store.row(habit)).edit(SCHEDULE, s, mapOf("deleted_at" to null) + times))
+            }
+            for (goal in targets.getValue(GOAL)) store.put(requireNotNull(store.row(goal)).edit(WHOLE, s, mapOf("deleted_at" to null)))
+        }
     }
 
     /** The live trackers, by name. */
@@ -302,14 +315,16 @@ internal class TrackerRepository(
 
     /**
      * "Delete forever", from the Trash only (owner, 2026-10-09): the purges travel. Its habits, readings and choices go by the foreign keys;
-     * its goals, which name it without one (Chronicle), are purged with it.
+     * its goals, which name it without one (Chronicle), are purged with it, and so are the ifs only
+     * its habits name (SPEC:R221).
      */
     suspend fun purge(trackerId: String) = writes.write({
         require(requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()) { "no tracker $trackerId" }.deletedAt != null) { "only a tracker in the Trash is deleted forever" }
-        mapOf(TRACKER to listOf(trackerId), GOAL to dao.everyGoalOf("TRACKER", trackerId))
+        mapOf(TRACKER to listOf(trackerId), GOAL to dao.everyGoalOf("TRACKER", trackerId), HABIT_IF to items.ifsLeftBy(items.habitsOf(trackerId)))
     }) { store, targets ->
         writes.merger.purge(store, trackerId)
         targets.getValue(GOAL).forEach { writes.merger.purge(store, it) }
+        targets.getValue(HABIT_IF).forEach { writes.merger.purge(store, it) }
     }
 }
 

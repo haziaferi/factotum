@@ -92,6 +92,75 @@ class HabitIfTest {
         assertEquals(listOf(bed, teeth), a.ifs().single().steps.map { it.habitId })
     }
 
+    /** SPEC:R221: a step's repeat or set time changed from the item's own When sheet is every step's too; a lone habit's stays its own. */
+    @Test
+    fun aStepsTimesChangedAsAnItemsAreEveryStepsToo() {
+        val a = world().Device("A")
+        val bed = a.habit("Make the bed", waking, HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(7, 30))))
+        val teeth = a.habit("Brush teeth", IfChoice.Existing(a.ifs().single().id))
+        val lone = a.habit("Floss", times = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(7, 30))))
+
+        val (_, weekly) = HabitTimes(weekdays, emptyList()).schedule()
+        runBlocking { a.items.setRecurrence(teeth, weekly) }
+        assertEquals(listOf(HabitTimes(weekdays, listOf(LocalTime(7, 30)))), listOf(bed, teeth).map { a.times(it) }.distinct())
+        runBlocking { a.items.reschedule(bed, start, at = LocalTime(9, 0)) }
+        assertEquals(listOf(HabitTimes(weekdays, listOf(LocalTime(9, 0)))), listOf(bed, teeth).map { a.times(it) }.distinct())
+        assertEquals(HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(7, 30))), a.times(lone), "a habit in no routine changes alone")
+    }
+
+    /** SPEC:R221: a step back from the Trash, alone or with its tracker, takes the days and times its routine has now. */
+    @Test
+    fun aStepRestoredTakesItsRoutinesTimesNow() {
+        val a = world().Device("A")
+        val early = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(7, 30)))
+        val later = HabitTimes(weekdays, listOf(LocalTime(8, 0), LocalTime(9, 0)))
+        val bed = a.habit("Make the bed", waking, early)
+        val id = a.ifs().single().id
+        val teeth = a.habit("Brush teeth", IfChoice.Existing(id))
+        val face = a.habit("Wash face", IfChoice.Existing(id))
+        val faceTracker = requireNotNull(runBlocking { a.db.itemDao().items(listOf(face)) }.single().trackerId)
+
+        runBlocking {
+            a.items.delete(teeth)
+            a.trackers.delete(faceTracker)
+            a.habits.setTimes(bed, later)
+            a.items.restore(teeth)
+            a.trackers.restore(faceTracker)
+        }
+        assertEquals(listOf(later, later, later), listOf(bed, teeth, face).map { a.times(it) })
+    }
+
+    /** SPEC:R221: deleting forever the last habit naming an if, alone or with its tracker, deletes the if forever too, and the purge travels. */
+    @Test
+    fun anIfGoesForeverWithTheLastHabitNamingIt() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val bed = a.habit("Make the bed", waking)
+        val id = a.ifs().single().id
+        val face = a.habit("Wash face", IfChoice.Existing(id))
+        val floss = a.habit("Floss", IfChoice.New(Connective.BEFORE, "bed"))
+        val alone = a.ifs().single { it.id != id }.id
+        val flossTracker = requireNotNull(runBlocking { a.db.itemDao().items(listOf(floss)) }.single().trackerId)
+        a.export()
+        w.syncthing.session("A", "B")
+        b.import()
+        fun World.Device.hasIf(ifId: String) = runBlocking { db.itemDao().ifs(listOf(ifId)) }.isNotEmpty()
+
+        runBlocking { a.items.delete(face); a.items.delete(bed); a.items.purge(bed) }
+        assertTrue(a.hasIf(id), "a habit in the Trash still names it")
+        runBlocking { a.items.purge(face); a.trackers.delete(flossTracker); a.trackers.purge(flossTracker) }
+        assertFalse(a.hasIf(id))
+        assertFalse(a.hasIf(alone))
+        assertEquals(setOf(id, alone), runBlocking { a.db.syncDao().purges(listOf(id, alone)) }.map { it.id }.toSet())
+
+        a.export()
+        w.syncthing.session("A", "B")
+        b.import()
+        assertFalse(b.hasIf(id))
+        assertFalse(b.hasIf(alone))
+    }
+
     /** SPEC:R221: an if with no live habit is not offered, and kept, so a habit restored from the Trash finds it again. */
     @Test
     fun anIfNoLiveHabitNamesIsKeptForAHabitRestored() {

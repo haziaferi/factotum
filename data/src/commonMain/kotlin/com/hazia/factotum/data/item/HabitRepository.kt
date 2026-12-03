@@ -150,7 +150,7 @@ internal class HabitRepository(
      * one write (SPEC:R221), as a routine's days and times are each step's own copy.
      */
     suspend fun setTimes(habitId: String, times: HabitTimes) {
-        writes.write({ mapOf(ITEM to listOf(habitId) + stepsAlongside(liveHabit(habitId))) }) { store, targets ->
+        writes.write({ mapOf(ITEM to listOf(habitId) + items.stepsAlongside(liveHabit(habitId))) }) { store, targets ->
             val (at, recurrence) = times.schedule()
             val values = mapOf("start_time" to at?.toString()) + recurrenceValues(recurrence)
             val s = clock.tick()
@@ -175,10 +175,6 @@ internal class HabitRepository(
     /** The live steps of the offered if [takes] names, read in the write's transaction. */
     private suspend fun stepsOf(takes: IfChoice?): List<String> =
         (takes as? IfChoice.Existing)?.let { t -> items.liveHabits().filter { it.ifId == t.ifId }.sortedWith(STEP_ORDER).map { it.id } }.orEmpty()
-
-    /** The other live steps of [habit]'s routine, when it is in one. */
-    private suspend fun stepsAlongside(habit: ItemEntity): List<String> =
-        habit.ifId?.let { id -> items.liveHabits().filter { it.ifId == id && it.id != habit.id }.map { it.id } }.orEmpty()
 
     /**
      * [habitId] names the if [takes] gives: a new one made from its words, or an offered one, whose

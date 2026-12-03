@@ -13,6 +13,7 @@ import com.hazia.factotum.data.page.restorePage
 import com.hazia.factotum.data.page.trashPage
 import com.hazia.factotum.data.reminder.ALERT
 import com.hazia.factotum.data.reminder.REMINDER
+import com.hazia.factotum.data.sync.StagedStore
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.time.endRunning
 import com.hazia.factotum.data.time.localNow
@@ -81,17 +82,29 @@ internal class ItemRepository(
     suspend fun reschedule(id: String, start: LocalDate?, at: LocalTime? = null, endDate: LocalDate? = null, endTime: LocalTime? = null, due: LocalDate? = null) =
         writes.write({
             require(start != null || reminders.remindersOf(id).isEmpty()) { "item $id has reminders, so it keeps a start date" }
-            mapOf(ITEM to listOf(id))
-        }) { store, _ ->
-            store.put(requireNotNull(store.row(id)) { "no item $id" }.edit(SCHEDULE, clock.tick(), schedule(start, at, endDate, endTime, due) - "deleted_at"))
+            mapOf(ITEM to listOf(id) + stepsAlongside(id))
+        }) { store, targets ->
+            val s = clock.tick()
+            withSteps(store, requireNotNull(store.row(id)) { "no item $id" }.edit(SCHEDULE, s, schedule(start, at, endDate, endTime, due) - "deleted_at"), targets.getValue(ITEM) - id, s)
         }
 
     /** Sets how [id] repeats (ADR 04), from its start; an item that repeats needs a start date. */
     suspend fun setRecurrence(id: String, recurrence: Recurrence?) = writes.write({
         require(recurrence == null || dao.items(listOf(id)).singleOrNull()?.startDate != null) { "item $id has no start date to repeat from" }
-        mapOf(ITEM to listOf(id))
-    }) { store, _ ->
-        store.put(requireNotNull(store.row(id)) { "no item $id" }.edit(SCHEDULE, clock.tick(), recurrenceValues(recurrence)))
+        mapOf(ITEM to listOf(id) + stepsAlongside(id))
+    }) { store, targets ->
+        val s = clock.tick()
+        withSteps(store, requireNotNull(store.row(id)) { "no item $id" }.edit(SCHEDULE, s, recurrenceValues(recurrence)), targets.getValue(ITEM) - id, s)
+    }
+
+    /** The other live steps of [id]'s routine, when it is a habit in one (SPEC:R221). */
+    private suspend fun stepsAlongside(id: String): List<String> = dao.items(listOf(id)).singleOrNull()?.let { dao.stepsAlongside(it) }.orEmpty()
+
+    /** Puts [row], and gives its days and times to the other [steps] of its routine in the same stamp (SPEC:R221). */
+    private fun withSteps(store: StagedStore, row: Row, steps: List<String>, s: Stamp) {
+        store.put(row)
+        val times = row.times()
+        for (step in steps) store.put(requireNotNull(store.row(step)).edit(SCHEDULE, s, times))
     }
 
     /** Sets a task's status; done or skipped, its running timers stop (owner, 2026-10-02). */
@@ -133,22 +146,28 @@ internal class ItemRepository(
      * the reminders that went with it, each deleted in that one stamp; a subtask deleted by hand
      * before stays in the Trash. A row's task comes back with its row, as they are one thing. A
      * subtask whose parent, or a habit whose tracker, is in the Trash waits for it; an activity is
-     * restored with its time by `ActivityRepository`.
+     * restored with its time by `ActivityRepository`. A step of a routine comes back with the days
+     * and times its live steps have now, which may have changed while it was away (SPEC:R221).
      */
     suspend fun restore(id: String) {
         pageOfRowTask(id)?.takeIf { db.pageDao().pages(listOf(it)).singleOrNull()?.deletedAt != null }?.let { return restorePage(db, writes, it) }
+        var step: String? = null
         writes.write({
             val item = requireNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.deletedAt != null }) { "item $id is not in the Trash" }
             require(item.kind != ItemKind.ACTIVITY.name) { "an activity is restored with its time, by ActivityRepository" }
             require(item.parentId?.let { p -> dao.items(listOf(p)).singleOrNull()?.deletedAt == null } ?: true) { "subtask $id waits for its parent" }
             require(item.trackerId?.let { t -> db.trackerDao().trackers(listOf(t)).singleOrNull()?.deletedAt == null } ?: true) { "habit $id waits for its tracker" }
+            step = dao.stepsAlongside(item).firstOrNull()
             mapOf(
-                ITEM to listOf(id) + dao.children(id).filter { it.deletedAt == item.deletedAt }.map { it.id },
+                ITEM to listOf(id) + dao.children(id).filter { it.deletedAt == item.deletedAt }.map { it.id } + listOfNotNull(step),
                 REMINDER to if (item.kind == ItemKind.REMINDER.name) reminders.everyReminderOf(id).filter { it.deletedAt == item.deletedAt }.map { it.id } else emptyList(),
             )
         }) { store, targets ->
             val s = clock.tick()
-            targets.getValue(ITEM).forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to null))) }
+            val times = step?.let { requireNotNull(store.row(it)).times() }.orEmpty()
+            (targets.getValue(ITEM) - setOfNotNull(step)).forEach {
+                store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to null) + if (it == id) times else emptyMap()))
+            }
             targets.getValue(REMINDER).forEach { store.put(requireNotNull(store.row(it)).edit(ALERT, s, mapOf("deleted_at" to null))) }
         }
     }
@@ -173,7 +192,8 @@ internal class ItemRepository(
      * "Delete forever" (ADR 01), from the Trash only (owner, 2026-10-09): the purge travels; subtasks,
      * completions and tracked time go by the foreign keys. An activity is deleted forever by
      * `ActivityRepository`, which takes its goals too. A purge from a peer is the import's own
-     * (`Merger.import`), and applies to a row live here too.
+     * (`Merger.import`), and applies to a row live here too. A habit takes its if with it when no
+     * other item names it (SPEC:R221).
      */
     suspend fun purge(id: String) {
         pageOfRowTask(id)?.takeIf { db.pageDao().pages(listOf(it)).singleOrNull()?.deletedAt != null }?.let { return purgePage(db, writes, it) }
@@ -181,8 +201,11 @@ internal class ItemRepository(
             val item = requireNotNull(dao.items(listOf(id)).singleOrNull()) { "no item $id" }
             require(item.kind != ItemKind.ACTIVITY.name) { "an activity is deleted forever by ActivityRepository, with its goals" }
             require(item.deletedAt != null) { "only an item in the Trash is deleted forever" }
-            mapOf(ITEM to listOf(id))
-        }) { store, _ -> merger.purge(store, id) }
+            mapOf(ITEM to listOf(id), HABIT_IF to dao.ifsLeftBy(listOf(item)))
+        }) { store, targets ->
+            merger.purge(store, id)
+            targets.getValue(HABIT_IF).forEach { merger.purge(store, it) }
+        }
     }
 
     /**
