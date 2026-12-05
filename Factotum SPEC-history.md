@@ -480,3 +480,9 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-03 · R223 · added · the energy filter, one setting for the person, High again each personal day (owner's rulings; wording the builder's) · builder
 - 2026-12-03 · R224 · added · a habit's several "at" times, a RULE_SET of one rule per time (owner's rulings; wording the builder's) · builder
 - 2026-12-03 · R120 · changed · adds `habit_energy_filter` (R223) · builder
+- 2026-12-03 · R221 · changed · wording confirmed by the owner · owner
+- 2026-12-03 · R222 · changed · wording confirmed by the owner · owner
+- 2026-12-03 · R223 · changed · wording confirmed by the owner · owner
+- 2026-12-03 · R224 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R225 · added · upcoming notices, per reminder: on for alarms, lead and loudness, merged or apart (owner's rulings B9 and 2026-12-05); not built · builder
+- 2026-12-05 · R225 · changed · wording confirmed by the owner · owner
