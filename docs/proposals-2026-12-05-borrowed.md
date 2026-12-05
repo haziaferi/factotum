@@ -1,6 +1,6 @@
 # Proposals borrowed from other apps (2026-12-05)
 
-Ideas from ten well-known apps and seven open-source repositories the owner named, written as proposed rules for `Factotum SPEC.md`. None is in the spec yet, except P23 once this file's PR merges. Screens go through R187.
+Ideas from ten well-known apps and seven open-source repositories the owner named, written as proposed rules for `Factotum SPEC.md`. Each agreed proposal is now a rule in the spec, named in the table below. Screens go through R187.
 
 Sources read on 2026-12-05: the README (or store description) of each repository named, and the well-known apps' published behaviour as the builder knows it, not checked against their current versions. An independent review, given only this file and the spec, checked every proposal against the spec, the owner's rulings in `decisions/` and `docs/m1-phone-app.md`, and the other proposals; its findings are folded in below.
 
@@ -8,29 +8,43 @@ Sources read on 2026-12-05: the README (or store description) of each repository
 
 | # | Proposal | From | Status |
 |---|---|---|---|
-| P1 | A routine runner | Routinery, visual-routines | open; no conflict |
+| P1 | A routine runner | Routinery, visual-routines | **R232**, v1; a run follows the person (owner, 2026-12-05) |
 | P2 | A habit strength score | Loop, Payanam | **dropped** (owner, 2026-12-05) |
-| P3 | "Later" on an upcoming notice | Due | **agreed** (owner, 2026-12-05), as a snooze |
-| P4 | The check-in grid | How We Feel | already Equipoise's grid (R06, ADR 05); nothing to add but the filter offer |
-| P5 | Patterns | Daylio, Perfice | open; reshaped by R117 and P2's ruling |
-| P6 | A goal over several sources | Perfice | open; changes Chronicle's goals |
-| P7 | Saving data as CSV | Perfice | **agreed** (owner, 2026-12-05), with a warning |
+| P3 | "Later" on an upcoming notice | Due | **R225's Later row**, v1, by the reminder's snooze length (R226) |
+| P4 | The check-in grid | How We Feel | already Equipoise's grid (R06, ADR 05); the filter offer is **R230**, v1 |
+| P5 | Patterns | Daylio, Perfice | **R237**, after v1 |
+| P6 | A goal over several sources | Perfice | **R238**, after v1 |
+| P7 | Saving data as CSV | Perfice | **R236**, v1 |
 | P8 | Quick add that shows what it understood | Todoist | **already ruled** (T1.3 v4) |
 | P9 | Breaking a task into steps with an LLM | Goblin Tools | **not in v1** (owner, 2026-12-05) |
-| P10 | How full a day is | Sunsama, Structured | **tested below**; owner to choose |
-| P11 | Canvas saved as JSON Canvas | Obsidian | open |
-| P12 | Backlinks | Obsidian | open; R178 already links both ways |
-| P13 | The journal day's record | Logseq, jtxBoard | open; the item–page link is dropped |
-| P14 | A weekly walk-through | Mindwtr | **agreed: sought** unless switched on (owner, 2026-12-05) |
+| P10 | How full a day is | Sunsama, Structured | **R229**, v1: the weighted count (owner, 2026-12-05) |
+| P11 | Canvas saved as JSON Canvas | Obsidian | **R239**, after v1 |
+| P12 | Backlinks | Obsidian | **R234**, v1 |
+| P13 | The journal day's record | Logseq, jtxBoard | **R233**, v1 |
+| P14 | A weekly walk-through | Mindwtr | **R228**, v1, sought |
 | P15 | Today filtered by label | Mindwtr | **already ruled** (T1.7; M1 Today) |
-| P16 | Inbox, Waiting for, Someday | Mindwtr | open; R111's one label per item rules out labels for them |
-| P17 | Ordering by urgency and importance | do-the-thing | open; clashes with Today's "still open from earlier" zone |
+| P16 | Inbox, Waiting for, Someday | Mindwtr | **R227**, v1 |
+| P17 | Ordering by urgency and importance | do-the-thing | **R231**, v1, within each zone |
 | P18 | A morning plan and an evening wrap-up | do-the-thing | **already ruled** (decision 15): Edit home, off by default |
-| P19 | Calendar files (.ics) | jtxBoard | open; RRULE items only |
+| P19 | Calendar files (.ics) | jtxBoard | **R240**, after v1 |
 | P20 | A Board of every task | jtxBoard | **dropped**: R157's Board needs a Select, which items lack |
-| P21 | Saying when automatic backups stop | Payanam | open; narrower than first written |
-| P22 | Audio in pages, PDF of a page | OpenJot | open |
-| P23 | The licence if distributed | owner | **agreed** (owner, 2026-12-05); R09 changed in this PR |
+| P21 | Saying when automatic backups stop | Payanam | **R235**, v1 |
+| P22 | Audio in pages, PDF of a page | OpenJot | **R241**, after v1 |
+| P23 | The licence if distributed | owner | **agreed** (owner, 2026-12-05); R09 changed |
+
+## Order of dependency, and the v1 cut
+
+The owner said yes to all on 2026-12-05, "in order of dependency, some can be left out of v1". The builder's order and cut, for the owner to confirm:
+
+1. **R226** a reminder's snooze length, then **R225**'s Later, which snoozes by it.
+2. **R227** Someday and Waiting for, then **R228** the walk-through, whose steps list them, and **R229**, which leaves held tasks out.
+3. **R229** how full a day is, then **R230**, which offers the Low filter on the same allowance, and **R231**, the order within Today's zones.
+4. **R232** the routine runner, on R221's routines, R223's filter and R220's pictures, all built.
+5. **R233** the journal record and **R234** backlinks, on built pages.
+6. **R235** the backup warning and **R236** CSV, on built backups and trackers.
+7. After v1: **R237** patterns (weeks of data first), **R238** goals over several sources (a change to Chronicle's goals), **R239** JSON Canvas, **R240** .ics, **R241** recordings (a new permission, and R168's blobs widen).
+
+The rules' sub-choices left open in P3 to P22 were taken by the builder, each named in its rule's Evidence: the allowance's energy thirds (R229), the walk-through's steps (R228), 14 days and a shuffle test (R237), and regulation logs out of patterns (R237).
 
 ## Open proposals
 
