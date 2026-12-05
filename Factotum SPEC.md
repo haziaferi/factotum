@@ -395,15 +395,15 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### O-R09 · Personal use, one signing key
 
-**Rule:** Factotum is for personal use and never distributed. Every Android build is signed with Tendril's shared debug key (`keystores/my-shared-debug.keystore`, SHA-256 `20:FB:3E:76…`), committed on purpose. No store, release-signing or distribution concerns apply.
+**Rule:** Factotum is for personal use and not distributed; if it ever is, it is licensed GPL-3.0, once this rule's signing and R207's permission are settled again. Every Android build is signed with Tendril's shared debug key (`keystores/my-shared-debug.keystore`, SHA-256 `20:FB:3E:76…`), committed on purpose. While it is not distributed, no store, release-signing or distribution concerns apply.
 
 **Why:** The key can never change without an uninstall, which loses the app's data.
 
-**Evidence:** `android/build.gradle.kts:21-33` signs every build with that keystore; `.gitignore` keeps it as the one committed keystore. Chronicle's "shared" key (`D0:5A…`) and the PC's `~/.android` key (`74:BF…`) are different keys.
+**Evidence:** `android/build.gradle.kts:21-33` signs every build with that keystore; `.gitignore` keeps it as the one committed keystore. Chronicle's "shared" key (`D0:5A…`) and the PC's `~/.android` key (`74:BF…`) are different keys. Owner, 2026-12-05: GPL-3.0 if ever distributed; code from elsewhere is adapted only under a licence that can join it, and rebuilt where copying would limit Factotum (`docs/proposals-2026-12-05-borrowed.md`, P23).
 
 **Acceptance:** The installed APK's signing certificate has SHA-256 starting `20:FB:3E:76`, and every build type uses `signingConfigs.debug`.
 
-**Since:** 2026-10-05 · owner · migrated
+**Since:** 2026-12-05 · owner · the licence if ever distributed
 
 ### I-R10 · Source apps
 
