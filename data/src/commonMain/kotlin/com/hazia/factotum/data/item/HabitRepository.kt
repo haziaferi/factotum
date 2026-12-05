@@ -82,6 +82,7 @@ internal class HabitRepository(
         trackerId: String? = null,
         energy: Energy = Energy.DEFAULT,
         takes: IfChoice? = null,
+        replaceTimes: Boolean = false,
     ): String {
         require(type != TrackerType.CHOICE) { "a habit Logs a yes, a rating or a number; a choice tracker has no presence" }
         if (trackerId != null && dailyGoal != null) {
@@ -99,7 +100,7 @@ internal class HabitRepository(
             val s = clock.tick()
             val row = itemRow(habit, s, ItemKind.HABIT, title, null, schedule, null, 0, null, trackerId = tracker, blockId = blockId)
             writes.merger.created(store, row.copy(groups = row.groups + (ENERGY to Group(s, mapOf("energy" to energy.name)))))
-            if (takes != null) join(store, habit, takes, newIf, targets.getValue(ITEM) - habit)
+            if (takes != null) join(store, habit, takes, newIf, targets.getValue(ITEM) - habit, replaceTimes)
         }
         return habit
     }
@@ -118,18 +119,26 @@ internal class HabitRepository(
         }.sortedBy { it.id }
     }
 
-    /** [habitId] takes an offered if or new words (SPEC:R221), or leaves its if with null; it keeps its days and times when it leaves. */
-    suspend fun setIf(habitId: String, takes: IfChoice?) {
+    /**
+     * [habitId] takes an offered if or new words (SPEC:R221), or leaves its if with null; it keeps its
+     * days and times when it leaves. Joining a routine whose days or times differ from the habit's own
+     * throws [TimesWouldChange] (SPEC:R242) unless [replaceTimes], given after the person said yes.
+     */
+    suspend fun setIf(habitId: String, takes: IfChoice?, replaceTimes: Boolean = false) {
         val newIf = (takes as? IfChoice.New)?.let { newId() }
         writes.write({ liveHabit(habitId); ifTargets(takes, newIf) + mapOf(ITEM to listOf(habitId) + stepsOf(takes)) }) { store, targets ->
             if (takes == null) {
                 val row = requireNotNull(store.row(habitId))
                 store.put(row.set(IF, clock.tick(), mapOf("if_id" to null)))
             } else {
-                join(store, habitId, takes, newIf, targets.getValue(ITEM) - habitId)
+                join(store, habitId, takes, newIf, targets.getValue(ITEM) - habitId, replaceTimes)
             }
         }
     }
+
+    /** The days and times a habit joining [ifId] would take (SPEC:R242): its first live step's, or null when it has none. */
+    suspend fun routineTimes(ifId: String): HabitTimes? =
+        items.liveHabits().filter { it.ifId == ifId }.sortedWith(STEP_ORDER).firstOrNull()?.let { timesOf(it.id) }
 
     /** New words for [ifId], for every habit naming it. */
     suspend fun rewordIf(ifId: String, connective: Connective, premise: String) {
@@ -178,9 +187,11 @@ internal class HabitRepository(
 
     /**
      * [habitId] names the if [takes] gives: a new one made from its words, or an offered one, whose
-     * first live step's days and times it takes, placed after its last step (SPEC:R221).
+     * first live step's days and times it takes, placed after its last step (SPEC:R221). Days and times
+     * of its own that differ are replaced only with [replaceTimes]; without it the write throws
+     * [TimesWouldChange] and nothing is written (SPEC:R242).
      */
-    private fun join(store: StagedStore, habitId: String, takes: IfChoice, newIf: String?, steps: List<String>) {
+    private fun join(store: StagedStore, habitId: String, takes: IfChoice, newIf: String?, steps: List<String>, replaceTimes: Boolean) {
         val s = clock.tick()
         val ifId = when (takes) {
             is IfChoice.New -> requireNotNull(newIf).also { id ->
@@ -194,6 +205,8 @@ internal class HabitRepository(
         var row = requireNotNull(store.row(habitId)).set(IF, s, mapOf("if_id" to ifId))
         val live = steps.filter { it != habitId }.mapNotNull { store.row(it) }
         live.firstOrNull()?.let { first ->
+            val own = row.times()
+            if (!replaceTimes && own.values.any { it != null } && own != first.times()) throw TimesWouldChange(habitId, ifId)
             val theirs = first.groups.getValue(SCHEDULE).values
             row = row.edit(SCHEDULE, s, TIMES.associateWith { theirs[it] })
             val last = live.maxOf { (it.groups.getValue(DETAILS).values["sort_order"] as Double?) ?: 0.0 }

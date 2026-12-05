@@ -37,6 +37,13 @@ sealed interface IfChoice {
     data class New(val connective: Connective, val premise: String, val name: String? = null) : IfChoice
 }
 
+/**
+ * Joining a routine would replace [habitId]'s own days and times with its steps' (SPEC:R242): the app
+ * asks first, showing both, and joins with `replaceTimes` only on a yes, so a dose is never lost unasked.
+ */
+class TimesWouldChange(val habitId: String, val ifId: String) :
+    IllegalStateException("joining $ifId would replace $habitId's own days and times: ask first")
+
 /** A step of an if: a live habit and its energy (SPEC:R222). */
 data class Step(val habitId: String, val energy: Energy)
 

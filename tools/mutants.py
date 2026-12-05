@@ -1464,6 +1464,18 @@ SLICES = {
          '    <cloud-backup>\n', '    <cloud-backup>\n        <include domain="file" path="." />\n',
          ":data:desktopTest", {"everyBackupExcludesEveryDomain"}),
     ],
+    # R242 (owner, 2026-12-05): joining a routine asks before replacing a habit's own days and times.
+    "r221ask": [
+        ("a join replaces times unasked", HABITS,
+         "            if (!replaceTimes && own.values.any { it != null } && own != first.times()) throw TimesWouldChange(habitId, ifId)\n", "",
+         ":data:desktopTest", {"joiningARoutineAsksBeforeReplacingAHabitsOwnTimes"}),
+        ("a join asks a habit with no times of its own", HABITS, "!replaceTimes && own.values.any { it != null } && own", "!replaceTimes && own",
+         ":data:desktopTest", {"joiningARoutineAsksBeforeReplacingAHabitsOwnTimes"}),
+        ("a join asks even for the same times", HABITS, "&& own != first.times()) throw", ") throw",
+         ":data:desktopTest", {"joiningARoutineAsksBeforeReplacingAHabitsOwnTimes"}),
+        ("a yes is not heard", HABITS, "if (!replaceTimes && own.values", "if (own.values",
+         ":data:desktopTest", {"joiningARoutineAsksBeforeReplacingAHabitsOwnTimes"}),
+    ],
     # Track A step 6: a habit's if and routines (R221), energy (R222), the energy filter (R223), several "at" times (R224).
     "habits6": [
         ("the filter shows above its level", SHAPE, "fun shownUnder(filter: Energy): Boolean = this <= filter", "fun shownUnder(filter: Energy): Boolean = this >= filter",

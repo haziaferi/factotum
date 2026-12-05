@@ -523,3 +523,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-05 · R239 · changed · wording confirmed by the owner · owner
 - 2026-12-05 · R240 · changed · wording confirmed by the owner · owner
 - 2026-12-05 · R241 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R242 · added · a habit joining a routine asks before its own days and times are replaced; built, mutants r221ask · owner

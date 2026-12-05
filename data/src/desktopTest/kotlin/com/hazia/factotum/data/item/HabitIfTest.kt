@@ -43,9 +43,11 @@ class HabitIfTest {
     private val weekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)
     private val waking = IfChoice.New(Connective.AFTER, "waking")
 
-    private fun World.Device.habit(title: String, takes: IfChoice? = null, times: HabitTimes? = null, energy: Energy = Energy.DEFAULT): String = runBlocking {
+    private fun World.Device.habit(
+        title: String, takes: IfChoice? = null, times: HabitTimes? = null, energy: Energy = Energy.DEFAULT, replaceTimes: Boolean = false,
+    ): String = runBlocking {
         val (at, rule) = times?.schedule() ?: (null to null)
-        habits.create(title, start, at = at, recurrence = rule, energy = energy, takes = takes)
+        habits.create(title, start, at = at, recurrence = rule, energy = energy, takes = takes, replaceTimes = replaceTimes)
     }
 
     private fun World.Device.ifs() = runBlocking { habits.ifs() }
@@ -78,7 +80,7 @@ class HabitIfTest {
         val bed = a.habit("Make the bed", waking, early)
         val routine = a.ifs().single().id
         val teeth = a.habit("Brush teeth", IfChoice.Existing(routine))
-        val meds = a.habit("Take meds", IfChoice.Existing(routine), HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(12, 0))))
+        val meds = a.habit("Take meds", IfChoice.Existing(routine), HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(12, 0))), replaceTimes = true)
         assertEquals(listOf(early, early, early), listOf(bed, teeth, meds).map { a.times(it) })
 
         val twice = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(8, 0), LocalTime(9, 0)))
@@ -90,6 +92,33 @@ class HabitIfTest {
         runBlocking { a.habits.setTimes(bed, early) }
         assertEquals(listOf(early, early, twice), listOf(bed, teeth, meds).map { a.times(it) })
         assertEquals(listOf(bed, teeth), a.ifs().single().steps.map { it.habitId })
+    }
+
+    /** SPEC:R242: joining a routine never replaces a habit's own days and times unasked; on a yes it takes the routine's. */
+    @Test
+    fun joiningARoutineAsksBeforeReplacingAHabitsOwnTimes() {
+        val a = world().Device("A")
+        val morning = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(8, 0)))
+        val pills = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(8, 0), LocalTime(20, 0)))
+        val bed = a.habit("Make the bed", waking, morning)
+        val routine = a.ifs().single().id
+        assertEquals(morning, runBlocking { a.habits.routineTimes(routine) })
+
+        val pill = a.habit("Take pill", times = pills)
+        assertFailsWith<TimesWouldChange> { runBlocking { a.habits.setIf(pill, IfChoice.Existing(routine)) } }
+        assertEquals(pills, a.times(pill), "the 20:00 dose stays when nobody said yes")
+        assertEquals(listOf(bed), a.ifs().single { it.id == routine }.steps.map { it.habitId }, "and the pill did not join")
+        assertFailsWith<TimesWouldChange> { a.habit("Vitamins", IfChoice.Existing(routine), pills) }
+        assertTrue(runBlocking { a.db.itemDao().liveHabits() }.none { it.title == "Vitamins" }, "a refused habit is not made")
+        assertTrue(runBlocking { a.db.trackerDao().allTrackers() }.none { it.name == "Vitamins" }, "nor the tracker made in its write")
+
+        val same = a.habit("Water", IfChoice.Existing(routine), morning)
+        val none = a.habit("Stretch", IfChoice.Existing(routine))
+        assertEquals(listOf(morning, morning), listOf(same, none).map { a.times(it) }, "the same times, or none of its own, join without asking")
+
+        runBlocking { a.habits.setIf(pill, IfChoice.Existing(routine), replaceTimes = true) }
+        assertEquals(morning, a.times(pill), "on a yes it takes the routine's")
+        assertEquals(listOf(bed, same, none, pill), a.ifs().single { it.id == routine }.steps.map { it.habitId })
     }
 
     /** SPEC:R221: a step's repeat or set time changed from the item's own When sheet is every step's too; a lone habit's stays its own. */
