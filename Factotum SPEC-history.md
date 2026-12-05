@@ -486,3 +486,22 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-03 · R224 · changed · wording confirmed by the owner · owner
 - 2026-12-05 · R225 · added · upcoming notices, per reminder: on for alarms, lead and loudness, merged or apart (owner's rulings B9 and 2026-12-05); not built · builder
 - 2026-12-05 · R225 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R09 · changed · GPL-3.0 if ever distributed, after signing and R207 are settled again; borrowed code rebuilt where copying limits · owner
+- 2026-12-05 · R225 · changed · "Later" on a notice snoozes by the reminder's snooze length (P3) · builder
+- 2026-12-05 · R226 · added · a reminder's snooze length, set per reminder as T2 ruled; closes the gap in R53 · builder
+- 2026-12-05 · R227 · added · Someday and Waiting for as a task's hold; the Inbox as a view (P16) · builder
+- 2026-12-05 · R228 · added · the weekly walk-through, sought; a weekday prompt only when set (P14) · builder
+- 2026-12-05 · R229 · added · how full a day is: a count weighted by known length, against an allowance from the check-in (P10) · builder
+- 2026-12-05 · R230 · added · an offer to set the energy filter to Low after a low check-in (P4) · builder
+- 2026-12-05 · R231 · added · importance orders tasks within each of Today's zones (P17) · builder
+- 2026-12-05 · R232 · added · the routine runner; a run syncs and follows the person (P1) · builder
+- 2026-12-05 · R233 · added · the journal day's record of what was done, skipped and Logged (P13) · builder
+- 2026-12-05 · R234 · added · backlinks from Road Map links, mentions and block references (P12) · builder
+- 2026-12-05 · R235 · added · the app says when automatic backups stop for a lost passphrase (P21) · builder
+- 2026-12-05 · R236 · added · saving a tracker's readings or an activity's spans as CSV, with a warning (P7) · builder
+- 2026-12-05 · R237 · added · patterns between check-ins and trackers or activities, on demand; after v1 (P5) · builder
+- 2026-12-05 · R238 · added · a goal over several sources, all or any; after v1 (P6) · builder
+- 2026-12-05 · R239 · added · a canvas saved as JSON Canvas; after v1 (P11) · builder
+- 2026-12-05 · R240 · added · RRULE and RULE_SET items saved as .ics; after v1 (P19) · builder
+- 2026-12-05 · R241 · added · recordings in pages and a page as a PDF; after v1 (P22) · builder
+- 2026-12-05 · spec · changed · second review of R225–R241 and R09: runs per set time, timers ended at the step's length, new tables and groups promised, warnings on plain files · builder
