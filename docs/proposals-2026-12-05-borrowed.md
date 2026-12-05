@@ -46,7 +46,9 @@ The owner said yes to all on 2026-12-05, "in order of dependency, some can be le
 
 The rules' sub-choices left open in P3 to P22 were taken by the builder, each named in its rule's Evidence: the allowance's energy thirds (R229), the walk-through's steps (R228), 14 days and a shuffle test (R237), and regulation logs out of patterns (R237).
 
-## Open proposals
+## The proposals as first written
+
+Kept as written before the owner's rulings, for the record. Their "Owner decides" lines are answered above, and where a proposal differs from its rule (P1's run kept on the device, P3's 10 minutes, P16's status value, P17's order by time, P21's single notice, P12's sources), the rule in `Factotum SPEC.md` holds.
 
 ### P1 · A routine runner (Routinery, visual-routines)
 
@@ -190,7 +192,7 @@ Real days, and which measure judges them right:
 
 ### P23 · If Factotum is ever distributed — agreed
 
-**Change to R09:** "Factotum is for personal use and is not distributed; if it ever is, it is licensed GPL-3.0, after its signing and R207's permission are settled again." Its debug-key signing (R09) and `USE_EXACT_ALARM` (R207) rely on not being distributed, and decision 15 accepted that anyone could sign an update only for that reason.
+**Change to R09:** "Factotum is for personal use and not distributed; if it ever is, it is licensed GPL-3.0, once this rule's signing and R207's permission are settled again." Its debug-key signing (R09) and `USE_EXACT_ALARM` (R207) rely on not being distributed, and decision 15 accepted that anyone could sign an update only for that reason.
 
 **Borrowing code (owner, 2026-12-05):** where copying would limit Factotum, it is rebuilt. Otherwise:
 - MIT (Perfice) and Apache-2.0 (OpenJot) code may be adapted, keeping its notice.
@@ -201,4 +203,4 @@ R17 covers only llama.cpp, so adapted code widens R17 and the About screen's not
 
 ## A gap found on the way
 
-T2 set the Snooze length "in the reminder" (`decisions/18-screens-t2.md`), but R53 lists no snooze-length field, and the heads-up uses 10 minutes (R60). A rule is owed before the reminder sheet is built.
+T2 set the Snooze length "in the reminder" (`decisions/18-screens-t2.md`), but R53 lists no snooze-length field, and the heads-up uses 10 minutes (R60). R226 now holds it, per reminder.

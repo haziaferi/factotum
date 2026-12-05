@@ -504,3 +504,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-05 · R239 · added · a canvas saved as JSON Canvas; after v1 (P11) · builder
 - 2026-12-05 · R240 · added · RRULE and RULE_SET items saved as .ics; after v1 (P19) · builder
 - 2026-12-05 · R241 · added · recordings in pages and a page as a PDF; after v1 (P22) · builder
+- 2026-12-05 · spec · changed · second review of R225–R241 and R09: runs per set time, timers ended at the step's length, new tables and groups promised, warnings on plain files · builder
