@@ -505,3 +505,21 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-05 · R240 · added · RRULE and RULE_SET items saved as .ics; after v1 (P19) · builder
 - 2026-12-05 · R241 · added · recordings in pages and a page as a PDF; after v1 (P22) · builder
 - 2026-12-05 · spec · changed · second review of R225–R241 and R09: runs per set time, timers ended at the step's length, new tables and groups promised, warnings on plain files · builder
+- 2026-12-05 · spec · changed · final check: Later snoozes only the next firing, a goal with no live source reads as trashed, a new backup passphrase keeps old pictures · builder
+- 2026-12-05 · R225 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R226 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R227 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R228 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R229 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R230 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R231 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R232 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R233 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R234 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R235 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R236 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R237 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R238 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R239 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R240 · changed · wording confirmed by the owner · owner
+- 2026-12-05 · R241 · changed · wording confirmed by the owner · owner

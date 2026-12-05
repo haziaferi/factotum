@@ -1104,7 +1104,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Not:** Labels for them (R111). Values of `status` beside DONE and SKIPPED: resolving a held task would clear its hold, and undoing that would not bring it back. The hold in the status group (review, 2026-12-05): a hold set apart from a Done would undo the Done.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P16, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P16, wording the builder's, confirmed by the owner 2026-12-05
 
 ### O-R228 · The weekly walk-through
 
@@ -1118,7 +1118,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Not:** A weekly prompt by default (owner, 2026-12-05). The name "weekly review", which is Review's screen of graphs (T3c.1).
 
-**Since:** 2026-12-05 · owner · ruling of 2026-12-05 on P14, wording the builder's
+**Since:** 2026-12-05 · owner · ruling of 2026-12-05 on P14, wording the builder's, confirmed by the owner 2026-12-05
 
 ### O-R229 · How full a day is
 
@@ -1141,7 +1141,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Not:** Minutes alone: blind to untimed tasks and to a low day (P10). A count alone: twelve errands read as full and a four-hour report as one task. Blocking an add on a full day.
 
-**Since:** 2026-12-05 · owner · ruling of 2026-12-05 on P10, wording the builder's
+**Since:** 2026-12-05 · owner · ruling of 2026-12-05 on P10, wording the builder's, confirmed by the owner 2026-12-05
 
 ### O-R231 · Importance within Today's zones
 
@@ -1155,7 +1155,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Not:** A score of urgency and importance that lifts past tasks into the day: it undoes decision 15's neutral zone.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P17, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P17, wording the builder's, confirmed by the owner 2026-12-05
 
 ## 6. Reminders
 
@@ -1366,7 +1366,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a second reminder with its notice on added to an item | the app asks "Merge their upcoming notices?"; the answer is written to each of the item's reminders with the notice on, and can be changed on any of them later |
 | merged reminders on one occurrence | one notice, posted the earliest one's lead before its firing and naming each time, taken away when the first of them rings |
 | reminders kept apart, a day before and at the time | a notice for each; "Skip this alarm" on the first leaves the second, and its notice, as they are |
-| "Later" on any notice | the notice goes, and the firing or firings it announces are snoozed from their own time by each reminder's snooze length (R226), as a snooze does (R57); the occurrence never moves |
+| "Later" on any notice | the notice goes, and only the next firing it names is snoozed from its own time by its reminder's snooze length (R226), as a snooze does (R57); a merged notice's later firings, such as the alarm at the time after one a day before, keep their times, and the occurrence never moves |
 | a habit with several times (R224), skipped from the 08:00 notice | only the 08:00 occurrence is skipped; the 20:00 one gets its own notice, as a Log naming one leaves the others (R88) |
 | a firing set or synced less than its lead before it, or its moment missed while the phone was off or the app force-stopped | no notice; the firing still rings (R60) |
 | the occurrence skipped, done or Logged elsewhere, or the item rescheduled | the notice goes at this device's next refresh (R60), and one for the new time comes at its own moment |
@@ -1376,11 +1376,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** Owner, `decisions/18-screens-t2.md` ("Skip for today from the upcoming notification"), the M1 batch of 2026-12-03 (B9, `docs/m1-phone-app.md`, "The upcoming notification"), and 2026-12-05: lead and loudness per reminder with a default; alarms on and notifications opting in; merging asked when a second reminder is added, each notice silencing only its own firing otherwise. Not built: track A builds it with the Android reminders, through `Alarms.refresh`, which sets an exact alarm for each notice's moment beside the firing's own, on one channel per loudness, since an Android channel's importance is fixed once made. The silenced firing is held in the `upcoming` group, named as a snooze names its firing (R57). When it is built, R54 gains the `upcoming` group and R120 the keys `upcoming_lead` (PERSONAL, 60 minutes) and `upcoming_loudness` (PERSONAL, QUIET).
 
-**Acceptance:** On Robolectric, `AlarmsTest` posts a QUIET notice an hour before a repeating alarm made with the defaults, with "Skip for today", whose skip writes an occurrence skip so the alarm does not ring; posts a one-off's with "Open"; posts none for a NOTIFICATION reminder until its notice is turned on, then one at its own lead and loudness; posts one merged notice for two merged alarms, and two for alarms kept apart, where "Skip this alarm" silences one and the other rings; posts none for a firing set inside its lead or missed across a reboot; and takes a notice away when its firing rings and when its occurrence is Logged on a peer; "Later" takes the notice away and the alarm rings at its time plus the reminder's snooze length, its occurrence unmoved. `ReminderCasesTest` asks about merging when a second reminder with its notice on is added, and carries the `upcoming` group to a peer, kept through a line written without it. On a phone, each loudness shows as its row says.
+**Acceptance:** On Robolectric, `AlarmsTest` posts a QUIET notice an hour before a repeating alarm made with the defaults, with "Skip for today", whose skip writes an occurrence skip so the alarm does not ring; posts a one-off's with "Open"; posts none for a NOTIFICATION reminder until its notice is turned on, then one at its own lead and loudness; posts one merged notice for two merged alarms, and two for alarms kept apart, where "Skip this alarm" silences one and the other rings; posts none for a firing set inside its lead or missed across a reboot; and takes a notice away when its firing rings and when its occurrence is Logged on a peer; "Later" takes the notice away and the alarm rings at its time plus the reminder's snooze length, its occurrence unmoved, while a merged alarm at the time the next day keeps its time. `ReminderCasesTest` asks about merging when a second reminder with its notice on is added, and carries the `upcoming` group to a peer, kept through a line written without it. On a phone, each loudness shows as its row says.
 
 **Not:** Alarms only, or a notice for every reminder with no way to turn it off (owner, 2026-12-05). One lead and loudness for every reminder, or per device (owner, 2026-12-05). Skip on the ringing screen (T2). Skipping the whole day from a notice: an item with several times keeps its later ones, as a Log does (R88). Posting a notice late: it would promise a lead that is no longer there, and the firing still rings (R60).
 
-**Since:** 2026-12-05 · owner · rulings B9 of 2026-12-03 and of 2026-12-05, wording the builder's, confirmed by the owner 2026-12-05; the "Later" row (P3) the builder's, for the owner to confirm
+**Since:** 2026-12-05 · owner · rulings B9 of 2026-12-03 and of 2026-12-05, wording the builder's, confirmed by the owner 2026-12-05; the "Later" row (P3) the builder's, confirmed by the owner 2026-12-05
 
 ### O-R226 · A reminder's snooze length
 
@@ -1394,7 +1394,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** One length for every reminder: T2 set it per reminder.
 
-**Since:** 2026-12-05 · owner · T2's ruling and the yes of 2026-12-05, wording the builder's
+**Since:** 2026-12-05 · owner · T2's ruling and the yes of 2026-12-05, wording the builder's, confirmed by the owner 2026-12-05
 
 ## 7. Recurrence
 
@@ -1526,11 +1526,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** A file another calendar reads; the other kinds have no true RFC 5545 form.
 
-**Evidence:** jtxBoard's iCalendar (P19); the review of 2026-12-05 found ROLLING's and PLANNED's dates undefined or fake; owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, for the owner to confirm. Not built.
+**Evidence:** jtxBoard's iCalendar (P19); the review of 2026-12-05 found ROLLING's and PLANNED's dates undefined or fake; owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, confirmed by the owner 2026-12-05. Not built.
 
 **Acceptance:** `IcsTest` writes an RRULE item whose start the rule does not match, and a RULE_SET of two set times, each with a moved and a cancelled occurrence, reads it back with an RFC 5545 parser to the same occurrences over two years, and leaves out and names an item with a FROM edit and a ROLLING habit.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P19, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P19, wording the builder's, confirmed by the owner 2026-12-05
 
 ## 8. Occurrence edits
 
@@ -1951,7 +1951,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** A run kept on its device (owner, 2026-12-05). Moving on by itself when a length is up.
 
-**Since:** 2026-12-05 · owner · ruling of 2026-12-05 on P1, wording the builder's
+**Since:** 2026-12-05 · owner · ruling of 2026-12-05 on P1, wording the builder's, confirmed by the owner 2026-12-05
 
 ## 10. Time
 
@@ -2523,7 +2523,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Setting the filter from the check-in.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P4, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P4, wording the builder's, confirmed by the owner 2026-12-05
 
 ### O-R237 · Patterns
 
@@ -2531,13 +2531,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** A pattern from a few days or by chance misleads; a label adds up to nothing (R117), and "days without the habit" is the missed-day signal R81 keeps out.
 
-**Evidence:** Daylio's and Perfice's correlations (P5); owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, for the owner to confirm. The 14 days and the shuffle test are the builder's. Not built.
+**Evidence:** Daylio's and Perfice's correlations (P5); owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, confirmed by the owner 2026-12-05. The 14 days and the shuffle test are the builder's. Not built.
 
 **Acceptance:** `PatternTest` says a pattern planted over 30 days, says none for 13 days or for shuffled data in at least 95 of 100 seeds, and reads no note, label or Log.
 
 **Not:** Habits and labels in patterns (R81, R117). Numbers on the check-in screen (R130).
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P5, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P5, wording the builder's, confirmed by the owner 2026-12-05
 
 ## 15. Pages
 
@@ -3029,7 +3029,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** A link from an item to a page (review, 2026-12-05): a second tie beside labels (R110) and a second link kind beside R178.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P13, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P13, wording the builder's, confirmed by the owner 2026-12-05
 
 ### O-R234 · Backlinks
 
@@ -3041,7 +3041,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `BacklinksTest` lists a Road Map link, a mention and a block reference once each, a page with two mentions once, a trashed page marked, and neither a purged page's mention, a deleted block's nor a template's.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P12, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P12, wording the builder's, confirmed by the owner 2026-12-05
 
 ### O-R239 · A canvas saved as JSON Canvas
 
@@ -3049,11 +3049,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** A board another app can open.
 
-**Evidence:** Obsidian's JSON Canvas (P11); owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, for the owner to confirm. Not built.
+**Evidence:** Obsidian's JSON Canvas (P11); owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, confirmed by the owner 2026-12-05. Not built.
 
 **Acceptance:** `JsonCanvasTest` saves a canvas with each card kind, a frame and a labelled line, and reads back their kinds, places, widths, colours and edges.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P11, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P11, wording the builder's, confirmed by the owner 2026-12-05
 
 ### O-R241 · Recordings in pages, and a page as a PDF
 
@@ -3061,11 +3061,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** A spoken note where typing is hard.
 
-**Evidence:** OpenJot (P22); the review of 2026-12-05 found R168 and R169 picture-only and the new permission; owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, for the owner to confirm. The format and cap are the builder's; R169's scaling does not apply. Not built: when it is, R168 and R217 gain `.m4a` names.
+**Evidence:** OpenJot (P22); the review of 2026-12-05 found R168 and R169 picture-only and the new permission; owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, confirmed by the owner 2026-12-05. The format and cap are the builder's; R169's scaling does not apply. Not built: when it is, R168 and R217 gain `.m4a` names.
 
 **Acceptance:** `RecordingBlockTest` stores a recording once by its digest, carries it to a peer and through a backup, and collects it 30 days after its block is gone; on a phone, the first recording asks for the microphone.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P22, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P22, wording the builder's, confirmed by the owner 2026-12-05
 
 ## 16. Checklists and charts
 
@@ -3136,19 +3136,19 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Check-ins in a plain file: R218 encrypts backups to keep them private.
 
-**Since:** 2026-12-05 · owner · ruling of 2026-12-05 on P7, wording the builder's
+**Since:** 2026-12-05 · owner · ruling of 2026-12-05 on P7, wording the builder's, confirmed by the owner 2026-12-05
 
 ### O-R238 · A goal over several sources
 
-**Rule:** A goal can name several trackers or activities, met when all are or when any is, as the goal says, over its window (R103), with its sources as rows as a chart's are (R186), each holding its own target. A source's row goes to the Trash, comes back and is purged with its source, and the goal goes to the Trash with its last live source in that stamp and comes back with it, so for such a goal R84 and R104 delete only the deleted source's row. R83's DAY goal stays one tracker's, and this comes after v1.
+**Rule:** A goal can name several trackers or activities, met when all are or when any is, as the goal says, over its window (R103), with its sources as rows as a chart's are (R186), each holding its own target. A source's row goes to the Trash, comes back and is purged with its source, and a goal with no live source reads as in the Trash, worked out when read, so it comes back with any source restored, even when two devices deleted its last two apart, and for such a goal R84 and R104 delete only the deleted source's row. R83's DAY goal stays one tracker's, and this comes after v1.
 
 **Why:** "Walk or swim 30 minutes" is one goal.
 
-**Evidence:** Perfice's goals (P6); Chronicle's goals move as they are (R06, R79) unless a rule says otherwise, which this one does; owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, for the owner to confirm. Not built: when it is, R18 gains the synced table `goal_source` (`goal_source:<goal>:<kind>:<source>`, with its target), and `goal` gains `match` (ALL or ANY, a group of its own).
+**Evidence:** Perfice's goals (P6); Chronicle's goals move as they are (R06, R79) unless a rule says otherwise, which this one does; owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, confirmed by the owner 2026-12-05. Not built: when it is, R18 gains the synced table `goal_source` (`goal_source:<goal>:<kind>:<source>`, with its target), and `goal` gains `match` (ALL or ANY, a group of its own).
 
-**Acceptance:** `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, and carries two sources added on two devices apart.
+**Acceptance:** `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, reads a goal whose last two sources two devices deleted apart as in the Trash, and carries two sources added on two devices apart.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P6, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P6, wording the builder's, confirmed by the owner 2026-12-05
 
 ## 17. Screens
 
@@ -3414,15 +3414,15 @@ Not checked: a phone, and Android 11.
 
 ### O-R235 · When automatic backups stop
 
-**Rule:** When an automatic backup is due (R216) on a device whose own earlier backups are in its backup folder (R215) and its passphrase (R218) reads as no secret, the app writes none and says so at each start, until the passphrase is entered again or a new one is set. Either makes the backup that was due; a new one, after the app says that this device's earlier backups then open only with the old passphrase, seals its pictures again under the new one (R218).
+**Rule:** When an automatic backup is due (R216) on a device whose own earlier backups are in its backup folder (R215) and its passphrase (R218) reads as no secret, the app writes none and says so at each start, until the passphrase is entered again or a new one is set. Either makes the backup that was due; a new one, after the app says that this device's earlier backups then open only with the old passphrase, writes its pictures again under the new one beside the old files, which stay until no backup names them (R217), so an earlier backup keeps its pictures.
 
 **Why:** A passphrase lost while the device keeps its folder (a cleared Keystore or DPAPI store) would otherwise stop backups without a word. A reinstall loses the folder too (R215) and asks for both at the first backup, as a new device does.
 
-**Evidence:** Payanam's backup warnings (P21); the review of 2026-12-05 narrowed it; owner, 2026-12-05: yes. Not built.
+**Evidence:** Payanam's backup warnings (P21); the review of 2026-12-05 narrowed it; owner, 2026-12-05: yes. R218 refuses a second passphrase so that a picture is never sealed under one its backup lacks; that refusal stands while this device can read its passphrase, and this rule applies only when it cannot, keeping each backup's pictures under its own. Not built: the resealed pictures need names of their own beside the old ones in `pictures/<device id>/`.
 
-**Acceptance:** `BackupTest` makes no backup and reports it at each start when a device's passphrase is gone after an earlier backup, says nothing on a device that never made one, makes the due backup once the passphrase is entered, and, with a new passphrase set instead, makes it, reseals the pictures and restores the new backup with it.
+**Acceptance:** `BackupTest` makes no backup and reports it at each start when a device's passphrase is gone after an earlier backup, says nothing on a device that never made one, makes the due backup once the passphrase is entered, and, with a new passphrase set instead, makes it and restores the new backup with the new passphrase and an earlier one with the old, each with its pictures.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P21, wording the builder's
+**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P21, wording the builder's, confirmed by the owner 2026-12-05
 
 ## Acceptance list
 
@@ -3496,7 +3496,7 @@ Not checked: a phone, and Android 11.
 - R207 · The exact-alarm permission: On Android 13 or later, a fresh install sets an alarm through `setAlarmClock` without asking for anything. On Android 12 with exact alarms turned off in Settings, the next start says so, and turning them on again sets the alarms again.
 - R208 · Notification and full-screen permissions: On Android 13 or later, a fresh install asks for notifications when its first reminder is set, and not before; a fresh install that syncs a folder already holding reminders asks at the first open after the import. With notifications, or on Android 14 full-screen alarms, turned off in Settings, the next start says which is off.
 - R220 · A picture on a reminded item: `ItemPictureTest` shows a picture at each firing with Keep, hides it with Until done once an occurrence of its day or later (both by the day start) is resolved after it, brings it back when that is undone, keeps it through a resolution before it or an older occurrence resolved after it, keeps the later of two set at once, keeps it through an older peer's line without it, carries it to a peer, and collects the folder copy 30 days after it is replaced or its item is trashed; `BackupTest.anItemsPictureIsCarriedByABackupAndComesBack` restores it; `ReminderPicturesTest` shows it in both kinds of notification and on the ringing screen. On a phone, a reminder with a picture shows it in its notification and, as an alarm, on the ringing screen.
-- R225 · The upcoming notification: On Robolectric, `AlarmsTest` posts a QUIET notice an hour before a repeating alarm made with the defaults, with "Skip for today", whose skip writes an occurrence skip so the alarm does not ring; posts a one-off's with "Open"; posts none for a NOTIFICATION reminder until its notice is turned on, then one at its own lead and loudness; posts one merged notice for two merged alarms, and two for alarms kept apart, where "Skip this alarm" silences one and the other rings; posts none for a firing set inside its lead or missed across a reboot; and takes a notice away when its firing rings and when its occurrence is Logged on a peer; "Later" takes the notice away and the alarm rings at its time plus the reminder's snooze length, its occurrence unmoved. `ReminderCasesTest` asks about merging when a second reminder with its notice on is added, and carries the `upcoming` group to a peer, kept through a line written without it. On a phone, each loudness shows as its row says.
+- R225 · The upcoming notification: On Robolectric, `AlarmsTest` posts a QUIET notice an hour before a repeating alarm made with the defaults, with "Skip for today", whose skip writes an occurrence skip so the alarm does not ring; posts a one-off's with "Open"; posts none for a NOTIFICATION reminder until its notice is turned on, then one at its own lead and loudness; posts one merged notice for two merged alarms, and two for alarms kept apart, where "Skip this alarm" silences one and the other rings; posts none for a firing set inside its lead or missed across a reboot; and takes a notice away when its firing rings and when its occurrence is Logged on a peer; "Later" takes the notice away and the alarm rings at its time plus the reminder's snooze length, its occurrence unmoved, while a merged alarm at the time the next day keeps its time. `ReminderCasesTest` asks about merging when a second reminder with its notice on is added, and carries the `upcoming` group to a peer, kept through a line written without it. On a phone, each loudness shows as its row says.
 - R226 · A reminder's snooze length: `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, carries it to a peer and reads a line written without it as 10 minutes; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
 - R63 · Random forms: `RandomKindsTest` and `WhenKindsTest` pass.
@@ -3636,7 +3636,7 @@ Not checked: a phone, and Android 11.
 - R185 · Checklist order and text: `ChecklistChartTest` adds lists, charts and items and refuses a blank name.
 - R186 · Saved charts: `ChecklistChartTest` and `ChartsTest` pass.
 - R236 · Saving readings and spans as CSV: `CsvTest` saves a tracker's readings and an activity's spans with the columns above, quotes a note holding a comma or a line break, refuses the sync and backup folders, and offers no check-in.
-- R238 · A goal over several sources: `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, and carries two sources added on two devices apart.
+- R238 · A goal over several sources: `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, reads a goal whose last two sources two devices deleted apart as in the Trash, and carries two sources added on two devices apart.
 - R187 · Screens are settled tier by tier: Every screen built in `:ui` has its approval recorded in `decisions/` and a mockup under `docs/screens/`, and a screenshot of the running app matches it.
 - R188 · Dark mode: The settings offer the four choices on the phone and three on Windows.
 - R189 · Settings in two sections: Every PERSONAL setting appears under "On every device" and every DEVICE_PREF setting under "On this device".
@@ -3651,7 +3651,7 @@ Not checked: a phone, and Android 11.
 - R217 · What a backup carries: `BackupTest.aBackupHoldsEverySyncedRowThePurgesAndTheSettingsPartAndNothingOfTheDevicesOwn` finds every synced row with its stamps, the purge registry and the settings part, and no DEVICE_STATE, SECRET or History row; `BackupTest.picturesAreWrittenOncePerDeviceAndCollectedWhenNoBackupOfItsNamesThem` writes a picture two backups of one device name once, deletes it when neither is kept, and never touches another device's pictures in the same folder.
 - R218 · Encrypting a backup: `BackupTest.aBackupAndItsPicturesReadAsNeitherJsonNorAPictureWithoutThePassphrase` finds neither the JSON body nor a picture readable without the passphrase, and a changed header, like a wrong passphrase, not opening; `BackupTest.aRestoreTriesThisDevicesPassphraseFirstAndAsksOnlyWhenItFails` restores on a device holding the same passphrase with nothing asked, and on one holding another only once it is given; `BackupTest.thePassphraseIsSetOnceAndEachRunTakesItsOwnCipher` refuses a second passphrase and gives each run a cipher of its own.
 - R219 · Restoring a backup: `BackupTest.anOldBackupKeepsNewerEditsAndLaterPurgesAndFillsAnEmptyDatabase` restores an old backup over newer edits and keeps them, keeps a row purged after the backup purged, and fills an empty database with every row and picture of the backup; `BackupTest.aRestoreLeavesOutUnknownTablesAndSettingsAndNeverTurnsAppLockOn` counts the lines of a table this version lacks, writes no unknown setting, and leaves app lock off; `BackupTest.aDamagedOrOtherFormatOrPathNamingFileIsNoBackup` merges nothing from a damaged file, another format, a body with no records or a maker that is a path; `BackupTest.aDevicesOwnBackupRestoredOverItsLaterEditsAsksNothing` restores a device's own backup over its later schedule edit and asks nothing.
-- R235 · When automatic backups stop: `BackupTest` makes no backup and reports it at each start when a device's passphrase is gone after an earlier backup, says nothing on a device that never made one, makes the due backup once the passphrase is entered, and, with a new passphrase set instead, makes it, reseals the pictures and restores the new backup with it.
+- R235 · When automatic backups stop: `BackupTest` makes no backup and reports it at each start when a device's passphrase is gone after an earlier backup, says nothing on a device that never made one, makes the due backup once the passphrase is entered, and, with a new passphrase set instead, makes it and restores the new backup with the new passphrase and an earlier one with the old, each with its pictures.
 - R198 · Importing data from the source apps: No code in `core/`, `data/`, `android/` or `windows/` reads a source app's database or sync files.
 - R199 · A sync server, accounts or cloud storage: No code opens a network connection for sync.
 - R200 · Source mechanisms not carried over: No table or column of those names exists in `data/schemas/`.
