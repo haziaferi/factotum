@@ -485,3 +485,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-03 · R223 · changed · wording confirmed by the owner · owner
 - 2026-12-03 · R224 · changed · wording confirmed by the owner · owner
 - 2026-12-05 · R225 · added · upcoming notices, per reminder: on for alarms, lead and loudness, merged or apart (owner's rulings B9 and 2026-12-05); not built · builder
+- 2026-12-05 · R225 · changed · wording confirmed by the owner · owner

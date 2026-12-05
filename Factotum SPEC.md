@@ -1290,7 +1290,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Alarms only, or a notice for every reminder with no way to turn it off (owner, 2026-12-05). One lead and loudness for every reminder, or per device (owner, 2026-12-05). Skip on the ringing screen (T2). Skipping the whole day from a notice: an item with several times keeps its later ones, as a Log does (R88). Posting a notice late: it would promise a lead that is no longer there, and the firing still rings (R60).
 
-**Since:** 2026-12-05 · owner · rulings B9 of 2026-12-03 and of 2026-12-05, wording the builder's
+**Since:** 2026-12-05 · owner · rulings B9 of 2026-12-03 and of 2026-12-05, wording the builder's, confirmed by the owner 2026-12-05
 
 ## 7. Recurrence
 
