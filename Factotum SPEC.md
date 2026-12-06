@@ -2018,7 +2018,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a routine duplicated at its own window | refused: a copy runs at another time (owner, 2026-12-06) |
 | two devices apart set windows that share time | both kept; each routine names the other until one moves |
 | a routine with no live step | shares time with nothing, so a window may be set beside it |
-| that routine's habit restored from the Trash, the window beside it now sharing its time | restored; each routine names the other until one moves |
+| that routine's habit restored from the Trash, its window and the one set beside it sharing time | restored; each routine names the other until one moves |
 
 **Evidence:** Owner, 2026-12-06, ruling against overlap. Built 2026-12-06: `RoutineWindow.overlaps` and `allDay`, `ItemDao.refuseOverlap` throwing `RoutinesOverlap`, called by `HabitRepository.create`, `join`, `duplicate` and `setWindow`, and `HabitIf.overlaps`; the `habit_if` trigger takes days with no times. Mutants of slice `window` are killed: `routines may share time`, `an all-day routine shares time with timed ones`, `overlaps never flagged`. Not checked: how the Habits screen shows a refusal or the mark, track B's.
 
