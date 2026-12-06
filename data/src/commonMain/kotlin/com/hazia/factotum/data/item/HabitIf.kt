@@ -16,7 +16,7 @@ import kotlinx.datetime.LocalTime
 
 internal const val HABIT_IF = "habit_if"
 
-/** The item group that named a habit's one if before version 32 (SPEC:R221): kept, read by the upgrade alone. */
+/** The item group that named a habit's one if before version 32 (SPEC:R221): read by the upgrade and by [bridgeLegacyIfs]. */
 internal const val IF = "if"
 
 /** The item group holding a habit's energy (SPEC:R222). */
@@ -224,6 +224,41 @@ internal suspend fun ItemDao.overlapping(ifId: String, window: RoutineWindow): L
     val live = liveHabits().map { it.id }.toSet()
     val routines = memberSteps().filter { it.habitId in live && it.ifId != ifId }.map { it.ifId }.distinct()
     return routines.chunked(StagedStore.CHUNK).flatMap { ifs(it) }.filter { it.window?.overlaps(window) == true }.map { it.id }.sorted()
+}
+
+/**
+ * The step rows that peer [rows] may move (SPEC:R221): a version before 32 names a habit's one routine
+ * in the item's `if` group, so each such row's habit's step rows, and the one its if names, are loaded.
+ */
+internal suspend fun ItemDao.legacyStepTargets(rows: List<Row>): List<String> {
+    val legacy = rows.filter { it.table == ITEM && IF in it.groups }
+    if (legacy.isEmpty()) return emptyList()
+    val named = legacy.mapNotNull { r -> (r.groups.getValue(IF).values["if_id"] as String?)?.let { stepId(it, r.id) } }
+    return (legacy.map { it.id }.chunked(StagedStore.CHUNK).flatMap { stepsOf(it) }.map { it.id } + named).distinct()
+}
+
+/**
+ * A habit's `if` group written by a version before 32, where it won the merge, as the step rows it
+ * means (SPEC:R221): the habit a step of the routine it names and of no other, under the group's
+ * stamp, so every device makes the same rows from the same line, and a step written later stands.
+ * [steps] are the rows [legacyStepTargets] loaded.
+ */
+internal fun bridgeLegacyIfs(store: StagedStore, rows: List<Row>, steps: List<String>) {
+    for (r in rows) {
+        val g = r.groups[IF]?.takeIf { r.table == ITEM } ?: continue
+        val held = store.row(r.id) ?: continue
+        if (held.groups[IF]?.stamp != g.stamp) continue
+        val named = g.values["if_id"] as String?
+        val mine = steps.mapNotNull { store.row(it) }.map { it to it.toStepEntity() }.filter { it.second.habitId == r.id }
+        for ((row, step) in mine) {
+            val member = step.ifId == named
+            if (Stamp(step.memberHlc, step.memberDevice) < g.stamp) store.put(row.set(MEMBER, g.stamp, mapOf("member" to if (member) 1L else 0L)))
+        }
+        if (named != null && mine.none { it.second.ifId == named }) {
+            val order = (held.groups[DETAILS]?.values?.get("sort_order") as Number?)?.toDouble() ?: 0.0
+            store.put(stepRow(named, r.id, order, g.stamp))
+        }
+    }
 }
 
 internal fun habitIfTable(dao: ItemDao) =

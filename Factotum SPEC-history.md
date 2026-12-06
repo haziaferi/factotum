@@ -541,3 +541,5 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-06 · R244 · added · a step comes up at its time or in its turn, at its time by default · owner
 - 2026-12-06 · R245 · added · a routine reminds when its run starts; not built · builder
 - 2026-12-06 · R246 · added · a step its routine's window misses is marked outside · builder
+- 2026-12-06 · R221 · changed · an if group from a device on an older version moves the step rows it means · builder
+- 2026-12-06 · R243 · changed · a routine back from the Trash that shares time is kept and flagged · builder

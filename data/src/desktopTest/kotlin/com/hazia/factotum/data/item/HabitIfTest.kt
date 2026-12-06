@@ -13,6 +13,7 @@ import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.RollUnit
 import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.createAtVersion
 import com.hazia.factotum.data.isConstraintViolation
@@ -461,6 +462,11 @@ class HabitIfTest {
         a.habit("Laundry", IfChoice.New(Connective.WHEN, "home", window = RoutineWindow(setOf(DayOfWeek.SUNDAY))))
         assertEquals(4, a.ifs().size)
         assertTrue(a.ifs().all { it.overlaps.isEmpty() }, "an all-day routine sits beside timed ones")
+
+        val bed = runBlocking { a.db.itemDao().liveHabits() }.single { it.title == "Make the bed" }.id
+        runBlocking { a.items.delete(bed); a.habits.setWindow(breakfast, clash) }
+        runBlocking { a.items.restore(bed) }
+        assertEquals(listOf(breakfast), a.ifs().single { it.id == morning }.overlaps, "a routine back from the Trash is kept, and flagged")
     }
 
     /** SPEC:R243: windows set on two devices apart that share time are both kept, each routine naming the other until one moves. */
@@ -552,6 +558,32 @@ class HabitIfTest {
         } finally {
             db.close()
         }
+    }
+
+    /**
+     * SPEC:R221: a version before 32 names a habit's one routine in its `if` group; a line from it makes
+     * the habit a step of that routine and of no other, and a step written after the line stands.
+     */
+    @Test
+    fun anOlderVersionsIfMovesTheSteps() {
+        val w = world()
+        val a = w.Device("A")
+        val bed = a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", "Morning"))
+        val morning = a.ifs().single().id
+        val meds = a.habit("Take meds", times = daily(LocalTime(8, 0)))
+        val face = a.habit("Wash face", IfChoice.Existing(morning))
+        val joined = runBlocking { a.db.itemDao().steps(listOf(stepId(morning, face))) }.single().memberHlc
+        fun line(id: String, ifId: String?, hlc: Long) = a.rows().getValue(id).let { r ->
+            RecordCodec.encode(RowRecord(r.copy(groups = r.groups + (IF to Group(Stamp(hlc, "X"), mapOf("if_id" to ifId)))))) + "\n"
+        }
+        val later = a.rows().getValue(face).newest.hlc + 1_000
+        val lines = line(meds, morning, later) + line(bed, null, later) + line(face, null, joined - 1)
+        w.syncthing.folder("A").replace(FolderLayout.segment("X", 0), lines.encodeToByteArray())
+        a.import()
+        assertEquals(listOf(morning), a.routinesOf(meds), "an older device's join makes the step")
+        assertEquals(emptyList(), a.routinesOf(bed), "and its leave leaves it")
+        assertEquals(listOf(morning), a.routinesOf(face), "a step written after the line stands")
+        assertEquals(listOf(meds, face), a.ifs().single().steps.map { it.habitId })
     }
 
     private fun sql(d: World.Device, statement: String) = runBlocking { d.db.useWriterConnection { it.execSQL(statement) } }
