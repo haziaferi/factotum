@@ -1978,7 +1978,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Keeping a step's own times inside a routine: R221 makes a routine's days and times every step's copy (owner, 2026-12-03).
 
-**Since:** 2026-12-06 · owner · ruling of 2026-12-05, wording the builder's, widened 2026-12-06 after a check
+**Since:** 2026-12-06 · owner · ruling of 2026-12-05, wording the builder's, widened 2026-12-06 after a check, confirmed by the owner 2026-12-06
 
 ## 10. Time
 
@@ -3175,7 +3175,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, reads a goal whose last two sources two devices deleted apart as in the Trash, purges the goal with its last source's row, and carries two sources added on two devices apart.
 
-**Since:** 2026-12-06 · owner · yes of 2026-12-05 to P6, wording the builder's, confirmed by the owner 2026-12-05, amended 2026-12-06 after a check
+**Since:** 2026-12-06 · owner · yes of 2026-12-05 to P6, wording the builder's, confirmed by the owner 2026-12-05, amended 2026-12-06 after a check and confirmed by the owner 2026-12-06
 
 ## 17. Screens
 
@@ -3449,7 +3449,7 @@ Not checked: a phone, and Android 11.
 
 **Acceptance:** `BackupTest` makes no backup and reports it at each start when a device's passphrase is gone after an earlier backup, says nothing on a device that never made one, makes the due backup once the passphrase is entered, and, with a new passphrase set instead, makes it and restores the new backup with the new passphrase and an earlier one with the old, each with its pictures.
 
-**Since:** 2026-12-06 · owner · yes of 2026-12-05 to P21, wording the builder's, confirmed by the owner 2026-12-05, amended 2026-12-06 after a check
+**Since:** 2026-12-06 · owner · yes of 2026-12-05 to P21, wording the builder's, confirmed by the owner 2026-12-05, amended 2026-12-06 after a check and confirmed by the owner 2026-12-06
 
 ## Acceptance list
 
