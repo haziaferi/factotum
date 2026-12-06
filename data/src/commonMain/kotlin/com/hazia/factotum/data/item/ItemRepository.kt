@@ -79,31 +79,40 @@ internal class ItemRepository(
      * Moves [id]. Taking the start date away from an item with live reminders is refused, as
      * adding a reminder to an undated item is (ADR 03): those reminders could never fire.
      */
-    suspend fun reschedule(id: String, start: LocalDate?, at: LocalTime? = null, endDate: LocalDate? = null, endTime: LocalTime? = null, due: LocalDate? = null) =
+    suspend fun reschedule(
+        id: String, start: LocalDate?, at: LocalTime? = null, endDate: LocalDate? = null, endTime: LocalTime? = null, due: LocalDate? = null,
+        consent: TimesConsent? = null,
+    ) =
         writes.write({
             require(start != null || reminders.remindersOf(id).isEmpty()) { "item $id has reminders, so it keeps a start date" }
             mapOf(ITEM to listOf(id) + stepsAlongside(id))
         }) { store, targets ->
             val s = clock.tick()
-            withSteps(store, requireNotNull(store.row(id)) { "no item $id" }.edit(SCHEDULE, s, schedule(start, at, endDate, endTime, due) - "deleted_at"), targets.getValue(ITEM) - id, s)
+            val was = requireNotNull(store.row(id)) { "no item $id" }
+            withSteps(store, was, was.edit(SCHEDULE, s, schedule(start, at, endDate, endTime, due) - "deleted_at"), targets.getValue(ITEM) - id, s, consent)
         }
 
     /** Sets how [id] repeats (ADR 04), from its start; an item that repeats needs a start date. */
-    suspend fun setRecurrence(id: String, recurrence: Recurrence?) = writes.write({
+    suspend fun setRecurrence(id: String, recurrence: Recurrence?, consent: TimesConsent? = null) = writes.write({
         require(recurrence == null || dao.items(listOf(id)).singleOrNull()?.startDate != null) { "item $id has no start date to repeat from" }
         mapOf(ITEM to listOf(id) + stepsAlongside(id))
     }) { store, targets ->
         val s = clock.tick()
-        withSteps(store, requireNotNull(store.row(id)) { "no item $id" }.edit(SCHEDULE, s, recurrenceValues(recurrence)), targets.getValue(ITEM) - id, s)
+        val was = requireNotNull(store.row(id)) { "no item $id" }
+        withSteps(store, was, was.edit(SCHEDULE, s, recurrenceValues(recurrence)), targets.getValue(ITEM) - id, s, consent)
     }
 
     /** The other live steps of [id]'s routine, when it is a habit in one (SPEC:R221). */
     private suspend fun stepsAlongside(id: String): List<String> = dao.items(listOf(id)).singleOrNull()?.let { dao.stepsAlongside(it) }.orEmpty()
 
-    /** Puts [row], and gives its days and times to the other [steps] of its routine in the same stamp (SPEC:R221). */
-    private fun withSteps(store: StagedStore, row: Row, steps: List<String>, s: Stamp) {
-        store.put(row)
+    /**
+     * Puts [row], and gives its days and times to the other [steps] of its routine in the same stamp
+     * (SPEC:R221), after asking about a step whose own differ from [was]'s (SPEC:R242).
+     */
+    private fun withSteps(store: StagedStore, was: Row, row: Row, steps: List<String>, s: Stamp, consent: TimesConsent?) {
         val times = row.times()
+        askForSteps(store, was, steps, times, consent)
+        store.put(row)
         for (step in steps) store.put(requireNotNull(store.row(step)).edit(SCHEDULE, s, times))
     }
 
