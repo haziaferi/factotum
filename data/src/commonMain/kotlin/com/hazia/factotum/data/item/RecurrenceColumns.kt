@@ -122,6 +122,10 @@ internal fun recurrenceValues(r: Recurrence?): Map<String, Any?> = RecurrenceCol
 
 internal fun ItemEntity.recurrence() = repeat.recurrence()
 
+/** The recurrence columns a schedule group's [values] hold. */
+internal fun recurrenceColumnsOf(values: Map<String, Any?>): RecurrenceColumns =
+    RecurrenceColumns.read({ values[it] as String? }, { (values[it] as Number?)?.toLong() })
+
 internal fun daysOf(mask: Long): Set<DayOfWeek> = DayOfWeek.entries.filter { mask and (1L shl (it.isoDayNumber - 1)) != 0L }.toSet()
 
 internal fun maskOf(days: Set<DayOfWeek>): Long = days.sumOf { 1L shl (it.isoDayNumber - 1) }
