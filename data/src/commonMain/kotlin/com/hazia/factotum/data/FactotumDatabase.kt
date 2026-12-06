@@ -180,7 +180,7 @@ import com.hazia.factotum.data.sync.LostEntity
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24, spec = DropArchived::class),
         AutoMigration(from = 24, to = 25, spec = DropLabelScope::class), AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27), AutoMigration(from = 27, to = 28), AutoMigration(from = 28, to = 29),
-        AutoMigration(from = 29, to = 30), AutoMigration(from = 30, to = 31),
+        AutoMigration(from = 29, to = 30), AutoMigration(from = 30, to = 31), AutoMigration(from = 31, to = 32),
     ],
 )
 @ConstructedBy(FactotumDatabaseConstructor::class)
@@ -260,4 +260,4 @@ expect object FactotumDatabaseConstructor : RoomDatabaseConstructor<FactotumData
 const val DATABASE_NAME = "factotum.db"
 
 /** The schema's version; a file below it is upgraded by Room's migrations on open. */
-internal const val SCHEMA_VERSION = 31
+internal const val SCHEMA_VERSION = 32

@@ -8,7 +8,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
-/** How an if's sentence opens (SPEC:R221): "After [waking] then [make the bed]". */
+/** How an if's sentence opens (SPEC:R221): "After [waking] then [make the bed]"; a routine's days and window are a [RoutineWindow]. */
 enum class Connective { IF, AFTER, BEFORE, WHEN, DURING }
 
 /** A habit's energy level (SPEC:R222), in the order the filter counts them: LOW below MID below HIGH. */
