@@ -530,3 +530,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-06 · R235 · changed · amended wording confirmed by the owner · owner
 - 2026-12-06 · R238 · changed · amended wording confirmed by the owner · owner
 - 2026-12-06 · R242 · changed · wording confirmed by the owner · owner
+- 2026-12-06 · R221 · changed · a routine is a window its steps fall in at their own times; copying days and times to every step withdrawn · owner
+- 2026-12-06 · R242 · changed · asks only before a step the routine held would fall outside its window; the replace question withdrawn · owner
+- 2026-12-06 · R232 · changed · one run a day, holding the steps whose occurrence falls in the routine's window · builder

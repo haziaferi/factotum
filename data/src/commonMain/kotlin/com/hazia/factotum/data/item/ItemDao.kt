@@ -89,7 +89,8 @@ internal data class ItemEntity(
     @ColumnInfo(name = "picture_device") val pictureDevice: String? = null,
     /**
      * A habit's if (SPEC:R221), in a group of its own that exists once one was first set
-     * ([ifHlc] not null): the `habit_if` row it names, without a foreign key, as [blockId].
+     * ([ifHlc] not null): the `habit_if` row it names, without a foreign key, as [blockId]. Naming a
+     * routine's if makes the habit a step; its days and times stay its own, in the window or beside it.
      */
     @ColumnInfo(name = "if_id") val ifId: String? = null,
     @ColumnInfo(name = "if_hlc") val ifHlc: Long? = null,

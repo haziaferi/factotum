@@ -81,39 +81,34 @@ internal class ItemRepository(
      */
     suspend fun reschedule(
         id: String, start: LocalDate?, at: LocalTime? = null, endDate: LocalDate? = null, endTime: LocalTime? = null, due: LocalDate? = null,
-        consent: TimesConsent? = null,
+        consent: LeaveConsent? = null,
     ) =
         writes.write({
             require(start != null || reminders.remindersOf(id).isEmpty()) { "item $id has reminders, so it keeps a start date" }
-            mapOf(ITEM to listOf(id) + stepsAlongside(id))
-        }) { store, targets ->
-            val s = clock.tick()
-            val was = requireNotNull(store.row(id)) { "no item $id" }
-            withSteps(store, was, was.edit(SCHEDULE, s, schedule(start, at, endDate, endTime, due) - "deleted_at"), targets.getValue(ITEM) - id, s, consent)
+            mapOf(ITEM to listOf(id), HABIT_IF to routineOf(id))
+        }) { store, _ ->
+            asStep(store, id, schedule(start, at, endDate, endTime, due) - "deleted_at", consent)
         }
 
     /** Sets how [id] repeats (ADR 04), from its start; an item that repeats needs a start date. */
-    suspend fun setRecurrence(id: String, recurrence: Recurrence?, consent: TimesConsent? = null) = writes.write({
+    suspend fun setRecurrence(id: String, recurrence: Recurrence?, consent: LeaveConsent? = null) = writes.write({
         require(recurrence == null || dao.items(listOf(id)).singleOrNull()?.startDate != null) { "item $id has no start date to repeat from" }
-        mapOf(ITEM to listOf(id) + stepsAlongside(id))
-    }) { store, targets ->
-        val s = clock.tick()
-        val was = requireNotNull(store.row(id)) { "no item $id" }
-        withSteps(store, was, was.edit(SCHEDULE, s, recurrenceValues(recurrence)), targets.getValue(ITEM) - id, s, consent)
+        mapOf(ITEM to listOf(id), HABIT_IF to routineOf(id))
+    }) { store, _ ->
+        asStep(store, id, recurrenceValues(recurrence), consent)
     }
 
-    /** The other live steps of [id]'s routine, when it is a habit in one (SPEC:R221). */
-    private suspend fun stepsAlongside(id: String): List<String> = dao.items(listOf(id)).singleOrNull()?.let { dao.stepsAlongside(it) }.orEmpty()
+    /** The if of [id]'s routine, when it is a habit naming one (SPEC:R221), so a write can read its window. */
+    private suspend fun routineOf(id: String): List<String> = listOfNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.kind == ItemKind.HABIT.name }?.ifId)
 
     /**
-     * Puts [row], and gives its days and times to the other [steps] of its routine in the same stamp
-     * (SPEC:R221), after asking about a step whose own differ from [was]'s (SPEC:R242).
+     * Writes [values] to [id]'s schedule, its own alone: a step keeps its own times in its routine's
+     * window (SPEC:R221), asked about first when the window held it and would miss them (SPEC:R242).
      */
-    private fun withSteps(store: StagedStore, was: Row, row: Row, steps: List<String>, s: Stamp, consent: TimesConsent?) {
-        val times = row.times()
-        askForSteps(store, was, steps, times, consent)
-        store.put(row)
-        for (step in steps) store.put(requireNotNull(store.row(step)).edit(SCHEDULE, s, times))
+    private fun asStep(store: StagedStore, id: String, values: Map<String, Any?>, consent: LeaveConsent?) {
+        val was = requireNotNull(store.row(id)) { "no item $id" }
+        askBeforeStepLeaving(store, was, values, consent)
+        store.put(was.edit(SCHEDULE, clock.tick(), values))
     }
 
     /** Sets a task's status; done or skipped, its running timers stop (owner, 2026-10-02). */
@@ -155,28 +150,23 @@ internal class ItemRepository(
      * the reminders that went with it, each deleted in that one stamp; a subtask deleted by hand
      * before stays in the Trash. A row's task comes back with its row, as they are one thing. A
      * subtask whose parent, or a habit whose tracker, is in the Trash waits for it; an activity is
-     * restored with its time by `ActivityRepository`. A step of a routine comes back with the days
-     * and times its live steps have now, which may have changed while it was away (SPEC:R221).
+     * restored with its time by `ActivityRepository`. A step of a routine comes back with its own days
+     * and times, in its routine's window or beside it (SPEC:R221).
      */
     suspend fun restore(id: String) {
         pageOfRowTask(id)?.takeIf { db.pageDao().pages(listOf(it)).singleOrNull()?.deletedAt != null }?.let { return restorePage(db, writes, it) }
-        var step: String? = null
         writes.write({
             val item = requireNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.deletedAt != null }) { "item $id is not in the Trash" }
             require(item.kind != ItemKind.ACTIVITY.name) { "an activity is restored with its time, by ActivityRepository" }
             require(item.parentId?.let { p -> dao.items(listOf(p)).singleOrNull()?.deletedAt == null } ?: true) { "subtask $id waits for its parent" }
             require(item.trackerId?.let { t -> db.trackerDao().trackers(listOf(t)).singleOrNull()?.deletedAt == null } ?: true) { "habit $id waits for its tracker" }
-            step = dao.stepsAlongside(item).firstOrNull()
             mapOf(
-                ITEM to listOf(id) + dao.children(id).filter { it.deletedAt == item.deletedAt }.map { it.id } + listOfNotNull(step),
+                ITEM to listOf(id) + dao.children(id).filter { it.deletedAt == item.deletedAt }.map { it.id },
                 REMINDER to if (item.kind == ItemKind.REMINDER.name) reminders.everyReminderOf(id).filter { it.deletedAt == item.deletedAt }.map { it.id } else emptyList(),
             )
         }) { store, targets ->
             val s = clock.tick()
-            val times = step?.let { requireNotNull(store.row(it)).times() }.orEmpty()
-            (targets.getValue(ITEM) - setOfNotNull(step)).forEach {
-                store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to null) + if (it == id) times else emptyMap()))
-            }
+            targets.getValue(ITEM).forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to null))) }
             targets.getValue(REMINDER).forEach { store.put(requireNotNull(store.row(it)).edit(ALERT, s, mapOf("deleted_at" to null))) }
         }
     }

@@ -6,6 +6,7 @@ import com.hazia.factotum.core.habit.Connective
 import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.EnergyFilter
 import com.hazia.factotum.core.habit.HabitTimes
+import com.hazia.factotum.core.habit.RoutineWindow
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.settings.Settings
@@ -49,18 +50,25 @@ class HabitIfTest {
         title: String, takes: IfChoice? = null, times: HabitTimes? = null, energy: Energy = Energy.DEFAULT, yes: Boolean = false,
     ): String {
         val (at, rule) = times?.schedule() ?: (null to null)
-        val write: suspend (TimesConsent?) -> String = { habits.create(title, start, at = at, recurrence = rule, energy = energy, takes = takes, consent = it) }
+        val write: suspend (LeaveConsent?) -> String = { habits.create(title, start, at = at, recurrence = rule, energy = energy, takes = takes, consent = it) }
         return if (yes) saidYes(write) else runBlocking { write(null) }
     }
 
     /** Writes, and when the app asks (SPEC:R242) answers yes with the consent it gave and writes again. */
-    private fun <T> saidYes(write: suspend (TimesConsent?) -> T): T = runBlocking {
-        try { write(null) } catch (asked: TimesWouldChange) { write(asked.consent) }
+    private fun <T> saidYes(write: suspend (LeaveConsent?) -> T): T = runBlocking {
+        try { write(null) } catch (asked: StepsWouldLeave) { write(asked.consent) }
     }
 
     private fun World.Device.ifs() = runBlocking { habits.ifs() }
 
     private fun World.Device.times(id: String) = runBlocking { habits.timesOf(id) }
+
+    private fun daily(vararg at: LocalTime) = HabitTimes(HabitTimes.EVERY_DAY, at.toList())
+
+    private fun shownOf(times: HabitTimes) = times.schedule().let { (at, rule) -> ScheduleShown(at, rule) }
+
+    /** Morning, every day from 07:30 to 08:30. */
+    private val morningWindow = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(7, 30), LocalTime(8, 30))
 
     /** SPEC:R221: a habit's new words make an if; two habits share one only when the second takes it from the list. */
     @Test
@@ -80,149 +88,134 @@ class HabitIfTest {
         assertEquals(listOf(face), a.ifs().single { it.id != first.id }.steps.map { it.habitId })
     }
 
-    /** SPEC:R221: a step takes its routine's days and times; a change to one step's writes every step; a habit leaving keeps its own. */
+    /**
+     * SPEC:R221: a step keeps its own days and times, joining, changed on the Habits screen or as an
+     * item, back from the Trash, and leaving; a routine's window is its own, given when it is made or later.
+     */
     @Test
-    fun aRoutinesDaysAndTimesAreEveryStepsOwn() {
+    fun aStepKeepsItsOwnTimesInItsRoutine() {
         val a = world().Device("A")
-        val early = HabitTimes(weekdays, listOf(LocalTime(7, 30)))
-        val bed = a.habit("Make the bed", waking, early)
-        val routine = a.ifs().single().id
-        val teeth = a.habit("Brush teeth", IfChoice.Existing(routine))
-        val meds = a.habit("Take meds", IfChoice.Existing(routine), HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(12, 0))), yes = true)
-        assertEquals(listOf(early, early, early), listOf(bed, teeth, meds).map { a.times(it) })
+        val bed = a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", "Morning", morningWindow), daily(LocalTime(7, 30)))
+        val routine = a.ifs().single()
+        assertEquals(morningWindow, routine.window)
+        val meds = a.habit("Take meds", IfChoice.Existing(routine.id), daily(LocalTime(8, 0)))
+        val teeth = a.habit("Brush teeth", IfChoice.Existing(routine.id))
+        assertEquals(listOf(daily(LocalTime(7, 30)), daily(LocalTime(8, 0)), null), listOf(bed, meds, teeth).map { a.times(it) })
 
-        val twice = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(8, 0), LocalTime(9, 0)))
-        runBlocking { a.habits.setTimes(teeth, twice) }
-        assertEquals(listOf(twice, twice, twice), listOf(bed, teeth, meds).map { a.times(it) })
+        runBlocking { a.habits.setTimes(meds, daily(LocalTime(8, 15))) }
+        val (_, weekly) = HabitTimes(weekdays, emptyList()).schedule()
+        runBlocking { a.items.setRecurrence(teeth, weekly) }
+        runBlocking { a.items.reschedule(bed, start, at = LocalTime(7, 45)) }
+        assertEquals(
+            listOf(daily(LocalTime(7, 45)), daily(LocalTime(8, 15)), HabitTimes(weekdays, emptyList())),
+            listOf(bed, meds, teeth).map { a.times(it) }, "each change is that step's alone",
+        )
 
+        runBlocking { a.items.delete(meds); a.habits.setWindow(routine.id, RoutineWindow(weekdays, LocalTime(7, 0), LocalTime(9, 0))); a.items.restore(meds) }
+        assertEquals(daily(LocalTime(8, 15)), a.times(meds), "a step back from the Trash keeps its own")
         runBlocking { a.habits.setIf(meds, null) }
-        assertEquals(twice, a.times(meds), "a habit leaving its if keeps its days and times")
-        runBlocking { a.habits.setTimes(bed, early) }
-        assertEquals(listOf(early, early, twice), listOf(bed, teeth, meds).map { a.times(it) })
+        assertEquals(daily(LocalTime(8, 15)), a.times(meds), "and so does one leaving its routine")
         assertEquals(listOf(bed, teeth), a.ifs().single().steps.map { it.habitId })
+        assertEquals(RoutineWindow(weekdays, LocalTime(7, 0), LocalTime(9, 0)), a.ifs().single().window)
+        runBlocking { a.habits.setWindow(routine.id, null) }
+        assertEquals(null, a.ifs().single().window, "a routine can have no window")
     }
 
-    /** SPEC:R242: joining a routine never replaces a habit's own days and times unasked; on a yes it takes the routine's. */
+    /** SPEC:R221: a routine holds a step's occurrences that fall in its window; one outside stands alone. */
     @Test
-    fun joiningARoutineAsksBeforeReplacingAHabitsOwnTimes() {
-        val a = world().Device("A")
-        val morning = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(8, 0)))
-        val pills = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(8, 0), LocalTime(20, 0)))
-        val bed = a.habit("Make the bed", waking, morning)
-        val routine = a.ifs().single().id
-        val shownMorning = morning.schedule().let { (at, rule) -> ScheduleShown(at, rule) }
-        assertEquals(shownMorning, runBlocking { a.habits.routineTimes(routine) })
+    fun aWindowHoldsTheOccurrencesThatFallInIt() {
+        val pill = daily(LocalTime(8, 0), LocalTime(20, 0)).schedule()
+        assertTrue(morningWindow.contains(DayOfWeek.MONDAY, LocalTime(8, 0)))
+        assertFalse(morningWindow.contains(DayOfWeek.MONDAY, LocalTime(20, 0)), "the 20:00 dose stands alone")
+        assertFalse(morningWindow.contains(DayOfWeek.MONDAY, LocalTime(8, 30)), "the window ends at its end")
+        assertTrue(morningWindow.contains(DayOfWeek.MONDAY, null), "an untimed step runs in it")
+        assertFalse(morningWindow.missedBy(pill.first, pill.second))
 
-        val pill = a.habit("Take pill", times = pills)
-        val asked = assertFailsWith<TimesWouldChange> { runBlocking { a.habits.setIf(pill, IfChoice.Existing(routine)) } }
-        assertEquals(mapOf(pill to pills.schedule().let { (at, rule) -> ScheduleShown(at, rule) }), asked.replaced, "the question shows the pill's own")
-        assertEquals(shownMorning, asked.taken, "beside the routine's")
-        assertEquals(pills, a.times(pill), "the 20:00 dose stays when nobody said yes")
-        assertEquals(listOf(bed), a.ifs().single { it.id == routine }.steps.map { it.habitId }, "and the pill did not join")
-        assertFailsWith<TimesWouldChange> { a.habit("Vitamins", IfChoice.Existing(routine), pills) }
+        val late = RoutineWindow(setOf(DayOfWeek.FRIDAY), LocalTime(22, 0), LocalTime(1, 0))
+        assertTrue(late.contains(DayOfWeek.SATURDAY, LocalTime(0, 30)), "past midnight belongs to the day it started")
+        assertFalse(late.contains(DayOfWeek.FRIDAY, LocalTime(0, 30)))
+        val weekend = HabitTimes(setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), listOf(LocalTime(23, 0))).schedule()
+        assertTrue(late.missedBy(weekend.first, weekend.second), "no day in common")
+        val planned = Recurrence.Planned(2, Recurrence.Planned.Per.WEEK, HabitTimes.EVERY_DAY, emptyList())
+        assertFalse(late.missedBy(null, planned), "a rule that cannot be told is never asked about")
+    }
+
+    /**
+     * SPEC:R242: joining with every occurrence outside the window asks, showing the habit's whole
+     * schedule and the window; without a yes nothing is written, and a yes holds only for what it was shown.
+     */
+    @Test
+    fun joiningARoutineThatWouldNeverHoldTheHabitAsks() {
+        val a = world().Device("A")
+        a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", window = morningWindow), daily(LocalTime(7, 30)))
+        val routine = a.ifs().single().id
+        val pill = a.habit("Take pill", IfChoice.Existing(routine), daily(LocalTime(8, 0), LocalTime(20, 0)))
+        val stretch = a.habit("Stretch", IfChoice.Existing(routine))
+        assertEquals(daily(LocalTime(8, 0), LocalTime(20, 0)), a.times(pill), "a habit the window holds once joins without a question, keeping both doses")
+
+        val run = a.habit("Run", times = daily(LocalTime(18, 0)))
+        val asked = assertFailsWith<StepsWouldLeave> { runBlocking { a.habits.setIf(run, IfChoice.Existing(routine)) } }
+        assertEquals(mapOf(run to shownOf(daily(LocalTime(18, 0)))), asked.leaving, "the question shows the habit's schedule")
+        assertEquals(morningWindow, asked.window, "beside the window")
+        assertEquals(null, runBlocking { a.db.itemDao().items(listOf(run)) }.single().ifId, "and nothing is written")
+        assertFailsWith<StepsWouldLeave> { a.habit("Vitamins", IfChoice.Existing(routine), daily(LocalTime(19, 0))) }
         assertTrue(runBlocking { a.db.itemDao().liveHabits() }.none { it.title == "Vitamins" }, "a refused habit is not made")
         assertTrue(runBlocking { a.db.trackerDao().allTrackers() }.none { it.name == "Vitamins" }, "nor the tracker made in its write")
 
-        val same = a.habit("Water", IfChoice.Existing(routine), morning)
-        val none = a.habit("Stretch", IfChoice.Existing(routine))
-        assertEquals(listOf(morning, morning), listOf(same, none).map { a.times(it) }, "the same times, or none of its own, join without asking")
-
-        val evening = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(20, 0)))
-        runBlocking { a.habits.setTimes(pill, evening) }
-        val stale = assertFailsWith<TimesWouldChange>("a yes to other times, as a sync can leave, is asked again") {
-            runBlocking { a.habits.setIf(pill, IfChoice.Existing(routine), asked.consent) }
+        runBlocking { a.habits.setTimes(run, daily(LocalTime(18, 30))) }
+        val stale = assertFailsWith<StepsWouldLeave>("a yes to other times, as a sync can leave, is asked again") {
+            runBlocking { a.habits.setIf(run, IfChoice.Existing(routine), asked.consent) }
         }
-        assertEquals(evening, a.times(pill))
-
-        runBlocking { a.habits.setIf(pill, IfChoice.Existing(routine), stale.consent) }
-        assertEquals(morning, a.times(pill), "on a yes it takes the routine's")
-        assertEquals(listOf(bed, same, none, pill), a.ifs().single { it.id == routine }.steps.map { it.habitId })
+        runBlocking { a.habits.setIf(run, IfChoice.Existing(routine), stale.consent) }
+        assertEquals(daily(LocalTime(18, 30)), a.times(run), "on a yes it joins with its own times")
+        assertEquals(listOf(pill, stretch, run), a.ifs().single().steps.map { it.habitId }.drop(1))
+        a.habit("Walk", IfChoice.Existing(routine), daily(LocalTime(21, 0)), yes = true)
     }
 
-    /** SPEC:R242: the question shows a habit's whole schedule, its end included, so a course of pills is not cut unseen. */
+    /** SPEC:R242: the question shows a habit's whole schedule, its end included. */
     @Test
     fun theQuestionShowsAnEndingSchedule() {
         val a = world().Device("A")
-        a.habit("Make the bed", waking, HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(8, 0))))
+        a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", window = morningWindow), daily(LocalTime(7, 30)))
         val routine = a.ifs().single().id
         val course = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY;UNTIL=20261012")))
-        val antibiotic = runBlocking { a.habits.create("Antibiotic", start, at = LocalTime(8, 0), recurrence = course) }
-        val asked = assertFailsWith<TimesWouldChange> { runBlocking { a.habits.setIf(antibiotic, IfChoice.Existing(routine)) } }
-        assertEquals(ScheduleShown(LocalTime(8, 0), course), asked.replaced.getValue(antibiotic))
+        val antibiotic = runBlocking { a.habits.create("Antibiotic", start, at = LocalTime(20, 0), recurrence = course) }
+        val asked = assertFailsWith<StepsWouldLeave> { runBlocking { a.habits.setIf(antibiotic, IfChoice.Existing(routine)) } }
+        assertEquals(ScheduleShown(LocalTime(20, 0), course), asked.leaving.getValue(antibiotic))
     }
 
-    /** SPEC:R242: a routine with no live step is not joined, so a step restored later does not take a newcomer's times. */
+    /**
+     * SPEC:R242: moving a routine keeps its steps' clock times; a move, a shorter window, or a step's
+     * new time that would leave a step it held with nothing inside asks first, and nothing is written unasked.
+     */
     @Test
-    fun aRoutineWithNoLiveStepIsNotJoined() {
+    fun aRoutineChangeAsksBeforeAStepItHeldFallsOutside() {
         val a = world().Device("A")
-        val bed = a.habit("Make the bed", waking, HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(7, 30))))
+        val bed = a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", window = morningWindow))
         val routine = a.ifs().single().id
-        runBlocking { a.items.delete(bed) }
-        val run = a.habit("Run", times = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(18, 0))))
-        assertFailsWith<IllegalArgumentException> { runBlocking { a.habits.setIf(run, IfChoice.Existing(routine)) } }
-        assertEquals(null, runBlocking { a.db.itemDao().items(listOf(run)) }.single().ifId)
-    }
+        val meds = a.habit("Take meds", IfChoice.Existing(routine), daily(LocalTime(8, 0)))
 
-    /** SPEC:R242: a step a sync left with times of its own is asked about before a routine change replaces them. */
-    @Test
-    fun aRoutineChangeAsksAboutAStepWithTimesOfItsOwn() {
-        val a = world().Device("A")
-        val morning = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(8, 0)))
-        val pills = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(8, 0), LocalTime(20, 0)))
-        val nine = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(9, 0)))
-        val bed = a.habit("Make the bed", waking, morning)
-        val routine = a.ifs().single().id
-        val water = a.habit("Water", IfChoice.Existing(routine))
-        val pill = a.habit("Take pill", IfChoice.New(Connective.AFTER, "breakfast"), pills)
-        runBlocking { a.writes.edit(ITEM, pill, IF) { mapOf("if_id" to routine) } }
+        runBlocking { a.habits.setWindow(routine, RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(7, 45), LocalTime(8, 45))) }
+        assertEquals(daily(LocalTime(8, 0)), a.times(meds), "a move keeps a step's clock time")
+        val later = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(8, 15), LocalTime(9, 0))
+        val asked = assertFailsWith<StepsWouldLeave> { runBlocking { a.habits.setWindow(routine, later) } }
+        assertEquals(setOf(meds), asked.leaving.keys, "only the step the window would miss; an untimed one never")
+        assertEquals(LocalTime(7, 45), a.ifs().single().window?.start, "nothing is written unasked")
+        runBlocking { a.habits.setWindow(routine, later, asked.consent) }
+        assertEquals(later, a.ifs().single().window)
+        assertEquals(listOf(null, daily(LocalTime(8, 0))), listOf(bed, meds).map { a.times(it) })
 
-        val asked = assertFailsWith<TimesWouldChange> { runBlocking { a.habits.setTimes(bed, nine) } }
-        assertEquals(setOf(pill), asked.replaced.keys, "only the step whose times differ is asked about")
-        assertFailsWith<TimesWouldChange>("from the item's own When sheet too") { runBlocking { a.items.reschedule(water, start, at = LocalTime(9, 0)) } }
-        assertEquals(listOf(morning, morning, pills), listOf(bed, water, pill).map { a.times(it) }, "nothing is written unasked")
-
-        saidYes { a.habits.setTimes(bed, nine, it) }
-        assertEquals(listOf(nine, nine, nine), listOf(bed, water, pill).map { a.times(it) })
-        runBlocking { a.habits.setTimes(water, morning) }
-        assertEquals(listOf(morning, morning, morning), listOf(bed, water, pill).map { a.times(it) }, "steps alike change without a question")
-    }
-
-    /** SPEC:R221: a step's repeat or set time changed from the item's own When sheet is every step's too; a lone habit's stays its own. */
-    @Test
-    fun aStepsTimesChangedAsAnItemsAreEveryStepsToo() {
-        val a = world().Device("A")
-        val bed = a.habit("Make the bed", waking, HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(7, 30))))
-        val teeth = a.habit("Brush teeth", IfChoice.Existing(a.ifs().single().id))
-        val lone = a.habit("Floss", times = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(7, 30))))
-
-        val (_, weekly) = HabitTimes(weekdays, emptyList()).schedule()
-        runBlocking { a.items.setRecurrence(teeth, weekly) }
-        assertEquals(listOf(HabitTimes(weekdays, listOf(LocalTime(7, 30)))), listOf(bed, teeth).map { a.times(it) }.distinct())
-        runBlocking { a.items.reschedule(bed, start, at = LocalTime(9, 0)) }
-        assertEquals(listOf(HabitTimes(weekdays, listOf(LocalTime(9, 0)))), listOf(bed, teeth).map { a.times(it) }.distinct())
-        assertEquals(HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(7, 30))), a.times(lone), "a habit in no routine changes alone")
-    }
-
-    /** SPEC:R221: a step back from the Trash, alone or with its tracker, takes the days and times its routine has now. */
-    @Test
-    fun aStepRestoredTakesItsRoutinesTimesNow() {
-        val a = world().Device("A")
-        val early = HabitTimes(HabitTimes.EVERY_DAY, listOf(LocalTime(7, 30)))
-        val later = HabitTimes(weekdays, listOf(LocalTime(8, 0), LocalTime(9, 0)))
-        val bed = a.habit("Make the bed", waking, early)
-        val id = a.ifs().single().id
-        val teeth = a.habit("Brush teeth", IfChoice.Existing(id))
-        val face = a.habit("Wash face", IfChoice.Existing(id))
-        val faceTracker = requireNotNull(runBlocking { a.db.itemDao().items(listOf(face)) }.single().trackerId)
-
-        runBlocking {
-            a.items.delete(teeth)
-            a.trackers.delete(faceTracker)
-            a.habits.setTimes(bed, later)
-            a.items.restore(teeth)
-            a.trackers.restore(faceTracker)
-        }
-        assertEquals(listOf(later, later, later), listOf(bed, teeth, face).map { a.times(it) })
+        runBlocking { a.habits.setTimes(meds, daily(LocalTime(10, 0))) }
+        assertEquals(daily(LocalTime(10, 0)), a.times(meds), "a step already outside moves without a question")
+        runBlocking { a.habits.setTimes(meds, daily(LocalTime(8, 30))) }
+        assertFailsWith<StepsWouldLeave>("a step's new time outside asks") { runBlocking { a.habits.setTimes(meds, daily(LocalTime(10, 0))) } }
+        assertFailsWith<StepsWouldLeave>("from the item's own When sheet too") { runBlocking { a.items.reschedule(meds, start, at = LocalTime(10, 0)) } }
+        assertEquals(daily(LocalTime(8, 30)), a.times(meds))
+        saidYes { a.items.reschedule(meds, start, at = LocalTime(10, 0), consent = it) }
+        assertEquals(daily(LocalTime(10, 0)), a.times(meds))
+        val wider = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(7, 0), LocalTime(9, 30))
+        runBlocking { a.habits.setWindow(routine, wider) }
+        assertEquals(wider, a.ifs().single().window, "a window that never held meds at 10:00 moves without asking about it")
     }
 
     /** SPEC:R221: deleting forever the last habit naming an if, alone or with its tracker, deletes the if forever too, and the purge travels. */
@@ -297,7 +290,7 @@ class HabitIfTest {
         val bed = a.habit("Make the bed", waking, energy = Energy.LOW)
         val id = a.ifs().single().id
         a.habit("Brush teeth", IfChoice.Existing(id), energy = Energy.HIGH)
-        runBlocking { a.habits.nameIf(id, "Morning routine") }
+        runBlocking { a.habits.nameIf(id, "Morning routine"); a.habits.setWindow(id, morningWindow) }
         a.export()
         w.syncthing.session("A", "B")
         b.import()
@@ -331,6 +324,11 @@ class HabitIfTest {
         refused(a, "UPDATE item SET energy = 'LOUD', energy_hlc = 1, energy_device = 'A' WHERE id = '$bed'")
         refused(a, "INSERT INTO habit_if (id, connective, premise, name, hlc, device) VALUES ('i1', 'UNLESS', 'waking', NULL, 1, 'A')")
         refused(a, "INSERT INTO habit_if (id, connective, premise, name, hlc, device) VALUES ('i2', 'AFTER', '  ', NULL, 1, 'A')")
+        refused(a, "INSERT INTO habit_if (id, connective, premise, hlc, device, days, window_start, window_end) VALUES ('i3', 'AFTER', 'waking', 1, 'A', 127, '08:00', '08:00')")
+        refused(a, "INSERT INTO habit_if (id, connective, premise, hlc, device, days, window_start, window_end) VALUES ('i4', 'AFTER', 'waking', 1, 'A', 0, '07:30', '08:30')")
+        refused(a, "INSERT INTO habit_if (id, connective, premise, hlc, device, days, window_start, window_end) VALUES ('i5', 'AFTER', 'waking', 1, 'A', 127, '25:00', '08:30')")
+        refused(a, "INSERT INTO habit_if (id, connective, premise, hlc, device, days, window_start, window_end) VALUES ('i6', 'AFTER', 'waking', 1, 'A', 127, '07:30', NULL)")
+        sql(a, "INSERT INTO habit_if (id, connective, premise, hlc, device, days, window_start, window_end) VALUES ('i7', 'AFTER', 'waking', 1, 'A', 31, '22:00', '01:00')")
     }
 
     /** SPEC:R223: the filter is one setting for the person on every device, High again the next personal day; a routine counts the steps it shows. */
