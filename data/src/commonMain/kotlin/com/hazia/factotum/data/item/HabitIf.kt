@@ -4,9 +4,12 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.hazia.factotum.core.habit.Connective
 import com.hazia.factotum.core.habit.Energy
+import com.hazia.factotum.core.recurrence.Recurrence
+import kotlinx.datetime.LocalTime
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.data.sync.StagedStore
 
 internal const val HABIT_IF = "habit_if"
 
@@ -38,11 +41,62 @@ sealed interface IfChoice {
 }
 
 /**
- * Joining a routine would replace [habitId]'s own days and times with its steps' (SPEC:R242): the app
- * asks first, showing both, and joins with `replaceTimes` only on a yes, so a dose is never lost unasked.
+ * A habit's whole schedule as the question shows it (SPEC:R242): its set time and its rule, with any
+ * end (UNTIL, COUNT) and kind (PLANNED, ROLLING), so nothing is replaced that the person did not see.
+ * [rule] is null when there is none, or one this version cannot read.
  */
-class TimesWouldChange(val habitId: String, val ifId: String) :
-    IllegalStateException("joining $ifId would replace $habitId's own days and times: ask first")
+data class ScheduleShown(val at: LocalTime?, val rule: Recurrence?)
+
+/**
+ * The person's yes to the question [TimesWouldChange] asked (SPEC:R242). It holds only while every
+ * habit's schedule and the one it takes are still the ones shown; a sync that changed either asks again.
+ */
+class TimesConsent internal constructor(internal val replaced: Map<String, Map<String, Any?>>, internal val taken: Map<String, Any?>)
+
+/**
+ * In [TimesWouldChange.replaced], the habit being made: it has no id until the write that makes it,
+ * and a yes must still hold when that write runs again with a new one.
+ */
+const val NEW_HABIT = ""
+
+/**
+ * Joining a routine, or changing one, would replace the own days and times of the habits in [replaced]
+ * (a habit being made under [NEW_HABIT]) with [taken] (SPEC:R242). The app asks, showing both, and on a
+ * yes writes again with [consent].
+ */
+class TimesWouldChange internal constructor(
+    val ifId: String,
+    val replaced: Map<String, ScheduleShown>,
+    val taken: ScheduleShown,
+    val consent: TimesConsent,
+) : IllegalStateException("routine $ifId would replace the days and times of ${replaced.keys}: ask first")
+
+/** Throws [TimesWouldChange] unless [consent] is a yes to replacing exactly [replaced] with [taken] (SPEC:R242). */
+internal fun askBeforeReplacing(ifId: String, replaced: Map<String, Map<String, Any?>>, taken: Map<String, Any?>, consent: TimesConsent?) {
+    if (replaced.isEmpty() || (consent != null && consent.replaced == replaced && consent.taken == taken)) return
+    throw TimesWouldChange(ifId, replaced.mapValues { shown(it.value) }, shown(taken), TimesConsent(replaced, taken))
+}
+
+/** A row's days and times (TIMES) as a question shows them. */
+internal fun shown(times: Map<String, Any?>): ScheduleShown = ScheduleShown(
+    (times["start_time"] as String?)?.let(LocalTime::parse),
+    runCatching { recurrenceColumnsOf(times).recurrence() }.getOrNull(),
+)
+
+/** True when [step]'s own days and times are set and are not [times]: replacing them would lose something. */
+internal fun replaces(step: Map<String, Any?>, times: Map<String, Any?>): Boolean = step.values.any { it != null } && step != times
+
+/**
+ * Before a routine's days and times change to [taken] from [was], its step, asks (SPEC:R242) about any
+ * other step in [steps] whose own differ from [was]'s, as a sync can leave one: they would be lost.
+ */
+internal fun askForSteps(store: StagedStore, was: Row, steps: List<String>, taken: Map<String, Any?>, consent: TimesConsent?) {
+    val ifId = was.groups[IF]?.values?.get("if_id") as String? ?: return
+    val before = was.times()
+    val wanted = TIMES.associateWith { taken[it] }
+    val differing = steps.mapNotNull { id -> store.row(id)?.let { id to it.times() } }.filter { (_, t) -> t != before && replaces(t, wanted) }.toMap()
+    askBeforeReplacing(ifId, differing, wanted, consent)
+}
 
 /** A step of an if: a live habit and its energy (SPEC:R222). */
 data class Step(val habitId: String, val energy: Energy)

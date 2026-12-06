@@ -524,3 +524,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-05 · R240 · changed · wording confirmed by the owner · owner
 - 2026-12-05 · R241 · changed · wording confirmed by the owner · owner
 - 2026-12-05 · R242 · added · a habit joining a routine asks before its own days and times are replaced; built, mutants r221ask · owner
+- 2026-12-06 · R242 · changed · shows ends and kinds; a yes holds only for the times shown; a routine change asks about a step synced apart; no empty routine · builder
+- 2026-12-06 · R238 · changed · a sourceless goal is purged with its last source's row, so none lingers · builder
+- 2026-12-06 · R235 · changed · Evidence: pictures are written once per passphrase, named with its key id, not clashing with R217 · builder

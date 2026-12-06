@@ -131,7 +131,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | O-R223 | The energy filter | 9. Habits and trackers |
 | O-R224 | A habit's several "at" times | 9. Habits and trackers |
 | O-R232 | The routine runner | 9. Habits and trackers |
-| O-R242 | Joining a routine asks before replacing times | 9. Habits and trackers |
+| O-R242 | A routine asks before replacing a habit's own times | 9. Habits and trackers |
 | D-R97 | Activities | 10. Time |
 | D-R98 | One span table, several timers | 10. Time |
 | D-R99 | Span field groups | 10. Time |
@@ -1954,9 +1954,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Since:** 2026-12-05 · owner · ruling of 2026-12-05 on P1, wording the builder's, confirmed by the owner 2026-12-05
 
-### O-R242 · Joining a routine asks before replacing times
+### O-R242 · A routine asks before replacing a habit's own times
 
-**Rule:** A habit whose own days or times differ from a routine's first live step's joins it (R221) only after the app asks, showing both, and the person says yes; it then takes the routine's, and without a yes nothing is written and the habit keeps its own. A habit with the routine's days and times, or none of its own, joins without a question.
+**Rule:** A habit whose own days or times differ from a routine's first live step's joins it (R221) only after the app asks, showing both in full, ends and kinds included, and the person says yes; without a yes nothing is written and the habit keeps its own, and a yes holds only for the days and times it was shown. A change to a routine's days and times asks the same about any step whose own differ from the changed step's, as a sync can leave one. A habit with the routine's days and times, or none of its own, joins without a question, and a routine with no live step cannot be joined.
 
 **Why:** R221 copies the routine's days and times to a step that joins, so a pill at 08:00 and 20:00 joining an 08:00 routine would lose its 20:00 dose without a word.
 
@@ -1965,16 +1965,20 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | Case | What happens |
 |---|---|
 | a pill at 08:00 and 20:00 joining an 08:00 morning routine, from the habit or as a new habit | the app asks; on a yes, 08:00 only; on a no, the pill keeps both and stays out of the routine |
+| an antibiotic, daily until 12 October, joining a daily routine | the question shows its end, which a yes gives up |
+| a yes, then the pill's times changed by a sync before it is written | the app asks again with the new times |
 | a new habit made into the routine, refused | neither the habit nor its tracker is made |
+| a step a sync left at 08:00 and 20:00 in an 08:00 routine, then the routine moved to 09:00 | the app asks about that step; steps at 08:00 move without a question |
 | a habit with the same days and times, or none set | it joins without a question |
+| a routine whose every step is in the Trash | it is not offered to join, so a step restored later never takes a newcomer's times |
 
-**Evidence:** Owner, 2026-12-05, after a final check found the 20:00 dose lost unasked. Built 2026-12-05: `HabitRepository.create` and `setIf` take `replaceTimes`, and without it a join that would change the habit's days or times throws `TimesWouldChange` and writes nothing, its tracker included; `routineTimes` gives the routine's times to show beside the habit's own. Times are stored in order (R224), so the same times never read as different; two hand-written rules meaning the same may ask needlessly, which loses nothing. Mutants of slice `r221ask` (`tools/mutants.py`) are killed: `a join replaces times unasked`, `a join asks a habit with no times of its own`, `a join asks even for the same times`, `a yes is not heard`. Not checked: the question on the Habits screen and the New habit sheet, which are track B's.
+**Evidence:** Owner, 2026-12-05, after a final check found the 20:00 dose lost unasked; a check on 2026-12-06 found the question hid an end, a yes could cover times synced in after it, a routine change replaced a synced step's own, and an empty routine took a newcomer's times. Built 2026-12-06: `HabitRepository.create`, `setIf` and `setTimes` and `ItemRepository.reschedule` and `setRecurrence` take a `TimesConsent`, and without one matching what is replaced throw `TimesWouldChange` and write nothing, a new habit's tracker included; it carries each habit's `ScheduleShown` (a habit being made under `NEW_HABIT`) and the one taken, and `routineTimes` gives the routine's. Times are stored in order (R224), so the same times never read as different; two hand-written rules meaning the same may ask needlessly, which loses nothing. Mutants of slice `r221ask` (`tools/mutants.py`) are killed: `a join replaces times unasked`, `a join asks a habit with no times of its own`, `a join asks even for the same times`, `a yes is not heard`, `a yes to other times is heard`, `a new habit's yes never holds`, `the question leaves out the rule`, `a routine with no live step is joined`, `a routine change replaces a step's own unasked`, `the When sheet replaces a step's own unasked`, `a step alike is asked about`. Not checked: the question on the Habits screen and the New habit sheet, which are track B's.
 
-**Acceptance:** `HabitIfTest.joiningARoutineAsksBeforeReplacingAHabitsOwnTimes` refuses a pill at 08:00 and 20:00 joining an 08:00 routine without a yes, leaving its times, the routine, and no new habit or tracker behind; joins a habit with the same times or none without asking; and on a yes gives the pill the routine's times.
+**Acceptance:** `HabitIfTest.joiningARoutineAsksBeforeReplacingAHabitsOwnTimes` refuses a pill at 08:00 and 20:00 joining an 08:00 routine without a yes, showing both, leaving its times, the routine, and no new habit or tracker behind; joins a habit with the same times or none without asking; asks again when a yes was to times since changed; and on a yes gives the pill the routine's times. `HabitIfTest.theQuestionShowsAnEndingSchedule` shows a daily rule's UNTIL; `HabitIfTest.aRoutineWithNoLiveStepIsNotJoined` refuses a routine whose steps are all in the Trash; `HabitIfTest.aRoutineChangeAsksAboutAStepWithTimesOfItsOwn` asks, from the habit and from the item's When sheet, about only the step whose own differ, writes nothing until a yes, and moves steps alike without a question.
 
 **Not:** Keeping a step's own times inside a routine: R221 makes a routine's days and times every step's copy (owner, 2026-12-03).
 
-**Since:** 2026-12-05 · owner · ruling of 2026-12-05, wording the builder's
+**Since:** 2026-12-06 · owner · ruling of 2026-12-05, wording the builder's, widened 2026-12-06 after a check
 
 ## 10. Time
 
@@ -3163,15 +3167,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### O-R238 · A goal over several sources
 
-**Rule:** A goal can name several trackers or activities, met when all are or when any is, as the goal says, over its window (R103), with its sources as rows as a chart's are (R186), each holding its own target. A source's row goes to the Trash, comes back and is purged with its source, and a goal with no live source reads as in the Trash, worked out when read, so it comes back with any source restored, even when two devices deleted its last two apart, and for such a goal R84 and R104 delete only the deleted source's row. R83's DAY goal stays one tracker's, and this comes after v1.
+**Rule:** A goal can name several trackers or activities, met when all are or when any is, as the goal says, over its window (R103), with its sources as rows as a chart's are (R186), each holding its own target. A source's row goes to the Trash, comes back and is purged with its source, and a goal with no live source reads as in the Trash, worked out when read, so it comes back with any source restored, even when two devices deleted its last two apart, and it is purged in the same write as its last source's row; for such a goal R84 and R104 delete only the deleted source's row. R83's DAY goal stays one tracker's, and this comes after v1.
 
 **Why:** "Walk or swim 30 minutes" is one goal.
 
 **Evidence:** Perfice's goals (P6); Chronicle's goals move as they are (R06, R79) unless a rule says otherwise, which this one does; owner, 2026-12-05: yes, some after v1; which ones is the builder's cut, confirmed by the owner 2026-12-05. Not built: when it is, R18 gains the synced table `goal_source` (`goal_source:<goal>:<kind>:<source>`, with its target), and `goal` gains `match` (ALL or ANY, a group of its own).
 
-**Acceptance:** `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, reads a goal whose last two sources two devices deleted apart as in the Trash, and carries two sources added on two devices apart.
+**Acceptance:** `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, reads a goal whose last two sources two devices deleted apart as in the Trash, purges the goal with its last source's row, and carries two sources added on two devices apart.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P6, wording the builder's, confirmed by the owner 2026-12-05
+**Since:** 2026-12-06 · owner · yes of 2026-12-05 to P6, wording the builder's, confirmed by the owner 2026-12-05, amended 2026-12-06 after a check
 
 ## 17. Screens
 
@@ -3441,11 +3445,11 @@ Not checked: a phone, and Android 11.
 
 **Why:** A passphrase lost while the device keeps its folder (a cleared Keystore or DPAPI store) would otherwise stop backups without a word. A reinstall loses the folder too (R215) and asks for both at the first backup, as a new device does.
 
-**Evidence:** Payanam's backup warnings (P21); the review of 2026-12-05 narrowed it; owner, 2026-12-05: yes. R218 refuses a second passphrase so that a picture is never sealed under one its backup lacks; that refusal stands while this device can read its passphrase, and this rule applies only when it cannot, keeping each backup's pictures under its own. Not built: the resealed pictures need names of their own beside the old ones in `pictures/<device id>/`.
+**Evidence:** Payanam's backup warnings (P21); the review of 2026-12-05 narrowed it; owner, 2026-12-05: yes. R218 refuses a second passphrase so that a picture is never sealed under one its backup lacks; that refusal stands while this device can read its passphrase, and this rule applies only when it cannot, keeping each backup's pictures under its own. So R217's "written once" holds per passphrase: a picture is written once under each passphrase a kept backup uses. Not built: when it is, a picture's name in `pictures/<device id>/` gains its passphrase's key id beside the hash, so the two copies never share a name.
 
 **Acceptance:** `BackupTest` makes no backup and reports it at each start when a device's passphrase is gone after an earlier backup, says nothing on a device that never made one, makes the due backup once the passphrase is entered, and, with a new passphrase set instead, makes it and restores the new backup with the new passphrase and an earlier one with the old, each with its pictures.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P21, wording the builder's, confirmed by the owner 2026-12-05
+**Since:** 2026-12-06 · owner · yes of 2026-12-05 to P21, wording the builder's, confirmed by the owner 2026-12-05, amended 2026-12-06 after a check
 
 ## Acceptance list
 
@@ -3562,7 +3566,7 @@ Not checked: a phone, and Android 11.
 - R223 · The energy filter: `HabitShapeTest.theEnergyFilterIsCumulativeFromLow`, `theEnergyFilterIsHighOnAnyDayButTheOneItWasSetOn` and `theEnergyFilterReadsBackAndRefusesWhatNoVersionWrote` pass; `HabitIfTest.theEnergyFilterFollowsThePersonAndIsHighTheNextDay` carries Low to a peer for that day only, High the next, and shows a routine's 1, 2 and 3 steps under Low, Mid and High.
 - R224 · A habit's several "at" times: `HabitShapeTest.aHabitsDaysAndTimesWriteTheScheduleAndReadBack` and `aRuleThatIsNotDaysAndTimesReadsAsNone` pass; `HabitIfTest.aHabitWithSeveralTimesHasAnOccurrenceAtEachLoggedOnItsOwn` gives a habit at 08:00 and 20:00 two occurrences a day, and a Log naming the first leaves the second.
 - R232 · The routine runner: `RoutineRunTest` runs a three-step routine with Done, Skip and Back and finds a Log naming its occurrence, an occurrence skip and nothing; asks a rating step's value; starts a step's timer and ends it on each way of leaving the step; passes over a step whose occurrence is Logged and not one with a later dose due; Dones one step on two devices apart and finds the habit's 20:00 dose still due; resumes a run on a peer at its step after the filter changed; makes one row when two devices start it; runs a routine at 08:00 and 20:00 twice a day, each Logging its own time; and reads yesterday's run as ended, its timer ended at the step's length.
-- R242 · Joining a routine asks before replacing times: `HabitIfTest.joiningARoutineAsksBeforeReplacingAHabitsOwnTimes` refuses a pill at 08:00 and 20:00 joining an 08:00 routine without a yes, leaving its times, the routine, and no new habit or tracker behind; joins a habit with the same times or none without asking; and on a yes gives the pill the routine's times.
+- R242 · A routine asks before replacing a habit's own times: `HabitIfTest.joiningARoutineAsksBeforeReplacingAHabitsOwnTimes` refuses a pill at 08:00 and 20:00 joining an 08:00 routine without a yes, showing both, leaving its times, the routine, and no new habit or tracker behind; joins a habit with the same times or none without asking; asks again when a yes was to times since changed; and on a yes gives the pill the routine's times. `HabitIfTest.theQuestionShowsAnEndingSchedule` shows a daily rule's UNTIL; `HabitIfTest.aRoutineWithNoLiveStepIsNotJoined` refuses a routine whose steps are all in the Trash; `HabitIfTest.aRoutineChangeAsksAboutAStepWithTimesOfItsOwn` asks, from the habit and from the item's When sheet, about only the step whose own differ, writes nothing until a yes, and moves steps alike without a question.
 - R97 · Activities: `TimeCasesTest.activitiesKeepTheirOrderAndTheirColumnsStayTheirs` makes and orders activities, `reorderingAnActivityMovesItBetweenItsNewNeighbours` moves one to a fractional key between two others, and `PlannerTest.habitsInABlockFollowTheirManualOrderThenTheirId` orders a block's habits by `sort_order`, then id.
 - R98 · One span table, several timers: The 9 cases of `decisions/cases/07-timelog.jsonl` pass (`TimeCasesTest`), two of them as later rulings changed them: `chronicle-activity-delete-refused` as R104, and `chronicle-activity-and-category-totals` without its category half (R117).
 - R99 · Span field groups: `TimeCasesTest.aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each, the start's limit kept through its edit) pass.
@@ -3660,7 +3664,7 @@ Not checked: a phone, and Android 11.
 - R185 · Checklist order and text: `ChecklistChartTest` adds lists, charts and items and refuses a blank name.
 - R186 · Saved charts: `ChecklistChartTest` and `ChartsTest` pass.
 - R236 · Saving readings and spans as CSV: `CsvTest` saves a tracker's readings and an activity's spans with the columns above, quotes a note holding a comma or a line break, refuses the sync and backup folders, and offers no check-in.
-- R238 · A goal over several sources: `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, reads a goal whose last two sources two devices deleted apart as in the Trash, and carries two sources added on two devices apart.
+- R238 · A goal over several sources: `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, reads a goal whose last two sources two devices deleted apart as in the Trash, purges the goal with its last source's row, and carries two sources added on two devices apart.
 - R187 · Screens are settled tier by tier: Every screen built in `:ui` has its approval recorded in `decisions/` and a mockup under `docs/screens/`, and a screenshot of the running app matches it.
 - R188 · Dark mode: The settings offer the four choices on the phone and three on Windows.
 - R189 · Settings in two sections: Every PERSONAL setting appears under "On every device" and every DEVICE_PREF setting under "On this device".
