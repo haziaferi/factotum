@@ -134,8 +134,8 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | O-R242 | A routine asks before it would lose a step | 9. Habits and trackers |
 | O-R243 | Routines never share time | 10. Time |
 | O-R244 | A step's timing | 10. Time |
-| O-R245 | A routine's reminder | 10. Time |
-| O-R246 | Steps outside their routine | 10. Time |
+| D-R245 | A routine's reminder | 10. Time |
+| D-R246 | Steps outside their routine | 10. Time |
 | D-R97 | Activities | 10. Time |
 | D-R98 | One span table, several timers | 10. Time |
 | D-R99 | Span field groups | 10. Time |

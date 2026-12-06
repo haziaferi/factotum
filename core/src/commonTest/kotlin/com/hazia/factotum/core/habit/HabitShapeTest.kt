@@ -14,7 +14,7 @@ import kotlin.test.assertNull
 
 class HabitShapeTest {
 
-    /** SPEC:R223: High shows every habit, Mid low and mid, Low low only. */
+    /** SPEC:R223: High shows every habit, Mid low and mid, Low low only; a routine's count is HabitIfTest's. */
     @Test
     fun theEnergyFilterIsCumulativeFromLow() {
         val shown = Energy.entries.associateWith { filter -> Energy.entries.filter { it.shownUnder(filter) } }
