@@ -4,6 +4,7 @@ import androidx.room.RoomDatabase
 import com.hazia.factotum.data.item.COMPLETION
 import com.hazia.factotum.data.item.HABIT_BLOCK
 import com.hazia.factotum.data.item.HABIT_IF
+import com.hazia.factotum.data.item.ROUTINE_STEP
 import com.hazia.factotum.data.checkin.CHECK_IN
 import com.hazia.factotum.data.search.rebuildSearchIfStale
 import com.hazia.factotum.data.search.searchTriggers
@@ -213,6 +214,7 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
         COALESCE(
             NEW.connective IN ('IF', 'AFTER', 'BEFORE', 'WHEN', 'DURING') AND length(trim(NEW.premise)) > 0
             AND ((NEW.days IS NULL AND NEW.window_start IS NULL AND NEW.window_end IS NULL)
+                OR (NEW.days BETWEEN 1 AND 127 AND NEW.window_start IS NULL AND NEW.window_end IS NULL)
                 OR (NEW.days BETWEEN 1 AND 127 AND NEW.window_start GLOB '[0-2][0-9]:[0-5][0-9]' AND NEW.window_end GLOB '[0-2][0-9]:[0-5][0-9]'
                     AND NEW.window_start < '24' AND NEW.window_end < '24' AND NEW.window_start <> NEW.window_end)),
         0)
@@ -244,6 +246,7 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
         GOAL to goalRules,
         HABIT_BLOCK to blockRules,
         HABIT_IF to ifRules,
+        ROUTINE_STEP to "NEW.member IN (0, 1) AND (NEW.timing IS NULL OR NEW.timing IN ('AT_TIME', 'IN_ORDER'))",
         TIME_SPAN to spanRules,
         TIME_AMOUNT to amountRules,
         CHECK_IN to checkInRules,

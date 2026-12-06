@@ -5,6 +5,7 @@ import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.HabitPresence
 import com.hazia.factotum.core.habit.HabitTimes
 import com.hazia.factotum.core.habit.RoutineWindow
+import com.hazia.factotum.core.habit.StepTiming
 import com.hazia.factotum.core.habit.Log
 import com.hazia.factotum.core.habit.dayOf
 import com.hazia.factotum.core.habit.presenceOf
@@ -94,47 +95,116 @@ internal class HabitRepository(
         val goal = dailyGoal?.let { newId() to it }
         val made = if (trackerId == null) listOf(tracker) else emptyList()
         val newIf = (takes as? IfChoice.New)?.let { newId() }
-        writes.write({ ifTargets(takes, newIf) + mapOf(ITEM to listOf(habit) + stepsOf(takes), TRACKER to made, GOAL to listOfNotNull(goal?.first)) }) { store, targets ->
+        writes.write({ ifTargets(takes, newIf) + stepTargets(takes, newIf, habit) + mapOf(ITEM to listOf(habit), TRACKER to made, GOAL to listOfNotNull(goal?.first)) }) { store, targets ->
             if (trackerId == null) writes.merger.created(store, trackers.trackerRow(tracker, title, type, unit, unitLabel, amountPerLog))
             goal?.let { (id, value) -> writes.merger.created(store, trackers.trackerGoalRow(id, tracker, "DAY", value)) }
             val schedule = schedule(start, at, null, null, null) + recurrenceValues(recurrence) + ("duration_min" to durationMin)
             val s = clock.tick()
             val row = itemRow(habit, s, ItemKind.HABIT, title, null, schedule, null, 0, null, trackerId = tracker, blockId = blockId)
             writes.merger.created(store, row.copy(groups = row.groups + (ENERGY to Group(s, mapOf("energy" to energy.name)))))
-            if (takes != null) join(store, habit, takes, newIf, targets.getValue(ITEM) - habit, consent, asked = NEW_HABIT)
+            if (takes != null) addStep(store, habit, takes, newIf, targets.getValue(ROUTINE_STEP), consent, asked = NEW_HABIT)
         }
         return habit
     }
 
     /**
-     * The ifs offered and shown (SPEC:R221): each one that live habits name, with those habits in
-     * their manual order (`sort_order`, then the item). One habit is a lone habit's if; two or more
-     * make a routine. An if no live habit names is left out, and kept.
+     * The ifs offered and shown (SPEC:R221): each one live habits are steps of, those steps in their
+     * manual order. One step and no window is a lone habit's if; two or more, or a window, make a
+     * routine. An if with no live step is left out, and kept. Each routine with a window carries the
+     * steps it misses (SPEC:R246), the routines it shares time with (SPEC:R243), and, given [on], the
+     * steps its run that day holds (SPEC:R223).
      */
-    suspend fun ifs(): List<HabitIf> {
-        val habits = items.liveHabits().filter { it.ifId != null }
-        val rows = habits.mapNotNull { it.ifId }.distinct().chunked(StagedStore.CHUNK).flatMap { items.ifs(it) }.associateBy { it.id }
-        return habits.groupBy { requireNotNull(it.ifId) }.mapNotNull { (id, steps) ->
+    suspend fun ifs(on: LocalDate? = null): List<HabitIf> {
+        val live = items.liveHabits().associateBy { it.id }
+        val steps = items.memberSteps().filter { it.habitId in live }
+        val rows = steps.map { it.ifId }.distinct().chunked(StagedStore.CHUNK).flatMap { items.ifs(it) }.associateBy { it.id }
+        val windows = rows.values.mapNotNull { r -> r.window?.let { r.id to it } }.toMap()
+        val held = on?.let { heldOn(it, live, steps, windows) }
+        return steps.groupBy { it.ifId }.mapNotNull { (id, mine) ->
             val row = rows[id] ?: return@mapNotNull null
-            HabitIf(id, Connective.valueOf(row.connective), row.premise, row.name, steps.sortedWith(STEP_ORDER).map { Step(it.id, it.energyLevel()) }, row.window)
+            val ordered = mine.sortedWith(STEP_ORDER).map { st ->
+                val h = live.getValue(st.habitId)
+                Step(h.id, h.energyLevel(), st.stepTiming ?: if (h.startTime != null) StepTiming.AT_TIME else StepTiming.IN_ORDER)
+            }
+            val w = row.window
+            HabitIf(
+                id, Connective.valueOf(row.connective), row.premise, row.name, ordered, w,
+                outside = w?.let { ww -> ordered.filter { live.getValue(it.habitId).missedBy(ww) }.map { it.habitId } }.orEmpty(),
+                today = if (w == null) null else held?.let { h -> ordered.filter { it.habitId in h[id].orEmpty() } },
+                overlaps = w?.let { ww -> windows.filter { (other, ow) -> other != id && ow.overlaps(ww) }.keys.sorted() }.orEmpty(),
+            )
         }.sortedBy { it.id }
     }
 
     /**
-     * [habitId] takes an offered if or new words (SPEC:R221), or leaves its if with null, keeping its
-     * own days and times either way. Joining a routine whose window misses every occurrence of the habit
-     * throws [StepsWouldLeave] (SPEC:R242) unless [consent] is the person's yes to exactly that.
+     * [habitId] becomes a step of the if [takes] gives (SPEC:R221), keeping its own days and times;
+     * a habit can be a step of several routines. Joining a routine whose window misses every occurrence
+     * of the habit throws [StepsWouldLeave] (SPEC:R242) unless [consent] is the person's yes to exactly that.
      */
-    suspend fun setIf(habitId: String, takes: IfChoice?, consent: LeaveConsent? = null) {
+    suspend fun join(habitId: String, takes: IfChoice, consent: LeaveConsent? = null) {
         val newIf = (takes as? IfChoice.New)?.let { newId() }
-        writes.write({ liveHabit(habitId); ifTargets(takes, newIf) + mapOf(ITEM to listOf(habitId) + stepsOf(takes)) }) { store, targets ->
-            if (takes == null) {
-                val row = requireNotNull(store.row(habitId))
-                store.put(row.set(IF, clock.tick(), mapOf("if_id" to null)))
-            } else {
-                join(store, habitId, takes, newIf, targets.getValue(ITEM) - habitId, consent)
-            }
+        writes.write({ liveHabit(habitId); ifTargets(takes, newIf) + stepTargets(takes, newIf, habitId) + mapOf(ITEM to listOf(habitId)) }) { store, targets ->
+            addStep(store, habitId, takes, newIf, targets.getValue(ROUTINE_STEP), consent)
         }
+    }
+
+    /** [habitId] stops being a step of [ifId] (SPEC:R221), its other routines kept; it can join again. */
+    suspend fun leave(habitId: String, ifId: String) = writes.edit(ROUTINE_STEP, stepId(ifId, habitId), MEMBER) { mapOf("member" to 0L) }
+
+    /** The steps of [ifId], live habits that are its members, in their order (SPEC:R95). */
+    private suspend fun stepsIn(ifId: String): List<RoutineStepEntity> {
+        val live = items.liveHabits().map { it.id }.toSet()
+        return items.stepsIn(listOf(ifId)).filter { it.isMember && it.habitId in live }.sortedWith(STEP_ORDER)
+    }
+
+    /** Moves [habitId] in [ifId]'s order to just before the step [before], or last with none (SPEC:R95). */
+    suspend fun moveStep(ifId: String, habitId: String, before: String?) = writes.write({
+        mapOf(ROUTINE_STEP to stepsIn(ifId).map { it.id }.also { ids -> require(stepId(ifId, habitId) in ids) { "$habitId is not a step of $ifId" } })
+    }) { store, targets ->
+        val others = targets.getValue(ROUTINE_STEP).map { requireNotNull(store.row(it)).toStepEntity() }.sortedWith(STEP_ORDER).filter { it.habitId != habitId }
+        val at = before?.let { b -> others.indexOfFirst { it.habitId == b }.also { require(it >= 0) { "$b is not a step of $ifId" } } } ?: others.size
+        val prev = others.getOrNull(at - 1)?.sortOrder
+        val next = others.getOrNull(at)?.sortOrder
+        val order = when {
+            prev == null && next == null -> 0.0
+            prev == null -> requireNotNull(next) - 1
+            next == null -> prev + 1
+            else -> (prev + next) / 2
+        }
+        val id = stepId(ifId, habitId)
+        store.put(requireNotNull(store.row(id)).set(ORDER, clock.tick(), mapOf("sort_order" to order)))
+    }
+
+    /** How [habitId] comes up in [ifId]'s runs (SPEC:R244): at its time, in its turn, or null for the default. */
+    suspend fun setTiming(ifId: String, habitId: String, timing: StepTiming?) = writes.write(mapOf(ROUTINE_STEP to listOf(stepId(ifId, habitId)))) { store ->
+        val row = requireNotNull(store.row(stepId(ifId, habitId))) { "$habitId is not a step of $ifId" }
+        store.put(row.set(TIMING, clock.tick(), mapOf("timing" to timing?.name)))
+    }
+
+    /**
+     * A copy of the routine [ifId] at another [window] (SPEC:R221, owner 2026-12-06): its words, its
+     * [name] or the routine's, and its live steps, the same habits in the same order and timing. The
+     * window differs from the routine's and shares time with no other (SPEC:R243). Steps the window
+     * misses are copied only with [consent] (SPEC:R242), asked under [NEW_ROUTINE].
+     */
+    suspend fun duplicate(ifId: String, window: RoutineWindow, name: String? = null, consent: LeaveConsent? = null): String {
+        val copy = newId()
+        writes.write({
+            val from = requireNotNull(items.ifs(listOf(ifId)).singleOrNull()) { "no if $ifId" }
+            require(window != from.window) { "a copy runs at another time than its routine" }
+            items.refuseOverlap(copy, window)
+            val steps = stepsIn(ifId)
+            mapOf(HABIT_IF to listOf(ifId, copy), ROUTINE_STEP to steps.map { it.id } + steps.map { stepId(copy, it.habitId) }, ITEM to steps.map { it.habitId })
+        }) { store, targets ->
+            val s = clock.tick()
+            val from = requireNotNull(store.row(ifId)).toIfEntity()
+            val steps = targets.getValue(ROUTINE_STEP).mapNotNull { store.row(it)?.toStepEntity() }.filter { it.ifId == ifId }
+            askBefore(lossesOf(NEW_ROUTINE, window, null, steps.associate { it.habitId to requireNotNull(store.row(it.habitId)).times() }), consent)
+            val words = mapOf("connective" to from.connective, "premise" to from.premise, "name" to (name?.trim()?.takeIf { it.isNotEmpty() } ?: from.name))
+            writes.merger.created(store, Row(HABIT_IF, copy, mapOf(WHOLE to Group(s, words), WINDOW to Group(s, windowValues(window)))))
+            steps.forEach { writes.merger.created(store, stepRow(copy, it.habitId, it.sortOrder, s, it.stepTiming)) }
+        }
+        return copy
     }
 
     /** New words for [ifId], for every habit naming it. */
@@ -147,17 +217,19 @@ internal class HabitRepository(
     suspend fun nameIf(ifId: String, name: String?) = writes.edit(HABIT_IF, ifId, WHOLE) { mapOf("name" to name?.trim()?.takeIf { it.isNotEmpty() }) }
 
     /**
-     * A routine's days and window, or none (SPEC:R221, owner 2026-12-06); its steps keep their own
-     * times. A live step the new window misses that the old one held is left out of it only with
-     * [consent] (SPEC:R242), so a moved or shortened routine never loses a step unsaid.
+     * A routine's days and window, all day with no times, or none (SPEC:R221, owner 2026-12-06); its
+     * steps keep their own times. A window sharing time with another routine's is refused (SPEC:R243). A
+     * live step the new window misses that the old one held is left out of it only with [consent]
+     * (SPEC:R242), so a moved or shortened routine never loses a step unsaid.
      */
     suspend fun setWindow(ifId: String, window: RoutineWindow?, consent: LeaveConsent? = null) = writes.write({
         require(items.ifs(listOf(ifId)).isNotEmpty()) { "no if $ifId" }
-        mapOf(HABIT_IF to listOf(ifId), ITEM to items.liveHabits().filter { it.ifId == ifId }.map { it.id })
+        items.refuseOverlap(ifId, window)
+        mapOf(HABIT_IF to listOf(ifId), ITEM to stepsIn(ifId).map { it.habitId })
     }) { store, targets ->
         val was = requireNotNull(store.row(ifId)).toIfEntity().window
         val steps = targets.getValue(ITEM).associateWith { requireNotNull(store.row(it)).times() }
-        askBeforeLeaving(ifId, window, was?.let { w -> steps.filterValues { !misses(w, it) }.keys }, steps, consent)
+        askBefore(lossesOf(ifId, window, was?.let { w -> steps.filterValues { !misses(w, it) }.keys }, steps), consent)
         store.put(requireNotNull(store.row(ifId)).set(WINDOW, clock.tick(), windowValues(window)))
     }
 
@@ -167,16 +239,16 @@ internal class HabitRepository(
     }
 
     /**
-     * Gives [habitId] [times] (SPEC:R224), its own alone: a step of a routine keeps its own times inside
-     * the routine's window (SPEC:R221). Times its routine's window would miss, where it held the old
-     * ones, are written only with [consent] (SPEC:R242).
+     * Gives [habitId] [times] (SPEC:R224), its own alone: a step keeps its own times inside each of its
+     * routines' windows (SPEC:R221). Times a routine's window would miss, where it held the old ones,
+     * are written only with [consent] (SPEC:R242).
      */
     suspend fun setTimes(habitId: String, times: HabitTimes, consent: LeaveConsent? = null) {
-        writes.write({ mapOf(ITEM to listOf(habitId), HABIT_IF to listOfNotNull(liveHabit(habitId).ifId)) }) { store, targets ->
+        writes.write({ liveHabit(habitId); mapOf(ITEM to listOf(habitId), HABIT_IF to items.routinesOf(habitId)) }) { store, targets ->
             val (at, recurrence) = times.schedule()
             val values = mapOf("start_time" to at?.toString()) + recurrenceValues(recurrence)
             val was = requireNotNull(store.row(habitId))
-            askBeforeStepLeaving(store, was, values, consent)
+            askBeforeStepLeaving(store, was, values, targets.getValue(HABIT_IF), consent)
             store.put(was.edit(SCHEDULE, clock.tick(), values))
         }
     }
@@ -188,24 +260,28 @@ internal class HabitRepository(
         store.put(requireNotNull(store.row(habitId)).set(ENERGY, clock.tick(), mapOf("energy" to energy.name)))
     }
 
-    /** The ids a write touching an if needs: the new if's, or the offered one's. */
+    /** The ids a write touching an if needs: the new if's, its window refused when it shares time (SPEC:R243), or the offered one's. */
     private suspend fun ifTargets(takes: IfChoice?, newIf: String?): Map<String, List<String>> = when (takes) {
-        is IfChoice.New -> mapOf(HABIT_IF to listOf(requireNotNull(newIf)))
+        is IfChoice.New -> mapOf(HABIT_IF to listOf(requireNotNull(newIf))).also { items.refuseOverlap(newIf, takes.window) }
         is IfChoice.Existing -> mapOf(HABIT_IF to listOf(takes.ifId)).also { require(items.ifs(listOf(takes.ifId)).isNotEmpty()) { "no if ${takes.ifId}" } }
         null -> emptyMap()
     }
 
-    /** The live steps of the offered if [takes] names, read in the write's transaction. */
-    private suspend fun stepsOf(takes: IfChoice?): List<String> =
-        (takes as? IfChoice.Existing)?.let { t -> items.liveHabits().filter { it.ifId == t.ifId }.sortedWith(STEP_ORDER).map { it.id } }.orEmpty()
+    /** The step rows a write making [habitId] a step of [takes] reads: the routine's, read in the write's transaction, and its own. */
+    private suspend fun stepTargets(takes: IfChoice?, newIf: String?, habitId: String): Map<String, List<String>> = when (takes) {
+        is IfChoice.New -> mapOf(ROUTINE_STEP to listOf(stepId(requireNotNull(newIf), habitId)))
+        is IfChoice.Existing -> mapOf(ROUTINE_STEP to (items.stepsIn(listOf(takes.ifId)).map { it.id } + stepId(takes.ifId, habitId)).distinct())
+        null -> mapOf(ROUTINE_STEP to emptyList())
+    }
 
     /**
-     * [habitId] names the if [takes] gives: a new one made from its words, with its window when given,
-     * or an offered one, placed after its last step, keeping its own days and times (SPEC:R221). One
-     * whose every occurrence the routine's window misses joins only with [consent]; without it the write
-     * throws [StepsWouldLeave] and nothing is written (SPEC:R242). [asked] names the habit in the question.
+     * [habitId] becomes a step of the if [takes] gives: a new one made from its words, with its window
+     * when given, or an offered one, placed after its last step, keeping its own days and times
+     * (SPEC:R221). One whose every occurrence the routine's window misses joins only with [consent];
+     * without it the write throws [StepsWouldLeave] and nothing is written (SPEC:R242). [asked] names
+     * the habit in the question, and [NEW_ROUTINE] a routine being made. A step already in stays as it is.
      */
-    private fun join(store: StagedStore, habitId: String, takes: IfChoice, newIf: String?, steps: List<String>, consent: LeaveConsent?, asked: String = habitId) {
+    private fun addStep(store: StagedStore, habitId: String, takes: IfChoice, newIf: String?, steps: List<String>, consent: LeaveConsent?, asked: String = habitId) {
         val s = clock.tick()
         val ifId = when (takes) {
             is IfChoice.New -> requireNotNull(newIf).also { id ->
@@ -217,15 +293,18 @@ internal class HabitRepository(
             }
             is IfChoice.Existing -> takes.ifId
         }
-        val before = requireNotNull(store.row(habitId))
-        askBeforeLeaving(ifId, requireNotNull(store.row(ifId)).toIfEntity().window, null, mapOf(asked to before.times()), consent)
-        var row = before.set(IF, s, mapOf("if_id" to ifId))
-        val live = steps.filter { it != habitId }.mapNotNull { store.row(it) }
-        if (live.isNotEmpty()) {
-            val last = live.maxOf { (it.groups.getValue(DETAILS).values["sort_order"] as Double?) ?: 0.0 }
-            row = row.edit(DETAILS, s, mapOf("sort_order" to last + 1))
+        val id = stepId(ifId, habitId)
+        val was = store.row(id)
+        if (was?.toStepEntity()?.isMember == true) return
+        val asIf = if (takes is IfChoice.New) NEW_ROUTINE else ifId
+        askBefore(lossesOf(asIf, requireNotNull(store.row(ifId)).toIfEntity().window, null, mapOf(asked to requireNotNull(store.row(habitId)).times())), consent)
+        val last = steps.filter { it != id }.mapNotNull { store.row(it)?.toStepEntity() }.filter { it.isMember }.maxOfOrNull { it.sortOrder }
+        val order = last?.plus(1) ?: 0.0
+        if (was == null) {
+            writes.merger.created(store, stepRow(ifId, habitId, order, s))
+        } else {
+            store.put(was.set(MEMBER, s, mapOf("member" to 1L)).set(ORDER, s, mapOf("sort_order" to order)))
         }
-        store.put(row)
     }
 
     private suspend fun liveHabit(habitId: String): ItemEntity = habitAndTracker(habitId).first
@@ -267,7 +346,8 @@ internal class HabitRepository(
      * The plan of the week holding [day] (Tendril's planner, ADR 04's PLANNED): every live habit's
      * occurrences, edits applied and paused days gone, placed in the day's time blocks, with the
      * days suggested for each "n a week" habit whose week is not confirmed yet. A habit whose rule
-     * this version cannot read is left out, not the whole plan.
+     * this version cannot read is left out, not the whole plan. An occurrence a routine's window holds
+     * is left to the routine (SPEC:R221): the routine is the block it runs in.
      */
     suspend fun planWeek(day: LocalDate): PlanWeek {
         val monday = mondayOf(day)
@@ -278,6 +358,7 @@ internal class HabitRepository(
         val edits = items.liveEdits().groupBy({ it.itemId }, { it.toEdit() })
         val dayStart = personal.dayStart()
         val states = habitStates(readings, habits.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, dayStart, from, to)
+        val routines = routineWindows(habits.map { it.id }.toSet())
         val plan = habits.mapNotNull { h ->
             val recurrence = runCatching { h.recurrence() }.getOrElse { return@mapNotNull null }
             val start = requireNotNull(h.dtstart())
@@ -291,7 +372,7 @@ internal class HabitRepository(
                 durationMin = (h.durationMin ?: 0).toInt(),
                 setTime = h.startTime != null,
                 occurrences = recurrence.occurrencesWithEdits(h.id, start, h.title, h.durationMin, mine, from, to, state.lastDone)
-                    .filter { o -> !state.paused(o, recurrence.timed(o, mine, h.startTime != null)) },
+                    .filter { o -> recurrence.timed(o, mine, h.startTime != null).let { t -> !state.paused(o, t) && ownerOf(o, t, routines[h.id].orEmpty()) == null } },
                 pool = week.filter { d ->
                     val r = rules.getValue(d) as? Recurrence.Planned
                     r?.per == Recurrence.Planned.Per.WEEK && d.dayOfWeek in r.days && d >= start.date && !state.pausedOn(d) &&
@@ -302,6 +383,41 @@ internal class HabitRepository(
             )
         }
         return planWeek(monday, blocks(), plan)
+    }
+
+    /** For each of [live], the routines with a window it is a step of, with those windows (SPEC:R221). */
+    private suspend fun routineWindows(live: Set<String>): Map<String, List<Pair<String, RoutineWindow>>> {
+        val steps = items.memberSteps().filter { it.habitId in live }
+        val windows = steps.map { it.ifId }.distinct().chunked(StagedStore.CHUNK).flatMap { items.ifs(it) }.mapNotNull { r -> r.window?.let { r.id to it } }.toMap()
+        return steps.filter { it.ifId in windows }.groupBy({ it.habitId }, { it.ifId to windows.getValue(it.ifId) })
+    }
+
+    /**
+     * For each routine with a window, the steps of [live] with an occurrence its run on [day] holds
+     * (SPEC:R223): the run is filed on the day its window starts (SPEC:R232), so a run past midnight
+     * holds the next morning's occurrences up to its end.
+     */
+    private suspend fun heldOn(day: LocalDate, live: Map<String, ItemEntity>, steps: List<RoutineStepEntity>, windows: Map<String, RoutineWindow>): Map<String, Set<String>> {
+        val routines = steps.filter { it.ifId in windows }.groupBy({ it.habitId }, { it.ifId to windows.getValue(it.ifId) })
+        val habits = routines.keys.map { live.getValue(it) }
+        val from = LocalDateTime(day, MIDNIGHT)
+        val to = LocalDateTime(day.plus(2, DateTimeUnit.DAY), MIDNIGHT)
+        val edits = items.liveEdits().groupBy({ it.itemId }, { it.toEdit() })
+        val states = habitStates(readings, habits.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, personal.dayStart(), from, to)
+        val held = mutableMapOf<String, MutableSet<String>>()
+        habits.forEach { h ->
+            val recurrence = runCatching { h.recurrence() }.getOrElse { return@forEach }
+            val mine = edits[h.id].orEmpty()
+            val state = states.getValue(h.id)
+            recurrence.occurrencesWithEdits(h.id, requireNotNull(h.dtstart()), h.title, h.durationMin, mine, from, to, state.lastDone).forEach { o ->
+                val timed = recurrence.timed(o, mine, h.startTime != null)
+                val owner = ownerOf(o, timed, routines.getValue(h.id)) ?: return@forEach
+                val at = if (timed) o.at.time else null
+                val run = if (windows.getValue(owner).runDay(o.at.dayOfWeek, at) == o.at.dayOfWeek) o.at.date else o.at.date.plus(-1, DateTimeUnit.DAY)
+                if (run == day && !state.paused(o, timed)) held.getOrPut(owner) { mutableSetOf() } += h.id
+            }
+        }
+        return held
     }
 
     /** The live time blocks, in their order. */
@@ -422,3 +538,12 @@ internal suspend fun habitStates(
         )
     }
 }
+
+/**
+ * The routine of [routines] an occurrence [o] belongs to (SPEC:R221): the one whose window holds it, a
+ * timed window before an all-day one, then the earlier window; an untimed occurrence is held by any
+ * window on its day. Null when none holds it.
+ */
+internal fun ownerOf(o: Occurrence, timed: Boolean, routines: List<Pair<String, RoutineWindow>>): String? =
+    routines.filter { (_, w) -> w.contains(o.at.dayOfWeek, if (timed) o.at.time else null) }
+        .minWithOrNull(compareBy({ it.second.allDay }, { it.second.start }, { it.first }))?.first

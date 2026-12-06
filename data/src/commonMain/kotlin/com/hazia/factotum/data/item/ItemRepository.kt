@@ -86,28 +86,29 @@ internal class ItemRepository(
         writes.write({
             require(start != null || reminders.remindersOf(id).isEmpty()) { "item $id has reminders, so it keeps a start date" }
             mapOf(ITEM to listOf(id), HABIT_IF to routineOf(id))
-        }) { store, _ ->
-            asStep(store, id, schedule(start, at, endDate, endTime, due) - "deleted_at", consent)
+        }) { store, targets ->
+            asStep(store, id, schedule(start, at, endDate, endTime, due) - "deleted_at", targets.getValue(HABIT_IF), consent)
         }
 
     /** Sets how [id] repeats (ADR 04), from its start; an item that repeats needs a start date. */
     suspend fun setRecurrence(id: String, recurrence: Recurrence?, consent: LeaveConsent? = null) = writes.write({
         require(recurrence == null || dao.items(listOf(id)).singleOrNull()?.startDate != null) { "item $id has no start date to repeat from" }
         mapOf(ITEM to listOf(id), HABIT_IF to routineOf(id))
-    }) { store, _ ->
-        asStep(store, id, recurrenceValues(recurrence), consent)
+    }) { store, targets ->
+        asStep(store, id, recurrenceValues(recurrence), targets.getValue(HABIT_IF), consent)
     }
 
-    /** The if of [id]'s routine, when it is a habit naming one (SPEC:R221), so a write can read its window. */
-    private suspend fun routineOf(id: String): List<String> = listOfNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.kind == ItemKind.HABIT.name }?.ifId)
+    /** The ifs of the routines [id] is a step of, when it is a habit (SPEC:R221), so a write can read their windows. */
+    private suspend fun routineOf(id: String): List<String> =
+        if (dao.items(listOf(id)).singleOrNull()?.kind == ItemKind.HABIT.name) dao.routinesOf(id) else emptyList()
 
     /**
-     * Writes [values] to [id]'s schedule, its own alone: a step keeps its own times in its routine's
-     * window (SPEC:R221), asked about first when the window held it and would miss them (SPEC:R242).
+     * Writes [values] to [id]'s schedule, its own alone: a step keeps its own times in its routines'
+     * windows (SPEC:R221), asked about first where a window held it and would miss them (SPEC:R242).
      */
-    private fun asStep(store: StagedStore, id: String, values: Map<String, Any?>, consent: LeaveConsent?) {
+    private fun asStep(store: StagedStore, id: String, values: Map<String, Any?>, routines: List<String>, consent: LeaveConsent?) {
         val was = requireNotNull(store.row(id)) { "no item $id" }
-        askBeforeStepLeaving(store, was, values, consent)
+        askBeforeStepLeaving(store, was, values, routines, consent)
         store.put(was.edit(SCHEDULE, clock.tick(), values))
     }
 
@@ -200,10 +201,10 @@ internal class ItemRepository(
             val item = requireNotNull(dao.items(listOf(id)).singleOrNull()) { "no item $id" }
             require(item.kind != ItemKind.ACTIVITY.name) { "an activity is deleted forever by ActivityRepository, with its goals" }
             require(item.deletedAt != null) { "only an item in the Trash is deleted forever" }
-            mapOf(ITEM to listOf(id), HABIT_IF to dao.ifsLeftBy(listOf(item)))
+            mapOf(ITEM to listOf(id)) + dao.goingWith(if (item.kind == ItemKind.HABIT.name) listOf(id) else emptyList())
         }) { store, targets ->
             merger.purge(store, id)
-            targets.getValue(HABIT_IF).forEach { merger.purge(store, it) }
+            (targets.getValue(ROUTINE_STEP) + targets.getValue(HABIT_IF)).forEach { merger.purge(store, it) }
         }
     }
 

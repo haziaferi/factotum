@@ -11,7 +11,8 @@ import com.hazia.factotum.data.item.HABIT_IF
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.SCHEDULE
 import com.hazia.factotum.data.item.WHOLE
-import com.hazia.factotum.data.item.ifsLeftBy
+import com.hazia.factotum.data.item.ROUTINE_STEP
+import com.hazia.factotum.data.item.goingWith
 import com.hazia.factotum.data.item.times
 import com.hazia.factotum.data.label.LABELLED
 import com.hazia.factotum.data.label.labelKey
@@ -309,15 +310,14 @@ internal class TrackerRepository(
     /**
      * "Delete forever", from the Trash only (owner, 2026-10-09): the purges travel. Its habits, readings and choices go by the foreign keys;
      * its goals, which name it without one (Chronicle), are purged with it, and so are the ifs only
-     * its habits name (SPEC:R221).
+     * its habits are steps of alone, with every step row of its habits (SPEC:R221).
      */
     suspend fun purge(trackerId: String) = writes.write({
         require(requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()) { "no tracker $trackerId" }.deletedAt != null) { "only a tracker in the Trash is deleted forever" }
-        mapOf(TRACKER to listOf(trackerId), GOAL to dao.everyGoalOf("TRACKER", trackerId), HABIT_IF to items.ifsLeftBy(items.habitsOf(trackerId)))
+        mapOf(TRACKER to listOf(trackerId), GOAL to dao.everyGoalOf("TRACKER", trackerId)) + items.goingWith(items.habitsOf(trackerId).map { it.id })
     }) { store, targets ->
         writes.merger.purge(store, trackerId)
-        targets.getValue(GOAL).forEach { writes.merger.purge(store, it) }
-        targets.getValue(HABIT_IF).forEach { writes.merger.purge(store, it) }
+        (targets.getValue(GOAL) + targets.getValue(ROUTINE_STEP) + targets.getValue(HABIT_IF)).forEach { writes.merger.purge(store, it) }
     }
 }
 

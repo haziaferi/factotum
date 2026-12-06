@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 32,
-    "identityHash": "dac8859e557cd10cd6740ebc0e48cd49",
+    "identityHash": "6bad2dc6f77a7e7cd238d947504b7ff4",
     "entities": [
       {
         "tableName": "purge_registry",
@@ -1495,6 +1495,119 @@
             "id"
           ]
         }
+      },
+      {
+        "tableName": "routine_step",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `if_id` TEXT NOT NULL, `habit_id` TEXT NOT NULL, `hlc` INTEGER NOT NULL, `device` TEXT NOT NULL, `member` INTEGER NOT NULL, `member_hlc` INTEGER NOT NULL, `member_device` TEXT NOT NULL, `sort_order` REAL NOT NULL, `order_hlc` INTEGER NOT NULL, `order_device` TEXT NOT NULL, `timing` TEXT, `timing_hlc` INTEGER, `timing_device` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ifId",
+            "columnName": "if_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "habitId",
+            "columnName": "habit_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hlc",
+            "columnName": "hlc",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "device",
+            "columnName": "device",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "member",
+            "columnName": "member",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "memberHlc",
+            "columnName": "member_hlc",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "memberDevice",
+            "columnName": "member_device",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orderHlc",
+            "columnName": "order_hlc",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orderDevice",
+            "columnName": "order_device",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timing",
+            "columnName": "timing",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "timingHlc",
+            "columnName": "timing_hlc",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "timingDevice",
+            "columnName": "timing_device",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_routine_step_if_id",
+            "unique": false,
+            "columnNames": [
+              "if_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_routine_step_if_id` ON `${TABLE_NAME}` (`if_id`)"
+          },
+          {
+            "name": "index_routine_step_habit_id",
+            "unique": false,
+            "columnNames": [
+              "habit_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_routine_step_habit_id` ON `${TABLE_NAME}` (`habit_id`)"
+          }
+        ]
       },
       {
         "tableName": "time_span",
@@ -5140,7 +5253,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'dac8859e557cd10cd6740ebc0e48cd49')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6bad2dc6f77a7e7cd238d947504b7ff4')"
     ]
   }
 }

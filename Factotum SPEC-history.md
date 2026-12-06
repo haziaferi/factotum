@@ -533,3 +533,11 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-06 · R221 · changed · a routine is a window its steps fall in at their own times; copying days and times to every step withdrawn · owner
 - 2026-12-06 · R242 · changed · asks only before a step the routine held would fall outside its window; the replace question withdrawn · owner
 - 2026-12-06 · R232 · changed · one run a day, holding the steps whose occurrence falls in the routine's window · builder
+- 2026-12-06 · R221 · changed · a habit is a step of several routines through step rows; routines can be duplicated; all-day routines · owner
+- 2026-12-06 · R223 · changed · a routine counts the steps its run that day holds · builder
+- 2026-12-06 · R232 · changed · a run is filed on the day its window starts; steps come up at their time or in their turn · builder
+- 2026-12-06 · R242 · changed · untimed, random, rolling and planned steps read by their days; one question for every routine · builder
+- 2026-12-06 · R243 · added · routines never share time; all-day routines; windows set apart are flagged · owner
+- 2026-12-06 · R244 · added · a step comes up at its time or in its turn, at its time by default · owner
+- 2026-12-06 · R245 · added · a routine reminds when its run starts; not built · builder
+- 2026-12-06 · R246 · added · a step its routine's window misses is marked outside · builder
