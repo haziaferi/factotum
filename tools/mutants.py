@@ -818,7 +818,7 @@ SLICES = {
          ":data:desktopTest", {"aCellStaysOnItsPageAndProperty"}),
     ],
     "12c": [
-        ("an undone purge reads nothing again", FOLDER, "        if (undidPurge) {\n", "        if (false) {\n",
+        ("an undone purge reads nothing again", FOLDER, "        while (!seen.containsAll(undone)) {\n", "        while (seen.isNotEmpty() && !seen.containsAll(undone)) {\n",
          ":data:desktopTest", {"aPurgeUndoneByALaterEditBringsBackWhatThePurgeTookOnThisDevice"}),
         ("a trash walks through a page already in the Trash", PAGEREPO, "branch(id, dao.allPages()) { it.deletedAt == null }.map { it.id }", "branch(id, dao.allPages()) { true }.filter { it.deletedAt == null }.map { it.id }",
          ":data:desktopTest", {"aTrashStopsAtAPageAlreadyInTheTrash"}),
@@ -1608,6 +1608,12 @@ SLICES = {
          ":data:desktopTest", {"anIfGoesForeverWithTheLastHabitNamingIt"}),
         ("a habit in the Trash keeps no if", HABITIF, "val kept = all.filter { it.isMember && it.habitId !in going }", "val kept = all.filter { false }",
          ":data:desktopTest", {"anIfGoesForeverWithTheLastHabitNamingIt"}),
+    ],
+    # Review finding S1, 2026-12-07: the read again ran once, so a purge it took back itself lost the
+    # lines it had passed under that one. `seen` aliasing `undone` stops the loop after one read again.
+    "r28": [
+        ("the read again runs once", FOLDER, "            seen = undone.toSet()\n", "            seen = undone\n",
+         ":data:desktopTest", {"aPurgeTakenBackOnlyByTheReadAgainBringsBackTheRowsReadBeforeIt_SPEC_R28"}),
     ],
 }
 

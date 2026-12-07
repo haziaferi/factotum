@@ -758,7 +758,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Why:** ADR 01 lets a row edited after its purge come back, but the device that purged it also lost, through foreign-key cascades, the rows under it (a page's blocks, a database's schema and cells, a canvas's cards, a task's completions); the peer that edited keeps them and never sends them again, since they did not change.
 
-**Evidence:** Found by the slice 12c review.
+**Evidence:** Found by the slice 12c review. `PageCasesTest.aPurgeUndoneByALaterEditBringsBackWhatThePurgeTookOnThisDevice` kills mutant `an undone purge reads nothing again` (slice `12c`). Review finding S1, confirmed 2026-12-07: the read again ran once, so when it took back a purge of its own (a sub-page's, once a later file brought its page back), the lines it had read under that one while the purge still stood were dropped, and none waited. Since 2026-12-07 `FolderSync.import` reads again until a read takes back no purge the reads before it had not; it counts ids, since a device's own purge line, read again, takes its purge back on every read. `PageCasesTest.aPurgeTakenBackOnlyByTheReadAgainBringsBackTheRowsReadBeforeIt_SPEC_R28` (one line per segment, so a block and its page's revival never share a merge) failed before and kills mutant `the read again runs once` (slice `r28`). An earlier try with every line in one segment passed before the fix: a peer re-exports what it imports, so the reviving file also held the block, and both were applied in one merge.
 
 **Acceptance:** After a purge is undone by a peer's later edit, both devices hold the same rows under the revived one.
 
