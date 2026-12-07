@@ -62,11 +62,10 @@ class RingingActivity : ComponentActivity() {
                 Ringing(
                     ring,
                     onSnooze = {
-                        Notifier.cancel(this, ring.reminderId)
                         app.scope.launch {
                             try {
                                 val data = app.data.await()
-                                AlarmReceiver.snooze(data, ring)
+                                AlarmReceiver.snoozeShown(appContext, ring) { AlarmReceiver.snooze(data, ring) }
                                 Alarms.refresh(appContext, data, handled = ring)
                             } catch (e: Exception) {
                                 Log.e("Factotum", "snooze failed", e)

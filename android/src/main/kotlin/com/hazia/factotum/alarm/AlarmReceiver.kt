@@ -26,7 +26,6 @@ class AlarmReceiver : BroadcastReceiver() {
         val ring = ringOf(intent) ?: return
         val app = context.applicationContext as FactotumApplication
         val done = goAsync()
-        if (intent.action == SNOOZE) Notifier.cancel(context, ring.reminderId)
         app.scope.launch {
             try {
                 handle(context, intent.action, ring, app.data)
@@ -47,8 +46,23 @@ class AlarmReceiver : BroadcastReceiver() {
         suspend fun handle(context: Context, action: String?, ring: Ring, data: kotlinx.coroutines.Deferred<com.hazia.factotum.data.AndroidDataLayer>) {
             if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
             val layer = data.await()
-            if (action == SNOOZE) snooze(layer, ring)
+            if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring) }
             Alarms.refresh(context, layer, handled = ring)
+        }
+
+        /**
+         * Takes [ring]'s notification down at once, as an alarm's sound repeats until it goes, then writes
+         * the snooze with [write], which may wait out a sync pass. A snooze that could not be written posts
+         * the reminder again, so it is still there to act on rather than silently gone.
+         */
+        suspend fun snoozeShown(context: Context, ring: Ring, write: suspend () -> Unit) {
+            Notifier.cancel(context, ring.reminderId)
+            try {
+                write()
+            } catch (e: Throwable) {
+                Notifier.post(context, ring)
+                throw e
+            }
         }
 
         const val FIRE = "com.hazia.factotum.FIRE"

@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import com.hazia.factotum.data.PassReport
 import com.hazia.factotum.data.backup.BackupOutcome
 import java.net.URLDecoder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** What the folder settings do; the app gives the data layer's calls, a test gives its own. */
@@ -37,7 +39,48 @@ class FolderActions(
     val syncNow: () -> Unit,
     /** A manual export now (SPEC:R216). */
     val backUpNow: suspend () -> BackupOutcome = { BackupOutcome.NoFolder },
+    /** The sync folder and the backup folder as saved now, which the screen's state may not show yet. */
+    val folders: suspend () -> Pair<String, String> = { "" to "" },
+    /** Where a folder choice runs: one the screen's leaving does not cancel, so a saved choice gives back the old grant. */
+    val background: CoroutineScope? = null,
 )
+
+/** The folder grants Android keeps for the app across restarts, 512 at most. */
+interface FolderGrants {
+    /** Keeps the grant the picker gave on [tree]; false when Android will not. */
+    fun keep(tree: String): Boolean
+    fun giveBack(tree: String)
+}
+
+/**
+ * SPEC:R45, R215: saves [tree], a folder the picker just granted, with [save], and gives back the grant
+ * of the folder it replaces, unless the other folder setting uses it too. Both are read by [folders]
+ * as saved now. A refused folder has its grant given back unless a folder setting uses it. A cancelled
+ * save gives back nothing: whether it was saved is unknown, and a grant kept costs one of 512, where one
+ * given back too soon loses the folder. Returns what to say, or null.
+ */
+suspend fun chooseFolder(tree: String, grants: FolderGrants, folders: suspend () -> Pair<String, String>, save: suspend (String) -> Unit): String? {
+    if (!grants.keep(tree)) return "Android did not let Factotum keep that folder. Choose it again."
+    val (previous, other) = try {
+        folders()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        return e.message
+    }
+    val refused = try {
+        save(tree)
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        e
+    }
+    // The folder no setting holds any more: the replaced one, or the refused one.
+    val (gone, kept) = if (refused == null) previous to setOf(tree, other) else tree to setOf(previous, other)
+    if (gone.isNotEmpty() && gone !in kept) grants.giveBack(gone)
+    return refused?.message
+}
 
 /** What the folder settings show. */
 data class FolderState(val syncFolder: String, val backupFolder: String, val lastPass: PassReport?, val passphraseSet: Boolean = false)
@@ -82,39 +125,25 @@ fun FolderSettings(state: FolderState, actions: FolderActions, modifier: Modifie
 
     val resolver = context.contentResolver
     val readWrite = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-
-    /** Gives back a folder's grant unless the other folder setting still uses it; Android keeps at most 512. */
-    fun release(tree: String, keep: Set<String>) {
-        if (tree.isEmpty() || tree in keep) return
-        runCatching { resolver.releasePersistableUriPermission(Uri.parse(tree), readWrite) }
+    val grants = object : FolderGrants {
+        override fun keep(tree: String) = runCatching { resolver.takePersistableUriPermission(Uri.parse(tree), readWrite) }.isSuccess
+        override fun giveBack(tree: String) {
+            runCatching { resolver.releasePersistableUriPermission(Uri.parse(tree), readWrite) }
+        }
     }
 
-    /**
-     * Keeps the grant the picker gave for [uri], saves it with [then], and gives back the grant of
-     * [previous], the folder it replaces. A grant Android will not keep, or a folder [then] refuses
-     * (a backup folder inside the sync folder, SPEC:R215), is said, and its grant given back.
-     */
-    fun granted(uri: Uri?, previous: String, other: String, then: suspend (String) -> Unit) {
+    /** Saves a picked folder with [save]; [swap] for the backup folder, so this setting's folder is read first. */
+    fun granted(uri: Uri?, swap: Boolean, save: suspend (String) -> Unit) {
         uri ?: return
-        val tree = uri.toString()
-        if (runCatching { resolver.takePersistableUriPermission(uri, readWrite) }.isFailure) {
-            error = "Android did not let Factotum keep that folder. Choose it again."
-            return
-        }
-        scope.launch {
-            val refused = runCatching { then(tree) }.exceptionOrNull()
-            error = refused?.message
-            if (refused == null) release(previous, keep = setOf(tree, other)) else release(tree, keep = setOf(previous, other))
+        (actions.background ?: scope).launch {
+            val folders = suspend { actions.folders().let { if (swap) it.second to it.first else it } }
+            error = chooseFolder(uri.toString(), grants, folders, save)
             actions.syncNow()
         }
     }
 
-    val syncPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
-        granted(it, previous = state.syncFolder, other = state.backupFolder, actions.chooseSync)
-    }
-    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
-        granted(it, previous = state.backupFolder, other = state.syncFolder, actions.chooseBackup)
-    }
+    val syncPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { granted(it, swap = false, actions.chooseSync) }
+    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { granted(it, swap = true, actions.chooseBackup) }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp).testTag("folder-settings"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Sync folder", style = MaterialTheme.typography.titleMedium)

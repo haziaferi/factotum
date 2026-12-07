@@ -10,12 +10,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import com.hazia.factotum.data.FolderUnavailable
 import com.hazia.factotum.data.PassReport
 import com.hazia.factotum.data.backup.BackupOutcome
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = android.app.Application::class)
@@ -70,5 +75,60 @@ class FolderSettingsTest {
 
         compose.onNodeWithTag("folder-message").performScrollTo().assertTextEquals("Choose a backup folder first")
         assertEquals("Set a backup passphrase first", backUpMessage(BackupOutcome.NoPassphrase))
+    }
+
+    /** The grants a choice keeps and gives back, as Android's resolver would. */
+    private class Grants(private val refuse: Boolean = false) : FolderGrants {
+        val kept = mutableListOf<String>()
+        val givenBack = mutableListOf<String>()
+        override fun keep(tree: String) = !refuse.also { if (!it) kept += tree }
+        override fun giveBack(tree: String) {
+            givenBack += tree
+        }
+    }
+
+    /** SPEC:R45: a saved choice gives back the grant of the folder it replaces, unless the other setting uses it. */
+    @Test
+    fun aSavedChoiceGivesBackTheReplacedFoldersGrant() = runBlocking {
+        val grants = Grants()
+        assertNull(chooseFolder("new", grants, { "old" to "backup" }) {})
+        assertEquals(listOf("new"), grants.kept)
+        assertEquals(listOf("old"), grants.givenBack)
+
+        val shared = Grants()
+        chooseFolder("new", shared, { "same" to "same" }) {}
+        assertEquals(emptyList(), shared.givenBack, "the other setting still uses the replaced folder")
+    }
+
+    /**
+     * SPEC:R215: a refused folder has its grant given back, unless a setting uses it. The two folders are
+     * read as saved, not as the screen showed them: choosing the sync folder as the backup folder before
+     * the screen had read them must not give back the sync folder's grant.
+     */
+    @Test
+    fun aRefusedChoiceGivesBackOnlyAGrantNoSettingUses() = runBlocking {
+        val grants = Grants()
+        assertEquals("inside the sync folder", chooseFolder("elsewhere", grants, { "" to "sync" }) { error("inside the sync folder") })
+        assertEquals(listOf("elsewhere"), grants.givenBack)
+
+        val syncAsBackup = Grants()
+        chooseFolder("sync", syncAsBackup, { "" to "sync" }) { error("inside the sync folder") }
+        assertEquals(emptyList(), syncAsBackup.givenBack, "the sync folder's grant was given back")
+    }
+
+    /** A choice the screen's leaving cancels gives back nothing, as whether it was saved is not known. */
+    @Test
+    fun aCancelledChoiceGivesBackNothing() = runBlocking {
+        val grants = Grants()
+        assertFailsWith<CancellationException> { chooseFolder("new", grants, { "old" to "" }) { throw CancellationException("left") } }
+        assertEquals(emptyList(), grants.givenBack)
+    }
+
+    @Test
+    fun aGrantAndroidWillNotKeepIsSaidAndNothingSaved() = runBlocking {
+        var saved = false
+        val said = chooseFolder("new", Grants(refuse = true), { "old" to "" }) { saved = true }
+        assertEquals("Android did not let Factotum keep that folder. Choose it again.", said)
+        assertFalse(saved)
     }
 }

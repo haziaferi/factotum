@@ -25,6 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -178,6 +179,28 @@ class AlarmsTest {
         } finally {
             data.close()
         }
+    }
+
+    /**
+     * SPEC:R57: a snooze silences the alarm at once, before its write, which may wait out a sync pass;
+     * one that fails posts the alarm again rather than leave it silently gone.
+     */
+    @Test
+    fun aSnoozeSilencesAtOnceAndOneThatFailsRingsAgain() = runBlocking {
+        Notifier.createChannels(context)
+        val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        val alarm = ring("a", "2026-12-01T07:00", AlertKind.ALARM)
+        Notifier.post(context, alarm)
+        assertFailsWith<IllegalStateException> {
+            AlarmReceiver.snoozeShown(context, alarm) {
+                assertEquals(0, notifications.allNotifications.size, "the alarm rang on while the snooze waited")
+                error("the database is closed")
+            }
+        }
+        assertEquals(1, notifications.allNotifications.size, "a failed snooze left the alarm silently gone")
+
+        AlarmReceiver.snoozeShown(context, alarm) {}
+        assertEquals(0, notifications.allNotifications.size, "a written snooze left the alarm up")
     }
 
     /** The ringing screen (owner, 2026-11-30): "Snooze 10 min", and a slide that dismisses only when taken nearly to the end. */
