@@ -1,6 +1,9 @@
 package com.hazia.factotum.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,12 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.hazia.factotum.alarm.Notice
 
@@ -38,18 +42,29 @@ fun AlarmNotices(notices: Set<Notice>, modifier: Modifier = Modifier) {
 /**
  * SPEC:R208: asks for notifications on Android 13 and later the first time the app has something to
  * notify ([hasReminders]: a reminder set on this device, or one a sync brought), not at first open.
+ * It asks once: not again when the screen is made anew, and not after the person said no, which
+ * Android would turn into a silent refusal; the "notifications off" notice (SPEC:R207) says it then.
  */
 @Composable
 fun AskForNotificationsWhenNeeded(hasReminders: Boolean, onAnswer: () -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val context = LocalContext.current
-    var asked by remember { mutableStateOf(false) }
+    var asked by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onAnswer() }
     LaunchedEffect(hasReminders) {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (hasReminders && !granted && !asked) {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        val granted = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+        val saidNo = context.activity()?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, permission) } == true
+        if (hasReminders && !granted && !asked && !saidNo) {
             asked = true
-            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            launcher.launch(permission)
         }
     }
+}
+
+/** The activity [this] context belongs to, through any wrappers around it. */
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
 }
