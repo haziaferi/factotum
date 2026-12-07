@@ -48,6 +48,9 @@ class ResolutionTest {
         c.importFrom(b, 12)
         check(c.due() == "dB" && !c.asked("x")) { "C took the newer change, unasked" }
         b.merger.takeTheirs(b.store, "x", SCHEDULE)
+        // C's newer version, the one B just set aside, reaches B before anything else does.
+        b.importFrom(c, 13)
+        assertFalse(b.asked("x"), "B is not asked again about the version it answered")
         sync(listOf(a, b, c), 20)
 
         assertEquals(listOf("dA", "dA", "dA"), listOf(a.due(), b.due(), c.due()))
