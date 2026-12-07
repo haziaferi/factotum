@@ -182,20 +182,25 @@ class AlarmsTest {
     }
 
     /**
-     * SPEC:R57: a snooze takes the notification down only once it is written; one that fails leaves the
-     * reminder showing rather than silently gone.
+     * SPEC:R57: a snooze silences the alarm at once, before its write, which may wait out a sync pass;
+     * one that fails posts the alarm again rather than leave it silently gone.
      */
     @Test
-    fun aSnoozeThatFailsLeavesTheNotificationUp() = runBlocking {
+    fun aSnoozeSilencesAtOnceAndOneThatFailsRingsAgain() = runBlocking {
         Notifier.createChannels(context)
         val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
-        val failing = ring("a", "2026-12-01T07:00")
-        Notifier.post(context, failing)
-        assertFailsWith<IllegalStateException> { AlarmReceiver.snoozeShown(context, failing) { error("the database is closed") } }
-        assertEquals(1, notifications.allNotifications.size, "a failed snooze took the reminder down")
+        val alarm = ring("a", "2026-12-01T07:00", AlertKind.ALARM)
+        Notifier.post(context, alarm)
+        assertFailsWith<IllegalStateException> {
+            AlarmReceiver.snoozeShown(context, alarm) {
+                assertEquals(0, notifications.allNotifications.size, "the alarm rang on while the snooze waited")
+                error("the database is closed")
+            }
+        }
+        assertEquals(1, notifications.allNotifications.size, "a failed snooze left the alarm silently gone")
 
-        AlarmReceiver.snoozeShown(context, failing) {}
-        assertEquals(0, notifications.allNotifications.size, "a written snooze left the notification up")
+        AlarmReceiver.snoozeShown(context, alarm) {}
+        assertEquals(0, notifications.allNotifications.size, "a written snooze left the alarm up")
     }
 
     /** The ringing screen (owner, 2026-11-30): "Snooze 10 min", and a slide that dismisses only when taken nearly to the end. */

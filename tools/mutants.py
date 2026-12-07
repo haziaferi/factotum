@@ -136,9 +136,13 @@ SLICES = {
         ("a cancelled choice read as a refusal", FOLDERSET,
          "        save(tree)\n        null\n    } catch (e: CancellationException) {\n        throw e\n    }", "        save(tree)\n        null\n    }",
          ":android:testDebugUnitTest", {"aCancelledChoiceGivesBackNothing"}),
-        ("a snooze takes the notification down before it is written", ALARMRECV,
-         "            write()\n            Notifier.cancel(context, ring.reminderId)\n", "            Notifier.cancel(context, ring.reminderId)\n            write()\n",
-         ":android:testDebugUnitTest", {"aSnoozeThatFailsLeavesTheNotificationUp"}),
+        ("a failed snooze leaves the alarm silently gone", ALARMRECV,
+         "                Notifier.post(context, ring)\n                throw e", "                throw e",
+         ":android:testDebugUnitTest", {"aSnoozeSilencesAtOnceAndOneThatFailsRingsAgain"}),
+        ("a snooze rings on until it is written", ALARMRECV,
+         "            Notifier.cancel(context, ring.reminderId)\n            try {\n                write()\n",
+         "            try {\n                write()\n                Notifier.cancel(context, ring.reminderId)\n",
+         ":android:testDebugUnitTest", {"aSnoozeSilencesAtOnceAndOneThatFailsRingsAgain"}),
     ],
     # SPEC:R45, R37, R216: the SAF sync folder over a model of Android's documents, and the phone's sync pass.
     "r45": [

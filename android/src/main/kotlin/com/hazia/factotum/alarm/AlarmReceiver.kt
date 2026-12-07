@@ -51,12 +51,18 @@ class AlarmReceiver : BroadcastReceiver() {
         }
 
         /**
-         * Writes [ring]'s snooze with [write], then takes its notification down: a snooze that could not be
-         * written leaves the notification up, so the reminder is still there to act on, not silently gone.
+         * Takes [ring]'s notification down at once, as an alarm's sound repeats until it goes, then writes
+         * the snooze with [write], which may wait out a sync pass. A snooze that could not be written posts
+         * the reminder again, so it is still there to act on rather than silently gone.
          */
         suspend fun snoozeShown(context: Context, ring: Ring, write: suspend () -> Unit) {
-            write()
             Notifier.cancel(context, ring.reminderId)
+            try {
+                write()
+            } catch (e: Throwable) {
+                Notifier.post(context, ring)
+                throw e
+            }
         }
 
         const val FIRE = "com.hazia.factotum.FIRE"
