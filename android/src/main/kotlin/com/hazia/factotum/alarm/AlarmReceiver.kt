@@ -1,5 +1,6 @@
 package com.hazia.factotum.alarm
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -86,9 +87,13 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** Sets the alarms again where Android clears or may have cleared them (SPEC:R60, R207). */
+/**
+ * Sets the alarms again where Android clears or may have cleared them (SPEC:R60, R207). It is open
+ * to the system's broadcasts, so another app could send it one: anything else is ignored.
+ */
 class RescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action !in RESCHEDULE_ON) return
         val app = context.applicationContext as FactotumApplication
         val done = goAsync()
         app.scope.launch {
@@ -102,3 +107,12 @@ class RescheduleReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/** The broadcasts [RescheduleReceiver] acts on: the actions its manifest entry names. */
+internal val RESCHEDULE_ON = setOf(
+    Intent.ACTION_BOOT_COMPLETED,
+    Intent.ACTION_MY_PACKAGE_REPLACED,
+    Intent.ACTION_TIME_CHANGED,
+    Intent.ACTION_TIMEZONE_CHANGED,
+    AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+)
