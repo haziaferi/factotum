@@ -36,6 +36,24 @@ class ResolutionTest {
         assertFalse(a.asked("x") || b.asked("x"))
     }
 
+    /**
+     * D-R24: taking theirs when theirs is the older version still settles the clash for a third
+     * device that already took the newer one; the answer is re-stamped, not dropped as old news.
+     */
+    @Test
+    fun takingTheOlderVersionWinsOnAThirdDeviceToo() {
+        val (a, b) = clash()
+        val c = Device("C")
+        c.importFrom(a, 12)
+        c.importFrom(b, 12)
+        check(c.due() == "dB" && !c.asked("x")) { "C took the newer change, unasked" }
+        b.merger.takeTheirs(b.store, "x", SCHEDULE)
+        sync(listOf(a, b, c), 20)
+
+        assertEquals(listOf("dA", "dA", "dA"), listOf(a.due(), b.due(), c.due()))
+        assertFalse(a.asked("x") || b.asked("x") || c.asked("x"))
+    }
+
     @Test
     fun keepBothLeavesTwoRowsEverywhere() {
         val (a, b) = clash()

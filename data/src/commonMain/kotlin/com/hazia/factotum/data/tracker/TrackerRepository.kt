@@ -19,6 +19,7 @@ import com.hazia.factotum.data.label.labelKey
 import com.hazia.factotum.data.label.nfc
 import com.hazia.factotum.data.page.automatic
 import com.hazia.factotum.data.page.byHand
+import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.time.endRunning
 import com.hazia.factotum.data.time.localNow
@@ -218,7 +219,7 @@ internal class TrackerRepository(
             if (trashed.isNotEmpty()) {
                 val resolve = chainEnd(all)
                 val byId = trashed.associateBy { it.id }
-                for (r in dao.readingsPicking(all.map { it.id })) {
+                for (r in readChunked(all.map { it.id }) { dao.readingsPicking(it) }) {
                     val c = byId[resolve(r.choiceId)] ?: continue
                     val logged = Stamp(r.hlc, r.device)
                     val gone = Stamp(c.hlc, c.device)

@@ -235,6 +235,10 @@ SLICES = {
          ":core:desktopTest", {"aReplayedOldVersionIsNotAskedAbout"}),
         ("an older replay replaces the pending question", MERGE, "if ((store.asked(local.id, name)?.stamp ?: theirs.stamp) <= theirs.stamp) ", "",
          ":core:desktopTest", {"aPendingQuestionIsNotReplacedByAnOlderReplay"}),
+        ("taking an older version keeps its old stamp", MERGE, "val taken = if (theirs.stamp > mine.stamp) theirs else {", "val taken = if (true) theirs else {",
+         ":core:desktopTest", {"takingTheOlderVersionWinsOnAThirdDeviceToo"}),
+        ("taking an older version sets the base below the version it replaced", MERGE, "store.putBase(id, group, maxOf(theirs.stamp, mine.stamp))", "store.putBase(id, group, theirs.stamp)",
+         ":core:desktopTest", {"takingTheOlderVersionWinsOnAThirdDeviceToo"}),
         ("Room's leaked connection kept open", OPEN, "            tracked.closeAll()\n", "",
          ":data:desktopTest", {"aDatabaseCorruptPastItsSchemaPageIsSetAsideToo"}),
     ],
@@ -1197,6 +1201,8 @@ SLICES = {
     ],
     # SPEC:R102, SPEC:R101, 2026-11-29: an activity's untimed amounts, on a picked day, added to the union of its spans.
     "r102": [
+        ("a restore reads every span in one query", ACTIVITIES, "readChunked(times.everySpanOf(listOf(id))) { times.spans(it) }", "times.spans(times.everySpanOf(listOf(id)))",
+         ":data:desktopTest", {"anActivityWithAVeryLongHistoryComesBackFromTheTrash"}),
         ("an amount adds nothing to its day", TOTALS, "    for (a in amounts) totals[a.day] = (totals[a.day] ?: 0L) + a.seconds\n", "",
          ":core:desktopTest", {"aDaysAmountsAddToTheUnionOfItsSpans"}),
         ("the total leaves amounts out", TIMEREPO, "counted(days, dayStart, itemId).map { it.toSpan() }, now, dayStart, amounts)",

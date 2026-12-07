@@ -713,14 +713,14 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Answer | Effect |
 |---|---|
 | Keep mine | re-stamps the local group; its base becomes the stamp it settled, so a later edit on the other side is asked again |
-| Take theirs | adopts their group, stamp and all |
+| Take theirs | adopts their group, stamp and all when theirs is the newer; an older one is re-stamped as keep mine is, settling the local version, so a device that already took that newer one takes the answer too |
 | Keep both | keeps mine, and makes their version a new row with a new ULID |
 
 **Evidence:** Each asking group carries one more synced `(hlc, device)` pair.
 
-**Acceptance:** `ResolutionTest` checks each answer, and `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices.
+**Acceptance:** `ResolutionTest` checks each answer, `ResolutionTest.takingTheOlderVersionWinsOnAThirdDeviceToo` an older version taken reaching a third device, and `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices.
 
-**Since:** 2026-10-01 · builder · migrated
+**Since:** 2026-12-07 · builder · code review fix
 
 ### D-R25 · The clock never goes back
 
@@ -3558,7 +3558,7 @@ Not checked: a phone, and Android 11.
 - R21 · Identity and stamps: The 10 cases of `decisions/cases/01-sync.jsonl` pass as tests on both targets (`SyncCasesTest`): 8 hold and 2 ask a person, as hybrid+ scored.
 - R22 · Group values: `RecordCodecTest.aLineThatIsNotARecordIsRefused` refuses a value of another type, `ClockAndIdTest.aGroupRefusesADoubleThatNeverEqualsItself` a NaN, and `RecordCodecTest.aLineCarryingANaNOrAnInfiniteDoubleIsRefused` a line carrying NaN or an infinite Double.
 - R23 · When a person is asked: The two asking cases of `decisions/cases/01-sync.jsonl` ask, and the other eight merge without a question (`SyncCasesTest`).
-- R24 · Answers settle the clash everywhere: `ResolutionTest` checks each answer, and `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices.
+- R24 · Answers settle the clash everywhere: `ResolutionTest` checks each answer, `ResolutionTest.takingTheOlderVersionWinsOnAThirdDeviceToo` an older version taken reaching a third device, and `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices.
 - R25 · The clock never goes back: `ClockAndIdTest` sets the wall clock back and gets a newer stamp.
 - R26 · Old versions do not move the base: Replaying an older version of the other side through the folder leaves the base and any pending question as they were, and the next change on the other side is still asked.
 - R27 · A permanent purge registry: The purge case of `decisions/cases/01-sync.jsonl` passes (`SyncCasesTest.tendrilPurgeHolds`), `FolderSyncTest.anImportTouchingOnePurgedIdReadsOneRegistryRow` reads one registry row for an import touching one of 30 purged ids, `FolderSyncTest.aPurgeAlreadyHeldOrAnEarlierOneChangesNothingAndALaterOneRaisesIt` imports a purge already held and an earlier one with nothing changed, and a later one that raises the entry, `FolderSyncTest.aRowDeletedForeverAgainAfterAnEditBroughtItBackStaysGoneEverywhere` deletes a row forever on one device, edits it on a second that had not seen that, deletes it forever again on a third that saw both, and finds it gone on all four devices once a fourth hears from the third and only later from the first two (an end-to-end check, which R28's re-read also holds), and `FolderSyncTest.twoDeletesForeverInOneFileKeepTheLater` reads both purges and the edit between them from one file with the row staying gone.
