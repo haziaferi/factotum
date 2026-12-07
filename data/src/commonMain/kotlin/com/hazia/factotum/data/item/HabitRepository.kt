@@ -260,10 +260,17 @@ internal class HabitRepository(
         store.put(requireNotNull(store.row(habitId)).set(ENERGY, clock.tick(), mapOf("energy" to energy.name)))
     }
 
-    /** The ids a write touching an if needs: the new if's, its window refused when it shares time (SPEC:R243), or the offered one's. */
+    /**
+     * The ids a write touching an if needs: the new if's, or the offered one's. A window that would
+     * share time is refused (SPEC:R243): a new routine's, and an offered one's with no live step, which
+     * the join brings back.
+     */
     private suspend fun ifTargets(takes: IfChoice?, newIf: String?): Map<String, List<String>> = when (takes) {
         is IfChoice.New -> mapOf(HABIT_IF to listOf(requireNotNull(newIf))).also { items.refuseOverlap(newIf, takes.window) }
-        is IfChoice.Existing -> mapOf(HABIT_IF to listOf(takes.ifId)).also { require(items.ifs(listOf(takes.ifId)).isNotEmpty()) { "no if ${takes.ifId}" } }
+        is IfChoice.Existing -> mapOf(HABIT_IF to listOf(takes.ifId)).also {
+            val offered = requireNotNull(items.ifs(listOf(takes.ifId)).singleOrNull()) { "no if ${takes.ifId}" }
+            if (stepsIn(takes.ifId).isEmpty()) items.refuseOverlap(takes.ifId, offered.window)
+        }
         null -> emptyMap()
     }
 

@@ -586,6 +586,42 @@ class HabitIfTest {
         assertEquals(listOf(meds, face), a.ifs().single().steps.map { it.habitId })
     }
 
+    /** SPEC:R221, R27: an older version's line naming a routine whose step was purged after it leaves the step purged. */
+    @Test
+    fun anOlderVersionsIfLeavesAPurgedStepPurged() {
+        val w = world()
+        val a = w.Device("A")
+        val bed = a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", "Morning"))
+        val morning = a.ifs().single().id
+        val face = a.habit("Wash face", IfChoice.Existing(morning))
+        val set = a.rows().getValue(face).newest.hlc
+        runBlocking { a.habits.leave(face, morning); a.items.delete(bed); a.items.purge(bed) }
+        val step = stepId(morning, face)
+        assertTrue(runBlocking { a.db.syncDao().purges(listOf(step)) }.isNotEmpty(), "the step went with its routine")
+        val r = a.rows().getValue(face)
+        val line = RecordCodec.encode(RowRecord(r.copy(groups = r.groups + (IF to Group(Stamp(set, "X"), mapOf("if_id" to morning)))))) + "\n"
+        w.syncthing.folder("A").replace(FolderLayout.segment("X", 0), line.encodeToByteArray())
+        a.import()
+        assertEquals(emptyList(), runBlocking { a.db.itemDao().steps(listOf(step)) }, "a line older than the purge brings nothing back")
+        assertEquals(emptyList(), a.routinesOf(face))
+    }
+
+    /** SPEC:R243: joining a routine with no live step brings its window back, so one that now shares time is refused. */
+    @Test
+    fun joiningAnEmptiedRoutineIntoAnothersTimeIsRefused() {
+        val a = world().Device("A")
+        val bed = a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", "Morning", morningWindow))
+        val morning = a.ifs().single().id
+        runBlocking { a.items.delete(bed) }
+        a.habit("Read", IfChoice.New(Connective.AFTER, "breakfast", window = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(8, 0), LocalTime(9, 0))))
+        val other = a.ifs().single().id
+        val refused = assertFailsWith<RoutinesOverlap> { a.habit("Wash face", IfChoice.Existing(morning)) }
+        assertEquals(listOf(other), refused.others)
+        val face = a.habit("Wash face")
+        assertFailsWith<RoutinesOverlap> { runBlocking { a.habits.join(face, IfChoice.Existing(morning)) } }
+        assertEquals(emptyList(), a.routinesOf(face))
+    }
+
     private fun sql(d: World.Device, statement: String) = runBlocking { d.db.useWriterConnection { it.execSQL(statement) } }
 
     private fun refused(d: World.Device, statement: String) {

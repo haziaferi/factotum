@@ -241,20 +241,25 @@ internal suspend fun ItemDao.legacyStepTargets(rows: List<Row>): List<String> {
  * A habit's `if` group written by a version before 32, where it won the merge, as the step rows it
  * means (SPEC:R221): the habit a step of the routine it names and of no other, under the group's
  * stamp, so every device makes the same rows from the same line, and a step written later stands.
- * [steps] are the rows [legacyStepTargets] loaded.
+ * A step purged after the group stays purged (SPEC:R27). [steps] are the rows [legacyStepTargets] loaded.
  */
 internal fun bridgeLegacyIfs(store: StagedStore, rows: List<Row>, steps: List<String>) {
+    val byHabit = steps.mapNotNull { store.row(it)?.toStepEntity() }.groupBy({ it.habitId }, { it.id })
     for (r in rows) {
         val g = r.groups[IF]?.takeIf { r.table == ITEM } ?: continue
         val held = store.row(r.id) ?: continue
         if (held.groups[IF]?.stamp != g.stamp) continue
         val named = g.values["if_id"] as String?
-        val mine = steps.mapNotNull { store.row(it) }.map { it to it.toStepEntity() }.filter { it.second.habitId == r.id }
+        val mine = byHabit[r.id].orEmpty().mapNotNull { store.row(it) }.map { it to it.toStepEntity() }
         for ((row, step) in mine) {
             val member = step.ifId == named
             if (Stamp(step.memberHlc, step.memberDevice) < g.stamp) store.put(row.set(MEMBER, g.stamp, mapOf("member" to if (member) 1L else 0L)))
         }
         if (named != null && mine.none { it.second.ifId == named }) {
+            val id = stepId(named, r.id)
+            val purged = store.purge(id)
+            if (purged != null && purged >= g.stamp) continue
+            if (purged != null) store.removePurge(id)
             val order = (held.groups[DETAILS]?.values?.get("sort_order") as Number?)?.toDouble() ?: 0.0
             store.put(stepRow(named, r.id, order, g.stamp))
         }
