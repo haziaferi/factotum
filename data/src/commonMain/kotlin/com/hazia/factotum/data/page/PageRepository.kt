@@ -558,7 +558,7 @@ internal suspend fun trashPage(db: FactotumDatabase, writes: LocalWrites, id: St
         requireNotNull(dao.pages(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no page $id" }
         val gone = listOf(id) + branch(id, dao.allPages()) { true }.filter { it.deletedAt == null }.map { it.id }
         val tasks = rowTasks(db, gone) { it.deletedAt == null }
-        mapOf(PAGE to gone, ITEM to tasks, TIME_SPAN to db.timeDao().runningOf(tasks))
+        mapOf(PAGE to gone, ITEM to tasks, TIME_SPAN to readChunked(tasks) { db.timeDao().runningOf(it) })
     }) { store, targets ->
         val s = writes.clock.tick()
         targets.getValue(PAGE).forEach { store.put(requireNotNull(store.row(it)).edit(GONE, s, mapOf("deleted_at" to s.hlc))) }

@@ -2143,11 +2143,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** Owner, 2026-10-09: the owner chose Delete forever over the rule of 2026-10-02.
 
-**Acceptance:** `VocabularyTest` and `TimeCasesTest` delete, restore and purge an activity with a running timer.
+**Acceptance:** `VocabularyTest` and `TimeCasesTest` delete, restore and purge an activity with a running timer; `TimeCasesTest.anActivityWithAVeryLongHistoryComesBackFromTheTrash` restores one with more spans than SQLite binds in one query (mutant `a restore reads every span in one query`).
 
 **Not:** An activity never deleted forever, and a trigger refusing to delete one with spans (owner, 2026-10-02): replaced on 2026-10-09.
 
-**Since:** 2026-10-10 · owner · migrated
+**Since:** 2026-12-07 · builder · code review fix
 
 ### D-R105 · What ends a running timer
 
@@ -2916,9 +2916,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** Deleting a row's task trashes the row; trashing, restoring or deleting a page for good does the same to its rows' tasks, and a database's Trash takes its rows' tasks. A task edit made after its row was trashed elsewhere brings the row back. A page that stops being a row has its task trashed, and a row trashed from the page side stops its task's running timer.
 
-**Acceptance:** `RowTasksTest` trashes, restores and purges from each side.
+**Acceptance:** `RowTasksTest` trashes, restores and purges from each side; `RowTasksTest.aDatabaseWithVeryManyRowsGoesToTheTrash` trashes one with more rows than SQLite binds in one query (mutant `a database trash reads every running timer in one query`).
 
-**Since:** 2026-10-04 · owner · migrated
+**Since:** 2026-12-07 · builder · code review fix
 
 ### D-R164 · Row-task clashes
 
@@ -3659,7 +3659,7 @@ Not checked: a phone, and Android 11.
 - R101 · Day totals: `TimeTotalsTest` and `TimeCasesTest` pass, among them `TimeTotalsTest.aDaysAmountsAddToTheUnionOfItsSpans` and `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal`, which reads one day's spans and amounts through the total, a week goal and a chart on a peer.
 - R102 · Time is an activity's: spans and amounts: `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal` adds amounts on two picked days that a peer reads in each day's total, a week goal and a chart; `anAmountGivenNoDayCountsOnTodaysPersonalDay`, `onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce` and `aDeletedAmountOrOneOnATrashedActivityDoesNotCount` pass; and `HabitCasesTest.noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs` refuses HOURS on a new tracker, a habit's tracker and an update, and trashes and restores a version 27 HOURS tracker.
 - R103 · Goals on tracked time: `TimeTotalsTest.goalWindowsAreTheDayTheWeekFromMondayTheMonthFromThe1stAndAMilestones400Days` checks each window's bounds, and `TimeCasesTest.aGoalIsReachedInEachWindowThroughTheRepository` reaches a day, week, month and milestone goal through `ActivityRepository`, each counting only its window.
-- R104 · Deleting an activity: `VocabularyTest` and `TimeCasesTest` delete, restore and purge an activity with a running timer.
+- R104 · Deleting an activity: `VocabularyTest` and `TimeCasesTest` delete, restore and purge an activity with a running timer; `TimeCasesTest.anActivityWithAVeryLongHistoryComesBackFromTheTrash` restores one with more spans than SQLite binds in one query (mutant `a restore reads every span in one query`).
 - R105 · What ends a running timer: `TimeCasesTest` and `RowTasksTest` run each event with a timer running, locally and through an import.
 - R106 · A timer past its limit asks: A span past its own limit is listed by `runningLong`, and each answer ends or keeps it as its words say (`TimeCasesTest`).
 - R107 · An item's usual length: In `TimeCasesTest`, `aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans` gives an item with ended spans of 45, 45, 50 and 600 minutes, one of 30 seconds and a deleted one a timer whose limit is 142.5 minutes; `aPacedRunTakesThreeTimesItsLength` gives a paced run of 25 minutes 75 minutes; `aSpanKeepsTheLimitItStartedWithOnEveryDevice` keeps the limit on a second device that holds other spans of the item, and keeps a running span's limit when `long_run_hours` changes; `onlyTheLastTenCountedSpansByStartSetTheUsualLength` and `TimerLimitTest` pass.
@@ -3720,7 +3720,7 @@ Not checked: a phone, and Android 11.
 - R160 · A formula is checked when written: `FormulaColumnsTest` is refused in each case.
 - R161 · Where formulas differ from Tendril: `FormulaColumnsTest` covers each row.
 - R162 · Database rows as tasks: `RowTasksTest` passes.
-- R163 · A row task's life is its page's: `RowTasksTest` trashes, restores and purges from each side.
+- R163 · A row task's life is its page's: `RowTasksTest` trashes, restores and purges from each side; `RowTasksTest.aDatabaseWithVeryManyRowsGoesToTheTrash` trashes one with more rows than SQLite binds in one query (mutant `a database trash reads every running timer in one query`).
 - R164 · Row-task clashes: `RowTasksTest` makes each clash on two devices.
 - R165 · Bound columns read the task: `RowTasksTest.bindingOnADeviceThatHadNotSeenATrashDoesNotBringTheRowBack` and `unbindingOrTurningTasksOffOnADeviceThatHadNotSeenATrashDoesNotBringTheRowBack_SPEC_R165` pass.
 - R166 · Repeating rows and intervals: `IntervalTest` and `RowTasksTest` pass.

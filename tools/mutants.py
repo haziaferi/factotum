@@ -965,6 +965,8 @@ SLICES = {
          ":data:desktopTest", {'deletingTheTaskTrashesTheRowAndTheRowCarriesItsTask'}),
         ('a database trash leaves the tasks live', PAGEREPO, 'targets.getValue(ITEM).forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, automatic(s), mapOf("deleted_at" to s.hlc))) }', 'Unit',
          ":data:desktopTest", {'deletingTheTaskTrashesTheRowAndTheRowCarriesItsTask'}),
+        ('a database trash reads every running timer in one query', PAGEREPO, 'TIME_SPAN to readChunked(tasks) { db.timeDao().runningOf(it) })', 'TIME_SPAN to db.timeDao().runningOf(tasks))',
+         ":data:desktopTest", {'aDatabaseWithVeryManyRowsGoesToTheTrash'}),
         ('an interval of 0 days', 'core/src/commonMain/kotlin/com/hazia/factotum/core/recurrence/Interval.kt', 'n.toIntOrNull()?.takeIf { it in 1..MAX_EVERY }', 'n.toIntOrNull()',
          ":core:desktopTest", {'aZeroOrNegativeCountOrAnUnknownUnitIsNoInterval'}),
     ],

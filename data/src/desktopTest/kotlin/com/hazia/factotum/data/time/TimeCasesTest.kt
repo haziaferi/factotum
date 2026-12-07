@@ -164,7 +164,7 @@ class TimeCasesTest {
     }
 
     /**
-     * SPEC:R102: a restore reads an activity's spans in chunks, so a long history comes back: past
+     * SPEC:R104: a restore reads an activity's spans in chunks, so a long history comes back: past
      * the bound variables SQLite takes in one query (32,766 bundled here, 999 on older Android).
      */
     @Test

@@ -544,3 +544,5 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-06 · R221 · changed · an if group from a device on an older version moves the step rows it means · builder
 - 2026-12-06 · R243 · changed · a routine back from the Trash that shares time is kept and flagged · builder
 - 2026-12-07 · R24 · changed · take theirs re-stamps an older version, so a device that took the newer one still takes the answer · builder
+- 2026-12-07 · R104 · changed · a restore reads an activity's spans in chunks, so a long history comes back · builder
+- 2026-12-07 · R163 · changed · a database's Trash reads its rows' running timers in chunks, so a long database goes · builder
