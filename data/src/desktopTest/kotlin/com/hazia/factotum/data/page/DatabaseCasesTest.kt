@@ -596,6 +596,27 @@ class DatabaseCasesTest {
         assertEquals(listOf(red), go { databases.cells(trips, rome) }.getValue(tags).options)
     }
 
+    /** SPEC:R149: a version whose Multi-select was deleted for good since still comes back, without its picks. */
+    @Test
+    fun historyGivesBackAVersionWhosePropertyWasDeletedForGood() {
+        val trips = go { databases.create("Trips") }
+        val tags = go { databases.addProperty(trips, "Tags", PropertyType.MULTI_SELECT) }
+        val red = go { databases.addOption(tags, "Red") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.pick(rome, tags, red) }
+        // The snapshot before the next change, ten minutes on, holds Red.
+        go { db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        go { pages.rename(rome, "Rome in May") }
+        val kept = go { pages.revisions(rome) }.first()
+        go { databases.deleteProperty(tags) }
+        go { databases.purgeProperty(tags) }
+
+        go { pages.restoreRevision(kept.id) }
+
+        assertEquals("Rome", go { pages.page(rome) }?.title)
+        assertEquals(emptyList(), go { db.databaseDao().picksOfPages(listOf(rome)) })
+    }
+
     @Test
     fun aDeletedOptionsNameIsFreeForATypeChange() {
         val trips = go { databases.create("Trips") }

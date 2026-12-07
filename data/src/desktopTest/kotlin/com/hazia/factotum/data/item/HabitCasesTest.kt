@@ -180,6 +180,9 @@ class HabitCasesTest {
         val goal = runBlocking { db.trackerDao().everyGoalOf("TRACKER", tracker) }
         runBlocking { items.delete(tea) }
         runBlocking { trackers.delete(tracker) }
+        // SPEC:R84, R30: a second delete is refused; it would stamp them again, and the restore would no longer find what the first took.
+        assertFailsWith<IllegalArgumentException> { runBlocking { trackers.delete(tracker) } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { items.delete(tea) } }
 
         assertEquals(listOf(tracker), runBlocking { trackers.trashed() }.map { it.id })
         // The habit its deletion took waits for it; the one deleted by hand before is the Trash's own.

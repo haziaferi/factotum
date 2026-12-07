@@ -135,6 +135,8 @@ internal class ItemRepository(
      * (rows as tasks, answer 17).
      */
     suspend fun delete(id: String) = pageOfRowTask(id)?.takeIf { rowIsLive(id, it) }?.let { trashPage(db, writes, it, now()) } ?: writes.write({
+        // A second delete would stamp the item again, and its restore would no longer find the subtasks the first took.
+        requireNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no item $id" }
         val ids = listOf(id) + dao.liveChildren(id)
         mapOf(ITEM to ids, TIME_SPAN to times.runningOf(ids))
     }) { store, targets ->

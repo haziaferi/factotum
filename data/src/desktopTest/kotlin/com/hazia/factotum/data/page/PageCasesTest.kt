@@ -627,4 +627,33 @@ class PageCasesTest {
             assertEquals(listOf(hotel), runBlocking { d.pages.outline(page) }.map { it.id })
         }
     }
+
+    /**
+     * SPEC:R147, R148: a page a sync left live under one already in the Trash shows at the top of the
+     * tree, so a trash of the page above both leaves it: taken, no restore of that page would reach it.
+     */
+    @Test
+    fun aTrashStopsAtAPageAlreadyInTheTrash() = two(17) { a, b ->
+        syncthing.now = 1_000
+        val trip = runBlocking { a.pages.create("Trip") }
+        val rome = runBlocking { a.pages.create("Rome", parentId = trip) }
+        val hotels = runBlocking { a.pages.create("Hotels") }
+        settle(listOf(a, b))
+        // B's move comes before A's trash, so it does not bring Rome back (revive): it arrives after it.
+        syncthing.now = 2_000
+        runBlocking { b.pages.move(hotels, parentId = rome) }
+        syncthing.now = 3_000
+        runBlocking { a.pages.trash(rome) }
+        settle(listOf(a, b))
+        check(runBlocking { a.pages.page(rome) }?.trashed == true && runBlocking { a.pages.page(hotels) }?.trashed == false) {
+            "a sync left Hotels live under Rome in the Trash"
+        }
+        syncthing.now = 4_000
+
+        runBlocking { a.pages.trash(trip) }
+
+        assertEquals(false, runBlocking { a.pages.page(hotels) }?.trashed)
+        runBlocking { a.pages.restore(trip) }
+        assertEquals(true, runBlocking { a.pages.page(rome) }?.trashed, "Rome went to the Trash on its own, before")
+    }
 }
