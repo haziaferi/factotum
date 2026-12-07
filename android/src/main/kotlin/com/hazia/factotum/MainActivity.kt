@@ -43,7 +43,8 @@ class MainActivity : ComponentActivity() {
                 val last by app.lastPass.collectAsState()
                 val notices by app.alarmNotices.collectAsState()
                 // SPEC:R208: notifications are asked for once there is a reminder to notify, read after each pass.
-                val hasReminders by produceState(false, last) { value = app.data.await().firings(after = null).isNotEmpty() }
+                // A data layer that did not open is logged where it is awaited, and the screens stay up (no crash loop).
+                val hasReminders by produceState(false, last) { value = app.readOrNull { it.firings(after = null).isNotEmpty() } ?: false }
                 AskForNotificationsWhenNeeded(hasReminders, onAnswer = app::syncNow)
                 // The header's Settings glyph and the Hub sheet's Settings both open the folder settings until the Settings screen.
                 Shell(
@@ -60,8 +61,8 @@ class MainActivity : ComponentActivity() {
                     // Read again after each pass and each choice, which a pass follows.
                     var refresh by remember { mutableIntStateOf(0) }
                     val state by produceState(FolderState("", "", null), last, refresh) {
-                        val data = app.data.await()
-                        value = FolderState(data.get(Settings.SYNC_FOLDER), data.get(Settings.BACKUP_FOLDER), last, data.hasBackupPassphrase())
+                        value = app.readOrNull { FolderState(it.get(Settings.SYNC_FOLDER), it.get(Settings.BACKUP_FOLDER), last, it.hasBackupPassphrase()) }
+                            ?: FolderState("", "", last)
                     }
                     Surface(Modifier.fillMaxSize()) {
                         FolderSettings(
@@ -72,6 +73,8 @@ class MainActivity : ComponentActivity() {
                                 setPassphrase = { app.data.await().setBackupPassphrase(it).also { refresh++ } },
                                 syncNow = app::syncNow,
                                 backUpNow = { app.data.await().backUpNow() },
+                                folders = { app.data.await().let { it.get(Settings.SYNC_FOLDER) to it.get(Settings.BACKUP_FOLDER) } },
+                                background = app.scope,
                             ),
                             Modifier.safeDrawingPadding(),
                         )

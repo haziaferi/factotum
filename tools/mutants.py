@@ -71,6 +71,8 @@ MERGE = "core/src/commonMain/kotlin/com/hazia/factotum/core/sync/Merge.kt"
 IMG = "data/src/commonMain/kotlin/com/hazia/factotum/data/image/Images.kt"
 DESKSCALE = "data/src/desktopMain/kotlin/com/hazia/factotum/data/image/DesktopImageScaler.kt"
 ROWT = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/RowTasks.kt"
+FOLDERSET = "android/src/main/kotlin/com/hazia/factotum/ui/FolderSettings.kt"
+ALARMRECV = "android/src/main/kotlin/com/hazia/factotum/alarm/AlarmReceiver.kt"
 PAGEREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/PageRepository.kt"
 ITEMREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/ItemRepository.kt"
 DBREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/DatabaseRepository.kt"
@@ -122,6 +124,21 @@ SLICES = {
         ("a secret written in the clear", KEYSTORE,
          "tmp.writeBytes(seal.seal(value.encodeToByteArray()))", "tmp.writeBytes(value.encodeToByteArray())",
          ":data:testAndroidHostTest", {"aSecretIsKeptSealedAndReadBack"}),
+    ],
+    # SPEC:R45, R215, R57: the phone shell's folder grants and its snooze (review of main, 2026-12-07).
+    "shell": [
+        ("a refused folder's grant given back though a setting uses it", FOLDERSET,
+         "tree to setOf(previous, other)", "tree to emptySet()",
+         ":android:testDebugUnitTest", {"aRefusedChoiceGivesBackOnlyAGrantNoSettingUses"}),
+        ("a replaced folder's grant given back though the other setting uses it", FOLDERSET,
+         "previous to setOf(tree, other)", "previous to setOf(tree)",
+         ":android:testDebugUnitTest", {"aSavedChoiceGivesBackTheReplacedFoldersGrant"}),
+        ("a cancelled choice read as a refusal", FOLDERSET,
+         "        save(tree)\n        null\n    } catch (e: CancellationException) {\n        throw e\n    }", "        save(tree)\n        null\n    }",
+         ":android:testDebugUnitTest", {"aCancelledChoiceGivesBackNothing"}),
+        ("a snooze takes the notification down before it is written", ALARMRECV,
+         "            write()\n            Notifier.cancel(context, ring.reminderId)\n", "            Notifier.cancel(context, ring.reminderId)\n            write()\n",
+         ":android:testDebugUnitTest", {"aSnoozeThatFailsLeavesTheNotificationUp"}),
     ],
     # SPEC:R45, R37, R216: the SAF sync folder over a model of Android's documents, and the phone's sync pass.
     "r45": [

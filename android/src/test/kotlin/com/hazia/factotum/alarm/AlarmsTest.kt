@@ -25,6 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -178,6 +179,23 @@ class AlarmsTest {
         } finally {
             data.close()
         }
+    }
+
+    /**
+     * SPEC:R57: a snooze takes the notification down only once it is written; one that fails leaves the
+     * reminder showing rather than silently gone.
+     */
+    @Test
+    fun aSnoozeThatFailsLeavesTheNotificationUp() = runBlocking {
+        Notifier.createChannels(context)
+        val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        val failing = ring("a", "2026-12-01T07:00")
+        Notifier.post(context, failing)
+        assertFailsWith<IllegalStateException> { AlarmReceiver.snoozeShown(context, failing) { error("the database is closed") } }
+        assertEquals(1, notifications.allNotifications.size, "a failed snooze took the reminder down")
+
+        AlarmReceiver.snoozeShown(context, failing) {}
+        assertEquals(0, notifications.allNotifications.size, "a written snooze left the notification up")
     }
 
     /** The ringing screen (owner, 2026-11-30): "Snooze 10 min", and a slide that dismisses only when taken nearly to the end. */

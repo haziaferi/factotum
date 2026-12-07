@@ -11,6 +11,7 @@ import com.hazia.factotum.alarm.Notifier
 import com.hazia.factotum.alarm.Readiness
 import com.hazia.factotum.data.AndroidDataLayer
 import com.hazia.factotum.data.PassReport
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +61,16 @@ class FactotumApplication : Application() {
                 syncNow()
             }
         })
+    }
+
+    /** [read] over the data layer, or null, logged, when it did not open or the read failed: a screen shows its defaults. */
+    suspend fun <T> readOrNull(read: suspend (AndroidDataLayer) -> T): T? = try {
+        read(data.await())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "a screen's read failed", e)
+        null
     }
 
     private suspend fun readNotices(layer: AndroidDataLayer?) {
