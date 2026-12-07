@@ -4,6 +4,7 @@ import androidx.room.RoomDatabase
 import com.hazia.factotum.data.item.COMPLETION
 import com.hazia.factotum.data.item.HABIT_BLOCK
 import com.hazia.factotum.data.item.HABIT_IF
+import com.hazia.factotum.data.item.ROUTINE_STEP
 import com.hazia.factotum.data.checkin.CHECK_IN
 import com.hazia.factotum.data.search.rebuildSearchIfStale
 import com.hazia.factotum.data.search.searchTriggers
@@ -205,8 +206,19 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
     /** A block is a stretch of one day (Tendril's planner); its weekday times are checked where they are read. */
     private val blockRules = "COALESCE(NEW.start_minute >= 0 AND NEW.end_minute > NEW.start_minute AND NEW.end_minute <= 1440 AND NEW.position >= 0, 0)"
 
-    /** SPEC:R221: an if opens with a known connective and has words of its own. */
-    private val ifRules = "COALESCE(NEW.connective IN ('IF', 'AFTER', 'BEFORE', 'WHEN', 'DURING') AND length(trim(NEW.premise)) > 0, 0)"
+    /**
+     * SPEC:R221: an if opens with a known connective and has words of its own; a routine's window is
+     * none, or days on one weekday at least and a start and end in whole minutes that differ.
+     */
+    private val ifRules = """
+        COALESCE(
+            NEW.connective IN ('IF', 'AFTER', 'BEFORE', 'WHEN', 'DURING') AND length(trim(NEW.premise)) > 0
+            AND ((NEW.days IS NULL AND NEW.window_start IS NULL AND NEW.window_end IS NULL)
+                OR (NEW.days BETWEEN 1 AND 127 AND NEW.window_start IS NULL AND NEW.window_end IS NULL)
+                OR (NEW.days BETWEEN 1 AND 127 AND NEW.window_start GLOB '[0-2][0-9]:[0-5][0-9]' AND NEW.window_end GLOB '[0-2][0-9]:[0-5][0-9]'
+                    AND NEW.window_start < '24' AND NEW.window_end < '24' AND NEW.window_start <> NEW.window_end)),
+        0)
+    """.trimIndent()
 
     /** ADR 11: each scope names what it covers, a date-time or a date, and nothing else. */
     private val editRules = """
@@ -234,6 +246,7 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
         GOAL to goalRules,
         HABIT_BLOCK to blockRules,
         HABIT_IF to ifRules,
+        ROUTINE_STEP to "NEW.member IN (0, 1) AND (NEW.timing IS NULL OR NEW.timing IN ('AT_TIME', 'IN_ORDER'))",
         TIME_SPAN to spanRules,
         TIME_AMOUNT to amountRules,
         CHECK_IN to checkInRules,

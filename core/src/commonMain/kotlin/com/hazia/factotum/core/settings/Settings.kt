@@ -107,7 +107,8 @@ object Settings {
 
     /**
      * The habits' energy filter (SPEC:R223), one for the person on every device (owner, 2026-10-13):
-     * the level with the personal day it was set on, High on any other day.
+     * the level with the personal day it was set on, High on any other day. A routine counts the steps
+     * it shows of its day's run.
      */
     val HABIT_ENERGY_FILTER = Setting("habit_energy_filter", SettingScope.PERSONAL, com.hazia.factotum.core.habit.EnergyFilter.NONE, { it.encode() }, {
         com.hazia.factotum.core.habit.EnergyFilter.decode(it)

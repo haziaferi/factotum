@@ -92,7 +92,8 @@ internal fun Row.toItemEntity(): ItemEntity {
         }
         LocalDate.parse(requireNotNull(pictureDay) { "an item picture has its day" })
     }
-    // A habit given no if or no energy yet has no such group (SPEC:R221, R222), as a line from before them.
+    // A habit given no if or no energy yet has no such group (SPEC:R221, R222), as a line from before them;
+    // a routine's window is on its if row, never on its steps.
     val ifGroup = groups[IF]
     val energyGroup = groups[ENERGY]
     val energy = energyGroup?.values?.get("energy") as String?

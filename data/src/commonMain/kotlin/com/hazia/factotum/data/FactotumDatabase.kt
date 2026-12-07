@@ -8,12 +8,16 @@ import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import com.hazia.factotum.data.item.COMPLETION
 import com.hazia.factotum.data.item.HABIT_BLOCK
 import com.hazia.factotum.data.item.HabitBlockEntity
 import com.hazia.factotum.data.item.HABIT_IF
 import com.hazia.factotum.data.item.HabitIfEntity
 import com.hazia.factotum.data.item.habitIfTable
+import com.hazia.factotum.data.item.ROUTINE_STEP
+import com.hazia.factotum.data.item.RoutineStepEntity
+import com.hazia.factotum.data.item.routineStepTable
 import com.hazia.factotum.data.item.habitBlockTable
 import com.hazia.factotum.data.item.seedBlocks
 import com.hazia.factotum.data.item.CompletionEntity
@@ -160,7 +164,7 @@ import com.hazia.factotum.data.sync.LostEntity
         PurgeEntity::class, ClockEntity::class,
         BaseEntity::class, AskEntity::class, ReadEntity::class, OutboxEntity::class, KnownTablesEntity::class,
         WaitingEntity::class, ItemEntity::class, CompletionEntity::class, ReminderEntity::class, OccurrenceEditEntity::class,
-        TrackerEntity::class, TrackerChoiceEntity::class, TrackerReadingEntity::class, GoalEntity::class, HabitBlockEntity::class, HabitIfEntity::class,
+        TrackerEntity::class, TrackerChoiceEntity::class, TrackerReadingEntity::class, GoalEntity::class, HabitBlockEntity::class, HabitIfEntity::class, RoutineStepEntity::class,
         TimeSpanEntity::class, LabelEntity::class, SettingEntity::class, DeviceSettingEntity::class,
         SearchTextEntity::class, SearchKeyEntity::class, CheckInEntity::class,
         PageEntity::class, BlockEntity::class, PageLabelEntity::class, PageNoticeEntity::class, PageRevisionEntity::class, LostEntity::class,
@@ -180,7 +184,7 @@ import com.hazia.factotum.data.sync.LostEntity
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24, spec = DropArchived::class),
         AutoMigration(from = 24, to = 25, spec = DropLabelScope::class), AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27), AutoMigration(from = 27, to = 28), AutoMigration(from = 28, to = 29),
-        AutoMigration(from = 29, to = 30), AutoMigration(from = 30, to = 31),
+        AutoMigration(from = 29, to = 30), AutoMigration(from = 30, to = 31), AutoMigration(from = 31, to = 32, spec = RoutineSteps::class),
     ],
 )
 @ConstructedBy(FactotumDatabaseConstructor::class)
@@ -205,7 +209,7 @@ abstract class FactotumDatabase : RoomDatabase() {
 }
 
 /** The synced tables, by the name their folder records carry; [SchemaTriggers] queues writes to each for export. */
-internal val SYNCED_TABLES = listOf(SETTING, LABEL, TRACKER, TRACKER_CHOICE, HABIT_BLOCK, HABIT_IF, ITEM, TIME_SPAN, TIME_AMOUNT, COMPLETION, REMINDER, OCCURRENCE_EDIT, TRACKER_READING, GOAL, CHECK_IN, PAGE, PAGE_DATABASE, PROPERTY, PROPERTY_OPTION, PAGE_VIEW, PAGE_CANVAS, CANVAS_NODE, CANVAS_EDGE, BLOCK, PAGE_LABEL, PAGE_NOTICE, PROPERTY_VALUE, VALUE_PICK, PAGE_RELATION, RELATION_LINK, CHECKLIST, CHECKLIST_ITEM, SAVED_CHART, CHART_SOURCE, SENSORY_LOG, MASKING_ENTRY, REGULATION_EVENT)
+internal val SYNCED_TABLES = listOf(SETTING, LABEL, TRACKER, TRACKER_CHOICE, HABIT_BLOCK, HABIT_IF, ITEM, ROUTINE_STEP, TIME_SPAN, TIME_AMOUNT, COMPLETION, REMINDER, OCCURRENCE_EDIT, TRACKER_READING, GOAL, CHECK_IN, PAGE, PAGE_DATABASE, PROPERTY, PROPERTY_OPTION, PAGE_VIEW, PAGE_CANVAS, CANVAS_NODE, CANVAS_EDGE, BLOCK, PAGE_LABEL, PAGE_NOTICE, PROPERTY_VALUE, VALUE_PICK, PAGE_RELATION, RELATION_LINK, CHECKLIST, CHECKLIST_ITEM, SAVED_CHART, CHART_SOURCE, SENSORY_LOG, MASKING_ENTRY, REGULATION_EVENT)
 
 /** In [SYNCED_TABLES]' order, parents before children, which is the order a snapshot is written in. */
 internal fun FactotumDatabase.syncedTables(): Map<String, RowTable> {
@@ -216,7 +220,7 @@ internal fun FactotumDatabase.syncedTables(): Map<String, RowTable> {
     val canvases = canvasDao()
     val links = linkDao()
     return mapOf(
-        SETTING to settingTable(settingDao()), LABEL to labelTable(labelDao()), TRACKER to trackerTable(trackers), TRACKER_CHOICE to choiceTable(trackers), HABIT_BLOCK to habitBlockTable(items), HABIT_IF to habitIfTable(items), ITEM to itemTable(items),
+        SETTING to settingTable(settingDao()), LABEL to labelTable(labelDao()), TRACKER to trackerTable(trackers), TRACKER_CHOICE to choiceTable(trackers), HABIT_BLOCK to habitBlockTable(items), HABIT_IF to habitIfTable(items), ITEM to itemTable(items), ROUTINE_STEP to routineStepTable(items),
         TIME_SPAN to timeSpanTable(timeDao()), TIME_AMOUNT to timeAmountTable(timeDao()),
         COMPLETION to completionTable(items), REMINDER to reminderTable(reminderDao()), OCCURRENCE_EDIT to occurrenceEditTable(items),
         TRACKER_READING to readingTable(trackers), GOAL to goalTable(trackers), CHECK_IN to checkInTable(checkInDao()),
@@ -227,6 +231,19 @@ internal fun FactotumDatabase.syncedTables(): Map<String, RowTable> {
         CHECKLIST to checklistTable(checklistDao()), CHECKLIST_ITEM to checklistItemTable(checklistDao()), SAVED_CHART to chartTable(chartDao()), CHART_SOURCE to chartSourceTable(chartDao()),
         SENSORY_LOG to sensoryTable(regulationDao()), MASKING_ENTRY to maskingTable(regulationDao()), REGULATION_EVENT to regulationEventTable(regulationDao()),
     ).also { check(it.keys.toList() == SYNCED_TABLES) { "every synced table needs its export triggers" } }
+}
+
+/**
+ * Version 32 (owner, 2026-12-06): a habit can be a step of several routines (SPEC:R221), so each
+ * habit's if becomes its step row, in its order, under the stamp its if was set with; every device
+ * makes the same rows from the same synced items. The item's `if` group stays, read by nothing else.
+ */
+internal class RoutineSteps : AutoMigrationSpec {
+    override fun onPostMigrate(connection: SQLiteConnection) = connection.execSQL(
+        "INSERT OR IGNORE INTO routine_step (id, if_id, habit_id, hlc, device, member, member_hlc, member_device, sort_order, order_hlc, order_device) " +
+            "SELECT if_id || ':' || id, if_id, id, if_hlc, if_device, 1, if_hlc, if_device, COALESCE(sort_order, 0), if_hlc, if_device " +
+            "FROM item WHERE kind = 'HABIT' AND if_id IS NOT NULL AND if_hlc IS NOT NULL",
+    )
 }
 
 /** Version 8 brings the time blocks, and a database that had none gets the defaults a new one starts with. */
@@ -260,4 +277,4 @@ expect object FactotumDatabaseConstructor : RoomDatabaseConstructor<FactotumData
 const val DATABASE_NAME = "factotum.db"
 
 /** The schema's version; a file below it is upgraded by Room's migrations on open. */
-internal const val SCHEMA_VERSION = 31
+internal const val SCHEMA_VERSION = 32

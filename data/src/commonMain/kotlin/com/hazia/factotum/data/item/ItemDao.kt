@@ -89,7 +89,8 @@ internal data class ItemEntity(
     @ColumnInfo(name = "picture_device") val pictureDevice: String? = null,
     /**
      * A habit's if (SPEC:R221), in a group of its own that exists once one was first set
-     * ([ifHlc] not null): the `habit_if` row it names, without a foreign key, as [blockId].
+     * ([ifHlc] not null): the `habit_if` row it names, without a foreign key, as [blockId]. Naming a
+     * routine's if makes the habit a step; its days and times stay its own, in the window or beside it.
      */
     @ColumnInfo(name = "if_id") val ifId: String? = null,
     @ColumnInfo(name = "if_hlc") val ifHlc: Long? = null,
@@ -232,15 +233,35 @@ internal interface ItemDao {
     @Query("SELECT * FROM habit_if ORDER BY id")
     suspend fun allIfs(): List<HabitIfEntity>
 
-    /** Every item naming one of the ifs [ifIds], live or in the Trash. */
-    @Query("SELECT * FROM item WHERE if_id IN (:ifIds)")
-    suspend fun naming(ifIds: List<String>): List<ItemEntity>
-
     @Upsert
     suspend fun putIfs(rows: List<HabitIfEntity>)
 
     @Query("DELETE FROM habit_if WHERE id IN (:ids)")
     suspend fun deleteIfs(ids: List<String>)
+
+    @Query("SELECT * FROM routine_step WHERE id IN (:ids)")
+    suspend fun steps(ids: List<String>): List<RoutineStepEntity>
+
+    @Query("SELECT * FROM routine_step ORDER BY id")
+    suspend fun allSteps(): List<RoutineStepEntity>
+
+    @Upsert
+    suspend fun putSteps(rows: List<RoutineStepEntity>)
+
+    @Query("DELETE FROM routine_step WHERE id IN (:ids)")
+    suspend fun deleteSteps(ids: List<String>)
+
+    /** Every step row of the routines [ifIds], members or left (SPEC:R221). */
+    @Query("SELECT * FROM routine_step WHERE if_id IN (:ifIds) ORDER BY id")
+    suspend fun stepsIn(ifIds: List<String>): List<RoutineStepEntity>
+
+    /** Every step row of the habits [habitIds], members or left (SPEC:R221). */
+    @Query("SELECT * FROM routine_step WHERE habit_id IN (:habitIds) ORDER BY id")
+    suspend fun stepsOf(habitIds: List<String>): List<RoutineStepEntity>
+
+    /** The step rows that are members (SPEC:R221). */
+    @Query("SELECT * FROM routine_step WHERE member = 1 ORDER BY id")
+    suspend fun memberSteps(): List<RoutineStepEntity>
 
     /** Live habits whose tracker is live too: a habit on a deleted tracker reads as deleted (ADR 06). */
     @Query(

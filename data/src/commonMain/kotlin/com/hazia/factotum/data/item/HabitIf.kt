@@ -1,28 +1,35 @@
 package com.hazia.factotum.data.item
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.hazia.factotum.core.habit.Connective
 import com.hazia.factotum.core.habit.Energy
+import com.hazia.factotum.core.habit.RoutineWindow
+import com.hazia.factotum.core.habit.StepTiming
 import com.hazia.factotum.core.recurrence.Recurrence
-import kotlinx.datetime.LocalTime
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.sync.StagedStore
+import kotlinx.datetime.LocalTime
 
 internal const val HABIT_IF = "habit_if"
 
-/** The item group naming a habit's if (SPEC:R221). */
+/** The item group that named a habit's one if before version 32 (SPEC:R221): read by the upgrade and by [bridgeLegacyIfs]. */
 internal const val IF = "if"
 
 /** The item group holding a habit's energy (SPEC:R222). */
 internal const val ENERGY = "energy"
 
+/** The if group holding a routine's days and window (SPEC:R221), apart from its words. */
+internal const val WINDOW = "window"
+
 /**
  * An if that habits share (SPEC:R221, owner 2026-10-13): "[connective] [premise]", and a [name] when
  * the person gives the routine one. One group: the words are one sentence, edited together. Habits
- * name it without a foreign key; it holds no days or times, which are each step's own.
+ * are its steps through their step rows. A routine's days and window (owner 2026-12-06) are a group of
+ * their own: `days` a mask (Monday bit 0), with `window_start` and `window_end`, or neither all day.
  */
 @Entity(tableName = HABIT_IF)
 internal data class HabitIfEntity(
@@ -32,50 +39,109 @@ internal data class HabitIfEntity(
     val name: String?,
     val hlc: Long,
     val device: String,
-)
+    val days: Long? = null,
+    @ColumnInfo(name = "window_start") val windowStart: String? = null,
+    @ColumnInfo(name = "window_end") val windowEnd: String? = null,
+    @ColumnInfo(name = "window_hlc") val windowHlc: Long? = null,
+    @ColumnInfo(name = "window_device") val windowDevice: String? = null,
+) {
+    val window: RoutineWindow?
+        get() = days?.let { RoutineWindow(daysOf(it), windowStart?.let(LocalTime::parse), windowEnd?.let(LocalTime::parse)) }
+}
 
-/** What a habit's if is to be (SPEC:R221): one offered, by its id, or new words. */
+/** What a habit's if is to be (SPEC:R221): one offered, by its id, or new words, with a routine's window when given. */
 sealed interface IfChoice {
     data class Existing(val ifId: String) : IfChoice
-    data class New(val connective: Connective, val premise: String, val name: String? = null) : IfChoice
+    data class New(val connective: Connective, val premise: String, val name: String? = null, val window: RoutineWindow? = null) : IfChoice
 }
+
+/** The window group's values for [window], or none. */
+internal fun windowValues(window: RoutineWindow?): Map<String, Any?> = mapOf(
+    "days" to window?.let { maskOf(it.days) }, "window_start" to window?.start?.toString(), "window_end" to window?.end?.toString(),
+)
 
 /**
  * A habit's whole schedule as the question shows it (SPEC:R242): its set time and its rule, with any
- * end (UNTIL, COUNT) and kind (PLANNED, ROLLING), so nothing is replaced that the person did not see.
- * [rule] is null when there is none, or one this version cannot read.
+ * end (UNTIL, COUNT) and kind (PLANNED, ROLLING). [rule] is null when there is none, or one this
+ * version cannot read.
  */
 data class ScheduleShown(val at: LocalTime?, val rule: Recurrence?)
 
 /**
- * The person's yes to the question [TimesWouldChange] asked (SPEC:R242). It holds only while every
- * habit's schedule and the one it takes are still the ones shown; a sync that changed either asks again.
+ * One step a write would leave (SPEC:R242): [habitId] (a habit being made under [NEW_HABIT]) in the
+ * routine [ifId], whose [window] would miss every occurrence of its [schedule].
  */
-class TimesConsent internal constructor(internal val replaced: Map<String, Map<String, Any?>>, internal val taken: Map<String, Any?>)
+data class Leaving(val ifId: String, val habitId: String, val schedule: ScheduleShown, val window: RoutineWindow)
+
+/** A [Leaving] as the consent holds it: the step's days and times (TIMES) as they were when asked. */
+internal data class Loss(val ifId: String, val habitId: String, val times: Map<String, Any?>, val window: RoutineWindow)
 
 /**
- * In [TimesWouldChange.replaced], the habit being made: it has no id until the write that makes it,
- * and a yes must still hold when that write runs again with a new one.
+ * The person's yes to the question [StepsWouldLeave] asked (SPEC:R242). It holds only while the steps'
+ * schedules and the windows are still the ones shown; a sync that changed any asks again.
+ */
+class LeaveConsent internal constructor(internal val losses: Set<Loss>)
+
+/**
+ * In [Leaving.habitId], the habit being made: it has no id until the write that makes it, and a yes
+ * must still hold when that write runs again with a new one.
  */
 const val NEW_HABIT = ""
 
-/**
- * Joining a routine, or changing one, would replace the own days and times of the habits in [replaced]
- * (a habit being made under [NEW_HABIT]) with [taken] (SPEC:R242). The app asks, showing both, and on a
- * yes writes again with [consent].
- */
-class TimesWouldChange internal constructor(
-    val ifId: String,
-    val replaced: Map<String, ScheduleShown>,
-    val taken: ScheduleShown,
-    val consent: TimesConsent,
-) : IllegalStateException("routine $ifId would replace the days and times of ${replaced.keys}: ask first")
+/** In [Leaving.ifId], the routine being made: a new routine or a copy, with no id until the write that makes it. */
+const val NEW_ROUTINE = ""
 
-/** Throws [TimesWouldChange] unless [consent] is a yes to replacing exactly [replaced] with [taken] (SPEC:R242). */
-internal fun askBeforeReplacing(ifId: String, replaced: Map<String, Map<String, Any?>>, taken: Map<String, Any?>, consent: TimesConsent?) {
-    if (replaced.isEmpty() || (consent != null && consent.replaced == replaced && consent.taken == taken)) return
-    throw TimesWouldChange(ifId, replaced.mapValues { shown(it.value) }, shown(taken), TimesConsent(replaced, taken))
+/**
+ * A write would leave the steps in [leaving] with no occurrence inside their routines' windows
+ * (SPEC:R242): they would stay steps but never run there. The app asks, showing each one's schedule
+ * and window, and on a yes writes again with [consent].
+ */
+class StepsWouldLeave internal constructor(val leaving: List<Leaving>, val consent: LeaveConsent) :
+    IllegalStateException("${leaving.map { "${it.habitId} in ${it.ifId}" }} would no longer run in their routine: ask first")
+
+/**
+ * A window would share time with the routines [others] on a day they share (SPEC:R243): routines tell
+ * the person what is ahead, so two never run at once, and [window] is refused for [ifId].
+ */
+class RoutinesOverlap internal constructor(val ifId: String, val window: RoutineWindow, val others: List<String>) :
+    IllegalArgumentException("routine $ifId at $window would overlap $others")
+
+/**
+ * The steps of [ifId] whose days and times in [after] its [window] misses, of those in [held], the ones
+ * the routine held before the write (null: every one) (SPEC:R242). A step already outside stays without
+ * a question, and so does every step of a routine with no window.
+ */
+internal fun lossesOf(ifId: String, window: RoutineWindow?, held: Set<String>?, after: Map<String, Map<String, Any?>>): List<Loss> {
+    window ?: return emptyList()
+    return after.filter { (id, t) -> (held == null || id in held) && misses(window, t) }.map { (id, t) -> Loss(ifId, id, t, window) }
 }
+
+/** Throws [StepsWouldLeave] unless [losses] is none, or [consent] is a yes to exactly these (SPEC:R242). */
+internal fun askBefore(losses: List<Loss>, consent: LeaveConsent?) {
+    if (losses.isEmpty() || consent?.losses == losses.toSet()) return
+    throw StepsWouldLeave(losses.map { Leaving(it.ifId, it.habitId, shown(it.times), it.window) }, LeaveConsent(losses.toSet()))
+}
+
+/**
+ * Before [was], an item, takes the schedule [values], asks (SPEC:R242) for each of [routines], those it
+ * is a step of, whose window held it and would miss every occurrence of the new days and times. Those
+ * ifs must be among the write's targets; one this device lacks is not asked about.
+ */
+internal fun askBeforeStepLeaving(store: StagedStore, was: Row, values: Map<String, Any?>, routines: List<String>, consent: LeaveConsent?) {
+    val before = was.times()
+    val after = TIMES.associateWith { if (it in values) values[it] else before[it] }
+    askBefore(routines.flatMap { ifId ->
+        val window = store.row(ifId)?.toIfEntity()?.window
+        lossesOf(ifId, window, if (window != null && misses(window, before)) emptySet() else null, mapOf(was.id to after))
+    }, consent)
+}
+
+/** Whether [window] surely misses every occurrence of a schedule's [times] (TIMES). */
+internal fun misses(window: RoutineWindow, times: Map<String, Any?>): Boolean = shown(times).let { window.missedBy(it.at, it.rule) }
+
+/** Whether [window] surely misses every occurrence of [this] habit (SPEC:R246). */
+internal fun ItemEntity.missedBy(window: RoutineWindow): Boolean =
+    window.missedBy(startTime?.let(LocalTime::parse), runCatching { recurrence() }.getOrNull())
 
 /** A row's days and times (TIMES) as a question shows them. */
 internal fun shown(times: Map<String, Any?>): ScheduleShown = ScheduleShown(
@@ -83,73 +149,146 @@ internal fun shown(times: Map<String, Any?>): ScheduleShown = ScheduleShown(
     runCatching { recurrenceColumnsOf(times).recurrence() }.getOrNull(),
 )
 
-/** True when [step]'s own days and times are set and are not [times]: replacing them would lose something. */
-internal fun replaces(step: Map<String, Any?>, times: Map<String, Any?>): Boolean = step.values.any { it != null } && step != times
+/**
+ * A step of an if: a live habit, its energy (SPEC:R222), and how it comes up in a run (SPEC:R244):
+ * at its own time or in its turn, at its time by default when it has one.
+ */
+data class Step(val habitId: String, val energy: Energy, val timing: StepTiming = StepTiming.IN_ORDER)
 
 /**
- * Before a routine's days and times change to [taken] from [was], its step, asks (SPEC:R242) about any
- * other step in [steps] whose own differ from [was]'s, as a sync can leave one: they would be lost.
+ * An if with the live habits that are its steps, in their order: a lone habit's if with one, a routine
+ * with two or more or a window (SPEC:R221), running in its [window] when it has one, its steps at their
+ * own times. [outside] are the steps the window misses (SPEC:R246); [today], when asked for a day, the
+ * steps with an occurrence its run that day holds (SPEC:R223); [overlaps], another routine shares its
+ * time, as two devices apart can leave (SPEC:R243).
  */
-internal fun askForSteps(store: StagedStore, was: Row, steps: List<String>, taken: Map<String, Any?>, consent: TimesConsent?) {
-    val ifId = was.groups[IF]?.values?.get("if_id") as String? ?: return
-    val before = was.times()
-    val wanted = TIMES.associateWith { taken[it] }
-    val differing = steps.mapNotNull { id -> store.row(id)?.let { id to it.times() } }.filter { (_, t) -> t != before && replaces(t, wanted) }.toMap()
-    askBeforeReplacing(ifId, differing, wanted, consent)
-}
+data class HabitIf(
+    val id: String,
+    val connective: Connective,
+    val premise: String,
+    val name: String?,
+    val steps: List<Step>,
+    val window: RoutineWindow? = null,
+    val outside: List<String> = emptyList(),
+    val today: List<Step>? = null,
+    val overlaps: List<String> = emptyList(),
+) {
+    val isRoutine: Boolean get() = steps.size >= 2 || window != null
 
-/** A step of an if: a live habit and its energy (SPEC:R222). */
-data class Step(val habitId: String, val energy: Energy)
-
-/** An if with the live habits naming it, in their order: a lone habit's if with one, a routine with two or more (SPEC:R221). */
-data class HabitIf(val id: String, val connective: Connective, val premise: String, val name: String?, val steps: List<Step>) {
-    val isRoutine: Boolean get() = steps.size >= 2
-
-    /** The steps [filter] shows (SPEC:R223): a routine stays, saying how many of its steps show ("2 of 3 steps"). */
-    fun shown(filter: Energy): List<Step> = steps.filter { it.energy.shownUnder(filter) }
+    /** The steps [filter] shows (SPEC:R223), of today's when asked for a day: a routine stays, saying how many show ("2 of 3 steps"). */
+    fun shown(filter: Energy): List<Step> = (today ?: steps).filter { it.energy.shownUnder(filter) }
 }
 
 /** A habit's energy level (SPEC:R222): MID when the habit has none. */
 internal fun ItemEntity.energyLevel(): Energy = energy?.let(Energy::valueOf) ?: Energy.DEFAULT
 
-/** A routine's steps in their manual order (SPEC:R95): `sort_order`, none counting as 0, then the item. */
-internal val STEP_ORDER: Comparator<ItemEntity> = compareBy({ it.sortOrder ?: 0.0 }, { it.id })
+/** A routine's steps in their manual order (SPEC:R95): the step's order, then the habit. */
+internal val STEP_ORDER: Comparator<RoutineStepEntity> = compareBy({ it.sortOrder }, { it.habitId })
 
-/** The schedule values that are a habit's days and times (SPEC:R224), which a routine's steps share: the set time and the rule. */
+/** The schedule values that are a habit's days and times (SPEC:R224), each step's own: the set time and the rule. */
 internal val TIMES: List<String> = listOf("start_time") + recurrenceValues(null).keys
 
-/** [this] item row's days and times (SPEC:R224), the values a routine's steps share. */
+/** [this] item row's days and times (SPEC:R224), the values a routine's window is checked against. */
 internal fun Row.times(): Map<String, Any?> = groups.getValue(SCHEDULE).values.let { v -> TIMES.associateWith { v[it] } }
 
-/** The other live steps of [habit]'s routine in their order, when it is a habit naming an if (SPEC:R221). */
-internal suspend fun ItemDao.stepsAlongside(habit: ItemEntity): List<String> =
-    habit.ifId?.takeIf { habit.kind == ItemKind.HABIT.name }
-        ?.let { id -> liveHabits().filter { it.ifId == id && it.id != habit.id }.sortedWith(STEP_ORDER).map { it.id } }.orEmpty()
+/** The routines [habitId] is a step of (SPEC:R221), read in the write's transaction. */
+internal suspend fun ItemDao.routinesOf(habitId: String): List<String> = stepsOf(listOf(habitId)).filter { it.isMember }.map { it.ifId }
 
 /**
- * The ifs that only [habits] name, live or in the Trash: deleting those habits forever deletes these
- * ifs with them (SPEC:R221), so the words leave every device as the habits do.
+ * What deleting [habits] forever deletes with them (SPEC:R221): every step row of theirs, and the ifs
+ * no other habit, live or in the Trash, is a step of, with those ifs' step rows; so the words leave
+ * every device as the habits do. An if they had left stays.
  */
-internal suspend fun ItemDao.ifsLeftBy(habits: List<ItemEntity>): List<String> {
-    val ids = habits.mapNotNull { it.ifId }.distinct()
-    if (ids.isEmpty()) return emptyList()
-    val going = habits.map { it.id }.toSet()
-    val kept = naming(ids).filter { it.id !in going }.mapNotNull { it.ifId }.toSet()
-    return ids.filter { it !in kept }
+internal suspend fun ItemDao.goingWith(habits: List<String>): Map<String, List<String>> {
+    val going = habits.toSet()
+    val mine = habits.chunked(StagedStore.CHUNK).flatMap { stepsOf(it) }
+    val named = mine.filter { it.isMember }.map { it.ifId }.distinct()
+    val all = named.chunked(StagedStore.CHUNK).flatMap { stepsIn(it) }
+    val kept = all.filter { it.isMember && it.habitId !in going }.map { it.ifId }.toSet()
+    val ifs = named.filter { it !in kept }
+    return mapOf(HABIT_IF to ifs, ROUTINE_STEP to (mine.map { it.id } + all.filter { it.ifId in ifs }.map { it.id }).distinct())
+}
+
+/**
+ * Refuses [window] for [ifId] when it shares time with another routine's (SPEC:R243): one that a live
+ * habit is a step of, on a day both run. An all-day routine shares time only with another all-day one.
+ */
+internal suspend fun ItemDao.refuseOverlap(ifId: String, window: RoutineWindow?) {
+    window ?: return
+    val others = overlapping(ifId, window)
+    if (others.isNotEmpty()) throw RoutinesOverlap(ifId, window, others)
+}
+
+/** The routines, other than [ifId], that a live habit is a step of and whose window shares time with [window]. */
+internal suspend fun ItemDao.overlapping(ifId: String, window: RoutineWindow): List<String> {
+    val live = liveHabits().map { it.id }.toSet()
+    val routines = memberSteps().filter { it.habitId in live && it.ifId != ifId }.map { it.ifId }.distinct()
+    return routines.chunked(StagedStore.CHUNK).flatMap { ifs(it) }.filter { it.window?.overlaps(window) == true }.map { it.id }.sorted()
+}
+
+/**
+ * The step rows that peer [rows] may move (SPEC:R221): a version before 32 names a habit's one routine
+ * in the item's `if` group, so each such row's habit's step rows, and the one its if names, are loaded.
+ */
+internal suspend fun ItemDao.legacyStepTargets(rows: List<Row>): List<String> {
+    val legacy = rows.filter { it.table == ITEM && IF in it.groups }
+    if (legacy.isEmpty()) return emptyList()
+    val named = legacy.mapNotNull { r -> (r.groups.getValue(IF).values["if_id"] as String?)?.let { stepId(it, r.id) } }
+    return (legacy.map { it.id }.chunked(StagedStore.CHUNK).flatMap { stepsOf(it) }.map { it.id } + named).distinct()
+}
+
+/**
+ * A habit's `if` group written by a version before 32, where it won the merge, as the step rows it
+ * means (SPEC:R221): the habit a step of the routine it names and of no other, under the group's
+ * stamp, so every device makes the same rows from the same line, and a step written later stands.
+ * A step purged after the group stays purged (SPEC:R27). [steps] are the rows [legacyStepTargets] loaded.
+ */
+internal fun bridgeLegacyIfs(store: StagedStore, rows: List<Row>, steps: List<String>) {
+    val byHabit = steps.mapNotNull { store.row(it)?.toStepEntity() }.groupBy({ it.habitId }, { it.id })
+    for (r in rows) {
+        val g = r.groups[IF]?.takeIf { r.table == ITEM } ?: continue
+        val held = store.row(r.id) ?: continue
+        if (held.groups[IF]?.stamp != g.stamp) continue
+        val named = g.values["if_id"] as String?
+        val mine = byHabit[r.id].orEmpty().mapNotNull { store.row(it) }.map { it to it.toStepEntity() }
+        for ((row, step) in mine) {
+            val member = step.ifId == named
+            if (Stamp(step.memberHlc, step.memberDevice) < g.stamp) store.put(row.set(MEMBER, g.stamp, mapOf("member" to if (member) 1L else 0L)))
+        }
+        if (named != null && mine.none { it.second.ifId == named }) {
+            val id = stepId(named, r.id)
+            val purged = store.purge(id)
+            if (purged != null && purged >= g.stamp) continue
+            if (purged != null) store.removePurge(id)
+            val order = (held.groups[DETAILS]?.values?.get("sort_order") as Number?)?.toDouble() ?: 0.0
+            store.put(stepRow(named, r.id, order, g.stamp))
+        }
+    }
 }
 
 internal fun habitIfTable(dao: ItemDao) =
     EntityTable(dao::ifs, dao::allIfs, dao::putIfs, dao::deleteIfs, HabitIfEntity::toRow, Row::toIfEntity) { emptyList() }
 
-internal fun HabitIfEntity.toRow() = Row(HABIT_IF, id, mapOf(
+internal fun HabitIfEntity.toRow() = Row(HABIT_IF, id, listOfNotNull(
     WHOLE to Group(Stamp(hlc, device), mapOf("connective" to connective, "premise" to premise, "name" to name)),
-))
+    windowHlc?.let { WINDOW to Group(Stamp(it, requireNotNull(windowDevice)), mapOf("days" to days, "window_start" to windowStart, "window_end" to windowEnd)) },
+).toMap())
 
-/** Throws when [this] is not an if this version can read: an unknown connective, or no premise. */
+/**
+ * Throws when [this] is not an if this version can read: an unknown connective, no premise, or a
+ * window that is not one. An if from before windows has no window group, as a routine with none.
+ */
 internal fun Row.toIfEntity(): HabitIfEntity {
     val g = groups.getValue(WHOLE)
     val connective = g.values["connective"] as String
     val premise = g.values["premise"] as String
     require(Connective.entries.any { it.name == connective } && premise.isNotBlank()) { "not an if: $connective $premise" }
-    return HabitIfEntity(id, connective, premise, g.values["name"] as String?, g.stamp.hlc, g.stamp.device)
+    val w = groups[WINDOW]
+    val entity = HabitIfEntity(
+        id, connective, premise, g.values["name"] as String?, g.stamp.hlc, g.stamp.device,
+        (w?.values?.get("days") as Number?)?.toLong(), w?.values?.get("window_start") as String?, w?.values?.get("window_end") as String?,
+        w?.stamp?.hlc, w?.stamp?.device,
+    )
+    entity.window
+    return entity
 }

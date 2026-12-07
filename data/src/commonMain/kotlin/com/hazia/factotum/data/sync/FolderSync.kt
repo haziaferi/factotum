@@ -9,6 +9,9 @@ import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.SCHEMA_VERSION
 import com.hazia.factotum.data.isConstraintViolation
 import com.hazia.factotum.data.item.ASK_GROUPS
+import com.hazia.factotum.data.item.ROUTINE_STEP
+import com.hazia.factotum.data.item.bridgeLegacyIfs
+import com.hazia.factotum.data.item.legacyStepTargets
 import com.hazia.factotum.data.page.KEEP_LOSER_GROUPS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -205,8 +208,12 @@ internal class FolderSync(
         for (p in records.filterIsInstance<PurgeRecord>()) purges[p.id] = maxOf(p.stamp, purges[p.id] ?: p.stamp)
         return db.useWriterConnection { connection ->
             connection.immediateTransaction {
-                val store = StagedStore.load(dao, tables, rows.groupBy({ it.table }, { it.id }), purges.keys)
+                // A habit's `if` from a version before 32 moves its step rows (SPEC:R221).
+                val steps = db.itemDao().legacyStepTargets(rows)
+                val byTable = rows.groupBy({ it.table }, { it.id }).let { m -> if (steps.isEmpty()) m else m + (ROUTINE_STEP to (m[ROUTINE_STEP].orEmpty() + steps).distinct()) }
+                val store = StagedStore.load(dao, tables, byTable, purges.keys)
                 merger.import(store, rows, purges, own)
+                bridgeLegacyIfs(store, rows, steps)
                 store.flush(dao, tables)
                 position?.let { dao.putRead(it) }
                 dao.wait(waiting.map { WaitingEntity(line = it) })
