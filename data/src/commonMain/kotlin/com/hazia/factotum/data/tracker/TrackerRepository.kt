@@ -270,6 +270,8 @@ internal class TrackerRepository(
      * too: readers treat a habit whose tracker is deleted as deleted.
      */
     suspend fun delete(trackerId: String) = writes.write({
+        // A second delete would stamp the tracker again, and its restore would no longer find the habits and goals the first took.
+        requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no tracker $trackerId" }
         val habits = items.liveHabitsOf(trackerId)
         mapOf(TRACKER to listOf(trackerId), ITEM to habits, GOAL to dao.goalsOf("TRACKER", trackerId).map { it.id }, TIME_SPAN to times.runningOf(habits))
     }) { store, targets ->

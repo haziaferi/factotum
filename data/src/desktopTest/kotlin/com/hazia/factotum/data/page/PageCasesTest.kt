@@ -627,4 +627,69 @@ class PageCasesTest {
             assertEquals(listOf(hotel), runBlocking { d.pages.outline(page) }.map { it.id })
         }
     }
+
+    /**
+     * SPEC:R28: a purge taken back while the files are read again can be of a row under the first one
+     * taken back; its own rows are in lines that read passed while it was still purged, so the files
+     * are read again until no purge comes back.
+     */
+    @Test
+    fun aPurgeTakenBackWhileReadingAgainIsReadAgainToo() {
+        val w = World(tmp.root, 16)
+        try {
+            val (a, b, c) = listOf("A", "B", "C").map { w.Device(it) }
+            w.syncthing.now = 1_000
+            val trip = runBlocking { a.pages.create("Trip") }
+            val rome = runBlocking { a.pages.create("Rome", parentId = trip) }
+            val hotel = runBlocking { a.pages.addBlock(rome, content = "Hotel") }
+            w.settle(listOf(a, b, c))
+            w.syncthing.now = 2_000
+            runBlocking { a.pages.trash(trip) }
+            runBlocking { a.pages.purge(trip) }
+            // After the purge, before hearing of it: B edits the page under, C the page above.
+            w.syncthing.now = 3_000
+            runBlocking { b.pages.rename(rome, "Rome in May") }
+            w.syncthing.now = 4_000
+            runBlocking { c.pages.rename(trip, "Trip to Italy") }
+            b.export()
+            c.export()
+            w.syncthing.session("A", "B")
+            w.syncthing.session("A", "C")
+            a.import()
+
+            assertEquals("Rome in May", runBlocking { a.pages.page(rome) }?.title)
+            assertEquals(listOf(hotel), runBlocking { a.pages.outline(rome) }.map { it.id })
+        } finally {
+            w.close()
+        }
+    }
+
+    /**
+     * SPEC:R147, R148: a page a sync left live under one already in the Trash shows at the top of the
+     * tree, so a trash of the page above both leaves it: taken, no restore of that page would reach it.
+     */
+    @Test
+    fun aTrashStopsAtAPageAlreadyInTheTrash() = two(17) { a, b ->
+        syncthing.now = 1_000
+        val trip = runBlocking { a.pages.create("Trip") }
+        val rome = runBlocking { a.pages.create("Rome", parentId = trip) }
+        val hotels = runBlocking { a.pages.create("Hotels") }
+        settle(listOf(a, b))
+        // B's move comes before A's trash, so it does not bring Rome back (revive): it arrives after it.
+        syncthing.now = 2_000
+        runBlocking { b.pages.move(hotels, parentId = rome) }
+        syncthing.now = 3_000
+        runBlocking { a.pages.trash(rome) }
+        settle(listOf(a, b))
+        check(runBlocking { a.pages.page(rome) }?.trashed == true && runBlocking { a.pages.page(hotels) }?.trashed == false) {
+            "a sync left Hotels live under Rome in the Trash"
+        }
+        syncthing.now = 4_000
+
+        runBlocking { a.pages.trash(trip) }
+
+        assertEquals(false, runBlocking { a.pages.page(hotels) }?.trashed)
+        runBlocking { a.pages.restore(trip) }
+        assertEquals(true, runBlocking { a.pages.page(rome) }?.trashed, "Rome went to the Trash on its own, before")
+    }
 }

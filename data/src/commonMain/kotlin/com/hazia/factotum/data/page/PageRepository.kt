@@ -239,8 +239,11 @@ internal class PageRepository(
         var wantedPicks = emptyMap<String, Pair<String, String>>()
         writes.write({
             val held = databases.picksOfPages(listOf(revision.pageId)).map { it.id }
-            val wanted = picks.flatMap { (property, ids) -> ids.map { pickId(revision.pageId, property, it) } }
-            wantedPicks = picks.flatMap { (property, ids) -> ids.map { pickId(revision.pageId, property, it) to (property to it) } }.toMap()
+            // A property deleted for good since has no cell to pick in: its foreign key would refuse the
+            // pick, and with it the whole restore, every time.
+            val standing = databases.properties(picks.keys.toList()).map { it.id }.toSet()
+            wantedPicks = picks.filterKeys { it in standing }.flatMap { (property, ids) -> ids.map { pickId(revision.pageId, property, it) to (property to it) } }.toMap()
+            val wanted = wantedPicks.keys
             mapOf(
                 PAGE to listOf(revision.pageId), BLOCK to dao.blocksOf(revision.pageId).map { it.id },
                 PROPERTY_VALUE to databases.valuesOfPages(listOf(revision.pageId)).map { it.id }, VALUE_PICK to (held + wanted).distinct(),
@@ -550,13 +553,15 @@ internal suspend fun changePageTitle(db: FactotumDatabase, writes: LocalWrites, 
  * Trashes [id] and every live page under it, with one stamp, and the tasks of those that are rows
  * (rows as tasks, answer 17), stamped as the app's just above the trash, so a task edited after it
  * elsewhere wins and brings the row back (answer 18); their running timers stop [at], as a task's
- * do when it is deleted (owner, 2026-10-02).
+ * do when it is deleted (owner, 2026-10-02). It stops at a page already in the Trash: a live page a
+ * sync left under one shows at the top of the tree (SPEC:R148), and a restore, which stops there
+ * too, would never bring it back.
  */
 internal suspend fun trashPage(db: FactotumDatabase, writes: LocalWrites, id: String, at: LocalDateTime) {
     val dao = db.pageDao()
     writes.write({
         requireNotNull(dao.pages(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no page $id" }
-        val gone = listOf(id) + branch(id, dao.allPages()) { true }.filter { it.deletedAt == null }.map { it.id }
+        val gone = listOf(id) + branch(id, dao.allPages()) { it.deletedAt == null }.map { it.id }
         val tasks = rowTasks(db, gone) { it.deletedAt == null }
         mapOf(PAGE to gone, ITEM to tasks, TIME_SPAN to readChunked(tasks) { db.timeDao().runningOf(it) })
     }) { store, targets ->
