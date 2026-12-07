@@ -818,10 +818,8 @@ SLICES = {
          ":data:desktopTest", {"aCellStaysOnItsPageAndProperty"}),
     ],
     "12c": [
-        ("an undone purge reads nothing again", FOLDER, "            if (undone.size == seen) break\n", "            break\n",
-         ":data:desktopTest", {"aPurgeUndoneByALaterEditBringsBackWhatThePurgeTookOnThisDevice", "aPurgeTakenBackWhileReadingAgainIsReadAgainToo"}),
-        ("a purge taken back while reading again reads nothing again", FOLDER, "            if (undone.size == seen) break\n", "            if (seen > 0 || undone.isEmpty()) break\n",
-         ":data:desktopTest", {"aPurgeTakenBackWhileReadingAgainIsReadAgainToo"}),
+        ("an undone purge reads nothing again", FOLDER, "        if (undidPurge) {\n", "        if (false) {\n",
+         ":data:desktopTest", {"aPurgeUndoneByALaterEditBringsBackWhatThePurgeTookOnThisDevice"}),
         ("a trash walks through a page already in the Trash", PAGEREPO, "branch(id, dao.allPages()) { it.deletedAt == null }.map { it.id }", "branch(id, dao.allPages()) { true }.filter { it.deletedAt == null }.map { it.id }",
          ":data:desktopTest", {"aTrashStopsAtAPageAlreadyInTheTrash"}),
         ("a version gives back picks of a property deleted for good", PAGEREPO, "picks.filterKeys { it in standing }.flatMap", "picks.flatMap",
