@@ -10,6 +10,8 @@ import com.hazia.factotum.data.item.Answer
 import com.hazia.factotum.data.item.SCHEDULE
 import com.hazia.factotum.data.item.TaskStatus
 import com.hazia.factotum.data.sync.World
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -135,6 +137,33 @@ class RowTasksTest {
         go { a.items.purge(task) }
         assertNull(go { a.pages.page(c.bins) })
         assertNull(go { a.items.item(task) })
+    }
+
+    /**
+     * SPEC:R163: a database's Trash reads its rows' running timers in chunks, so a long database
+     * goes to the Trash: past the bound variables SQLite takes in one query (32,766 bundled here,
+     * 999 on older Android).
+     */
+    @Test
+    fun aDatabaseWithVeryManyRowsGoesToTheTrash() = two(1) { a, _ ->
+        val c = a.chores()
+        val more = 33_000
+        // Copies of Bins and its task, made in SQL: the app would take minutes to make them one by one.
+        go {
+            a.db.useWriterConnection {
+                it.execSQL("CREATE TEMP TABLE n AS WITH RECURSIVE r(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM r WHERE i < $more) SELECT i FROM r")
+                it.execSQL("CREATE TEMP TABLE tp AS SELECT page.* FROM page, n WHERE page.id = '${c.bins}' ORDER BY i")
+                it.execSQL("UPDATE tp SET id = id || '-' || rowid")
+                it.execSQL("INSERT INTO page SELECT * FROM tp")
+                it.execSQL("CREATE TEMP TABLE ti AS SELECT item.* FROM item, n WHERE item.id = 'rowtask:${c.bins}' ORDER BY i")
+                it.execSQL("UPDATE ti SET id = id || '-' || rowid")
+                it.execSQL("INSERT INTO item SELECT * FROM ti")
+            }
+        }
+
+        go { a.pages.trash(c.db) }
+
+        assertEquals(more + 1, go { a.db.itemDao().rowTasks() }.count { it.deletedAt != null })
     }
 
     @Test

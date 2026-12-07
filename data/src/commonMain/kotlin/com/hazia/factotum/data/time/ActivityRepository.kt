@@ -15,6 +15,7 @@ import com.hazia.factotum.data.item.itemRow
 import com.hazia.factotum.data.item.schedule
 import com.hazia.factotum.data.tracker.GOAL
 import com.hazia.factotum.data.label.resolver
+import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.tracker.goalRow
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -88,7 +89,7 @@ internal class ActivityRepository(
         val a = requireNotNull(items.items(listOf(id)).singleOrNull()?.takeIf { it.kind == ACTIVITY && it.deletedAt != null }) { "activity $id is not in the Trash" }
         mapOf(
             ITEM to listOf(id),
-            TIME_SPAN to times.spans(times.everySpanOf(listOf(id))).filter { it.deletedAt == a.deletedAt }.map { it.id },
+            TIME_SPAN to readChunked(times.everySpanOf(listOf(id))) { times.spans(it) }.filter { it.deletedAt == a.deletedAt }.map { it.id },
             GOAL to goals.goals(goals.everyGoalOf(ACTIVITY, id)).filter { it.deletedAt == a.deletedAt }.map { it.id },
         )
     }) { store, targets ->

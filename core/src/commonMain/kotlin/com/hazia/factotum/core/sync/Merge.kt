@@ -150,11 +150,21 @@ class Merger(private val clock: HybridClock, private val askGroups: Set<String>,
         store.clearAsk(id, group)
     }
 
-    /** "Take theirs": the other side's group replaces the local one, stamp and all. */
+    /**
+     * "Take theirs": the other side's group replaces the local one, stamp and all when theirs is the
+     * newer. When theirs is the older, it is re-stamped as "keep mine" is, settling the local version
+     * it replaces: a device that already took that newer version would skip the older one as old news.
+     * The base is the newer of the two, the last version both sides have seen.
+     */
     fun takeTheirs(store: SyncStore, id: String, group: String) {
         val (local, theirs) = pending(store, id, group)
-        store.put(local.copy(groups = local.groups + (group to theirs)))
-        store.putBase(id, group, theirs.stamp)
+        val mine = local.groups.getValue(group)
+        val taken = if (theirs.stamp > mine.stamp) theirs else {
+            clock.observe(mine.stamp)
+            theirs.copy(stamp = clock.tick(), settles = mine.stamp)
+        }
+        store.put(local.copy(groups = local.groups + (group to taken)))
+        store.putBase(id, group, maxOf(theirs.stamp, mine.stamp))
         store.clearAsk(id, group)
     }
 

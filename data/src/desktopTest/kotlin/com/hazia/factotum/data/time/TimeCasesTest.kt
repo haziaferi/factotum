@@ -163,6 +163,32 @@ class TimeCasesTest {
         assertEquals(emptyList(), runBlocking { activities.trashed() })
     }
 
+    /**
+     * SPEC:R104: a restore reads an activity's spans in chunks, so a long history comes back: past
+     * the bound variables SQLite takes in one query (32,766 bundled here, 999 on older Android).
+     */
+    @Test
+    fun anActivityWithAVeryLongHistoryComesBackFromTheTrash() {
+        val reading = runBlocking { activities.create("Reading") }
+        val span = runBlocking { time.logManual(reading, at(5, 20), at(5, 20, 1)) }
+        runBlocking { activities.delete(reading) }
+        val gone = runBlocking { db.timeDao().spans(listOf(span)) }.single()
+        val older = 33_000
+        val columns = "id, item_id, started_at, ended_at, start_hlc, start_device, end_hlc, end_device, deleted_at, gone_hlc, gone_device, kept_hlc, kept_device, note_hlc, note_device"
+        runBlocking {
+            db.useWriterConnection {
+                it.execSQL(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $older) INSERT INTO time_span ($columns) " +
+                        "SELECT 'old-' || i, '$reading', '2020-01-01T00:00', '2020-01-01T00:01', 1, 'A', 1, 'A', ${gone.deletedAt}, ${gone.goneHlc}, '${gone.goneDevice}', 1, 'A', 1, 'A' FROM n",
+                )
+            }
+        }
+
+        runBlocking { activities.restore(reading) }
+
+        assertEquals(older + 1, runBlocking { db.timeDao().allSpans() }.count { it.deletedAt == null })
+    }
+
     @Test
     fun deletingAnActivityStopsItsRunningTimerAndARestoreBringsItBackEnded() {
         val reading = runBlocking { activities.create("Reading") }
