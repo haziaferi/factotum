@@ -118,18 +118,48 @@ class AlarmsTest {
         val held = kotlinx.coroutines.CompletableDeferred<Unit>()
         var finished = false
         var worked = false
-        finishWithin(scope, budget = 50, finish = { finished = true }) { held.await(); worked = true }
+        var late = 0
+        finishWithin(scope, budget = 50, finish = { finished = true }, late = { late++ }) { held.await(); worked = true }
         kotlinx.coroutines.delay(200)
         assertTrue(finished)
+        assertEquals(1, late)
         assertFalse(worked)
         held.complete(Unit)
         kotlinx.coroutines.delay(50)
         assertTrue(worked)
 
         var quick = false
-        finishWithin(scope, budget = 60_000, finish = { quick = true }) {}
+        finishWithin(scope, budget = 60_000, finish = { quick = true }, late = { late++ }) {}
         kotlinx.coroutines.delay(50)
         assertTrue(quick)
+        assertEquals(1, late, "work that ended in time was taken as late")
+        scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+    }
+
+    /**
+     * SPEC:R57: a snooze not written within the budget stops here, without putting the alarm back up,
+     * and goes to a job carrying the same ring and the same moment, so it is written even if the app is
+     * killed meanwhile.
+     */
+    @Test
+    fun aSnoozeNotWrittenInTimeGoesToAJobWithTheSameMoment() = runBlocking {
+        Notifier.createChannels(context)
+        val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        val alarm = ring("a", "2026-12-01T09:15", AlertKind.ALARM).copy(of = LocalDateTime.parse("2026-12-01T09:05"))
+        val until = LocalDateTime.parse("2026-12-01T09:25:30")
+        Notifier.post(context, alarm)
+        val scope = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
+        var finished = false
+
+        finishWithin(scope, budget = 50, finish = { finished = true }, late = { AlarmReceiver.handOff(context, it, alarm, until) }) {
+            AlarmReceiver.snoozeShown(context, alarm) { kotlinx.coroutines.awaitCancellation() }
+        }
+        kotlinx.coroutines.delay(200)
+
+        assertTrue(finished)
+        assertEquals(0, notifications.allNotifications.size, "a snooze handed to the job put the alarm back up")
+        val job = assertNotNull(context.getSystemService(JobScheduler::class.java).getPendingJob(SnoozeJob.id("a")))
+        assertEquals(alarm to until, SnoozeJob.read(job.extras))
         scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
     }
 

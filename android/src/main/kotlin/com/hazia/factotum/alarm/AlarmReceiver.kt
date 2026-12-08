@@ -8,7 +8,9 @@ import android.util.Log
 import com.hazia.factotum.FactotumApplication
 import com.hazia.factotum.data.Ring
 import com.hazia.factotum.data.reminder.AlertKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.DateTimeUnit
@@ -28,9 +30,14 @@ class AlarmReceiver : BroadcastReceiver() {
         val ring = ringOf(intent) ?: return
         val app = context.applicationContext as FactotumApplication
         val done = goAsync()
-        finishWithin(app.scope, RECEIVER_BUDGET_MS, done::finish) {
+        // A snooze's moment is fixed here, so the job it may hand itself to writes the same one.
+        val until = if (intent.action == SNOOZE) snoozeUntil() else null
+        val late: (Job) -> Unit = if (until == null) { _ -> } else { work -> handOff(context, work, ring, until) }
+        finishWithin(app.scope, RECEIVER_BUDGET_MS, done::finish, late) {
             try {
-                handle(context, intent.action, ring, app.data)
+                handle(context, intent.action, ring, app.data, until)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("Factotum", "alarm refresh failed", e)
             }
@@ -43,22 +50,35 @@ class AlarmReceiver : BroadcastReceiver() {
          * picture (SPEC:R220), waiting [ReminderPictures.WAIT_MS] at most for the data layer, so it rings
          * without the picture rather than late or not at all; then the next firings are set.
          */
-        suspend fun handle(context: Context, action: String?, ring: Ring, data: kotlinx.coroutines.Deferred<com.hazia.factotum.data.AndroidDataLayer>) {
+        suspend fun handle(context: Context, action: String?, ring: Ring, data: kotlinx.coroutines.Deferred<com.hazia.factotum.data.AndroidDataLayer>, until: LocalDateTime? = null) {
             if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
+            if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)
             val layer = data.await()
-            if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring) }
+            if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring, until ?: snoozeUntil()) }
             Alarms.refresh(context, layer, handled = ring)
+        }
+
+        /**
+         * A snooze not written within the receiver's budget: its work here stops, and [SnoozeJob] writes
+         * the same snooze (SPEC:R57). Stopped, it does not put the reminder back up, as the job takes it.
+         */
+        fun handOff(context: Context, work: Job, ring: Ring, until: LocalDateTime) {
+            work.cancel()
+            SnoozeJob.schedule(context, ring, until)
         }
 
         /**
          * Takes [ring]'s notification down at once, as an alarm's sound repeats until it goes, then writes
          * the snooze with [write], which may wait out a sync pass. A snooze that could not be written posts
-         * the reminder again, so it is still there to act on rather than silently gone.
+         * the reminder again, so it is still there to act on rather than silently gone; one stopped to be
+         * handed to [SnoozeJob] does not.
          */
         suspend fun snoozeShown(context: Context, ring: Ring, write: suspend () -> Unit) {
             Notifier.cancel(context, ring.reminderId)
             try {
                 write()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 Notifier.post(context, ring)
                 throw e
@@ -93,10 +113,13 @@ class AlarmReceiver : BroadcastReceiver() {
          * Snoozes [ring] for [SNOOZE_MINUTES] from now; the snooze syncs and holds for this firing only
          * (SPEC:R57). It names the firing the ring stands for, so snoozing a snoozed alarm snoozes it again.
          */
-        suspend fun snooze(data: com.hazia.factotum.data.AndroidDataLayer, ring: Ring) {
-            val zone = TimeZone.currentSystemDefault()
-            val until = Alarms.localNow().toInstant(zone).plus(SNOOZE_MINUTES, DateTimeUnit.MINUTE).toLocalDateTime(zone)
+        suspend fun snooze(data: com.hazia.factotum.data.AndroidDataLayer, ring: Ring, until: LocalDateTime = snoozeUntil()) {
             data.snooze(ring.reminderId, ring.of, until)
+        }
+
+        fun snoozeUntil(): LocalDateTime {
+            val zone = TimeZone.currentSystemDefault()
+            return Alarms.localNow().toInstant(zone).plus(SNOOZE_MINUTES, DateTimeUnit.MINUTE).toLocalDateTime(zone)
         }
     }
 }
@@ -123,14 +146,15 @@ class RescheduleReceiver : BroadcastReceiver() {
 /**
  * Runs [work] in [scope] and calls [finish] once it ends or after [budget] ms, whichever is first. The
  * data layer may be held through a whole sync pass, and a receiver held past its limit (10 s for a
- * foreground broadcast) is an ANR, which kills the process and that pass with it; [work] goes on past
- * [finish], so a firing is still handled once the pass lets go, and a snooze still written.
+ * foreground broadcast) is an ANR, which kills the process and that pass with it. Past [budget],
+ * [late] is given the work first: by default it goes on, so a firing is still handled once the pass
+ * lets go; a snooze hands itself to [SnoozeJob] instead.
  */
-internal fun finishWithin(scope: CoroutineScope, budget: Long, finish: () -> Unit, work: suspend () -> Unit) {
+internal fun finishWithin(scope: CoroutineScope, budget: Long, finish: () -> Unit, late: (Job) -> Unit = {}, work: suspend () -> Unit) {
     val job = scope.launch { work() }
     scope.launch {
         try {
-            withTimeoutOrNull(budget) { job.join() }
+            if (withTimeoutOrNull(budget) { job.join() } == null) late(job)
         } finally {
             finish()
         }
