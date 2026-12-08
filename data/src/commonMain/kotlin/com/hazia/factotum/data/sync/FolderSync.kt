@@ -58,7 +58,8 @@ internal class FolderSync(
 ) {
     /** Set when a purge is taken back: the next read takes this device's own files too. */
     private var readOwn = false
-    private var undidPurge = false
+    /** The purges taken back since the import or restore began. */
+    private val undone = mutableSetOf<String>()
     private val dao = db.syncDao()
     private val merger = Merger(clock, ASK_GROUPS, KEEP_LOSER_GROUPS)
     private val lock = Mutex()
@@ -68,16 +69,29 @@ internal class FolderSync(
      * it, ADR 01), the rows under that row, which the purge took here through the foreign keys, are
      * in files already read: every file, this device's own too, is read again from its start, which
      * the merge takes without change for what it already holds.
+     *
+     * That read can take back another purge, such as a sub-page's once its page is back, and the
+     * lines it passed under that one before were dropped (SPEC:R28): so it reads again until a read
+     * takes back no purge the reads before it had not. Ids count, not whether any was taken back: a
+     * device's own purge line, read again, takes its purge back again on every read. The lines that
+     * wait for a parent are retried only once the files take back nothing new, and a purge one of
+     * them takes back reads every file again too.
      */
     suspend fun import(): ImportReport = lock.withLock {
-        undidPurge = false
+        undone.clear()
         var report = readFiles()
-        if (undidPurge) {
+        var seen = emptySet<String>()
+        while (true) {
+            if (seen.containsAll(undone)) {
+                report += retryWaiting()
+                if (seen.containsAll(undone)) break
+            }
+            seen = undone.toSet()
             dao.clearReads()
             readOwn = true
             report += readFiles()
         }
-        (report + retryWaiting()).also { afterImport() }
+        report.also { afterImport() }
     }
 
     /**
@@ -218,7 +232,7 @@ internal class FolderSync(
                 position?.let { dao.putRead(it) }
                 dao.wait(waiting.map { WaitingEntity(line = it) })
                 dao.saveClock(clock)
-                if (store.undidPurge) undidPurge = true
+                undone += store.undone
                 store.changed.size
             }
         }
@@ -361,12 +375,12 @@ internal class FolderSync(
             val record = try { RecordCodec.decode(text) } catch (_: IllegalArgumentException) { continue }
             if (record is RowRecord && record.row.table !in tables) leftOut.merge(record.row.table, 1, Int::plus)
         }
-        undidPurge = false
+        undone.clear()
         var at = 0
         val report = merge(lines.map { text -> Line(text, ++at) }, path = null, own = own) + retryWaiting()
         // A backup row edited after a purge here takes it back (SPEC:R28): the rows under it are in
         // folder files already read, so the next import reads every file again from its start.
-        val tookBackAPurge = undidPurge
+        val tookBackAPurge = undone.isNotEmpty()
         if (tookBackAPurge) dao.clearReads().also { readOwn = true }
         afterImport()
         RestoreMerge(report.changed, report.skipped, leftOut)
