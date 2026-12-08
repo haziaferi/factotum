@@ -240,7 +240,7 @@ internal class Backups(
 
     private fun write(cipher: BackupCipher, dir: SyncFolder, passphrase: String, content: Content, name: BackupName): BackupOutcome {
         // A picture is written once under each passphrase: one sealed under another stays for the backups that name it (SPEC:R235).
-        val keyId = cipher.keyId(passphrase)
+        val keyId = cipher.keyId(passphrase, device)
         for (picture in content.pictures) {
             val path = picturePath(device, pictureFile(picture, keyId))
             if (dir.size(path) != null) continue

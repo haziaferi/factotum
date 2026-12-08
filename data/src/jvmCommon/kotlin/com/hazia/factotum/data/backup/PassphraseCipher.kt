@@ -28,7 +28,7 @@ class PassphraseCipher(
 ) : BackupCipher {
     private var sealing: Triple<String, ByteArray, SecretKeySpec>? = null
     private val opened = mutableMapOf<Triple<String, String, Int>, SecretKeySpec>()
-    private val ids = mutableMapOf<String, String>()
+    private val ids = mutableMapOf<Pair<String, String>, String>()
 
     override fun seal(passphrase: String, header: ByteArray, plain: ByteArray): ByteArray {
         val (_, salt, key) = sealing?.takeIf { it.first == passphrase }
@@ -60,12 +60,13 @@ class PassphraseCipher(
     override fun header(sealed: ByteArray): ByteArray? = parse(sealed)?.header
 
     /**
-     * The first 8 bytes of a key derived from [passphrase] under a fixed salt, at this instance's
-     * iterations, in hex: the same for one passphrase on every run, and no quicker to guess from than
-     * a sealed file.
+     * The first 8 bytes of a key derived from [passphrase] under a salt naming [device], at this
+     * instance's iterations, in hex: the same for one passphrase on every run, and no quicker to guess
+     * from than a sealed file. A salt shared by every device would let one list of guesses, worked out
+     * once, be checked against every key id in any folder.
      */
-    override fun keyId(passphrase: String): String =
-        ids.getOrPut(passphrase) { derive(passphrase, KEY_ID_SALT, iterations).encoded.copyOf(KEY_ID_BYTES).toHex() }
+    override fun keyId(passphrase: String, device: String): String =
+        ids.getOrPut(passphrase to device) { derive(passphrase, KEY_ID_SALT + device.encodeToByteArray(), iterations).encoded.copyOf(KEY_ID_BYTES).toHex() }
 
     private class Parts(val iterations: Int, val salt: ByteArray, val nonce: ByteArray, val header: ByteArray, val bodyAt: Int)
 

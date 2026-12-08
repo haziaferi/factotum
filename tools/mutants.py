@@ -262,6 +262,9 @@ SLICES = {
         ("an older backup's pictures collected", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
          "pictureFile(p, keyId)", "pictureFile(p, keyId ?: \"none\")",
          ":data:desktopTest", {"aBackupFromBeforeKeyIdsKeepsItsPictures"}),
+        ("a key id's salt shared by every device", "data/src/jvmCommon/kotlin/com/hazia/factotum/data/backup/PassphraseCipher.kt",
+         "KEY_ID_SALT + device.encodeToByteArray()", "KEY_ID_SALT",
+         ":data:desktopTest", {"aKeyIdIsTheSameAtEachRunAndDiffersByPassphraseAndDevice"}),
     ],
     "01": [
         ("no ask (hybrid, not hybrid+)", MERGE, "if (mine.stamp != base && mine.values != theirs.values && theirs.settles",

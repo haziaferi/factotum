@@ -28,6 +28,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlinx.datetime.LocalDate
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -422,6 +423,19 @@ class BackupTest {
         assertNull(cipher.header(asking(100_000_000)))
         folder(c).replace("slow", asking(100_000_000))
         assertEquals(RestoreOutcome.NotABackup, go { restores.restore("slow") })
+    }
+
+    /**
+     * SPEC:R235: a key id, which a backup's plain header carries, is the same for one passphrase on one
+     * device at every run, and differs between passphrases and between devices, so no list of guesses
+     * worked out once checks every device's.
+     */
+    @Test
+    fun aKeyIdIsTheSameAtEachRunAndDiffersByPassphraseAndDevice() {
+        val id = PassphraseCipher(1_000).keyId("correct horse", "a")
+        assertEquals(id, PassphraseCipher(1_000).keyId("correct horse", "a"))
+        assertNotEquals(id, PassphraseCipher(1_000).keyId("battery staple", "a"))
+        assertNotEquals(id, PassphraseCipher(1_000).keyId("correct horse", "b"))
     }
 
     /**
