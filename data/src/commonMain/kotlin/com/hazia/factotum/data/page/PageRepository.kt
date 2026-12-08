@@ -248,6 +248,7 @@ internal class PageRepository(
                 PAGE to listOf(revision.pageId), BLOCK to dao.blocksOf(revision.pageId).map { it.id },
                 PROPERTY_VALUE to databases.valuesOfPages(listOf(revision.pageId)).map { it.id }, VALUE_PICK to (held + wanted).distinct(),
                 CANVAS_NODE to canvases.nodesOf(revision.pageId).map { it.id }, CANVAS_EDGE to canvases.edgesOf(revision.pageId).map { it.id },
+                ITEM to rowTasks(db, listOf(revision.pageId)) { it.deletedAt == null },
             )
         }) { store, targets ->
             // A canvas's cards and lines as they were, by id: each group set back where it differs; one it did not have is deleted.
@@ -286,6 +287,11 @@ internal class PageRepository(
             val s = clock.tick()
             val page = requireNotNull(store.row(revision.pageId))
             store.put(page.edit(PAGE_TITLE, s, page.groups.getValue(PAGE_TITLE).values + ("title" to revision.title)))
+            // The title is one: a row's task takes it too, in the same write, as the app's (SPEC:R162).
+            for (id in targets.getValue(ITEM)) {
+                val task = requireNotNull(store.row(id))
+                if (task.groups.getValue(DETAILS).values["title"] != revision.title) store.put(task.edit(DETAILS, automatic(s), mapOf("title" to revision.title)))
+            }
             for (id in targets.getValue(BLOCK)) {
                 val row = requireNotNull(store.row(id))
                 val b = wanted[id]
@@ -350,7 +356,12 @@ internal class PageRepository(
             val field = when (lost.grp) { PAGE_TITLE -> "title"; BLOCK_TEXT -> "content"; BLOCK_IMAGE -> "image"; NODE_TEXT -> "text"; EDGE_LABEL -> "label"; else -> "value" }
             val raw = loser.values[field] as String?
             val text = if (isImage) "" else cell?.let { c -> raw?.let { r -> databases.options(listOf(r)).singleOrNull()?.takeIf { it.propertyId == c.propertyId }?.name } } ?: raw.orEmpty()
-            val picture = if (isImage) raw?.let { BlockImage(it, (loser.values["width"] as Long).toInt(), (loser.values["height"] as Long).toInt()) } else null
+            // A picture without its size, from a line this version did not write, offers nothing: thrown,
+            // it would stay in sync_lost and stop every import's settle from then on.
+            val width = loser.values["width"] as? Long
+            val height = loser.values["height"] as? Long
+            val picture = if (isImage && width != null && height != null) raw?.let { BlockImage(it, width.toInt(), height.toInt()) } else null
+            if (isImage && raw != null && picture == null) return@write emptyMap()
             val spans = if (lost.grp == BLOCK_TEXT) loser.values["spans"] as String? else null
             val page = dao.pages(listOf(block?.pageId ?: cell?.pageId ?: card?.pageId ?: line?.pageId ?: lost.rowId)).singleOrNull()
             val current = when (lost.grp) { PAGE_TITLE -> page?.title; BLOCK_TEXT -> block?.content; BLOCK_IMAGE -> block?.image; NODE_TEXT -> card?.text; EDGE_LABEL -> line?.label.orEmpty(); else -> cell?.value }
@@ -454,6 +465,7 @@ internal class PageRepository(
             add(it.databaseId, Stamp(it.nameHlc, it.nameDevice), Stamp(it.typeHlc, it.typeDevice), Stamp(it.placeHlc, it.placeDevice))
             it.formulaHlc?.let { h -> add(it.databaseId, Stamp(h, requireNotNull(it.formulaDevice))) }
             it.roleHlc?.let { h -> add(it.databaseId, Stamp(h, requireNotNull(it.roleDevice))) }
+            it.goneHlc?.let { h -> add(it.databaseId, Stamp(h, requireNotNull(it.goneDevice))) }
         }
         readChunked(owner.keys.toList()) { databases.optionsOf(it) }.forEach {
             add(owner.getValue(it.propertyId), Stamp(it.nameHlc, it.nameDevice), Stamp(it.lookHlc, it.lookDevice), Stamp(it.placeHlc, it.placeDevice), Stamp(it.goneHlc, it.goneDevice))
@@ -504,9 +516,13 @@ internal class PageRepository(
         return JsonObject(mapOf("nodes" to encode(nodes), "edges" to encode(edges))).toString()
     }
 
-    /** The live picks of [pageId]'s Multi-select cells, by property. */
+    /**
+     * The live picks of [pageId]'s Multi-select cells, by property, with every one it has picked in:
+     * one emptied since reads as no picks, so a restore empties it, and one never picked in is left
+     * out, as a cell made since stays.
+     */
     private suspend fun picksOf(pageId: String): Map<String, List<String>> =
-        databases.picksOfPages(listOf(pageId)).filter { it.deletedAt == null }.groupBy({ it.propertyId }, { it.optionId })
+        databases.picksOfPages(listOf(pageId)).groupBy({ it.propertyId }).mapValues { (_, ps) -> ps.filter { it.deletedAt == null }.map { it.optionId } }
 
     private suspend fun changeTitle(id: String, change: Pair<String, String?>) = changePageTitle(db, writes, id, change)
 

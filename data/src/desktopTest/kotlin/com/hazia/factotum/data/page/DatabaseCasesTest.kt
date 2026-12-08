@@ -596,6 +596,41 @@ class DatabaseCasesTest {
         assertEquals(listOf(red), go { databases.cells(trips, rome) }.getValue(tags).options)
     }
 
+    /** SPEC:R149: a Multi-select emptied in a version is emptied again when that version comes back. */
+    @Test
+    fun historyEmptiesAMultiSelectThatWasEmptyInTheVersion() {
+        val trips = go { databases.create("Trips") }
+        val tags = go { databases.addProperty(trips, "Tags", PropertyType.MULTI_SELECT) }
+        val red = go { databases.addOption(tags, "Red") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.pick(rome, tags, red) }
+        go { databases.unpick(rome, tags, red) }
+        // The snapshot before the next change, ten minutes on, holds the emptied cell.
+        go { db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        go { databases.pick(rome, tags, red) }
+        val kept = go { pages.revisions(rome) }.first()
+
+        go { pages.restoreRevision(kept.id) }
+
+        assertEquals(emptyList(), go { databases.cells(trips, rome) }.getValue(tags).options)
+    }
+
+    /** SPEC:R145, R153: deleting a column of a database trashed elsewhere is an edit after the trash, so the database comes back. */
+    @Test
+    fun deletingAColumnAfterATrashBringsTheDatabaseBack() = two(19) { a, b ->
+        syncthing.now = 1_000
+        val books = go { a.databases.create("Books") }
+        val author = go { a.databases.addProperty(books, "Author", PropertyType.TEXT) }
+        settle(listOf(a, b))
+        syncthing.now = 2_000
+        go { a.pages.trash(books) }
+        syncthing.now = 3_000
+        go { b.databases.deleteProperty(author) }
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) assertEquals(false, go { d.pages.page(books) }!!.trashed)
+    }
+
     /** SPEC:R149: a version whose Multi-select was deleted for good since still comes back, without its picks. */
     @Test
     fun historyGivesBackAVersionWhosePropertyWasDeletedForGood() {

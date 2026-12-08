@@ -3,12 +3,16 @@ package com.hazia.factotum.data.page
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import androidx.room.execSQL
+import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.search.SearchRepository
+import com.hazia.factotum.data.sync.FolderLayout
+import com.hazia.factotum.data.sync.LostEntity
+import com.hazia.factotum.data.sync.RecordCodec
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import kotlinx.coroutines.runBlocking
@@ -629,6 +633,23 @@ class PageCasesTest {
     }
 
     /**
+     * SPEC:R144: a replaced picture whose line came without its size offers nothing to bring back,
+     * and the settle goes on: thrown, it would stay in `sync_lost` and stop every import's settle.
+     */
+    @Test
+    fun aReplacedPictureWithoutItsSizeDoesNotStopTheSettle() {
+        val page = runBlocking { pages.create("Trip") }
+        val block = runBlocking { pages.addBlock(page, content = "Rome") }
+        val sizeless = RecordCodec.encodeGroup(Group(Stamp(1, "B"), mapOf("image" to "rome.png")))
+        runBlocking { db.syncDao().addLost(listOf(LostEntity(0, block, BLOCK, BLOCK_IMAGE, sizeless))) }
+
+        runBlocking { pages.settle() }
+
+        assertEquals(emptyList(), runBlocking { db.syncDao().lost() })
+        assertEquals(emptyList(), runBlocking { pages.notices(page) })
+    }
+
+    /**
      * SPEC:R147, R148: a page a sync left live under one already in the Trash shows at the top of the
      * tree, so a trash of the page above both leaves it: taken, no restore of that page would reach it.
      */
@@ -655,5 +676,94 @@ class PageCasesTest {
         assertEquals(false, runBlocking { a.pages.page(hotels) }?.trashed)
         runBlocking { a.pages.restore(trip) }
         assertEquals(true, runBlocking { a.pages.page(rome) }?.trashed, "Rome went to the Trash on its own, before")
+    }
+
+    /**
+     * Two purges taken back by two files, the inner one only on the read again: A's own file and
+     * B's, read first, name Rome's block while Rome's purge still stands, and only B's later file
+     * takes that purge back. No file after it names the block: C, which takes Trip back, never
+     * had it. The block must wait for Rome, not be dropped as under a page gone for good. Every
+     * line is its own segment, as lines either side of a segment's end are: a block and its page's
+     * revival in one merge would meet there, and hide the order.
+     */
+    @Test
+    fun aPurgeTakenBackOnlyByTheReadAgainBringsBackTheRowsReadBeforeIt_SPEC_R28() {
+        val w = World(tmp.root, 16, segmentBytes = 1, snapshotEvery = Int.MAX_VALUE)
+        try {
+            val (a, b, c) = listOf("A", "B", "C").map { w.Device(it) }
+            w.syncthing.now = 1_000
+            val trip = runBlocking { a.pages.create("Trip") }
+            val rome = runBlocking { a.pages.create("Rome", parentId = trip) }
+            w.settle(listOf(a, b, c))
+            w.syncthing.now = 1_500
+            val hotel = runBlocking { a.pages.addBlock(rome, content = "Hotel") }
+            w.settle(listOf(a, b))
+            w.syncthing.now = 2_000
+            runBlocking { a.pages.trash(trip) }
+            w.syncthing.now = 3_000
+            runBlocking { a.pages.purge(trip) }
+            // B renames Rome and C renames Trip after the purge, before either has heard of it.
+            w.syncthing.now = 4_000
+            runBlocking { b.pages.rename(rome, "Rome in May") }
+            runBlocking { c.pages.rename(trip, "Trip to Italy") }
+            for (d in listOf(a, b, c)) d.export()
+            // A lists B's folder before C's: the first read drops Rome under a purged Trip and takes
+            // Trip back; the read again meets the block's lines, A's and B's, before B's Rome takes
+            // Rome back, and C's files, read last, do not name the block.
+            w.syncthing.session("A", "B")
+            w.syncthing.session("A", "C")
+            a.import()
+            assertEquals(listOf(hotel), runBlocking { a.pages.outline(rome) }.map { it.id })
+
+            w.settle(listOf(a, b, c))
+            for (d in listOf(a, b, c)) {
+                assertEquals("Rome in May", runBlocking { d.pages.page(rome) }!!.title)
+                assertEquals(listOf(hotel), runBlocking { d.pages.outline(rome) }.map { it.id })
+            }
+        } finally {
+            w.close()
+        }
+    }
+
+    /**
+     * A purge taken back by a line that waited for its parent: B moved Rome, purged on A, under a
+     * new page, and Rome's line reaches A in a file listed before the new page's. Rome waits, the
+     * page arrives, and only the retry of the waiting lines, after the files, brings Rome back: its
+     * block, which no file A reads names but A's own, must come back with it.
+     */
+    @Test
+    fun aPurgeTakenBackByALineThatWaitedForItsParentBringsBackTheRowsUnderIt_SPEC_R28() {
+        val w = World(tmp.root, 16)
+        try {
+            val (a, b) = listOf("A", "B").map { w.Device(it) }
+            w.syncthing.now = 1_000
+            val rome = runBlocking { a.pages.create("Rome") }
+            val hotel = runBlocking { a.pages.addBlock(rome, content = "Hotel") }
+            w.settle(listOf(a, b))
+            w.syncthing.now = 2_000
+            runBlocking { a.pages.trash(rome) }
+            w.syncthing.now = 3_000
+            runBlocking { a.pages.purge(rome) }
+            a.export()
+            // B, before it hears of the purge, puts Rome under a new page.
+            w.syncthing.now = 4_000
+            val italy = runBlocking { b.pages.create("Italy") }
+            runBlocking { b.pages.move(rome, italy) }
+            b.export()
+            val bFolder = w.syncthing.folder("B")
+            val bLines = bFolder.list(FolderLayout.dir("B")).flatMap { name ->
+                bFolder.read("${FolderLayout.dir("B")}/$name")!!.decodeToString().lines().filter { it.isNotEmpty() }
+            }
+            val (romeLine, italyLine) = listOf(rome, italy).map { id -> bLines.last { "\"id\":\"$id\"" in it } }
+            val aFolder = w.syncthing.folder("A")
+            aFolder.replace(FolderLayout.segment("X", 0), "$romeLine\n".encodeToByteArray())
+            aFolder.replace(FolderLayout.segment("Y", 0), "$italyLine\n".encodeToByteArray())
+
+            a.import()
+            assertEquals(italy, runBlocking { a.pages.page(rome) }?.parentId)
+            assertEquals(listOf(hotel), runBlocking { a.pages.outline(rome) }.map { it.id })
+        } finally {
+            w.close()
+        }
     }
 }

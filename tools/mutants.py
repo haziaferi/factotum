@@ -818,10 +818,18 @@ SLICES = {
          ":data:desktopTest", {"aCellStaysOnItsPageAndProperty"}),
     ],
     "12c": [
-        ("an undone purge reads nothing again", FOLDER, "        if (undidPurge) {\n", "        if (false) {\n",
+        ("an undone purge reads nothing again", FOLDER, "            dao.clearReads()\n            readOwn = true\n", "",
          ":data:desktopTest", {"aPurgeUndoneByALaterEditBringsBackWhatThePurgeTookOnThisDevice"}),
         ("a trash walks through a page already in the Trash", PAGEREPO, "branch(id, dao.allPages()) { it.deletedAt == null }.map { it.id }", "branch(id, dao.allPages()) { true }.filter { it.deletedAt == null }.map { it.id }",
          ":data:desktopTest", {"aTrashStopsAtAPageAlreadyInTheTrash"}),
+        ("a version gives a row its title but not its task", PAGEREPO, 'if (task.groups.getValue(DETAILS).values["title"] != revision.title) store.put(', "if (false) store.put(",
+         ":data:desktopTest", {"historyGivesARowsTitleBackToItsTaskToo"}),
+        ("a version leaves out a Multi-select emptied in it", PAGEREPO, "groupBy({ it.propertyId }).mapValues { (_, ps) -> ps.filter { it.deletedAt == null }.map { it.optionId } }", "filter { it.deletedAt == null }.groupBy({ it.propertyId }, { it.optionId })",
+         ":data:desktopTest", {"historyEmptiesAMultiSelectThatWasEmptyInTheVersion"}),
+        ("a column deleted after a trash is no edit of the database", PAGEREPO, "            it.goneHlc?.let { h -> add(it.databaseId, Stamp(h, requireNotNull(it.goneDevice))) }\n", "",
+         ":data:desktopTest", {"deletingAColumnAfterATrashBringsTheDatabaseBack"}),
+        ("a replaced picture without its size stops the settle", PAGEREPO, 'val width = loser.values["width"] as? Long', 'val width = if (isImage) loser.values["width"] as Long else null',
+         ":data:desktopTest", {"aReplacedPictureWithoutItsSizeDoesNotStopTheSettle"}),
         ("a version gives back picks of a property deleted for good", PAGEREPO, "picks.filterKeys { it in standing }.flatMap", "picks.flatMap",
          ":data:desktopTest", {"historyGivesBackAVersionWhosePropertyWasDeletedForGood"}),
         ("a tracker in the Trash is deleted again", TRACKERS, '        requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no tracker $trackerId" }\n        val habits', "        val habits",
@@ -1608,6 +1616,15 @@ SLICES = {
          ":data:desktopTest", {"anIfGoesForeverWithTheLastHabitNamingIt"}),
         ("a habit in the Trash keeps no if", HABITIF, "val kept = all.filter { it.isMember && it.habitId !in going }", "val kept = all.filter { false }",
          ":data:desktopTest", {"anIfGoesForeverWithTheLastHabitNamingIt"}),
+    ],
+    # Review finding S1, 2026-12-07: the read again ran once, so a purge it took back itself lost the
+    # lines it had passed under that one. `seen` aliasing `undone` stops the loop after one read again.
+    "r28": [
+        ("the read again runs once", FOLDER, "            seen = undone.toSet()\n", "            seen = undone\n",
+         ":data:desktopTest", {"aPurgeTakenBackOnlyByTheReadAgainBringsBackTheRowsReadBeforeIt_SPEC_R28"}),
+        # The same gap where the waiting lines are retried, after the files: a purge they take back.
+        ("a purge the waiting lines take back reads nothing again", FOLDER, "                if (seen.containsAll(undone)) break\n", "                break\n",
+         ":data:desktopTest", {"aPurgeTakenBackByALineThatWaitedForItsParentBringsBackTheRowsUnderIt_SPEC_R28"}),
     ],
 }
 
