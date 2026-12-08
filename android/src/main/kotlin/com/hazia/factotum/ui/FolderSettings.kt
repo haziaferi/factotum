@@ -112,11 +112,11 @@ fun backUpMessage(outcome: BackupOutcome): String = when (outcome) {
     BackupOutcome.NotDue, BackupOutcome.Unchanged -> "Backed up."
 }
 
-/** SPEC:R235: what the app says while backups stop for a lost passphrase. A placeholder: the words are the owner's (R07). */
-const val LOST_PASSPHRASE = "Backups stopped: this device no longer has its backup passphrase. Enter it again, or set a new one."
+/** SPEC:R235: what the app says while backups stop for a lost passphrase; the owner's words, 2026-12-08 (R07). */
+const val LOST_PASSPHRASE = "Backups stopped: enter your backup passphrase again"
 
-/** SPEC:R235: said before a new passphrase is set in place of a lost one. A placeholder: the words are the owner's (R07). */
-const val NEW_PASSPHRASE_WARNING = "A new passphrase leaves this device's earlier backups readable only with the old one."
+/** SPEC:R235: said before a new passphrase is set in place of a lost one; the owner's words, 2026-12-08 (R07). */
+const val NEW_PASSPHRASE_WARNING = "Enter your old passphrase if you can. With a new one, earlier backups still need the old one to restore"
 
 /**
  * SPEC:R45, R215, R218: the sync folder, the backup folder and the backup passphrase, each chosen
