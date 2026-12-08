@@ -392,4 +392,35 @@ class BackupTest {
         assertIs<RestoreOutcome.Restored>(go { b.restore(path) })
         assertEquals(3, made, "a run reused another's cipher, or took two")
     }
+
+    /** SPEC:R216: a backup made while the clock ran ahead does not hold back the day's backup once it is right again. */
+    @Test
+    fun aBackupDatedAheadOfTheClockDoesNotHoldBackTheDailyOne() = world(13) {
+        val a = Device("a")
+        val ab = backups(a)
+        go { a.create() }
+        syncthing.now = start + 30 * day
+        made(go { ab.backupIfDue() })
+        syncthing.now = start
+        go { a.create() }
+        made(go { ab.backupIfDue() })
+        assertEquals(BackupOutcome.NotDue, go { ab.backupIfDue() })
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+    }
+
+    /** SPEC:R218: a file asking for more than ten times this version's iterations is no backup, refused before any key is derived. */
+    @Test
+    fun aFileAskingForTooManyIterationsIsNoBackup() = world(14) {
+        val c = Device("c")
+        val restores = backups(c)
+        val cipher = PassphraseCipher(1_000)
+        val sealed = cipher.seal("correct horse", "{}".encodeToByteArray(), """{"factotum_backup":1,"device":"a","records":[]}""".encodeToByteArray())
+        fun asking(iterations: Int) = sealed.copyOf().also { java.nio.ByteBuffer.wrap(it).putInt(5, iterations) }
+        assertNotNull(cipher.header(asking(PassphraseCipher.MAX_ITERATIONS)))
+        assertNull(cipher.header(asking(PassphraseCipher.MAX_ITERATIONS + 1)))
+        assertNull(cipher.header(asking(100_000_000)))
+        folder(c).replace("slow", asking(100_000_000))
+        assertEquals(RestoreOutcome.NotABackup, go { restores.restore("slow") })
+    }
 }

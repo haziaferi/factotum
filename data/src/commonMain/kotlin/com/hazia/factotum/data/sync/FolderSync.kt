@@ -313,10 +313,12 @@ internal class FolderSync(
 
         val held = segments.toSet() + (first..seq)
         if (held.size >= snapshotEvery) {
-            folder.replace(FolderLayout.snapshot(device, seq), snapshotOfEverything())
+            // A name no snapshot here had: after a crash mid-compaction the old snapshot can hold [seq], and a
+            // peer that read it would take the new one, larger, for the old one grown and read on mid-file (SPEC:R35).
+            val name = maxOf(seq, (snapshots.maxOrNull() ?: -1) + 1)
+            folder.replace(FolderLayout.snapshot(device, name), snapshotOfEverything())
             held.forEach { folder.delete(FolderLayout.segment(device, it)) }
-            // Not [seq] itself: after a crash mid-compaction the new snapshot can take the old one's name.
-            snapshots.filter { it != seq }.forEach { folder.delete(FolderLayout.snapshot(device, it)) }
+            snapshots.forEach { folder.delete(FolderLayout.snapshot(device, it)) }
         }
     }
 

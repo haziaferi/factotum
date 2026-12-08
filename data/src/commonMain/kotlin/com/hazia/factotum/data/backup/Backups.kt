@@ -114,8 +114,10 @@ internal class Backups(
      */
     suspend fun backupIfDue(): BackupOutcome {
         val (dir, passphrase) = ready() ?: return missing()
-        val newest = own(dir).filter { it.first.automatic }.maxByOrNull { it.first.madeAt }
         val now = wallMillis()
+        // One dated after now, made while the clock ran ahead, is not the last: taken as it, it would
+        // hold every backup back until that date (SPEC:R216).
+        val newest = own(dir).filter { it.first.automatic && it.first.madeAt <= now }.maxByOrNull { it.first.madeAt }
         if (newest != null && now - newest.first.madeAt < DAY_MILLIS) return BackupOutcome.NotDue
         val cipher = newCipher()
         val content = content()

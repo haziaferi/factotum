@@ -85,7 +85,11 @@ class PassphraseCipher(
     companion object {
         /** OWASP's 2023 count for PBKDF2-HMAC-SHA256. */
         const val ITERATIONS = 600_000
-        private const val MAX_ITERATIONS = 100_000_000
+        /**
+         * The most a file may ask for, ten times [ITERATIONS]: the count is read before anything is
+         * checked, so a file in the folder could otherwise hold a restore for minutes per salt (SPEC:R218).
+         */
+        const val MAX_ITERATIONS = 10 * ITERATIONS
         private val MAGIC = "FCTB".encodeToByteArray()
         private const val FORMAT: Byte = 1
         private const val SALT = 16

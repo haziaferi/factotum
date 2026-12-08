@@ -244,6 +244,12 @@ SLICES = {
         ("the passphrase changed after the first backup", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
          "check(held.isEmpty() || held == passphrase)", "check(true)",
          ":data:desktopTest", {"thePassphraseIsSetOnceAndEachRunTakesItsOwnCipher"}),
+        ("a backup dated ahead holds the daily one back", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
+         "it.first.automatic && it.first.madeAt <= now }", "it.first.automatic }",
+         ":data:desktopTest", {"aBackupDatedAheadOfTheClockDoesNotHoldBackTheDailyOne"}),
+        ("a file sets any iteration count", "data/src/jvmCommon/kotlin/com/hazia/factotum/data/backup/PassphraseCipher.kt",
+         "const val MAX_ITERATIONS = 10 * ITERATIONS", "const val MAX_ITERATIONS = 100_000_000",
+         ":data:desktopTest", {"aFileAskingForTooManyIterationsIsNoBackup"}),
     ],
     "01": [
         ("no ask (hybrid, not hybrid+)", MERGE, "if (mine.stamp != base && mine.values != theirs.values && theirs.settles",
@@ -290,6 +296,9 @@ SLICES = {
          ":data:desktopTest", {"aSubtaskThatArrivesBeforeItsParentWaitsForIt"}),
         ("a row that does not fit is merged", FOLDER, "tables[it.row.table]?.fits(it.row) == true", "it.row.table in tables",
          ":data:desktopTest", {"aRowThatDoesNotFitItsTableIsSkipped"}),
+        ("a snapshot after a stopped compaction takes the old one's name", FOLDER,
+         "val name = maxOf(seq, (snapshots.maxOrNull() ?: -1) + 1)", "val name = seq",
+         ":data:desktopTest", {"aSnapshotAfterAStoppedCompactionTakesANewName"}),
     ],
     "02": [
         ("kind rules dropped", TRIGGERS, '        ITEM to itemRules,\n', "",
