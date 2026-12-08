@@ -73,19 +73,25 @@ internal class FolderSync(
      * That read can take back another purge, such as a sub-page's once its page is back, and the
      * lines it passed under that one before were dropped (SPEC:R28): so it reads again until a read
      * takes back no purge the reads before it had not. Ids count, not whether any was taken back: a
-     * device's own purge line, read again, takes its purge back again on every read.
+     * device's own purge line, read again, takes its purge back again on every read. The lines that
+     * wait for a parent are retried only once the files take back nothing new, and a purge one of
+     * them takes back reads every file again too.
      */
     suspend fun import(): ImportReport = lock.withLock {
         undone.clear()
         var report = readFiles()
         var seen = emptySet<String>()
-        while (!seen.containsAll(undone)) {
+        while (true) {
+            if (seen.containsAll(undone)) {
+                report += retryWaiting()
+                if (seen.containsAll(undone)) break
+            }
             seen = undone.toSet()
             dao.clearReads()
             readOwn = true
             report += readFiles()
         }
-        (report + retryWaiting()).also { afterImport() }
+        report.also { afterImport() }
     }
 
     /**

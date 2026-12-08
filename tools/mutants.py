@@ -818,7 +818,7 @@ SLICES = {
          ":data:desktopTest", {"aCellStaysOnItsPageAndProperty"}),
     ],
     "12c": [
-        ("an undone purge reads nothing again", FOLDER, "        while (!seen.containsAll(undone)) {\n", "        while (seen.isNotEmpty() && !seen.containsAll(undone)) {\n",
+        ("an undone purge reads nothing again", FOLDER, "            dao.clearReads()\n            readOwn = true\n", "",
          ":data:desktopTest", {"aPurgeUndoneByALaterEditBringsBackWhatThePurgeTookOnThisDevice"}),
         ("a trash walks through a page already in the Trash", PAGEREPO, "branch(id, dao.allPages()) { it.deletedAt == null }.map { it.id }", "branch(id, dao.allPages()) { true }.filter { it.deletedAt == null }.map { it.id }",
          ":data:desktopTest", {"aTrashStopsAtAPageAlreadyInTheTrash"}),
@@ -1614,6 +1614,9 @@ SLICES = {
     "r28": [
         ("the read again runs once", FOLDER, "            seen = undone.toSet()\n", "            seen = undone\n",
          ":data:desktopTest", {"aPurgeTakenBackOnlyByTheReadAgainBringsBackTheRowsReadBeforeIt_SPEC_R28"}),
+        # The same gap where the waiting lines are retried, after the files: a purge they take back.
+        ("a purge the waiting lines take back reads nothing again", FOLDER, "                if (seen.containsAll(undone)) break\n", "                break\n",
+         ":data:desktopTest", {"aPurgeTakenBackByALineThatWaitedForItsParentBringsBackTheRowsUnderIt_SPEC_R28"}),
     ],
 }
 

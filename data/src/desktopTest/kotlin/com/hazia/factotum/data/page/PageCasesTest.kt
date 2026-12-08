@@ -9,6 +9,7 @@ import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.search.SearchRepository
+import com.hazia.factotum.data.sync.FolderLayout
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import kotlinx.coroutines.runBlocking
@@ -699,6 +700,48 @@ class PageCasesTest {
                 assertEquals("Rome in May", runBlocking { d.pages.page(rome) }!!.title)
                 assertEquals(listOf(hotel), runBlocking { d.pages.outline(rome) }.map { it.id })
             }
+        } finally {
+            w.close()
+        }
+    }
+
+    /**
+     * A purge taken back by a line that waited for its parent: B moved Rome, purged on A, under a
+     * new page, and Rome's line reaches A in a file listed before the new page's. Rome waits, the
+     * page arrives, and only the retry of the waiting lines, after the files, brings Rome back: its
+     * block, which no file A reads names but A's own, must come back with it.
+     */
+    @Test
+    fun aPurgeTakenBackByALineThatWaitedForItsParentBringsBackTheRowsUnderIt_SPEC_R28() {
+        val w = World(tmp.root, 16)
+        try {
+            val (a, b) = listOf("A", "B").map { w.Device(it) }
+            w.syncthing.now = 1_000
+            val rome = runBlocking { a.pages.create("Rome") }
+            val hotel = runBlocking { a.pages.addBlock(rome, content = "Hotel") }
+            w.settle(listOf(a, b))
+            w.syncthing.now = 2_000
+            runBlocking { a.pages.trash(rome) }
+            w.syncthing.now = 3_000
+            runBlocking { a.pages.purge(rome) }
+            a.export()
+            // B, before it hears of the purge, puts Rome under a new page.
+            w.syncthing.now = 4_000
+            val italy = runBlocking { b.pages.create("Italy") }
+            runBlocking { b.pages.move(rome, italy) }
+            b.export()
+            val bFolder = w.syncthing.folder("B")
+            val bLines = bFolder.list(FolderLayout.dir("B")).flatMap { name ->
+                bFolder.read("${FolderLayout.dir("B")}/$name")!!.decodeToString().lines().filter { it.isNotEmpty() }
+            }
+            val (romeLine, italyLine) = listOf(rome, italy).map { id -> bLines.last { "\"id\":\"$id\"" in it } }
+            val aFolder = w.syncthing.folder("A")
+            aFolder.replace(FolderLayout.segment("X", 0), "$romeLine\n".encodeToByteArray())
+            aFolder.replace(FolderLayout.segment("Y", 0), "$italyLine\n".encodeToByteArray())
+
+            a.import()
+            assertEquals(italy, runBlocking { a.pages.page(rome) }?.parentId)
+            assertEquals(listOf(hotel), runBlocking { a.pages.outline(rome) }.map { it.id })
         } finally {
             w.close()
         }
