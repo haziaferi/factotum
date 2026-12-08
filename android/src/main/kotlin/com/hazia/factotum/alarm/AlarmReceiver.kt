@@ -8,7 +8,9 @@ import android.util.Log
 import com.hazia.factotum.FactotumApplication
 import com.hazia.factotum.data.Ring
 import com.hazia.factotum.data.reminder.AlertKind
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -26,13 +28,11 @@ class AlarmReceiver : BroadcastReceiver() {
         val ring = ringOf(intent) ?: return
         val app = context.applicationContext as FactotumApplication
         val done = goAsync()
-        app.scope.launch {
+        finishWithin(app.scope, RECEIVER_BUDGET_MS, done::finish) {
             try {
                 handle(context, intent.action, ring, app.data)
             } catch (e: Exception) {
                 Log.e("Factotum", "alarm refresh failed", e)
-            } finally {
-                done.finish()
             }
         }
     }
@@ -110,17 +110,35 @@ class RescheduleReceiver : BroadcastReceiver() {
         if (intent.action !in RESCHEDULE_ON) return
         val app = context.applicationContext as FactotumApplication
         val done = goAsync()
-        app.scope.launch {
+        finishWithin(app.scope, RECEIVER_BUDGET_MS, done::finish) {
             try {
                 Alarms.refresh(context, app.data.await())
             } catch (e: Exception) {
                 Log.e("Factotum", "alarm refresh failed after ${intent.action}", e)
-            } finally {
-                done.finish()
             }
         }
     }
 }
+
+/**
+ * Runs [work] in [scope] and calls [finish] once it ends or after [budget] ms, whichever is first. The
+ * data layer may be held through a whole sync pass, and a receiver held past its limit (10 s for a
+ * foreground broadcast) is an ANR, which kills the process and that pass with it; [work] goes on past
+ * [finish], so a firing is still handled once the pass lets go, and a snooze still written.
+ */
+internal fun finishWithin(scope: CoroutineScope, budget: Long, finish: () -> Unit, work: suspend () -> Unit) {
+    val job = scope.launch { work() }
+    scope.launch {
+        try {
+            withTimeoutOrNull(budget) { job.join() }
+        } finally {
+            finish()
+        }
+    }
+}
+
+/** How long a receiver holds its broadcast: with the picture's [ReminderPictures.WAIT_MS], under the 10 s limit. */
+internal const val RECEIVER_BUDGET_MS = 8_000L
 
 /** The broadcasts [RescheduleReceiver] acts on: the actions its manifest entry names. */
 internal val RESCHEDULE_ON = setOf(

@@ -73,6 +73,7 @@ DESKSCALE = "data/src/desktopMain/kotlin/com/hazia/factotum/data/image/DesktopIm
 ROWT = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/RowTasks.kt"
 FOLDERSET = "android/src/main/kotlin/com/hazia/factotum/ui/FolderSettings.kt"
 ALARMRECV = "android/src/main/kotlin/com/hazia/factotum/alarm/AlarmReceiver.kt"
+ALARMPLAN = "android/src/main/kotlin/com/hazia/factotum/alarm/AlarmPlan.kt"
 PAGEREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/PageRepository.kt"
 ITEMREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/ItemRepository.kt"
 DBREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/DatabaseRepository.kt"
@@ -143,6 +144,22 @@ SLICES = {
          "            Notifier.cancel(context, ring.reminderId)\n            try {\n                write()\n",
          "            try {\n                write()\n                Notifier.cancel(context, ring.reminderId)\n",
          ":android:testDebugUnitTest", {"aSnoozeSilencesAtOnceAndOneThatFailsRingsAgain"}),
+        # SPEC:R60, R208: the clock turned back, a receiver's budget, and whether a reminder is set (review of main, A4, A6, A8).
+        ("a repeated hour read from its second pass", ALARMPLAN,
+         "if (local.toInstant(zone) == now) return local", "if (true) return local",
+         ":android:testDebugUnitTest", {"aFiringInTheHourAClockTurnedBackRepeatsRingsOnce"}),
+        ("a coming firing compared by its local time", ALARMPLAN,
+         "upcoming = next.filter { it.at.toInstant(zone) > now }", "upcoming = next.filter { it.at > now.toLocalDateTime(zone) }",
+         ":android:testDebugUnitTest", {"aFiringInTheHourAClockTurnedBackRepeatsRingsOnce"}),
+        ("a missed firing compared by its local time", ALARMPLAN,
+         "late = missed.filter { it.at.toInstant(zone) <= now &&", "late = missed.filter { it.at <= now.toLocalDateTime(zone) &&",
+         ":android:testDebugUnitTest", {"aFiringMissedInTheFirstPassOfARepeatedHourRingsLateInTheSecond"}),
+        ("a receiver held until its work ends", ALARMRECV,
+         "withTimeoutOrNull(budget) { job.join() }", "job.join()",
+         ":android:testDebugUnitTest", {"aReceiverLetsItsBroadcastGoWithinItsBudgetAndItsWorkGoesOn"}),
+        ("a reminder read as set with none", REMREPO,
+         "suspend fun anySet(): Boolean = dao.firingSources().isNotEmpty()", "suspend fun anySet(): Boolean = true",
+         ":data:desktopTest", {"aReminderIsSetWhileItsItemIsPendingAndNotWhenDone"}),
     ],
     # SPEC:R45, R37, R216: the SAF sync folder over a model of Android's documents, and the phone's sync pass.
     "r45": [

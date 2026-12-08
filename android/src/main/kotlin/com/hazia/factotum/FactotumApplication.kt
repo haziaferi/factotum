@@ -74,7 +74,14 @@ class FactotumApplication : Application() {
     }
 
     private suspend fun readNotices(layer: AndroidDataLayer?) {
-        val hasReminders = layer?.let { runCatching { it.firings(after = null).isNotEmpty() }.getOrDefault(false) } ?: false
+        val hasReminders = try {
+            layer?.hasReminders() ?: false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "reading whether a reminder is set failed", e)
+            false
+        }
         notices.value = Readiness.missing(this, hasReminders) + if (forceStopped.value) setOf(Notice.FORCE_STOPPED) else emptySet()
     }
 
