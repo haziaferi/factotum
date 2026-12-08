@@ -62,6 +62,22 @@ class RowTasksTest {
         Chores(db, done, date, due, every, bins)
     }
 
+    /** SPEC:R162, R149: History gives a row its title back, and its task takes it too: the title is one. */
+    @Test
+    fun historyGivesARowsTitleBackToItsTaskToo() = two(31) { a, _ ->
+        val c = a.chores()
+        val task = assertNotNull(go { a.rowTasks.taskOf(c.bins) })
+        // The snapshot before the next change, ten minutes on, holds "Bins".
+        go { a.db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        go { a.pages.rename(c.bins, "Bins out") }
+        val kept = go { a.pages.revisions(c.bins) }.first { it.title == "Bins" }
+
+        go { a.pages.restoreRevision(kept.id) }
+
+        assertEquals("Bins", go { a.pages.page(c.bins) }?.title)
+        assertEquals("Bins", go { a.items.item(task) }?.title)
+    }
+
     @Test
     fun everyRowIsATaskWithOneTitleAndItsCellsShowTheTask() = two(1) { a, _ ->
         val c = a.chores()

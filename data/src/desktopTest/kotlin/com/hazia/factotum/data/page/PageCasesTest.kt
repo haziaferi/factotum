@@ -3,6 +3,7 @@ package com.hazia.factotum.data.page
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import androidx.room.execSQL
+import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
@@ -10,6 +11,8 @@ import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.search.SearchRepository
 import com.hazia.factotum.data.sync.FolderLayout
+import com.hazia.factotum.data.sync.LostEntity
+import com.hazia.factotum.data.sync.RecordCodec
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import kotlinx.coroutines.runBlocking
@@ -627,6 +630,23 @@ class PageCasesTest {
             assertEquals("Trip to Rome", runBlocking { d.pages.page(page) }!!.title)
             assertEquals(listOf(hotel), runBlocking { d.pages.outline(page) }.map { it.id })
         }
+    }
+
+    /**
+     * SPEC:R144: a replaced picture whose line came without its size offers nothing to bring back,
+     * and the settle goes on: thrown, it would stay in `sync_lost` and stop every import's settle.
+     */
+    @Test
+    fun aReplacedPictureWithoutItsSizeDoesNotStopTheSettle() {
+        val page = runBlocking { pages.create("Trip") }
+        val block = runBlocking { pages.addBlock(page, content = "Rome") }
+        val sizeless = RecordCodec.encodeGroup(Group(Stamp(1, "B"), mapOf("image" to "rome.png")))
+        runBlocking { db.syncDao().addLost(listOf(LostEntity(0, block, BLOCK, BLOCK_IMAGE, sizeless))) }
+
+        runBlocking { pages.settle() }
+
+        assertEquals(emptyList(), runBlocking { db.syncDao().lost() })
+        assertEquals(emptyList(), runBlocking { pages.notices(page) })
     }
 
     /**
