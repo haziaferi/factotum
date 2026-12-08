@@ -286,7 +286,7 @@ SLICES = {
          ":data:desktopTest", {"aRowThatBreaksItsKindsRulesIsDroppedNotKeptWaiting"}),
         ("a line naming a purged parent waits forever", FOLDER, "                absent.any { it in purged } -> dropped += line.first\n", "",
          ":data:desktopTest", {"aSubtaskWhoseParentWasPurgedIsDroppedNotKeptWaiting"}),
-        ("waiting lines never retried", FOLDER, "report + retryWaiting()", "report",
+        ("waiting lines never retried", FOLDER, "report += retryWaiting()", "report += ImportReport(0, 0)",
          ":data:desktopTest", {"aSubtaskThatArrivesBeforeItsParentWaitsForIt"}),
         ("a row that does not fit is merged", FOLDER, "tables[it.row.table]?.fits(it.row) == true", "it.row.table in tables",
          ":data:desktopTest", {"aRowThatDoesNotFitItsTableIsSkipped"}),
