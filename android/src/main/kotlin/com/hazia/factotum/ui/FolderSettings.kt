@@ -108,8 +108,15 @@ fun backUpMessage(outcome: BackupOutcome): String = when (outcome) {
     is BackupOutcome.Made -> "Backed up."
     BackupOutcome.NoFolder -> "Choose a backup folder first"
     BackupOutcome.NoPassphrase -> "Set a backup passphrase first"
+    BackupOutcome.PassphraseLost -> LOST_PASSPHRASE
     BackupOutcome.NotDue, BackupOutcome.Unchanged -> "Backed up."
 }
+
+/** SPEC:R235: what the app says while backups stop for a lost passphrase. A placeholder: the words are the owner's (R07). */
+const val LOST_PASSPHRASE = "Backups stopped: this device no longer has its backup passphrase. Enter it again, or set a new one."
+
+/** SPEC:R235: said before a new passphrase is set in place of a lost one. A placeholder: the words are the owner's (R07). */
+const val NEW_PASSPHRASE_WARNING = "A new passphrase leaves this device's earlier backups readable only with the old one."
 
 /**
  * SPEC:R45, R215, R218: the sync folder, the backup folder and the backup passphrase, each chosen
@@ -156,6 +163,7 @@ fun FolderSettings(state: FolderState, actions: FolderActions, modifier: Modifie
 
         Text("Backup passphrase", style = MaterialTheme.typography.titleMedium)
         Text(if (state.passphraseSet) "Set" else NOT_SET, modifier = Modifier.testTag("passphrase"))
+        if (state.lastPass?.backup == BackupOutcome.PassphraseLost) Text(NEW_PASSPHRASE_WARNING, modifier = Modifier.testTag("new-passphrase-warning"))
         OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Backup passphrase") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         Button({
             scope.launch {
@@ -185,5 +193,5 @@ fun describe(p: PassReport): String = buildList {
     }
     if (p.renewed) add("This device took a new id.")
     p.backupUnavailable?.let { add("The backup folder ${folderName(it.folder)} could not be reached.") }
-    p.backup?.let { add("Backup: ${it::class.simpleName}") }
+    p.backup?.let { add(if (it == BackupOutcome.PassphraseLost) LOST_PASSPHRASE else "Backup: ${it::class.simpleName}") }
 }.joinToString(" ")

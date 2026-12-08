@@ -29,8 +29,14 @@ sealed interface BackupOutcome {
     /** No backup folder chosen (SPEC:R215). */
     data object NoFolder : BackupOutcome
 
-    /** No passphrase set on this device (SPEC:R218). */
+    /** No passphrase set on this device, which has no backup of its own in the folder (SPEC:R218). */
     data object NoPassphrase : BackupOutcome
+
+    /**
+     * This device's passphrase reads as no secret while its own earlier backups are in the folder: none
+     * is written until it is entered again or a new one is set (SPEC:R235).
+     */
+    data object PassphraseLost : BackupOutcome
 }
 
 /** What a backup restore did (SPEC:R219). */
@@ -113,7 +119,7 @@ internal class Backups(
      * when something a backup carries changed since that one (SPEC:R216).
      */
     suspend fun backupIfDue(): BackupOutcome {
-        val (dir, passphrase) = ready() ?: return missing()
+        val dir = folder(settings.get(Settings.BACKUP_FOLDER).ifEmpty { return BackupOutcome.NoFolder })
         val now = wallMillis()
         // One dated after now, made while the clock ran ahead, is not the last: taken as it, it would
         // hold every backup back until that date (SPEC:R216).
@@ -122,6 +128,8 @@ internal class Backups(
         val cipher = newCipher()
         val content = content()
         if (newest != null && digestOf(cipher, dir, newest.second) == content.digest) return BackupOutcome.Unchanged
+        // Only now, so a lost passphrase is told when a backup is due, not before (SPEC:R235).
+        val passphrase = settings.get(Settings.BACKUP_PASSPHRASE).ifEmpty { return noPassphrase(dir) }
         val made = write(cipher, dir, passphrase, content, BackupName(automatic = true, device, now))
         rotate(dir)
         collectPictures(cipher, dir)
@@ -130,7 +138,8 @@ internal class Backups(
 
     /** A manual export, made whenever the person asks; the app never deletes it (SPEC:R216). */
     suspend fun export(): BackupOutcome {
-        val (dir, passphrase) = ready() ?: return missing()
+        val dir = folder(settings.get(Settings.BACKUP_FOLDER).ifEmpty { return BackupOutcome.NoFolder })
+        val passphrase = settings.get(Settings.BACKUP_PASSPHRASE).ifEmpty { return noPassphrase(dir) }
         val cipher = newCipher()
         val made = write(cipher, dir, passphrase, content(), BackupName(automatic = false, device, wallMillis()))
         collectPictures(cipher, dir)
@@ -149,7 +158,9 @@ internal class Backups(
         val cipher = newCipher()
         if (cipher.header(sealed) == null) return RestoreOutcome.NotABackup
         val tried = listOfNotNull(settings.get(Settings.BACKUP_PASSPHRASE).ifEmpty { null }, passphrase).distinct()
-        val (key, plain) = tried.firstNotNullOfOrNull { p -> cipher.open(p, sealed)?.let { p to it } } ?: return RestoreOutcome.NeedsPassphrase
+        val (opener, plain) = tried.firstNotNullOfOrNull { p -> cipher.open(p, sealed)?.let { p to it } } ?: return RestoreOutcome.NeedsPassphrase
+        // Read only once the file opened, so the seal vouches for it: the key its pictures were written under (SPEC:R235).
+        val keyId = keyIdOf(cipher.header(sealed)?.let(::parseHeader))
         val parsed = readBody(plain) ?: return RestoreOutcome.NotABackup
         val (maker, records, body) = parsed
 
@@ -177,7 +188,7 @@ internal class Backups(
         val names = (body[PICTURES_KEY] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
         for (name in names) {
             if (!BlobName.isValid(name) || app.blobs.read(name) != null) continue
-            val bytes = dir.read(picturePath(maker, name))?.let { cipher.open(key, it) }?.takeIf { sha256Hex(it) == BlobName.hashOf(name) }
+            val bytes = dir.read(picturePath(maker, pictureFile(name, keyId)))?.let { cipher.open(opener, it) }?.takeIf { sha256Hex(it) == BlobName.hashOf(name) }
             if (bytes == null) missing++ else app.blobs.write(name, bytes).also { pictures++ }
         }
         return RestoreOutcome.Restored(merged.changed, pictures, merged.leftOut, missing)
@@ -205,14 +216,9 @@ internal class Backups(
     private fun own(dir: SyncFolder): List<Pair<BackupName, String>> =
         dir.list("").mapNotNull { n -> BackupName.parse(n)?.takeIf { it.device == device }?.let { it to n } }
 
-    private suspend fun ready(): Pair<SyncFolder, String>? {
-        val path = settings.get(Settings.BACKUP_FOLDER).ifEmpty { return null }
-        val passphrase = settings.get(Settings.BACKUP_PASSPHRASE).ifEmpty { return null }
-        return folder(path) to passphrase
-    }
-
-    private suspend fun missing(): BackupOutcome =
-        if (settings.get(Settings.BACKUP_FOLDER).isEmpty()) BackupOutcome.NoFolder else BackupOutcome.NoPassphrase
+    /** No passphrase: lost, when this device's own backups are in [dir] (SPEC:R235), or never set. */
+    private fun noPassphrase(dir: SyncFolder): BackupOutcome =
+        if (own(dir).isEmpty()) BackupOutcome.NoPassphrase else BackupOutcome.PassphraseLost
 
     /** What a backup carries (SPEC:R217), and its digest, which leaves out when and how it was made. */
     private class Content(val records: List<String>, val prefs: Map<String, String>, val pictures: List<String>, val digest: String)
@@ -233,8 +239,10 @@ internal class Backups(
     }
 
     private fun write(cipher: BackupCipher, dir: SyncFolder, passphrase: String, content: Content, name: BackupName): BackupOutcome {
+        // A picture is written once under each passphrase: one sealed under another stays for the backups that name it (SPEC:R235).
+        val keyId = cipher.keyId(passphrase)
         for (picture in content.pictures) {
-            val path = picturePath(device, picture)
+            val path = picturePath(device, pictureFile(picture, keyId))
             if (dir.size(path) != null) continue
             val bytes = app.blobs.read(picture) ?: continue
             dir.replace(path, cipher.seal(passphrase, ByteArray(0), bytes))
@@ -252,6 +260,7 @@ internal class Backups(
             FORMAT_KEY to JsonPrimitive(FORMAT),
             DIGEST_KEY to JsonPrimitive(content.digest),
             PICTURES_KEY to JsonArray(content.pictures.map { JsonPrimitive(it) }),
+            KEY_ID_KEY to JsonPrimitive(keyId),
         ))
         dir.replace(name.path, cipher.seal(passphrase, header.toString().encodeToByteArray(), body.toString().encodeToByteArray()))
         return BackupOutcome.Made(name.path)
@@ -267,12 +276,22 @@ internal class Backups(
         val headers = own(dir).map { (_, path) -> headerOf(cipher, dir, path) }
         // A file whose header does not read might name any picture: none is collected while it is there.
         if (headers.any { it == null }) return
-        val named = headers.flatMap { h -> (h?.get(PICTURES_KEY) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty() }.toSet()
-        for (picture in dir.list(pictureDir(device))) if (picture !in named) dir.delete(picturePath(device, picture))
+        val named = headers.flatMap { h ->
+            val keyId = keyIdOf(h)
+            (h?.get(PICTURES_KEY) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.let { p -> pictureFile(p, keyId) } }.orEmpty()
+        }.toSet()
+        for (file in dir.list(pictureDir(device))) if (file !in named) dir.delete(picturePath(device, file))
     }
 
     private fun headerOf(cipher: BackupCipher, dir: SyncFolder, path: String): JsonObject? =
-        dir.read(path)?.let(cipher::header)?.let { runCatching { Json.parseToJsonElement(it.decodeToString()) as? JsonObject }.getOrNull() }
+        dir.read(path)?.let(cipher::header)?.let(::parseHeader)
+
+    private fun parseHeader(bytes: ByteArray): JsonObject? =
+        runCatching { Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject }.getOrNull()
+
+    /** The key id a backup's header names, or null for one written before key ids, whose pictures are named by their hash alone. */
+    private fun keyIdOf(header: JsonObject?): String? =
+        (header?.get(KEY_ID_KEY) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { ONE_NAME.matches(it) }
 
     private fun digestOf(cipher: BackupCipher, dir: SyncFolder, path: String): String? =
         (headerOf(cipher, dir, path)?.get(DIGEST_KEY) as? JsonPrimitive)?.content
@@ -290,6 +309,7 @@ internal class Backups(
         private const val PICTURES_KEY = "pictures"
         private const val RECORDS_KEY = "records"
         private const val DIGEST_KEY = "digest"
+        private const val KEY_ID_KEY = "key"
         private const val SETTING_TABLE = "setting"
         private const val SETTING_ID = "setting:"
         private const val PICTURES = "pictures"
@@ -297,7 +317,10 @@ internal class Backups(
         private val ONE_NAME = Regex("""[A-Za-z0-9_]+""")
 
         fun pictureDir(device: String) = "$PICTURES/$device"
-        fun picturePath(device: String, name: String) = "${pictureDir(device)}/$name"
+        fun picturePath(device: String, file: String) = "${pictureDir(device)}/$file"
+
+        /** A picture's file name under the key [keyId], or its blob name alone in a backup written before key ids (SPEC:R235). */
+        fun pictureFile(name: String, keyId: String?) = keyId?.let { "$it-$name" } ?: name
     }
 }
 

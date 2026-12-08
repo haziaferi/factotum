@@ -28,6 +28,7 @@ class PassphraseCipher(
 ) : BackupCipher {
     private var sealing: Triple<String, ByteArray, SecretKeySpec>? = null
     private val opened = mutableMapOf<Triple<String, String, Int>, SecretKeySpec>()
+    private val ids = mutableMapOf<String, String>()
 
     override fun seal(passphrase: String, header: ByteArray, plain: ByteArray): ByteArray {
         val (_, salt, key) = sealing?.takeIf { it.first == passphrase }
@@ -57,6 +58,14 @@ class PassphraseCipher(
     }
 
     override fun header(sealed: ByteArray): ByteArray? = parse(sealed)?.header
+
+    /**
+     * The first 8 bytes of a key derived from [passphrase] under a fixed salt, at this instance's
+     * iterations, in hex: the same for one passphrase on every run, and no quicker to guess from than
+     * a sealed file.
+     */
+    override fun keyId(passphrase: String): String =
+        ids.getOrPut(passphrase) { derive(passphrase, KEY_ID_SALT, iterations).encoded.copyOf(KEY_ID_BYTES).toHex() }
 
     private class Parts(val iterations: Int, val salt: ByteArray, val nonce: ByteArray, val header: ByteArray, val bodyAt: Int)
 
@@ -93,6 +102,8 @@ class PassphraseCipher(
         private val MAGIC = "FCTB".encodeToByteArray()
         private const val FORMAT: Byte = 1
         private const val SALT = 16
+        private val KEY_ID_SALT = "factotum backup key id".encodeToByteArray()
+        private const val KEY_ID_BYTES = 8
         private const val NONCE = 12
         private const val TAG_BITS = 128
         private const val KEY_BITS = 256

@@ -13,4 +13,10 @@ interface BackupCipher {
 
     /** The plain header of [sealed], unchecked, or null when it is no sealed file. */
     fun header(sealed: ByteArray): ByteArray?
+
+    /**
+     * A name for [passphrase]'s key, the same at every run: two passphrases get two, so their pictures
+     * never share a file (SPEC:R235). It is as slow to try a passphrase against as a sealed file is.
+     */
+    fun keyId(passphrase: String): String
 }
