@@ -28,6 +28,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlinx.datetime.LocalDate
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -422,5 +423,96 @@ class BackupTest {
         assertNull(cipher.header(asking(100_000_000)))
         folder(c).replace("slow", asking(100_000_000))
         assertEquals(RestoreOutcome.NotABackup, go { restores.restore("slow") })
+    }
+
+    /**
+     * SPEC:R235: a key id, which a backup's plain header carries, is the same for one passphrase on one
+     * device at every run, and differs between passphrases and between devices, so no list of guesses
+     * worked out once checks every device's.
+     */
+    @Test
+    fun aKeyIdIsTheSameAtEachRunAndDiffersByPassphraseAndDevice() {
+        val id = PassphraseCipher(1_000).keyId("correct horse", "a")
+        assertEquals(id, PassphraseCipher(1_000).keyId("correct horse", "a"))
+        assertNotEquals(id, PassphraseCipher(1_000).keyId("battery staple", "a"))
+        assertNotEquals(id, PassphraseCipher(1_000).keyId("correct horse", "b"))
+    }
+
+    /**
+     * SPEC:R235: with its passphrase gone after a backup of its own, a device writes none and says so at
+     * each start while one is due; a device that never made one is only told to set one; entered again,
+     * the passphrase makes the due backup.
+     */
+    @Test
+    fun aLostPassphraseStopsBackupsAndSaysSoUntilItIsEnteredAgain() = world(15) {
+        val a = Device("a")
+        val ab = backups(a)
+        go { a.create() }
+        made(go { ab.backupIfDue() })
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        syncthing.now += day
+        go { a.create() }
+        repeat(2) { assertEquals(BackupOutcome.PassphraseLost, go { ab.backupIfDue() }, "start $it") }
+        assertEquals(BackupOutcome.PassphraseLost, go { ab.export() })
+        assertEquals(1, folder(a).list("").count { BackupName.parse(it) != null }, "a backup was written without the passphrase")
+
+        val b = Device("b")
+        val bb = backups(b, passphrase = null)
+        go { b.create() }
+        assertEquals(BackupOutcome.NoPassphrase, go { bb.backupIfDue() })
+
+        go { ab.setPassphrase("correct horse") }
+        made(go { ab.backupIfDue() })
+    }
+
+    /**
+     * SPEC:R235: a new passphrase in place of a lost one makes the due backup, its pictures written again
+     * under the new one beside the old files; the new backup restores with the new passphrase and the
+     * earlier one with the old, each with its pictures.
+     */
+    @Test
+    fun aNewPassphraseInPlaceOfALostOneKeepsEachBackupsPictures() = world(16) {
+        val a = Device("a")
+        val ab = backups(a)
+        val page = go { a.pages.create("Garden") }
+        go { a.images.insert(page, picture(Color.BLUE)) }
+        val old = made(go { ab.backupIfDue() })
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        go { ab.setPassphrase("new horse") }
+        syncthing.now += day
+        go { a.create() }
+        val new = made(go { ab.backupIfDue() })
+        assertEquals(2, folder(a).list(Backups.pictureDir(a.id)).size, "the new passphrase's picture took the old one's file")
+
+        for ((name, backup, passphrase) in listOf(Triple("c", new, "new horse"), Triple("d", old, "correct horse"))) {
+            val restored = assertIs<RestoreOutcome.Restored>(go { backups(Device(name), folder = "bak-a", passphrase = null).restore(backup, passphrase) })
+            assertEquals(1 to 0, restored.pictures to restored.picturesMissing, "restoring $backup")
+        }
+    }
+
+    /** SPEC:R235: a backup written before key ids keeps its pictures, named by their hash alone: restored, and not collected while it is kept. */
+    @Test
+    fun aBackupFromBeforeKeyIdsKeepsItsPictures() = world(17) {
+        val a = Device("a")
+        val ab = backups(a)
+        val page = go { a.pages.create("Garden") }
+        go { a.images.insert(page, picture(Color.BLUE)) }
+        val path = made(go { ab.export() })
+        val dir = folder(a)
+        val cipher = PassphraseCipher(1_000)
+        // As a version before key ids wrote it: a header without the key, the picture under its hash alone.
+        val sealed = requireNotNull(dir.read(path))
+        val header = Json.parseToJsonElement(requireNotNull(cipher.header(sealed)).decodeToString()).jsonObject
+        val keyed = dir.list(Backups.pictureDir(a.id)).single()
+        val name = keyed.removePrefix(header.getValue("key").jsonPrimitive.content + "-")
+        dir.replace(path, cipher.seal("correct horse", JsonObject(header - "key").toString().encodeToByteArray(), requireNotNull(cipher.open("correct horse", sealed))))
+        dir.replace(Backups.picturePath(a.id, name), requireNotNull(dir.read(Backups.picturePath(a.id, keyed))))
+        dir.delete(Backups.picturePath(a.id, keyed))
+
+        go { a.create() }
+        made(go { ab.backupIfDue() })
+        assertEquals(setOf(name, keyed), dir.list(Backups.pictureDir(a.id)).toSet(), "the older backup's picture was collected")
+        val restored = assertIs<RestoreOutcome.Restored>(go { backups(Device("c"), folder = "bak-a", passphrase = null).restore(path, "correct horse") })
+        assertEquals(1 to 0, restored.pictures to restored.picturesMissing)
     }
 }
