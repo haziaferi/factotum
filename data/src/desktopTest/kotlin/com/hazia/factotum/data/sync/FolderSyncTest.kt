@@ -283,6 +283,40 @@ class FolderSyncTest {
         assertTrue(w.syncthing.paths("A").any { "/snapshot-" in it })
     }
 
+    /**
+     * SPEC:R35: a compaction stopped after its snapshot leaves the segments; the next one writes its
+     * snapshot under a new name, so a peer that read the first does not take the second for it grown
+     * and read on mid-file.
+     */
+    @Test
+    fun aSnapshotAfterAStoppedCompactionTakesANewName() {
+        val w = world(snapshotEvery = 1)
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val first = a.create()
+        a.create()
+        val folder = w.syncthing.folder("A")
+        val stopsAtDelete = object : SyncFolder by folder {
+            override fun delete(path: String) = throw IllegalStateException("stopped at the delete")
+        }
+        assertFailsWith<IllegalStateException> {
+            runBlocking { FolderSync(a.db, stopsAtDelete, "A", a.clock, a.db.syncedTables(), snapshotEvery = 1).export() }
+        }
+        w.syncthing.session("A", "B")
+        b.import()
+        assertEquals(a.rows(), b.rows())
+
+        // A longer title, so the new snapshot is larger than the one B read.
+        w.syncthing.now = 1_000_000_000_000
+        a.edit(first, DETAILS)
+        a.export()
+        w.syncthing.session("A", "B")
+        b.import()
+
+        assertEquals(a.rows(), b.rows())
+        assertEquals(1, w.syncthing.paths("A").count { "/snapshot-" in it })
+    }
+
     @Test
     fun aPurgeReachesAPeerThroughTheLog() {
         val w = world()
