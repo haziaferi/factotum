@@ -158,6 +158,13 @@ class HabitIfTest {
         assertFalse(morningWindow.missedBy(null, Recurrence.Rolling(2, RollUnit.DAY)), "an untimed roll can land on any day")
         val nth = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=MONTHLY;BYDAY=1SA")))
         assertFalse(late.missedBy(LocalTime(9, 0), nth), "a rule that cannot be told is never asked about")
+
+        fun rule(text: String) = Recurrence.Rule(requireNotNull(RRule.parse(text)))
+        assertTrue(morningWindow.missedBy(LocalTime(8, 45), rule("FREQ=DAILY;BYHOUR=8")), "its hour at the start's minute: 08:45")
+        assertFalse(morningWindow.missedBy(LocalTime(7, 45), rule("FREQ=DAILY;BYHOUR=7")), "07:45, inside")
+        assertTrue(morningWindow.missedBy(LocalTime(9, 10), rule("FREQ=DAILY;BYMINUTE=0")), "its minute at the start's hour: 09:00")
+        assertFalse(morningWindow.missedBy(LocalTime(8, 10), rule("FREQ=DAILY;BYMINUTE=0")), "08:00, inside")
+        assertFalse(monday.missedBy(LocalTime(20, 0), rule("FREQ=MINUTELY;INTERVAL=30;BYDAY=MO")), "a rule repeating within the day is not read")
     }
 
     /**
@@ -538,6 +545,31 @@ class HabitIfTest {
         refused(a, "$step VALUES ('x:y', 'x', 'y', 1, 'A', 1, 1, 'A', 0, 1, 'A', 'SOON')")
     }
 
+    /** SPEC:R95: two devices joining a routine at once give their steps one place, and a step moved between them lands between them. */
+    @Test
+    fun aStepMovedBetweenTwoJoinedAtOnceLandsBetweenThem() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val bed = a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", window = morningWindow))
+        val routine = a.ifs().single().id
+        a.export()
+        w.syncthing.session("A", "B")
+        b.import()
+        a.habit("Brush teeth", IfChoice.Existing(routine))
+        b.habit("Wash face", IfChoice.Existing(routine))
+        a.export(); b.export()
+        w.syncthing.session("A", "B")
+        a.import()
+        fun orders() = runBlocking { a.db.itemDao().stepsIn(listOf(routine)) }.sortedWith(STEP_ORDER).map { it.habitId to it.sortOrder }
+        val (first, second) = orders().map { it.first }.drop(1)
+        assertEquals(orders()[1].second, orders()[2].second, "both joined last")
+
+        runBlocking { a.habits.moveStep(routine, bed, second) }
+        assertEquals(listOf(first, bed, second), a.ifs().single().steps.map { it.habitId })
+        assertEquals(3, orders().map { it.second }.distinct().size,"each step its own place, so the order holds whatever the ids")
+    }
+
     /** SPEC:R221: a database from before shared steps makes each habit's if its step row, in its order, under the stamp its if was set with. */
     @Test
     fun aDatabaseUpgradedFrom31MakesEachHabitsIfItsStep() {
@@ -584,6 +616,25 @@ class HabitIfTest {
         assertEquals(emptyList(), a.routinesOf(bed), "and its leave leaves it")
         assertEquals(listOf(morning), a.routinesOf(face), "a step written after the line stands")
         assertEquals(listOf(meds, face), a.ifs().single().steps.map { it.habitId })
+    }
+
+    /** SPEC:R221: an older version's line moves a step row that arrives in the same read, as one already held. */
+    @Test
+    fun anOlderVersionsIfMovesAStepArrivingBesideIt() {
+        val w = world()
+        val a = w.Device("A")
+        a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", "Morning"))
+        val morning = a.ifs().single().id
+        a.habit("Read", IfChoice.New(Connective.AFTER, "dinner", "Evening"))
+        val evening = a.ifs().single { it.id != morning }.id
+        val meds = a.habit("Take meds", times = daily(LocalTime(8, 0)))
+        val later = a.rows().getValue(meds).newest.hlc + 1_000
+        val step = RecordCodec.encode(RowRecord(stepRow(evening, meds, 5.0, Stamp(later - 500, "X")))) + "\n"
+        val r = a.rows().getValue(meds)
+        val line = RecordCodec.encode(RowRecord(r.copy(groups = r.groups + (IF to Group(Stamp(later, "X"), mapOf("if_id" to morning)))))) + "\n"
+        w.syncthing.folder("A").replace(FolderLayout.segment("X", 0), (step + line).encodeToByteArray())
+        a.import()
+        assertEquals(listOf(morning), a.routinesOf(meds), "the later line leaves the step that came with it")
     }
 
     /** SPEC:R221, R27: an older version's line naming a routine whose step was purged after it leaves the step purged. */

@@ -241,10 +241,12 @@ internal suspend fun ItemDao.legacyStepTargets(rows: List<Row>): List<String> {
  * A habit's `if` group written by a version before 32, where it won the merge, as the step rows it
  * means (SPEC:R221): the habit a step of the routine it names and of no other, under the group's
  * stamp, so every device makes the same rows from the same line, and a step written later stands.
- * A step purged after the group stays purged (SPEC:R27). [steps] are the rows [legacyStepTargets] loaded.
+ * A step purged after the group stays purged (SPEC:R27). [steps] are the rows [legacyStepTargets] loaded;
+ * step rows arriving in [rows] beside the group are moved too.
  */
 internal fun bridgeLegacyIfs(store: StagedStore, rows: List<Row>, steps: List<String>) {
-    val byHabit = steps.mapNotNull { store.row(it)?.toStepEntity() }.groupBy({ it.habitId }, { it.id })
+    val arriving = rows.filter { it.table == ROUTINE_STEP }.map { it.id }
+    val byHabit = (steps + arriving).distinct().mapNotNull { store.row(it)?.toStepEntity() }.groupBy({ it.habitId }, { it.id })
     for (r in rows) {
         val g = r.groups[IF]?.takeIf { r.table == ITEM } ?: continue
         val held = store.row(r.id) ?: continue

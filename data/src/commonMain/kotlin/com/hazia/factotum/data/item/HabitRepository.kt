@@ -172,7 +172,17 @@ internal class HabitRepository(
             else -> (prev + next) / 2
         }
         val id = stepId(ifId, habitId)
-        store.put(requireNotNull(store.row(id)).set(ORDER, clock.tick(), mapOf("sort_order" to order)))
+        val t = clock.tick()
+        fun place(stepId: String, at: Double) {
+            store.put(requireNotNull(store.row(stepId)).set(ORDER, t, mapOf("sort_order" to at)))
+        }
+        if (prev == null || next == null || order > prev && order < next) {
+            place(id, order)
+        } else {
+            // Two devices joining at once can give their steps one place; no number fits between
+            // them, so the steps are numbered again in their order with this one at its place.
+            others.map { it.id }.toMutableList().apply { add(at, id) }.forEachIndexed { i, s -> place(s, i.toDouble()) }
+        }
     }
 
     /** How [habitId] comes up in [ifId]'s runs (SPEC:R244): at its time, in its turn, or null for the default. */

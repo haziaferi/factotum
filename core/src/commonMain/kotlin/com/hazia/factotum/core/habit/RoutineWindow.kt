@@ -107,18 +107,23 @@ data class RoutineWindow(val days: Set<DayOfWeek>, val start: LocalTime? = null,
             }
         }
 
+        /**
+         * A rule's minutes as its expansion gives them: a BYHOUR or BYMINUTE the rule leaves out comes
+         * from the start time, midnight for an untimed habit. A rule that repeats within the day is
+         * not read.
+         */
         fun spans(r: RRule, startTime: LocalTime?): List<Span>? {
             val days = when {
+                r.frequency <= Frequency.HOURLY -> return null
                 r.byDay.any { it.ordinal != null } || r.byMonthDay.isNotEmpty() || r.bySetPos.isNotEmpty() -> return null
                 r.byDay.isNotEmpty() -> r.byDay.map { it.day }.toSet()
                 r.frequency == Frequency.DAILY -> HabitTimes.EVERY_DAY
                 else -> return null
             }
-            return when {
-                r.byHour.isNotEmpty() -> r.byHour.flatMap { h -> r.byMinute.ifEmpty { listOf(0) }.flatMap { m -> on(days, LocalTime(h, m)) } }
-                r.frequency == Frequency.HOURLY || r.byMinute.isNotEmpty() -> null
-                else -> on(days, startTime)
-            }
+            if (r.byHour.isEmpty() && r.byMinute.isEmpty()) return on(days, startTime)
+            val hours = r.byHour.ifEmpty { listOf(startTime?.hour ?: 0) }
+            val minutes = r.byMinute.ifEmpty { listOf(startTime?.minute ?: 0) }
+            return hours.flatMap { h -> minutes.flatMap { m -> on(days, LocalTime(h, m)) } }
         }
     }
 }
