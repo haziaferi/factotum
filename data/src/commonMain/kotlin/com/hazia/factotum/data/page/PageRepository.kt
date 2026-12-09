@@ -331,7 +331,7 @@ internal class PageRepository(
      * with its trashed parents.
      */
     suspend fun settle() {
-        sync.lost().forEach { keepLost(it.id) }
+        sync.lostIds().forEach { keepLost(it) }
         revive()
     }
 
@@ -343,7 +343,7 @@ internal class PageRepository(
     private suspend fun keepLost(lostId: Long) {
         var create: Row? = null
         writes.write({
-            val lost = sync.lost().single { it.id == lostId }
+            val lost = requireNotNull(sync.lostById(lostId))
             sync.clearLost(listOf(lostId))
             val loser = RecordCodec.decodeGroup(lost.groupJson)
             val isTitle = lost.tbl == PAGE
@@ -402,7 +402,8 @@ internal class PageRepository(
     private suspend fun revive() {
         var back = emptyMap<String, Stamp>()
         writes.write({
-            val pages = dao.allPages()
+            // Every page is read only while one is in the Trash: a deleted block alone needs none of them.
+            val pages = if (dao.anyTrashed()) dao.allPages() else emptyList()
             val trashed = pages.filter { it.deletedAt != null }
             val blocks = readChunked(trashed.map { it.id }) { dao.blocksOfPages(it) }.groupBy { it.pageId }
             val labels = readChunked(trashed.map { it.id }) { dao.labelsOfPages(it) }.groupBy { it.pageId }

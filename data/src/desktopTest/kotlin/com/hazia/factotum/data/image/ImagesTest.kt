@@ -244,6 +244,23 @@ class ImagesTest {
     }
 
     @Test
+    fun aPassReadsNoPictureAlreadyInTheFolderAndRepublishesOneWhoseFolderCopyIsCut() = two(7) { a, b ->
+        syncthing.now = day
+        val page = go { a.pages.create("Garden") }
+        go { a.images.insert(page, encode(picture(32, 32, Color.RED), "jpg")) }
+        settle(listOf(a, b))
+        val image = requireNotNull(go { a.pages.outline(page) }.single().image)
+        a.blobs.reads = 0
+        a.export()
+        assertEquals(0, a.blobs.reads, "a picture the folder already holds at its size is not read")
+
+        val path = "blobs/${image.name}"
+        syncthing.folder("A").replace(path, "cut".toByteArray())
+        a.export()
+        assertContentEquals(a.blobs.read(image.name), syncthing.folder("A").let { go { it.read(path) } })
+    }
+
+    @Test
     fun aPictureGivenToABlockMadeWithoutOneThenReplacedInTurnLeavesNoNotice() = two(6) { a, b ->
         syncthing.now = day
         val page = go { a.pages.create("Garden") }

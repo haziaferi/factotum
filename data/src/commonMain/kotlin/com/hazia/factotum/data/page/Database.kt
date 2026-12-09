@@ -264,11 +264,13 @@ internal interface DatabaseDao {
 
     @Query("SELECT * FROM property WHERE id IN (:ids)") suspend fun properties(ids: List<String>): List<PropertyEntity>
     @Query("SELECT * FROM property ORDER BY database_id, id") suspend fun allProperties(): List<PropertyEntity>
+    @Query("SELECT * FROM property WHERE deleted_at IS NOT NULL ORDER BY database_id, id") suspend fun deletedProperties(): List<PropertyEntity>
     @Upsert suspend fun putProperties(rows: List<PropertyEntity>)
     @Query("DELETE FROM property WHERE id IN (:ids)") suspend fun deleteProperties(ids: List<String>)
 
     @Query("SELECT * FROM property_option WHERE id IN (:ids)") suspend fun options(ids: List<String>): List<OptionEntity>
     @Query("SELECT * FROM property_option ORDER BY property_id, id") suspend fun allOptions(): List<OptionEntity>
+    @Query("SELECT EXISTS(SELECT 1 FROM property_option WHERE deleted_at IS NOT NULL AND merged_into IS NULL)") suspend fun anyOptionDeleted(): Boolean
     @Upsert suspend fun putOptions(rows: List<OptionEntity>)
     @Query("DELETE FROM property_option WHERE id IN (:ids)") suspend fun deleteOptions(ids: List<String>)
 

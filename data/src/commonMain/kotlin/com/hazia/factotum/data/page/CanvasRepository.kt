@@ -131,7 +131,10 @@ internal class CanvasRepository(
         shell(canvasId)
         pages.snapshotIfDue(canvasId)
         writeNodes({
-            positions.keys.forEach { require(liveNode(it).pageId == canvasId) { "card $it is not on $canvasId" } }
+            // One read per chunk, not three per card: a tidy can carry hundreds of cards, under the write lock.
+            val found = readChunked(positions.keys.toList()) { dao.nodes(it) }.filter { it.deletedAt == null }.associateBy { it.id }
+            positions.keys.forEach { require(requireNotNull(found[it]) { "no card $it" }.pageId == canvasId) { "card $it is not on $canvasId" } }
+            shell(canvasId)
             positions.keys.toList()
         }) { store, s -> positions.forEach { (n, at) -> store.put(requireNotNull(store.row(n)).edit(NODE_AT, automatic(s), mapOf("x" to at.first, "y" to at.second))) } }
     }

@@ -116,6 +116,12 @@ internal interface SyncDao {
     @Query("SELECT * FROM sync_lost ORDER BY id")
     suspend fun lost(): List<LostEntity>
 
+    @Query("SELECT id FROM sync_lost ORDER BY id")
+    suspend fun lostIds(): List<Long>
+
+    @Query("SELECT * FROM sync_lost WHERE id = :id")
+    suspend fun lostById(id: Long): LostEntity?
+
     @Query("DELETE FROM sync_lost WHERE id IN (:ids)")
     suspend fun clearLost(ids: List<Long>)
 

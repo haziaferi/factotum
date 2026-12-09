@@ -180,6 +180,9 @@ internal interface ItemDao {
     @Query("SELECT * FROM completion WHERE item_id = :itemId AND deleted_at IS NULL ORDER BY occurrence")
     suspend fun completionsOf(itemId: String): List<CompletionEntity>
 
+    @Query("SELECT * FROM completion WHERE item_id IN (:itemIds) AND deleted_at IS NULL ORDER BY occurrence")
+    suspend fun completionsOfItems(itemIds: List<String>): List<CompletionEntity>
+
     @Upsert
     suspend fun putCompletions(completions: List<CompletionEntity>)
 
@@ -204,6 +207,9 @@ internal interface ItemDao {
 
     @Query("SELECT * FROM occurrence_edit WHERE item_id = :itemId AND deleted_at IS NULL")
     suspend fun liveEditsOf(itemId: String): List<OccurrenceEditEntity>
+
+    @Query("SELECT * FROM occurrence_edit WHERE item_id IN (:itemIds) AND deleted_at IS NULL")
+    suspend fun liveEditsOfItems(itemIds: List<String>): List<OccurrenceEditEntity>
 
     @Query("SELECT * FROM occurrence_edit WHERE deleted_at IS NULL")
     suspend fun liveEdits(): List<OccurrenceEditEntity>

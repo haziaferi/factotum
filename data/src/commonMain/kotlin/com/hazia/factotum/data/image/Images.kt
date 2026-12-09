@@ -21,6 +21,8 @@ import kotlinx.coroutines.withContext
 /** A picture's bytes as this device keeps them, by blob name ([BlobName]); apart from the sync folder, which is only how they travel. */
 interface BlobStore {
     fun read(name: String): ByteArray?
+    /** [name]'s length in bytes without reading it, or null when it is not here. */
+    fun size(name: String): Long?
     fun write(name: String, bytes: ByteArray)
     fun delete(name: String)
     fun list(): List<String>
@@ -152,8 +154,8 @@ internal class BlobSync(
             held += name
         }
         for (name in shared intersect held) {
-            val bytes = blobs.read(name) ?: continue
-            if (name in inFolder && folder.size("$BLOBS/$name") == bytes.size.toLong()) continue
+            val size = blobs.size(name) ?: continue
+            if (name in inFolder && folder.size("$BLOBS/$name") == size) continue
             val good = verified(blobs, name)
             if (good == null) held -= name else folder.replace("$BLOBS/$name", good)
         }

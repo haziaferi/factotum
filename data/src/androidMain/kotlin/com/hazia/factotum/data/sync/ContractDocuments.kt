@@ -26,7 +26,9 @@ class ContractDocuments(private val resolver: ContentResolver, private val tree:
                 }
             }
         }
-        return rows ?: throw FileNotFoundException("the sync folder cannot be listed: $tree")
+        // A provider answers a directory deleted under it with no cursor as well (DocumentsProvider.query
+        // does on FileNotFoundException): gone like the one above, so SafSyncFolder walks again.
+        return rows ?: if (dir != null) emptyList() else throw FileNotFoundException("the sync folder cannot be listed: $tree")
     }
 
     /**
