@@ -629,12 +629,38 @@ class HabitIfTest {
         val evening = a.ifs().single { it.id != morning }.id
         val meds = a.habit("Take meds", times = daily(LocalTime(8, 0)))
         val later = a.rows().getValue(meds).newest.hlc + 1_000
+        val floss = a.habit("Floss")
         val step = RecordCodec.encode(RowRecord(stepRow(evening, meds, 5.0, Stamp(later - 500, "X")))) + "\n"
-        val r = a.rows().getValue(meds)
-        val line = RecordCodec.encode(RowRecord(r.copy(groups = r.groups + (IF to Group(Stamp(later, "X"), mapOf("if_id" to morning)))))) + "\n"
-        w.syncthing.folder("A").replace(FolderLayout.segment("X", 0), (step + line).encodeToByteArray())
+        val left = Stamp(later + 500, "X")
+        val leftStep = RecordCodec.encode(RowRecord(stepRow(morning, floss, 3.0, left).set(MEMBER, left, mapOf("member" to 0L)))) + "\n"
+        fun line(id: String) = a.rows().getValue(id).let { r ->
+            RecordCodec.encode(RowRecord(r.copy(groups = r.groups + (IF to Group(Stamp(later, "X"), mapOf("if_id" to morning)))))) + "\n"
+        }
+        w.syncthing.folder("A").replace(FolderLayout.segment("X", 0), (step + line(meds) + leftStep + line(floss)).encodeToByteArray())
         a.import()
         assertEquals(listOf(morning), a.routinesOf(meds), "the later line leaves the step that came with it")
+        assertEquals(emptyList(), a.routinesOf(floss), "a leave written after the line, arriving with it, stands")
+    }
+
+    /** SPEC:R221: a step row older than an older version's line, read after it in a later read, ends as it would read first. */
+    @Test
+    fun anOlderVersionsIfMovesAStepReadAfterIt() {
+        val w = world()
+        val a = w.Device("A")
+        a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", "Morning"))
+        val morning = a.ifs().single().id
+        a.habit("Read", IfChoice.New(Connective.AFTER, "dinner", "Evening"))
+        val evening = a.ifs().single { it.id != morning }.id
+        val meds = a.habit("Take meds", times = daily(LocalTime(8, 0)))
+        val later = a.rows().getValue(meds).newest.hlc + 1_000
+        val r = a.rows().getValue(meds)
+        val line = RecordCodec.encode(RowRecord(r.copy(groups = r.groups + (IF to Group(Stamp(later, "Y"), mapOf("if_id" to morning)))))) + "\n"
+        w.syncthing.folder("A").replace(FolderLayout.segment("Y", 0), line.encodeToByteArray())
+        a.import()
+        val step = RecordCodec.encode(RowRecord(stepRow(evening, meds, 5.0, Stamp(later - 500, "Z")))) + "\n"
+        w.syncthing.folder("A").replace(FolderLayout.segment("Z", 0), step.encodeToByteArray())
+        a.import()
+        assertEquals(listOf(morning), a.routinesOf(meds), "read in either order, the later line wins")
     }
 
     /** SPEC:R221, R27: an older version's line naming a routine whose step was purged after it leaves the step purged. */

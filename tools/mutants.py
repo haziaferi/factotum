@@ -1634,9 +1634,12 @@ SLICES = {
         ("a move between tied steps ties with them", HABITS,
          "if (prev == null || next == null || order > prev && order < next) {", "if (true) {",
          ":data:desktopTest", {"aStepMovedBetweenTwoJoinedAtOnceLandsBetweenThem"}),
-        ("a legacy if misses steps arriving beside it", HABITIF,
-         "(steps + arriving).distinct().mapNotNull", "steps.mapNotNull",
-         ":data:desktopTest", {"anOlderVersionsIfMovesAStepArrivingBesideIt"}),
+        ("a step arriving with or after a legacy if stands", HABITIF,
+         "if (Stamp(step.memberHlc, step.memberDevice) < held.stamp) {", "if (false) {",
+         ":data:desktopTest", {"anOlderVersionsIfMovesAStepArrivingBesideIt", "anOlderVersionsIfMovesAStepReadAfterIt"}),
+        ("an arriving step's habit is not loaded", FOLDER,
+         "(ITEM to (m[ITEM].orEmpty() + habits).distinct())", "(ITEM to m[ITEM].orEmpty())",
+         ":data:desktopTest", {"anOlderVersionsIfMovesAStepReadAfterIt"}),
     ],
     # R221, R223, R232, R242, R243, R244, R246 (owner, 2026-12-06): routines are windows a habit can be a step of several of; a step they would lose asks.
     "window": [
