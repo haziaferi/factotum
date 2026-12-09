@@ -66,6 +66,7 @@ JOURNAL = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/JournalReposi
 RELS = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/RelationRepository.kt"
 TEMPL = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/TemplateRepository.kt"
 FORMULA = "core/src/commonMain/kotlin/com/hazia/factotum/core/formula/Formula.kt"
+FORMULACHECK = "core/src/commonMain/kotlin/com/hazia/factotum/core/formula/FormulaCheck.kt"
 CHK = "data/src/commonMain/kotlin/com/hazia/factotum/data/checklist/ChecklistRepository.kt"
 PAGE_KT = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/Page.kt"
 MERGE = "core/src/commonMain/kotlin/com/hazia/factotum/core/sync/Merge.kt"
@@ -978,7 +979,7 @@ SLICES = {
          ":data:desktopTest", {'aFormulaReadsARollupAndAnErrorPointsAtWhatThePersonTyped'}),
         ('a position is not mapped back', FORMULA, 'return out.toString() to { at -> at - (shifts.lastOrNull { it.first <= at }?.second ?: 0) }', 'return out.toString() to { at -> at }',
          ":data:desktopTest", {'aFormulaReadsARollupAndAnErrorPointsAtWhatThePersonTyped'}),
-        ('a formula reads no rollup', DBS, 'if (q.formula != null) formulaValue(q, cells, byId, parsed, memo, evaluating) else cell?.asValue()', 'if (q.formula != null) formulaValue(q, cells, byId, parsed, memo, evaluating) else null',
+        ('a formula reads no rollup', DBS, 'if (q.formula != null) formulaValue(q, cells, byId, parsed, memo) else cell?.asValue()', 'if (q.formula != null) formulaValue(q, cells, byId, parsed, memo) else null',
          ":data:desktopTest", {'aFormulaReadsARollupAndAnErrorPointsAtWhatThePersonTyped'}),
         ("a template copy keeps the source's keys", TEMPL, 'formula = p.formula?.let { f -> runCatching { rewriteKeys(f) { ids[it] } }.getOrDefault(f) },', 'formula = p.formula,',
          ":data:desktopTest", {'aComputedColumnNeverChangesTypeAndATemplateCopyKeepsItsFormulaWorking'}),
@@ -1600,6 +1601,24 @@ SLICES = {
         ("a remembered directory gone with no cursor stops the pass", CONTRACTDOCS,
          "return rows ?: if (dir != null) emptyList() else throw", "return rows ?: throw",
          ":data:testAndroidHostTest", {"aDirectoryDeletedUnderItListsAsEmptyAndOnlyTheRootGoneIsUnreachable"}),
+    ],
+    # P6, P8: a sync-made formula cycle reads blank on every member; a row task waits for a page not here yet.
+    "pages": [
+        ("a cycle is only its re-entered member", DBS,
+         "val memo = cyclic.associateWithTo(HashMap<String, FormulaValue>()) { FormulaValue.Empty }", "val memo = HashMap<String, FormulaValue>()",
+         ":data:desktopTest", {"everyFormulaOnACycleASyncMadeReadsBlankWhicheverIsReadFirst"}),
+        ("a formula naming another counts as on a cycle", FORMULACHECK,
+         "return names.keys.filter { reaches(it, it) }.toSet()", "return names.keys.filter { k -> names.getValue(k).any { it in names } }.toSet()",
+         ":core:desktopTest", {"every formula on a cycle is found, two cycles and a self-cycle alike, and none that only names one"}),
+        ("a task whose page has not arrived is trashed", ROWT,
+         "states[page] in setOf(PageState.LIVE, PageState.TRASHED)", "states[page] != PageState.DELETED",
+         ":data:desktopTest", {"aTaskThatArrivesBeforeItsPageWaitsForIt"}),
+        ("a row task is renamed before its page is here", REPO,
+         "requireRowHere(id)\n        pageOfRowTask(id)?.let { changePageTitle", "pageOfRowTask(id)?.let { changePageTitle",
+         ":data:desktopTest", {"aTaskThatArrivesBeforeItsPageWaitsForIt"}),
+        ("a row task is deleted before its page is here", REPO,
+         "requireRowHere(id)\n        pageOfRowTask(id)?.takeIf", "pageOfRowTask(id)?.takeIf",
+         ":data:desktopTest", {"aTaskThatArrivesBeforeItsPageWaitsForIt"}),
     ],
     # R221, R223, R232, R242, R243, R244, R246 (owner, 2026-12-06): routines are windows a habit can be a step of several of; a step they would lose asks.
     "window": [

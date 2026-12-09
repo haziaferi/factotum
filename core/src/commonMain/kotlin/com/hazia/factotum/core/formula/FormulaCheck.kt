@@ -32,6 +32,22 @@ fun topologicallySortFormulas(nodes: List<FormulaNode>): List<FormulaNode> {
     return result
 }
 
+/** The keys of every formula among [nodes] on a cycle, each formula it names leading back to it; a formula only naming one is not. */
+fun formulasOnCycles(nodes: List<FormulaNode>): Set<String> {
+    val names = nodes.associate { n -> n.key to n.ast.propertyReferences().map { it.key }.toSet() }
+    fun reaches(from: String, to: String): Boolean {
+        val seen = mutableSetOf<String>()
+        val next = ArrayDeque(names[from].orEmpty())
+        while (next.isNotEmpty()) {
+            val key = next.removeFirst()
+            if (key == to) return true
+            if (seen.add(key)) next += names[key].orEmpty()
+        }
+        return false
+    }
+    return names.keys.filter { reaches(it, it) }.toSet()
+}
+
 data class FormulaError(val message: String, val position: Int)
 
 /** What a key names outside the formulas checked together: a plain property of a type, or a relation, which no formula reads yet. */

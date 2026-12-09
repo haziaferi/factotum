@@ -27,10 +27,11 @@ class SyncthingDouble(private val random: Random) {
 
     fun paths(device: String): Set<String> = folders.getValue(device).live()
 
-    fun session(a: String, b: String, cut: Boolean = false) {
+    /** [only] narrows it to some paths, for a test that needs one file to arrive before another. */
+    fun session(a: String, b: String, cut: Boolean = false, only: (String) -> Boolean = { true }) {
         val x = folders.getValue(a)
         val y = folders.getValue(b)
-        var paths = (x.files.keys + y.files.keys).shuffled(random)
+        var paths = (x.files.keys + y.files.keys).filter(only).shuffled(random)
         if (cut) paths = paths.take(random.nextInt(paths.size + 1))
         for (path in paths) exchange(path, x, y)
     }

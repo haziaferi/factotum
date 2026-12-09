@@ -91,4 +91,15 @@ class FormulaDependencyGraphTest {
         )
         assertThrows(FormulaCycleException::class.java) { topologicallySortFormulas(nodes) }
     }
+
+    @Test
+    fun `every formula on a cycle is found, two cycles and a self-cycle alike, and none that only names one`() {
+        val nodes = listOf(
+            node("A", "prop(\"B\")"), node("B", "prop(\"C\")"), node("C", "prop(\"A\")"),
+            node("D", "prop(\"E\") + prop(\"Points\")"), node("E", "prop(\"D\")"),
+            node("Self", "prop(\"Self\")"),
+            node("Reader", "prop(\"A\") + prop(\"D\")"), node("Base", "1"),
+        )
+        assertEquals(setOf("A", "B", "C", "D", "E", "Self"), formulasOnCycles(nodes))
+    }
 }
