@@ -19,6 +19,7 @@ DEVICEID = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/DeviceId.kt"
 ANDROIDDATA = "data/src/androidMain/kotlin/com/hazia/factotum/data/AndroidDataLayer.kt"
 KEYSTORE = "data/src/androidMain/kotlin/com/hazia/factotum/data/settings/KeystoreSecretStore.kt"
 SAF = "data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt"
+CONTRACTDOCS = "data/src/androidMain/kotlin/com/hazia/factotum/data/sync/ContractDocuments.kt"
 PASS = "data/src/commonMain/kotlin/com/hazia/factotum/data/DevicePass.kt"
 FACTOTUM = "data/src/commonMain/kotlin/com/hazia/factotum/data/Factotum.kt"
 FOLDER = "data/src/commonMain/kotlin/com/hazia/factotum/data/sync/FolderSync.kt"
@@ -1596,6 +1597,9 @@ SLICES = {
         ("an option waiting to come back is not looked at", DBS,
          "if (!dao.anyOptionDeleted()) return@write emptyMap()", "if (dao.anyOptionDeleted()) return@write emptyMap()",
          ":data:desktopTest", {"aDeletedOptionReadsAsEmptyKeepsThePickAndComesBackWhenPickedLaterElsewhere"}),
+        ("a remembered directory gone with no cursor stops the pass", CONTRACTDOCS,
+         "return rows ?: if (dir != null) emptyList() else throw", "return rows ?: throw",
+         ":data:testAndroidHostTest", {"aDirectoryDeletedUnderItListsAsEmptyAndOnlyTheRootGoneIsUnreachable"}),
     ],
     # R221, R223, R232, R242, R243, R244, R246 (owner, 2026-12-06): routines are windows a habit can be a step of several of; a step they would lose asks.
     "window": [
