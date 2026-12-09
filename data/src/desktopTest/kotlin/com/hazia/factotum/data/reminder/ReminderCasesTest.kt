@@ -110,6 +110,19 @@ class ReminderCasesTest {
         assertEquals(null, firesAt(reminder))
     }
 
+    /** SPEC:R208: a reminder counts as set while it and its item are live and the item is pending, as firings count it. */
+    @Test
+    fun aReminderIsSetWhileItsItemIsPendingAndNotWhenDone() {
+        assertEquals(false, runBlocking { reminders.anySet() })
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        runBlocking { reminders.add(task, -5) }
+        assertEquals(true, runBlocking { reminders.anySet() })
+
+        runBlocking { items.setStatus(task, TaskStatus.DONE) }
+
+        assertEquals(false, runBlocking { reminders.anySet() })
+    }
+
     @Test
     fun chronicleStandalone_aReminderWithNothingOnTheCalendarFiresWithItsText() {
         val pills = runBlocking { reminders.createStandalone("take pills", MONDAY, LocalTime(8, 0)) }

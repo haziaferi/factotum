@@ -141,6 +141,9 @@ class AndroidDataLayer internal constructor(
 
     private suspend fun backups() = Backups(app(), device, openFolder, newCipher, wallMillis)
 
+    /** Whether a reminder is set, for asking for notifications (SPEC:R208); quick, unlike [firings]. */
+    suspend fun hasReminders(): Boolean = lock.withLock { app().reminders.anySet() }
+
     /**
      * Each live reminder's next firing after [after] (all of them when null), with what the alarm
      * shows: the item's title and the reminder's kind (SPEC:R56, R60). Reading writes nothing (SPEC:R36).

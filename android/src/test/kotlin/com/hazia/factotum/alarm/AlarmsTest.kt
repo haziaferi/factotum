@@ -16,6 +16,10 @@ import com.hazia.factotum.data.Ring
 import com.hazia.factotum.data.reminder.AlertKind
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Duration.Companion.hours
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,7 +55,8 @@ class AlarmsTest {
         val plan = AlarmPlan.of(
             missed = listOf(ring("a", "2026-12-01T09:00"), ring("b", "2026-12-01T13:00")),
             next = listOf(ring("a", "2026-12-02T09:00"), ring("b", "2026-12-01T13:00")),
-            now = now,
+            now = now.toInstant(TimeZone.UTC),
+            zone = TimeZone.UTC,
         )
 
         assertEquals(listOf("a"), plan.late.map { it.reminderId })
@@ -66,9 +71,96 @@ class AlarmsTest {
     fun onlyTheFiringJustRungIsLeftOutOfTheMissedOnes() {
         val now = LocalDateTime.parse("2026-12-01T09:05")
         val a = ring("a", "2026-12-01T09:05", AlertKind.ALARM)
-        val plan = AlarmPlan.of(missed = listOf(ring("b", "2026-12-01T09:01"), a), next = emptyList(), now = now, handled = a)
+        val plan = AlarmPlan.of(missed = listOf(ring("b", "2026-12-01T09:01"), a), next = emptyList(), now = now.toInstant(TimeZone.UTC), zone = TimeZone.UTC, handled = a)
 
         assertEquals(listOf("b"), plan.late.map { it.reminderId })
+    }
+
+    /**
+     * SPEC:R60: in the hour a clock turned back repeats, a firing rings in the first pass and only
+     * then: in the second, it is neither set again for a moment gone (which rings at once) nor read as
+     * still to come, and the firings are read from that hour's end.
+     */
+    @Test
+    fun aFiringInTheHourAClockTurnedBackRepeatsRingsOnce() {
+        val rome = TimeZone.of("Europe/Rome")
+        val firstPass = LocalDateTime.parse("2026-10-25T02:20").toInstant(rome)
+        val secondPass = firstPass + 1.hours
+        assertEquals(LocalDateTime.parse("2026-10-25T02:20"), secondPass.toLocalDateTime(rome))
+        val rang = ring("a", "2026-10-25T02:30")
+
+        assertEquals(LocalDateTime.parse("2026-10-25T02:20"), AlarmPlan.readFrom(firstPass, rome))
+        assertEquals(listOf("a"), AlarmPlan.of(emptyList(), listOf(rang), firstPass, rome).upcoming.map { it.reminderId })
+
+        assertEquals(LocalDateTime.parse("2026-10-25T02:59:59.999999999"), AlarmPlan.readFrom(secondPass, rome))
+        assertEquals(emptyList(), AlarmPlan.of(emptyList(), listOf(rang), secondPass, rome).upcoming)
+        assertEquals(LocalDateTime.parse("2026-10-25T05:20"), AlarmPlan.readFrom(secondPass + 3.hours, rome))
+    }
+
+    /** SPEC:R60: one missed in the first pass of a repeated hour, the phone off, rings late in the second, as it is past. */
+    @Test
+    fun aFiringMissedInTheFirstPassOfARepeatedHourRingsLateInTheSecond() {
+        val rome = TimeZone.of("Europe/Rome")
+        val secondPass = LocalDateTime.parse("2026-10-25T02:10").toInstant(rome) + 1.hours
+
+        val plan = AlarmPlan.of(missed = listOf(ring("a", "2026-10-25T02:40")), next = emptyList(), now = secondPass, zone = rome)
+
+        assertEquals(listOf("a"), plan.late.map { it.reminderId })
+    }
+
+    /**
+     * SPEC:R60: a receiver lets its broadcast go after its budget, though the data layer is still held,
+     * and what it was doing goes on and ends once the layer is free; work that ends first lets it go at once.
+     */
+    @Test
+    fun aReceiverLetsItsBroadcastGoWithinItsBudgetAndItsWorkGoesOn() = runBlocking {
+        val scope = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
+        val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var finished = false
+        var worked = false
+        var late = 0
+        finishWithin(scope, budget = 50, finish = { finished = true }, late = { late++ }) { held.await(); worked = true }
+        kotlinx.coroutines.delay(200)
+        assertTrue(finished)
+        assertEquals(1, late)
+        assertFalse(worked)
+        held.complete(Unit)
+        kotlinx.coroutines.delay(50)
+        assertTrue(worked)
+
+        var quick = false
+        finishWithin(scope, budget = 60_000, finish = { quick = true }, late = { late++ }) {}
+        kotlinx.coroutines.delay(50)
+        assertTrue(quick)
+        assertEquals(1, late, "work that ended in time was taken as late")
+        scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+    }
+
+    /**
+     * SPEC:R57: a snooze not written within the budget stops here, without putting the alarm back up,
+     * and goes to a job carrying the same ring and the same moment, so it is written even if the app is
+     * killed meanwhile.
+     */
+    @Test
+    fun aSnoozeNotWrittenInTimeGoesToAJobWithTheSameMoment() = runBlocking {
+        Notifier.createChannels(context)
+        val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        val alarm = ring("a", "2026-12-01T09:15", AlertKind.ALARM).copy(of = LocalDateTime.parse("2026-12-01T09:05"))
+        val until = LocalDateTime.parse("2026-12-01T09:25:30")
+        Notifier.post(context, alarm)
+        val scope = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
+        var finished = false
+
+        finishWithin(scope, budget = 50, finish = { finished = true }, late = { AlarmReceiver.handOff(context, it, alarm, until) }) {
+            AlarmReceiver.snoozeShown(context, alarm) { kotlinx.coroutines.awaitCancellation() }
+        }
+        kotlinx.coroutines.delay(200)
+
+        assertTrue(finished)
+        assertEquals(0, notifications.allNotifications.size, "a snooze handed to the job put the alarm back up")
+        val job = assertNotNull(context.getSystemService(JobScheduler::class.java).getPendingJob(SnoozeJob.id("a")))
+        assertEquals(alarm to until, SnoozeJob.read(job.extras))
+        scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
     }
 
     /** SPEC:R57: a ring carries the firing it stands for through its intent, so a snooze of a snooze names it. */

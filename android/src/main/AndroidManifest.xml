@@ -79,5 +79,11 @@
             android:name=".alarm.SentinelJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- SPEC:R57: a snooze not written within its receiver's budget. -->
+        <service
+            android:name=".alarm.SnoozeJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

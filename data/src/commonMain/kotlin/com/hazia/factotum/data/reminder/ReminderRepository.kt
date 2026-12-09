@@ -110,6 +110,13 @@ internal class ReminderRepository(
     suspend fun remindersOf(itemId: String): List<String> = dao.remindersOf(itemId).map { it.id }
 
     /**
+     * Whether a live reminder is set on a live, pending item: what asking for notifications waits for
+     * (SPEC:R208). It reads the reminders' rows only, not when each fires, which [firings] works out
+     * over up to years of a recurrence per row.
+     */
+    suspend fun anySet(): Boolean = dao.firingSources().isNotEmpty()
+
+    /**
      * When each live reminder fires next, after [after] if given. A firing is an occurrence of the
      * item (its start, or each time its recurrence gives, ADR 04) at the occurrence's time (or the
      * start of its block that day for an "n a day" habit, owner 2026-10-02; else the reminder's

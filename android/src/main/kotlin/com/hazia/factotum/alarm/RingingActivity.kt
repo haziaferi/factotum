@@ -38,7 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.hazia.factotum.FactotumApplication
 import com.hazia.factotum.data.Ring
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 /**
  * The ringing screen an ALARM opens over the lock screen (SPEC:R60, R208): the reminder, its item's
@@ -62,11 +62,16 @@ class RingingActivity : ComponentActivity() {
                 Ringing(
                     ring,
                     onSnooze = {
-                        app.scope.launch {
+                        // As from the notification: not written within the budget, the snooze goes to SnoozeJob (SPEC:R57).
+                        val until = AlarmReceiver.snoozeUntil()
+                        Notifier.cancel(appContext, ring.reminderId)
+                        finishWithin(app.scope, RECEIVER_BUDGET_MS, finish = {}, late = { AlarmReceiver.handOff(appContext, it, ring, until) }) {
                             try {
                                 val data = app.data.await()
-                                AlarmReceiver.snoozeShown(appContext, ring) { AlarmReceiver.snooze(data, ring) }
+                                AlarmReceiver.snoozeShown(appContext, ring) { AlarmReceiver.snooze(data, ring, until) }
                                 Alarms.refresh(appContext, data, handled = ring)
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 Log.e("Factotum", "snooze failed", e)
                             }

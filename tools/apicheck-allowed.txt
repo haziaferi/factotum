@@ -3,3 +3,4 @@
 # any other class still fails), then where the check is.
 android/app/AlarmManager.canScheduleExactAlarms()Z  com.hazia.factotum.alarm.Alarms  canExact: SDK_INT < S ||
 android/app/NotificationManager.canUseFullScreenIntent()Z  com.hazia.factotum.alarm.Readiness  missing: SDK_INT >= UPSIDE_DOWN_CAKE &&
+android/app/job/JobInfo$Builder.setExpedited(Z)Landroid/app/job/JobInfo$Builder;  com.hazia.factotum.alarm.SnoozeJob$Companion  schedule: SDK_INT >= S

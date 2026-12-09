@@ -73,6 +73,7 @@ DESKSCALE = "data/src/desktopMain/kotlin/com/hazia/factotum/data/image/DesktopIm
 ROWT = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/RowTasks.kt"
 FOLDERSET = "android/src/main/kotlin/com/hazia/factotum/ui/FolderSettings.kt"
 ALARMRECV = "android/src/main/kotlin/com/hazia/factotum/alarm/AlarmReceiver.kt"
+ALARMPLAN = "android/src/main/kotlin/com/hazia/factotum/alarm/AlarmPlan.kt"
 PAGEREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/PageRepository.kt"
 ITEMREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/ItemRepository.kt"
 DBREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/DatabaseRepository.kt"
@@ -143,6 +144,32 @@ SLICES = {
          "            Notifier.cancel(context, ring.reminderId)\n            try {\n                write()\n",
          "            try {\n                write()\n                Notifier.cancel(context, ring.reminderId)\n",
          ":android:testDebugUnitTest", {"aSnoozeSilencesAtOnceAndOneThatFailsRingsAgain"}),
+        # SPEC:R60, R208: the clock turned back, a receiver's budget, and whether a reminder is set (review of main, A4, A6, A8).
+        ("a repeated hour read from its second pass", ALARMPLAN,
+         "if (local.toInstant(zone) == now) return local", "if (true) return local",
+         ":android:testDebugUnitTest", {"aFiringInTheHourAClockTurnedBackRepeatsRingsOnce"}),
+        ("a coming firing compared by its local time", ALARMPLAN,
+         "upcoming = next.filter { it.at.toInstant(zone) > now }", "upcoming = next.filter { it.at > now.toLocalDateTime(zone) }",
+         ":android:testDebugUnitTest", {"aFiringInTheHourAClockTurnedBackRepeatsRingsOnce"}),
+        ("a missed firing compared by its local time", ALARMPLAN,
+         "late = missed.filter { it.at.toInstant(zone) <= now &&", "late = missed.filter { it.at <= now.toLocalDateTime(zone) &&",
+         ":android:testDebugUnitTest", {"aFiringMissedInTheFirstPassOfARepeatedHourRingsLateInTheSecond"}),
+        ("a receiver held until its work ends", ALARMRECV,
+         "withTimeoutOrNull(budget) { job.join() }", "job.join()",
+         ":android:testDebugUnitTest", {"aReceiverLetsItsBroadcastGoWithinItsBudgetAndItsWorkGoesOn"}),
+        ("a late snooze not handed to the job", ALARMRECV,
+         "            work.cancel()\n            SnoozeJob.schedule(context, ring, until)\n", "            work.cancel()\n",
+         ":android:testDebugUnitTest", {"aSnoozeNotWrittenInTimeGoesToAJobWithTheSameMoment"}),
+        ("a snooze handed to the job puts the alarm back up", ALARMRECV,
+         "            } catch (e: CancellationException) {\n                throw e\n            } catch (e: Throwable) {\n                Notifier.post(context, ring)",
+         "            } catch (e: Throwable) {\n                Notifier.post(context, ring)",
+         ":android:testDebugUnitTest", {"aSnoozeNotWrittenInTimeGoesToAJobWithTheSameMoment"}),
+        ("work past the budget not given to late", ALARMRECV,
+         "if (withTimeoutOrNull(budget) { job.join() } == null) late(job)", "withTimeoutOrNull(budget) { job.join() }",
+         ":android:testDebugUnitTest", {"aReceiverLetsItsBroadcastGoWithinItsBudgetAndItsWorkGoesOn", "aSnoozeNotWrittenInTimeGoesToAJobWithTheSameMoment"}),
+        ("a reminder read as set with none", REMREPO,
+         "suspend fun anySet(): Boolean = dao.firingSources().isNotEmpty()", "suspend fun anySet(): Boolean = true",
+         ":data:desktopTest", {"aReminderIsSetWhileItsItemIsPendingAndNotWhenDone"}),
     ],
     # SPEC:R45, R37, R216: the SAF sync folder over a model of Android's documents, and the phone's sync pass.
     "r45": [
@@ -1487,7 +1514,7 @@ SLICES = {
          "return occurrences.occurrences(item.id, from, to).any { it.original in earlier && dayOf(it.at, dayStart) >= day }", "return false",
          ":data:desktopTest", {"aDoneOccurrenceMovedFromAnEarlierDayCountsWhereItWasMovedTo_SPEC_R220"}),
         ("a firing waits for the data layer before posting", "android/src/main/kotlin/com/hazia/factotum/alarm/AlarmReceiver.kt",
-         "if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))\n            val layer = data.await()", "val layer = data.await()\n            if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(layer, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))",
+         "if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))\n            if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)\n            val layer = data.await()", "if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)\n            val layer = data.await()\n            if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(layer, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))",
          ":android:testDebugUnitTest", {"aFiringIsPostedWhenTheDataLayerNeverOpensOrFails_SPEC_R220"}),
         ("pictures forgotten in one statement", "data/src/commonMain/kotlin/com/hazia/factotum/data/image/Images.kt",
          "(cleared + (seen.keys - inFolder - held)).chunked(StagedStore.CHUNK).forEach { dao.clearSeen(it) }", "dao.clearSeen(cleared + (seen.keys - inFolder - held))",

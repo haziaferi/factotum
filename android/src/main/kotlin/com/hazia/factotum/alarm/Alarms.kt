@@ -11,6 +11,7 @@ import com.hazia.factotum.data.reminder.AlertKind
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -35,16 +36,23 @@ object Alarms {
      * Reads the firings and sets them. [handled] is a firing the caller has just rung itself, so it,
      * and only it, is not rung again as missed.
      */
-    suspend fun refresh(context: Context, data: AndroidDataLayer, handled: Ring? = null, now: LocalDateTime = localNow()) = lock.withLock {
+    suspend fun refresh(
+        context: Context,
+        data: AndroidDataLayer,
+        handled: Ring? = null,
+        now: Instant = Clock.System.now(),
+        zone: TimeZone = TimeZone.currentSystemDefault(),
+    ) = lock.withLock {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val checked = prefs.getString(CHECKED, null)?.let(LocalDateTime::parse)
         // The first refresh on a device rings nothing late: a fresh install would ring history.
         val missed = if (checked == null) emptyList() else data.firings(after = checked)
-        val plan = AlarmPlan.of(missed, data.firings(after = now), now, handled)
+        val from = AlarmPlan.readFrom(now, zone)
+        val plan = AlarmPlan.of(missed, data.firings(after = from), now, zone, handled)
         val pictures = ReminderPictures.ofAll(data, plan.late)
         plan.late.forEach { Notifier.post(context, it, pictures[it]) }
         apply(context, plan.upcoming)
-        prefs.edit().putString(CHECKED, now.toString()).apply()
+        prefs.edit().putString(CHECKED, from.toString()).apply()
         plan
     }
 
