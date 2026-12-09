@@ -48,7 +48,7 @@ jobs:
 
       # Saves its own Gradle home on main, under this job's key, and a pull request restores it. Read-only,
       # it restored the Tests job's desktop cache, which holds none of the Android libraries, so each run
-      # fetched them from Maven Central and failed when Maven Central answered 429 (PRs #34 and #35).
+      # fetched them from Maven Central and failed whenever Maven Central answered 429.
       - if: matrix.language == 'java-kotlin'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
