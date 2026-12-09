@@ -85,6 +85,21 @@ class FactotumApplication : Application() {
         notices.value = Readiness.missing(this, hasReminders) + if (forceStopped.value) setOf(Notice.FORCE_STOPPED) else emptySet()
     }
 
+    /** Reads the alarm notices again, as after the person answers a permission, without a sync pass. */
+    fun refreshNotices() {
+        scope.launch {
+            val layer = try {
+                data.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "the data layer did not open", e)
+                null
+            }
+            readNotices(layer)
+        }
+    }
+
     /** Runs a sync pass now, as at a start, then sets the alarms again; a running pass finishes first. */
     fun syncNow() {
         scope.launch {

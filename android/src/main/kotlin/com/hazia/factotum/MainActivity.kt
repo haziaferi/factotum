@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 // SPEC:R208: notifications are asked for once there is a reminder to notify, read after each pass.
                 // A data layer that did not open is logged where it is awaited, and the screens stay up (no crash loop).
                 val hasReminders by produceState(false, last) { value = app.readOrNull { it.hasReminders() } ?: false }
-                AskForNotificationsWhenNeeded(hasReminders, onAnswer = app::syncNow)
+                AskForNotificationsWhenNeeded(hasReminders, onAnswer = app::refreshNotices)
                 // The header's Settings glyph and the Hub sheet's Settings both open the folder settings until the Settings screen.
                 Shell(
                     actions = ShellActions(settings = { settings = true }, open = { if (it == HubScreen.SETTINGS) settings = true }),

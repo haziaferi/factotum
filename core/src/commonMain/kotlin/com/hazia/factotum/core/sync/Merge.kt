@@ -6,7 +6,10 @@ interface SyncStore {
     fun put(row: Row)
     fun remove(id: String)
 
-    /** The permanent purge registry (ADR 01): the stamp of [id]'s purge, if it was purged. Never expires. */
+    /**
+     * The purge registry (ADR 01): the stamp of [id]'s purge, if it was purged. It does not expire;
+     * only an edit later than the purge, bringing the row back, removes it (SPEC:R28).
+     */
     fun purge(id: String): Stamp?
     fun putPurge(id: String, stamp: Stamp)
     fun removePurge(id: String)

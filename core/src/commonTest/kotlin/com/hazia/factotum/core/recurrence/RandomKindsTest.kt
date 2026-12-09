@@ -105,10 +105,13 @@ class RandomKindsTest {
         val got = rule.occurrences(id, start, start, LocalDateTime(2026, 10, 12, 0, 0))
         for ((day, times) in got.groupBy { it.date }) {
             assertEquals(LocalTime(9, 0), times.first().time, "$day starts at the window's start")
-            assertTrue(times.all { it.time <= LocalTime(17, 0) }, "$day")
+            assertTrue(times.all { it.time < LocalTime(17, 0) }, "$day")
             for ((a, b) in times.zipWithNext()) assertTrue((b.hour * 60 + b.minute) - (a.hour * 60 + a.minute) in 20..40, "$a -> $b")
         }
         assertEquals(7, got.groupBy { it.date }.size)
+        val fourHourly = Recurrence.RandomDays(4, 4, GapUnit.HOUR, TimeWindow(LocalTime(9, 0), LocalTime(17, 0)))
+        val day = fourHourly.occurrences(id, start, start, LocalDateTime(start.date.plus(1, DateTimeUnit.DAY), LocalTime(0, 0)))
+        assertEquals(listOf(LocalTime(9, 0), LocalTime(13, 0)), day.map { it.time }, "the window ends before 17:00, as every window does")
     }
 
     @Test

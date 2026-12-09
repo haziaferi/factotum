@@ -539,6 +539,10 @@ class HabitIfTest {
         assertEquals(listOf(face to StepTiming.IN_ORDER, meds to StepTiming.AT_TIME, teeth to StepTiming.IN_ORDER), steps())
         runBlocking { a.habits.moveStep(routine, teeth, meds) }
         assertEquals(listOf(face, teeth, meds), a.ifs().single().steps.map { it.habitId }, "between two steps")
+        runBlocking { a.habits.leave(teeth, routine) }
+        assertFailsWith<IllegalArgumentException>("a step that left takes no timing, as it takes no place") {
+            runBlocking { a.habits.setTiming(routine, teeth, StepTiming.AT_TIME) }
+        }
 
         val step = "INSERT INTO routine_step (id, if_id, habit_id, hlc, device, member, member_hlc, member_device, sort_order, order_hlc, order_device, timing)"
         refused(a, "$step VALUES ('x:y', 'x', 'y', 1, 'A', 2, 1, 'A', 0, 1, 'A', NULL)")

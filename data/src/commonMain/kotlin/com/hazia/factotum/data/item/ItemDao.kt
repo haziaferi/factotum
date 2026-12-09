@@ -12,11 +12,13 @@ import androidx.room.Upsert
 import com.hazia.factotum.data.tracker.TrackerEntity
 
 /**
- * ADR 02's one `item` table, in ADR 01's three groups, each with its own stamp:
+ * ADR 02's one `item` table, in groups each with its own stamp ([toRow]):
  * - details: `kind`, `title`, `parent_id`, and a habit's `tracker_id` and `block_id`;
  * - schedule (asks a person on a clash): dates, times, `due_date`, `deleted_at`, and ADR 04's
  *   recurrence columns ([recurrenceValues]), and a habit's pause and `duration_min`;
- * - status: `status`, `importance`, `capacity_rank`.
+ * - status: `status`, `importance`, `capacity_rank`;
+ * - labelled: `label_id`;
+ * - picture, a habit's `if` (from versions before 32) and its energy, each once first set.
  *
  * Room cannot declare CHECK constraints, so the kind rules are triggers ([SchemaTriggers]).
  * The parent key is deferred: a sync import may bring a subtask before its parent.
@@ -88,9 +90,9 @@ internal data class ItemEntity(
     @ColumnInfo(name = "picture_hlc") val pictureHlc: Long? = null,
     @ColumnInfo(name = "picture_device") val pictureDevice: String? = null,
     /**
-     * A habit's if (SPEC:R221), in a group of its own that exists once one was first set
-     * ([ifHlc] not null): the `habit_if` row it names, without a foreign key, as [blockId]. Naming a
-     * routine's if makes the habit a step; its days and times stay its own, in the window or beside it.
+     * A habit's one if as a version before 32 named it (SPEC:R221), in a group of its own ([ifHlc]
+     * not null once set): the `habit_if` row, without a foreign key. Since 32 a habit's routines are
+     * its `routine_step` rows; this group is read only by the upgrade and by [bridgeLegacyIfs].
      */
     @ColumnInfo(name = "if_id") val ifId: String? = null,
     @ColumnInfo(name = "if_hlc") val ifHlc: Long? = null,

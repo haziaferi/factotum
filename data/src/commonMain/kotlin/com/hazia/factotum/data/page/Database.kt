@@ -324,8 +324,10 @@ internal fun PageDatabaseEntity.toRow() = Row(PAGE_DATABASE, id, mapOf(
     MADE to stamped(madeHlc, madeDevice, mapOf("page_id" to pageId)),
     DOORWAY to stamped(doorwayHlc, doorwayDevice, mapOf("label_id" to labelId)),
     LOOK to stamped(lookHlc, lookDevice, mapOf("hue" to hue)),
-    BLOCKED to stamped(blockedHlc ?: 0, blockedDevice ?: "seed", mapOf("blocked_by" to blockedBy)),
-) + listOfNotNull(tasksHlc?.let { TASKS to stamped(it, requireNotNull(tasksDevice), mapOf("tasks_on" to tasksOn)) }))
+) + listOfNotNull(
+    blockedHlc?.let { BLOCKED to stamped(it, requireNotNull(blockedDevice), mapOf("blocked_by" to blockedBy)) },
+    tasksHlc?.let { TASKS to stamped(it, requireNotNull(tasksDevice), mapOf("tasks_on" to tasksOn)) },
+))
 
 internal fun Row.toDatabaseEntity(): PageDatabaseEntity {
     val made = groups.getValue(MADE)

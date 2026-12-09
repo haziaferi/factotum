@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import com.hazia.factotum.data.AndroidDataLayer
+import com.hazia.factotum.data.Ring
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -85,8 +86,8 @@ object ReminderPictures {
      * all: those not read by then ring without theirs, so many missed firings never hold the refresh
      * past a receiver's time.
      */
-    suspend fun ofAll(data: AndroidDataLayer, rings: List<com.hazia.factotum.data.Ring>, edge: Int = NOTIFICATION_EDGE, wait: Long = WAIT_MS): Map<com.hazia.factotum.data.Ring, Bitmap?> {
-        val read = mutableMapOf<com.hazia.factotum.data.Ring, Bitmap?>()
+    suspend fun ofAll(data: AndroidDataLayer, rings: List<Ring>, edge: Int = NOTIFICATION_EDGE, wait: Long = WAIT_MS): Map<Ring, Bitmap?> {
+        val read = mutableMapOf<Ring, Bitmap?>()
         withTimeoutOrNull(wait) { for (ring in rings) read[ring] = of(data, ring.itemId, edge) }
         return read
     }

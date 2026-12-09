@@ -83,7 +83,8 @@ internal class ItemPictureRepository(
         val after = items.completionsOf(item.id).filter { Stamp(it.hlc, it.device) > written }.map { LocalDateTime.parse(it.occurrence) }
         if (after.any { dayOf(it, dayStart) >= day }) return true
         val earlier = after.toSet().ifEmpty { return false }
-        // Moves into the picture's day or up to a week after today: one done that far ahead is rare, and is read where the series put it.
+        // Moves into the picture's day or up to a week after today, so until the eighth day begins: one done
+        // that far ahead is rare, and is read where the series put it.
         val from = LocalDateTime(day, dayStart)
         val to = LocalDateTime(dayOf(now(), dayStart).plus(MOVED_AHEAD_DAYS, DateTimeUnit.DAY), dayStart)
         return occurrences.occurrences(item.id, from, to).any { it.original in earlier && dayOf(it.at, dayStart) >= day }

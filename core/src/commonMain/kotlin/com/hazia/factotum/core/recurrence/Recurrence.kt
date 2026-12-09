@@ -192,7 +192,7 @@ fun Recurrence.occurrences(
                 walk@ while (LocalDateTime(day, MIDNIGHT) < to) {
                     var minute = 0
                     var i = 0
-                    while (minute <= w.minutes) {
+                    while (minute < w.minutes) {
                         val at = w.at(day, minute)
                         if (at >= dtstart) {
                             if (!ends.allow(at) || at >= to) break@walk

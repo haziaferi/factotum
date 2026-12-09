@@ -102,6 +102,8 @@ internal class TimeRepository(
      * Changes a span's times and comment; [end] null keeps it running. Only what differs is written,
      * each part on its own stamp, so an edit here never undoes a stop, a deletion or a comment made
      * on another device. A deleted span, or one whose owner is deleted, is not changed (Chronicle).
+     * Unlike [logManual], [end] may equal [start]: a timer stopped as it started is such a span, and
+     * its comment can still be edited.
      */
     suspend fun edit(spanId: String, start: LocalDateTime, end: LocalDateTime?, comment: String?) {
         require(end == null || end >= start) { "a span ends no earlier than it starts: $start..$end" }

@@ -6,10 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.hazia.factotum.FactotumApplication
+import com.hazia.factotum.data.AndroidDataLayer
 import com.hazia.factotum.data.Ring
 import com.hazia.factotum.data.reminder.AlertKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,7 +52,7 @@ class AlarmReceiver : BroadcastReceiver() {
          * picture (SPEC:R220), waiting [ReminderPictures.WAIT_MS] at most for the data layer, so it rings
          * without the picture rather than late or not at all; then the next firings are set.
          */
-        suspend fun handle(context: Context, action: String?, ring: Ring, data: kotlinx.coroutines.Deferred<com.hazia.factotum.data.AndroidDataLayer>, until: LocalDateTime? = null) {
+        suspend fun handle(context: Context, action: String?, ring: Ring, data: Deferred<AndroidDataLayer>, until: LocalDateTime? = null) {
             if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
             if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)
             val layer = data.await()
@@ -113,7 +115,7 @@ class AlarmReceiver : BroadcastReceiver() {
          * Snoozes [ring] for [SNOOZE_MINUTES] from now; the snooze syncs and holds for this firing only
          * (SPEC:R57). It names the firing the ring stands for, so snoozing a snoozed alarm snoozes it again.
          */
-        suspend fun snooze(data: com.hazia.factotum.data.AndroidDataLayer, ring: Ring, until: LocalDateTime = snoozeUntil()) {
+        suspend fun snooze(data: AndroidDataLayer, ring: Ring, until: LocalDateTime = snoozeUntil()) {
             data.snooze(ring.reminderId, ring.of, until)
         }
 

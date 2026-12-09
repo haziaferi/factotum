@@ -105,11 +105,11 @@ internal class FolderSync(
     suspend fun newIdOwed(): Boolean = lock.withLock { dao.idOwedBy() == device }
 
     private suspend fun readFiles(): ImportReport {
-        val names = tables.keys.sorted().joinToString(",") + ";schema $schemaVersion"
+        val tableKey = tables.keys.sorted().joinToString(",") + ";schema $schemaVersion"
         val known = dao.knownTables()
         // A table added or removed, or a new schema, since the last import: every file is read again
         // from its start, so a group an older version read past (an item's picture) is applied now.
-        if (known != names) dao.clearReads()
+        if (known != tableKey) dao.clearReads()
         // A database's first import reads this device's own files too (SPEC:R34), so one made anew
         // under an id that already wrote, after a recovery or a lost file, gets back what it wrote,
         // settings included, even with no peer. The tables are marked known only once the read is
@@ -148,7 +148,7 @@ internal class FolderSync(
         // Positions in files no longer in the folder are forgotten, a chunk at a time: one list of
         // every file read would pass the 999 variables SQLite allows on Android 11.
         (dao.reads().map { it.path } - present.toSet()).chunked(StagedStore.CHUNK).forEach { dao.forgetReads(it) }
-        if (known != names) dao.saveKnownTables(KnownTablesEntity(names = names))
+        if (known != tableKey) dao.saveKnownTables(KnownTablesEntity(names = tableKey))
         readOwn = false
         return report
     }

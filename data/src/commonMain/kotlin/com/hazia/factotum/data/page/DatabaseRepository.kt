@@ -254,7 +254,7 @@ internal class DatabaseRepository(
             require(prop.type == PropertyType.RELATION.name && prop.databaseId == databaseId && prop.targetDatabaseId == databaseId) { "only a relation within the database says what blocks" }
         }
         mapOf(PAGE_DATABASE to listOf(shellId(databaseId)))
-    }) { store, _ -> store.put(requireNotNull(store.row(shellId(databaseId))).edit(BLOCKED, clock.tick(), mapOf("blocked_by" to propertyId))) }
+    }) { store, _ -> store.put(requireNotNull(store.row(shellId(databaseId))).set(BLOCKED, clock.tick(), mapOf("blocked_by" to propertyId))) }
 
     /** The rows something live blocks: a blocker in the Trash, or deleted for good, does not block (owner, 2026-10-03). */
     suspend fun blocked(databaseId: String): Set<String> {
@@ -446,23 +446,26 @@ internal class DatabaseRepository(
     }
 
     /** Picks an option in a Multi-select cell; picks made on two devices both stay (owner, 2026-10-03). */
-    suspend fun pick(pageId: String, propertyId: String, optionId: String) = pages.snapshotIfDue(pageId).let { writes.write({
-        member(pageId, property(propertyId), setOf(PropertyType.MULTI_SELECT))
-        require(liveOption(optionId).propertyId == propertyId) { "option $optionId is not $propertyId's" }
-        mapOf(VALUE_PICK to listOf(pickId(pageId, propertyId, optionId)))
-    }) { store, targets ->
-        val id = targets.getValue(VALUE_PICK).single()
-        val s = clock.tick()
-        val row = store.row(id)
-        if (row == null) {
-            writes.merger.created(store, Row(VALUE_PICK, id, mapOf(
-                MADE to Group(s, mapOf("page_id" to pageId, "property_id" to propertyId, "option_id" to optionId)),
-                GONE to Group(s, mapOf("deleted_at" to null)),
-            )))
-        } else if (row.groups.getValue(GONE).values["deleted_at"] != null) {
-            store.put(row.edit(GONE, s, mapOf("deleted_at" to null)))
+    suspend fun pick(pageId: String, propertyId: String, optionId: String) {
+        pages.snapshotIfDue(pageId)
+        writes.write({
+            member(pageId, property(propertyId), setOf(PropertyType.MULTI_SELECT))
+            require(liveOption(optionId).propertyId == propertyId) { "option $optionId is not $propertyId's" }
+            mapOf(VALUE_PICK to listOf(pickId(pageId, propertyId, optionId)))
+        }) { store, targets ->
+            val id = targets.getValue(VALUE_PICK).single()
+            val s = clock.tick()
+            val row = store.row(id)
+            if (row == null) {
+                writes.merger.created(store, Row(VALUE_PICK, id, mapOf(
+                    MADE to Group(s, mapOf("page_id" to pageId, "property_id" to propertyId, "option_id" to optionId)),
+                    GONE to Group(s, mapOf("deleted_at" to null)),
+                )))
+            } else if (row.groups.getValue(GONE).values["deleted_at"] != null) {
+                store.put(row.edit(GONE, s, mapOf("deleted_at" to null)))
+            }
         }
-    } }
+    }
 
     /**
      * Takes an option out of a Multi-select cell, with any option merged into it, as the cell shows

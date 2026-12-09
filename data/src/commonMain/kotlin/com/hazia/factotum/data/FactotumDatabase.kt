@@ -236,7 +236,8 @@ internal fun FactotumDatabase.syncedTables(): Map<String, RowTable> {
 /**
  * Version 32 (owner, 2026-12-06): a habit can be a step of several routines (SPEC:R221), so each
  * habit's if becomes its step row, in its order, under the stamp its if was set with; every device
- * makes the same rows from the same synced items. The item's `if` group stays, read by nothing else.
+ * makes the same rows from the same synced items. The item's `if` group stays, read only by
+ * `bridgeLegacyIfs` when a line from a version before 32 arrives.
  */
 internal class RoutineSteps : AutoMigrationSpec {
     override fun onPostMigrate(connection: SQLiteConnection) = connection.execSQL(
