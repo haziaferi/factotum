@@ -229,6 +229,27 @@ class BackupTest {
         assertEquals(1, names.count { it.device == b.id }, "another device's backup was deleted")
     }
 
+    /**
+     * SPEC:R216: once a due backup finds nothing changed, it reads the database again only an hour
+     * later, so a change made in that hour waits for it and is backed up then; another folder looks at once.
+     */
+    @Test
+    fun aDueBackupThatFoundNothingChangedLooksAgainAnHourLater() = world(13) {
+        val a = Device("a")
+        go { a.create() }
+        made(go { backups(a, folder = "bak-other").backupIfDue() })
+        val ab = backups(a, folder = "bak-a")
+        made(go { ab.backupIfDue() })
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+        go { a.create() }
+        syncthing.now += Backups.RECHECK_MILLIS - 1
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() }, "looked again within the hour")
+        made(go { backups(a, folder = "bak-other").backupIfDue() })
+        syncthing.now += 1
+        made(go { backups(a, folder = "bak-a").backupIfDue() })
+    }
+
     /** SPEC:R216: with no folder or no passphrase there is nothing to back up to. */
     @Test
     fun noFolderOrNoPassphraseMakesNoBackup() = world(7) {

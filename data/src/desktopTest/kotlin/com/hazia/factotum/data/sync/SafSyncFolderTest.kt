@@ -32,7 +32,23 @@ internal class SafDocuments(var stopAt: Int? = null) : Documents {
     var writes = 0
         private set
 
-    override fun children(dir: String?) = nodes.filter { it.value.parent == dir }.map { (id, n) -> Documents.Doc(n.name, id, n.directory) }
+    /** How many times a directory was listed: one provider query each. */
+    var listings = 0
+
+    override fun children(dir: String?): List<Documents.Doc> {
+        listings++
+        return nodes.filter { it.value.parent == dir }.map { (id, n) -> Documents.Doc(n.name, id, n.directory) }
+    }
+
+    /** Deletes the directory at [path] and makes it again with [files], as Syncthing may: a new id for the same path. */
+    fun remake(path: String, files: Map<String, ByteArray>) {
+        val parts = path.split('/')
+        var parent: String? = null
+        for (name in parts.dropLast(1)) parent = nodes.entries.single { it.value.parent == parent && it.value.name == name }.key
+        nodes.entries.singleOrNull { it.value.parent == parent && it.value.name == parts.last() }?.let { delete(it.key) }
+        val dir = createDirectory(parent, parts.last())
+        files.forEach { (name, bytes) -> write(createFile(dir, name), bytes) }
+    }
 
     private fun unique(dir: String?, name: String): String {
         val taken = children(dir).map { it.name }.toSet()
@@ -156,6 +172,28 @@ class SafSyncFolderTest {
 
         assertEquals(listOf("devices/A/log-000001.jsonl"), docs.paths())
         assertContentEquals("line\n".encodeToByteArray(), folder.read("devices/A/log-000001.jsonl"))
+    }
+
+    /** A read lists only the file's own directory once its path was walked, and finds the file again when that directory is made anew. */
+    @Test
+    fun aReadWalksThePathOnceAndAgainOnlyWhenItsDirectoryIsRemade() {
+        val docs = SafDocuments()
+        val folder = SafSyncFolder(docs)
+        folder.replace("devices/A/log-000000.jsonl", "one\n".encodeToByteArray())
+        folder.replace("devices/A/log-000001.jsonl", "two\n".encodeToByteArray())
+
+        assertContentEquals("one\n".encodeToByteArray(), folder.read("devices/A/log-000000.jsonl"))
+        val before = docs.listings
+        assertEquals(4L, folder.size("devices/A/log-000001.jsonl"))
+        assertContentEquals("two\n".encodeToByteArray(), folder.read("devices/A/log-000001.jsonl"))
+        assertEquals(2, docs.listings - before, "one listing each, of devices/A alone")
+
+        docs.remake("devices/A", mapOf("log-000000.jsonl" to "new\n".encodeToByteArray()))
+        assertContentEquals("new\n".encodeToByteArray(), folder.read("devices/A/log-000000.jsonl"))
+        assertEquals(listOf("log-000000.jsonl"), folder.list("devices/A"))
+        assertNull(folder.read("devices/A/log-000001.jsonl"))
+        docs.remake("devices/A", emptyMap())
+        assertEquals(emptyList(), folder.list("devices/A"))
     }
 
     @Test

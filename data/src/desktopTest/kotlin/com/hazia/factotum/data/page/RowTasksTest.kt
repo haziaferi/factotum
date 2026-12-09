@@ -13,9 +13,11 @@ import com.hazia.factotum.data.sync.World
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import kotlin.test.Test
@@ -329,6 +331,17 @@ class RowTasksTest {
         assertEquals(LocalDate(2026, 10, 21), go { a.items.item(task) }?.start)
         assertFailsWith<IllegalArgumentException> { go { a.rowTasks.setDate(c.bins, null, DateScope.SERIES) } }
         Unit
+    }
+
+    @Test
+    fun aRowTickedPastEightYearsStillShowsItsNextOccurrence() = two(12) { a, _ ->
+        val c = a.chores()
+        go { a.rowTasks.setInterval(c.bins, Interval(1, IntervalUnit.MONTH)) }
+        fun cells() = go { a.databases.cells(c.db, c.bins) }
+        // 100 months: past the eight years a search from the start reaches.
+        repeat(100) { go { a.rowTasks.setDone(c.bins, true) } }
+        assertEquals(oct5.plus(100, DateTimeUnit.MONTH), cells().getValue(c.date).date)
+        assertFalse(cells().getValue(c.done).checked)
     }
 
     @Test

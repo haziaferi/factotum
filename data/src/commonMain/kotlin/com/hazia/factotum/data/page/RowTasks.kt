@@ -10,11 +10,13 @@ import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.item.CompletionEntity
 import com.hazia.factotum.data.item.DETAILS
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.ItemEntity
 import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.ItemRepository
+import com.hazia.factotum.data.item.OccurrenceEditEntity
 import com.hazia.factotum.data.item.OccurrenceRepository
 import com.hazia.factotum.data.item.Outcome
 import com.hazia.factotum.data.item.SCHEDULE
@@ -334,12 +336,17 @@ internal suspend fun bindingsOf(db: FactotumDatabase, databaseId: String): Map<T
 internal suspend fun boundCells(db: FactotumDatabase, databaseId: String, pageIds: List<String>): Map<String, Map<String, Cell>> {
     val bound = bindingsOf(db, databaseId)
     if (bound.isEmpty()) return emptyMap()
-    val tasks = readChunked(pageIds.map(::rowTaskId)) { db.itemDao().items(it) }.filter { it.deletedAt == null }.associateBy { requireNotNull(pageOfRowTask(it.id)) }
+    val dao = db.itemDao()
+    val tasks = readChunked(pageIds.map(::rowTaskId)) { dao.items(it) }.filter { it.deletedAt == null }.associateBy { requireNotNull(pageOfRowTask(it.id)) }
+    // The repeating rows' edits and ticks in one read per chunk, not two per row: this is every view's read.
+    val repeating = tasks.values.filter { runCatching { it.recurrence() }.getOrNull() != null }.map { it.id }
+    val edits = readChunked(repeating) { dao.liveEditsOfItems(it) }.groupBy { it.itemId }
+    val ticks = readChunked(repeating) { dao.completionsOfItems(it) }.groupBy { it.itemId }
     val empty = Cell(null, null, null, false, emptyList())
     return pageIds.associateWith { page ->
         val task = tasks[page]
         val repeat = task?.let { runCatching { it.recurrence() }.getOrNull() }
-        val next = if (task != null && repeat != null) nextOpen(db, task) else null
+        val next = if (task != null && repeat != null) nextOpen(task, edits[task.id].orEmpty(), ticks[task.id].orEmpty()) else null
         bound.entries.associate { (role, p) ->
             p.id to if (task == null) empty else when (role) {
                 TaskRole.DONE -> empty.copy(checked = if (repeat == null) task.status == TaskStatus.DONE.name else next == null)
@@ -356,17 +363,24 @@ internal suspend fun boundCells(db: FactotumDatabase, databaseId: String, pageId
 
 /**
  * [task]'s earliest occurrence not yet resolved, its occurrence edits applied, or null when every
- * one is; searched in widening windows from its start, or from an occurrence an edit put earlier.
+ * one is; searched from its start, or from an occurrence an edit put earlier, up to windows that
+ * widen from its latest resolved occurrence: a row ticked daily for a year looks a day past its
+ * last tick first, not eight years past its start.
  */
 internal suspend fun nextOpen(db: FactotumDatabase, task: ItemEntity): Occurrence? {
+    val dao = db.itemDao()
+    return nextOpen(task, dao.liveEditsOf(task.id), dao.completionsOf(task.id))
+}
+
+private fun nextOpen(task: ItemEntity, liveEdits: List<OccurrenceEditEntity>, completions: List<CompletionEntity>): Occurrence? {
     val repeat = runCatching { task.recurrence() }.getOrNull() ?: return null
     val start = task.dtstart() ?: return null
-    val dao = db.itemDao()
-    val edits = dao.liveEditsOf(task.id).map { it.toEdit() }
-    val resolved = dao.completionsOf(task.id).map { LocalDateTime.parse(it.occurrence) }.toSet()
+    val edits = liveEdits.map { it.toEdit() }
+    val resolved = completions.map { LocalDateTime.parse(it.occurrence) }.toSet()
     val from = (listOf(start) + edits.mapNotNull { it.at } + edits.mapNotNull { e -> e.changes.movedTo?.let { LocalDateTime(it, LocalTime(0, 0)) } }).min()
+    val anchor = maxOf(start, resolved.maxOrNull() ?: start)
     for (days in SEARCH_DAYS) {
-        val to = LocalDateTime(start.date.plus(days, DateTimeUnit.DAY), start.time)
+        val to = LocalDateTime(anchor.date.plus(days, DateTimeUnit.DAY), start.time)
         repeat.occurrencesWithEdits(task.id, start, task.title, task.durationMin, edits, from, to)
             .filter { (it.original ?: it.at) !in resolved }.minByOrNull { it.at }?.let { return it }
     }

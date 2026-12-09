@@ -211,6 +211,7 @@ internal data class PageRevisionEntity(
 internal interface PageDao {
     @Query("SELECT * FROM page WHERE id IN (:ids)") suspend fun pages(ids: List<String>): List<PageEntity>
     @Query("SELECT * FROM page ORDER BY parent_id IS NOT NULL, id") suspend fun allPages(): List<PageEntity>
+    @Query("SELECT EXISTS(SELECT 1 FROM page WHERE deleted_at IS NOT NULL)") suspend fun anyTrashed(): Boolean
     @Upsert suspend fun putPages(rows: List<PageEntity>)
     @Query("DELETE FROM page WHERE id IN (:ids)") suspend fun deletePages(ids: List<String>)
 

@@ -152,6 +152,25 @@ class CanvasCasesTest {
     }
 
     @Test
+    fun aBulkMoveRefusesACardDeletedOrOnAnotherBoardAndMovesNothingThen() {
+        val board = go { canvases.create("Plan") }
+        val other = go { canvases.create("Other") }
+        val cards = (0 until 5).map { go { canvases.addText(board, it * 10.0, 0.0, "c$it") } }
+        val away = go { canvases.addText(other, 0.0, 0.0, "away") }
+        val gone = go { canvases.addText(board, 0.0, 90.0, "gone") }.also { go { canvases.deleteNode(it) } }
+        val moved = cards.associateWith { 1.0 to 2.0 }
+
+        for (stray in listOf(away, gone, "no-such-card")) {
+            assertFailsWith<IllegalArgumentException>(stray) { go { canvases.moveNodes(board, moved + (stray to (5.0 to 5.0))) } }
+            assertTrue(go { canvases.nodes(board) }.filter { it.id in cards }.none { it.x == 1.0 }, stray)
+        }
+        go { canvases.moveNodes(board, moved) }
+        assertEquals(cards.map { 1.0 to 2.0 }, cards.map { id -> go { canvases.nodes(board) }.single { it.id == id }.let { it.x to it.y } })
+        go { pages.trash(board) }
+        assertFailsWith<IllegalArgumentException> { go { canvases.moveNodes(board, moved) } }
+    }
+
+    @Test
     fun movingACardCarriesItsSubtreeButNotItsFrames() {
         val board = go { canvases.create("Plan") }
         val root = go { canvases.addText(board, 0.0, 0.0, "root") }

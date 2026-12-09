@@ -613,9 +613,8 @@ internal class DatabaseRepository(
     suspend fun settle() {
         var revived = emptyMap<String, Stamp>()
         writes.write({
-            val trashed = dao.allProperties().filter { it.deletedAt != null }
             val found = HashMap<String, Stamp>()
-            for (p in trashed) {
+            for (p in dao.deletedProperties()) {
                 val gone = Stamp(requireNotNull(p.goneHlc), requireNotNull(p.goneDevice))
                 val edits = listOfNotNull(
                     Stamp(p.nameHlc, p.nameDevice), Stamp(p.typeHlc, p.typeDevice), Stamp(p.placeHlc, p.placeDevice),
@@ -632,6 +631,8 @@ internal class DatabaseRepository(
         }
         var back = emptyMap<String, Stamp>()
         writes.write({
+            // Every option is read only when one waits to come back: most imports have none.
+            if (!dao.anyOptionDeleted()) return@write emptyMap()
             val all = dao.allOptions()
             val byId = all.associateBy { it.id }
             val deleted = all.filter { it.deletedAt != null && it.mergedInto == null }.associateBy { it.id }

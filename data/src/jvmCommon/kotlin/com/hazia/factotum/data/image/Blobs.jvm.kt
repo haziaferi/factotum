@@ -15,6 +15,8 @@ class DirectoryBlobStore(private val dir: File) : BlobStore {
 
     override fun read(name: String): ByteArray? = file(name).takeIf { it.isFile }?.readBytes()
 
+    override fun size(name: String): Long? = file(name).takeIf { it.isFile }?.length()
+
     override fun write(name: String, bytes: ByteArray) {
         val target = file(name)
         dir.mkdirs()

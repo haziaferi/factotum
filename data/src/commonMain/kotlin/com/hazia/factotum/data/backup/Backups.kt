@@ -116,18 +116,25 @@ internal class Backups(
 
     /**
      * An automatic backup when this device's last is a day old or more, or there is none, and only
-     * when something a backup carries changed since that one (SPEC:R216).
+     * when something a backup carries changed since that one (SPEC:R216). Finding nothing changed
+     * reads the whole database, so once it has, the next check waits an hour: a change made since is
+     * backed up that much later, never left out.
      */
     suspend fun backupIfDue(): BackupOutcome {
-        val dir = folder(settings.get(Settings.BACKUP_FOLDER).ifEmpty { return BackupOutcome.NoFolder })
+        val path = settings.get(Settings.BACKUP_FOLDER).ifEmpty { return BackupOutcome.NoFolder }
+        val dir = folder(path)
         val now = wallMillis()
         // One dated after now, made while the clock ran ahead, is not the last: taken as it, it would
         // hold every backup back until that date (SPEC:R216).
         val newest = own(dir).filter { it.first.automatic && it.first.madeAt <= now }.maxByOrNull { it.first.madeAt }
         if (newest != null && now - newest.first.madeAt < DAY_MILLIS) return BackupOutcome.NotDue
+        app.backupFoundUnchanged?.let { (at, checked) -> if (newest != null && at == path && now >= checked && now - checked < RECHECK_MILLIS) return BackupOutcome.Unchanged }
         val cipher = newCipher()
         val content = content()
-        if (newest != null && digestOf(cipher, dir, newest.second) == content.digest) return BackupOutcome.Unchanged
+        if (newest != null && digestOf(cipher, dir, newest.second) == content.digest) {
+            app.backupFoundUnchanged = path to now
+            return BackupOutcome.Unchanged
+        }
         // Only now, so a lost passphrase is told when a backup is due, not before (SPEC:R235).
         val passphrase = settings.get(Settings.BACKUP_PASSPHRASE).ifEmpty { return noPassphrase(dir) }
         val made = write(cipher, dir, passphrase, content, BackupName(automatic = true, device, now))
@@ -187,7 +194,7 @@ internal class Backups(
         var missing = 0
         val names = (body[PICTURES_KEY] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
         for (name in names) {
-            if (!BlobName.isValid(name) || app.blobs.read(name) != null) continue
+            if (!BlobName.isValid(name) || app.blobs.size(name) != null) continue
             val bytes = dir.read(picturePath(maker, pictureFile(name, keyId)))?.let { cipher.open(opener, it) }?.takeIf { sha256Hex(it) == BlobName.hashOf(name) }
             if (bytes == null) missing++ else app.blobs.write(name, bytes).also { pictures++ }
         }
@@ -300,6 +307,8 @@ internal class Backups(
         /** How many automatic backups a device keeps (SPEC:R216). */
         const val KEEP = 7
         const val DAY_MILLIS = 24L * 60 * 60 * 1000
+        /** How long a due backup that found nothing changed waits before it looks again. */
+        const val RECHECK_MILLIS = 60L * 60 * 1000
         private const val FORMAT = 1
         private const val FORMAT_KEY = "factotum_backup"
         private const val DEVICE_KEY = "device"

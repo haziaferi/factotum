@@ -95,6 +95,12 @@ internal class Factotum(
     private val blobSync = BlobSync(db, folder, blobs, wallMillis)
 
     /**
+     * When a due backup last found nothing changed, and in which backup folder: kept for as long as
+     * the app runs, so a backup checks at most hourly ([Backups.backupIfDue]), not at every resume.
+     */
+    @kotlin.concurrent.Volatile var backupFoundUnchanged: Pair<String, Long>? = null
+
+    /**
      * The rules that follow from what peers wrote, after every import, in this order: duplicate
      * labels merge (ADR 08); a tracker's choices come back or merge into the first (SPEC:R203);
      * finished timers end (ADR 07); a row task's clash with its page's trash is settled before

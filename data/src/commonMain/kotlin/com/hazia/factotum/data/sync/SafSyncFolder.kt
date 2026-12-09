@@ -42,9 +42,16 @@ interface Documents {
  */
 class SafSyncFolder(private val docs: Documents) : SyncFolder {
 
-    override fun list(dir: String): List<String> = dirId(dir.parts(), create = false).let { id ->
-        if (id == MISSING) emptyList() else heal(id).map { it.name }
-    }
+    /**
+     * Directory ids by path, as walks from the root found them, so a pass's reads do not each walk
+     * the path again, one provider query a step. Only a find trusts them, since a hit proves its
+     * directory still holds the file; a miss walks again, for a folder deleted or remade outside the
+     * app. A write always walks. Replaced whole, never changed in place: two threads at worst walk twice.
+     */
+    @kotlin.concurrent.Volatile private var dirs: Map<List<String>, String?> = emptyMap()
+
+    override fun list(dir: String): List<String> =
+        cached(dir.parts()) { id -> heal(id).map { it.name }.ifEmpty { null } }.orEmpty()
 
     override fun size(path: String): Long? = find(path)?.let(docs::size)
 
@@ -71,9 +78,14 @@ class SafSyncFolder(private val docs: Documents) : SyncFolder {
 
     private fun find(path: String): String? {
         val parts = path.parts()
-        val dir = dirId(parts.dropLast(1), create = false)
-        if (dir == MISSING) return null
-        return heal(dir).file(parts.last())?.id
+        return cached(parts.dropLast(1)) { dir -> heal(dir).file(parts.last())?.id }
+    }
+
+    /** [look] in the directory at [parts]: under its remembered id first, and on a miss under the id a walk finds now. */
+    private fun <T : Any> cached(parts: List<String>, look: (String?) -> T?): T? {
+        if (parts in dirs) look(dirs[parts])?.let { return it }
+        val dir = dirId(parts, create = false)
+        return if (dir == MISSING) null else look(dir)
     }
 
     /**
@@ -106,8 +118,9 @@ class SafSyncFolder(private val docs: Documents) : SyncFolder {
         var id: String? = null
         for (name in parts) {
             val child = docs.children(id).firstOrNull { it.name == name && it.directory }?.id
-            id = child ?: if (create) docs.createDirectory(id, name) else return MISSING
+            id = child ?: if (create) docs.createDirectory(id, name) else return MISSING.also { dirs = dirs - listOf(parts) }
         }
+        dirs = dirs + (parts to id)
         return id
     }
 
