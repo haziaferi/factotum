@@ -250,6 +250,36 @@ class FormulaColumnsTest {
         }
     }
 
+    /** Every formula on a cycle a sync made reads blank, not only the one the read came back to; one naming it reads it blank. */
+    @Test
+    fun everyFormulaOnACycleASyncMadeReadsBlankWhicheverIsReadFirst() {
+        val w = World(tmp.root, 2)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            w.syncthing.now = 1_000
+            val trips = go { a.databases.create("Trips") }
+            val f1 = go { a.databases.addFormula(trips, "F1", "\"1\"") }
+            val f2 = go { a.databases.addFormula(trips, "F2", "\"2\"") }
+            val reader = go { a.databases.addFormula(trips, "Reader", """prop("F2") + "!"""") }
+            val row = go { a.pages.create("Rome", parentId = trips) }
+            w.settle(listOf(a, b))
+            // Text joins a blank as nothing, so a member read on the way round would show "ba" or "b".
+            go { a.databases.setFormula(f1, """prop("F2") + "a"""") }
+            go { b.databases.setFormula(f2, """prop("F1") + "b"""") }
+            w.settle(listOf(a, b))
+
+            for (d in listOf(a, b)) {
+                val cells = go { d.databases.cells(trips, row) }
+                assertNull(cells.getValue(f1).text)
+                assertNull(cells.getValue(f2).text)
+                assertEquals("!", cells.getValue(reader).text)
+            }
+        } finally {
+            w.close()
+        }
+    }
+
     @Test
     fun aComputedColumnOfNumbersAndTextSortsNumbersFirstAndEqualsReadsTextToo() {
         // A rollup listing text holds numbers on some rows and text on others.

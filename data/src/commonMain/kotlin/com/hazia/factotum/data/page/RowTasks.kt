@@ -238,7 +238,8 @@ internal class RowTaskRepository(
     /**
      * After every import, and after a local write that changes which pages are rows: each row of a
      * database with rows as tasks has a live task, seeded with its title when it has none; a task
-     * whose page is no such row any more is trashed (answer 30); a task whose page was deleted for
+     * whose page is no such row any more is trashed (answer 30), and one whose page is not on this
+     * device yet is left as it is until it arrives; a task whose page was deleted for
      * good goes on this device alone, so a page a later edit brings back finds its task again; a
      * task's title follows its page's. Every write here is the app's own.
      */
@@ -256,7 +257,8 @@ internal class RowTaskRepository(
             seed = (wanted - tasks.keys).associate { rowTaskId(it) to titles.getValue(it) }
             back = tasks.filter { (page, t) -> page in wanted && t.deletedAt != null }.map { it.value.id }
             gone = tasks.filter { (page, _) -> states[page] == PageState.DELETED }.map { it.value.id }
-            retired = tasks.filter { (page, t) -> page !in wanted && t.deletedAt == null && states[page] != PageState.DELETED }.map { it.value.id }
+            // A task whose page has not arrived yet waits for it: trashed now, it would come back with the page, two writes every device takes.
+            retired = tasks.filter { (page, t) -> page !in wanted && t.deletedAt == null && states[page] in setOf(PageState.LIVE, PageState.TRASHED) }.map { it.value.id }
             retitled = tasks.filter { (page, t) -> page in wanted && titles[page] != t.title }.map { (page, t) -> t.id to titles.getValue(page) }.toMap()
             mapOf(ITEM to (seed.keys + back + retired + gone + retitled.keys).toList())
         }) { store, _ ->

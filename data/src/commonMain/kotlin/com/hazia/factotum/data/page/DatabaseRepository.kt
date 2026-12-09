@@ -10,6 +10,7 @@ import com.hazia.factotum.core.formula.RollupAggregation
 import com.hazia.factotum.core.formula.checkAllFormulas
 import com.hazia.factotum.core.formula.evaluateFormula
 import com.hazia.factotum.core.formula.formatNumber
+import com.hazia.factotum.core.formula.formulasOnCycles
 import com.hazia.factotum.core.formula.parseFormula
 import com.hazia.factotum.core.formula.rewriteKeys
 import com.hazia.factotum.core.formula.rewriteKeysMapped
@@ -711,8 +712,9 @@ internal class DatabaseRepository(
             if (rollups) fillRollups(computed.filter { it.formula == null }, byId, rows)
             val formulas = computed.filter { it.formula != null }
             val parsed = formulas.associate { it.id to runCatching { parseFormula(requireNotNull(it.formula)) }.getOrNull() }
+            val cyclic = formulasOnCycles(parsed.mapNotNull { (id, ast) -> ast?.let { FormulaNode(id, it) } })
             for ((_, cells) in rows) {
-                val memo = HashMap<String, FormulaValue>()
+                val memo = cyclic.associateWithTo(HashMap<String, FormulaValue>()) { FormulaValue.Empty }
                 for (p in formulas) cells[p.id] = formulaValue(p, cells, byId, parsed, memo).asCell()
             }
         }
@@ -744,15 +746,15 @@ internal class DatabaseRepository(
     /**
      * A formula's value on one row: each `prop(…)` key names a column of its database, read from its
      * cell (a number, a checkbox, a date, a rollup as what it holds, text; a Select's option by name),
-     * another formula worked out once per row ([memo]), a relation as blank. A cycle a sync made
-     * reads blank.
+     * another formula worked out once per row ([memo]), a relation as blank. Every formula on a cycle
+     * a sync made is in [memo] as blank before any is worked out, so each reads blank whatever order
+     * they come in, and none is entered twice.
      */
     private fun formulaValue(
         p: PropertyEntity, cells: Map<String, Cell>, byId: Map<String, PropertyEntity>, parsed: Map<String, FormulaAst?>,
-        memo: MutableMap<String, FormulaValue>, evaluating: MutableSet<String> = mutableSetOf(),
+        memo: MutableMap<String, FormulaValue>,
     ): FormulaValue {
         memo[p.id]?.let { return it }
-        if (!evaluating.add(p.id)) return FormulaValue.Empty
         val ast = parsed[p.id]
         val value = if (ast == null) FormulaValue.Empty else evaluateFormula(ast) { key ->
             val q = byId[key] ?: return@evaluateFormula FormulaValue.Empty
@@ -763,11 +765,10 @@ internal class DatabaseRepository(
                 PropertyType.CHECKBOX -> FormulaValue.Bool(cell?.checked == true)
                 PropertyType.DATE -> cell?.date?.let { FormulaValue.DateValue(it) }
                 PropertyType.RELATION -> null
-                PropertyType.COMPUTED -> if (q.formula != null) formulaValue(q, cells, byId, parsed, memo, evaluating) else cell?.asValue()
+                PropertyType.COMPUTED -> if (q.formula != null) formulaValue(q, cells, byId, parsed, memo) else cell?.asValue()
                 else -> cell?.text?.let { FormulaValue.Text(it) }
             } ?: FormulaValue.Empty
         }
-        evaluating -= p.id
         return value.also { memo[p.id] = it }
     }
 

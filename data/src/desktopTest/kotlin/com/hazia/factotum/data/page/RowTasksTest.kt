@@ -356,6 +356,32 @@ class RowTasksTest {
         assertEquals(false, go { a.items.item(task) }?.deleted)
     }
 
+    /** SPEC:R163: a task that arrives before its page waits for it, neither trashed nor brought back on the way. */
+    @Test
+    fun aTaskThatArrivesBeforeItsPageWaitsForIt() {
+        // One line a file, so the folder can hand over the task's line before its page's, as Syncthing may.
+        val w = World(tmp.root, 15, segmentBytes = 1, snapshotEvery = 100_000)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            w.syncthing.now = 1_000
+            val c = a.chores()
+            a.export()
+            val task = requireNotNull(go { a.rowTasks.taskOf(c.bins) })
+            val taskFiles = w.syncthing.paths("A").filter { "\"rowtask:" in w.syncthing.folder("A").read(it)!!.decodeToString() }.toSet()
+            w.syncthing.session("A", "B", only = { it in taskFiles })
+            b.import()
+            assertNull(go { b.pages.page(c.bins) }, "the page came along")
+            val arrived = b.rows().getValue(task).groups.getValue(SCHEDULE)
+            assertNull(arrived.values["deleted_at"], "a task whose page has not arrived was trashed")
+            assertFalse(arrived.stamp.device.startsWith("B"), "the device the page has not reached wrote the task: ${arrived.stamp}")
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(false, go { d.items.item(task) }?.deleted, d.name)
+        } finally {
+            w.close()
+        }
+    }
+
     @Test
     fun aRowDeletedForGoodThatAnEditElsewhereBringsBackKeepsItsTask() = two(11) { a, b ->
         syncthing.now = 1_000
