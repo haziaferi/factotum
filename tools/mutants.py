@@ -1613,6 +1613,12 @@ SLICES = {
         ("a task whose page has not arrived is trashed", ROWT,
          "states[page] in setOf(PageState.LIVE, PageState.TRASHED)", "states[page] != PageState.DELETED",
          ":data:desktopTest", {"aTaskThatArrivesBeforeItsPageWaitsForIt"}),
+        ("a row task is renamed before its page is here", REPO,
+         "requireRowHere(id)\n        pageOfRowTask(id)?.let { changePageTitle", "pageOfRowTask(id)?.let { changePageTitle",
+         ":data:desktopTest", {"aTaskThatArrivesBeforeItsPageWaitsForIt"}),
+        ("a row task is deleted before its page is here", REPO,
+         "requireRowHere(id)\n        pageOfRowTask(id)?.takeIf", "pageOfRowTask(id)?.takeIf",
+         ":data:desktopTest", {"aTaskThatArrivesBeforeItsPageWaitsForIt"}),
     ],
     # R221, R223, R232, R242, R243, R244, R246 (owner, 2026-12-06): routines are windows a habit can be a step of several of; a step they would lose asks.
     "window": [

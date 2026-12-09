@@ -356,7 +356,7 @@ class RowTasksTest {
         assertEquals(false, go { a.items.item(task) }?.deleted)
     }
 
-    /** SPEC:R163: a task that arrives before its page waits for it, neither trashed nor brought back on the way. */
+    /** SPEC:R163: a task that arrives before its page waits for it, neither trashed nor brought back on the way, and is not renamed or deleted meanwhile. */
     @Test
     fun aTaskThatArrivesBeforeItsPageWaitsForIt() {
         // One line a file, so the folder can hand over the task's line before its page's, as Syncthing may.
@@ -375,8 +375,17 @@ class RowTasksTest {
             val arrived = b.rows().getValue(task).groups.getValue(SCHEDULE)
             assertNull(arrived.values["deleted_at"], "a task whose page has not arrived was trashed")
             assertFalse(arrived.stamp.device.startsWith("B"), "the device the page has not reached wrote the task: ${arrived.stamp}")
+            // Its title and its life are its row's: a rename or a delete now, the page's arrival would undo.
+            for (refused in listOf<suspend () -> Unit>({ b.items.rename(task, "Recycling") }, { b.items.delete(task) })) {
+                val error = assertFailsWith<IllegalArgumentException> { go { refused() } }.message.orEmpty()
+                assertTrue("has not reached this device yet" in error, error)
+            }
+            assertEquals(arrived, b.rows().getValue(task).groups.getValue(SCHEDULE), "a refused delete wrote the task")
             w.settle(listOf(a, b))
             for (d in listOf(a, b)) assertEquals(false, go { d.items.item(task) }?.deleted, d.name)
+            go { b.items.rename(task, "Recycling") }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals("Recycling", go { d.pages.page(c.bins) }?.title, d.name)
         } finally {
             w.close()
         }

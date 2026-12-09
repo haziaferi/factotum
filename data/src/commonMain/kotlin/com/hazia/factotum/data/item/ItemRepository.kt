@@ -6,8 +6,10 @@ import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.label.LABELLED
+import com.hazia.factotum.data.page.PageState
 import com.hazia.factotum.data.page.changePageTitle
 import com.hazia.factotum.data.page.pageOfRowTask
+import com.hazia.factotum.data.page.pageStates
 import com.hazia.factotum.data.page.purgePage
 import com.hazia.factotum.data.page.restorePage
 import com.hazia.factotum.data.page.trashPage
@@ -73,7 +75,10 @@ internal class ItemRepository(
     }
 
     /** Renames [id]; a row's task is renamed through its page, which renames both (rows as tasks, answer 15). */
-    suspend fun rename(id: String, title: String) = pageOfRowTask(id)?.let { changePageTitle(db, writes, it, "title" to title) } ?: edit(id, DETAILS, mapOf("title" to title))
+    suspend fun rename(id: String, title: String) {
+        requireRowHere(id)
+        pageOfRowTask(id)?.let { changePageTitle(db, writes, it, "title" to title) } ?: edit(id, DETAILS, mapOf("title" to title))
+    }
 
     /**
      * Moves [id]. Taking the start date away from an item with live reminders is refused, as
@@ -134,17 +139,21 @@ internal class ItemRepository(
      * time by `ActivityRepository`. A row's task is deleted with its row, as they are one thing
      * (rows as tasks, answer 17).
      */
-    suspend fun delete(id: String) = pageOfRowTask(id)?.takeIf { rowIsLive(id, it) }?.let { trashPage(db, writes, it, now()) } ?: writes.write({
-        // A second delete would stamp the item again, and its restore would no longer find the subtasks the first took.
-        requireNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no item $id" }
-        val ids = listOf(id) + dao.liveChildren(id)
-        mapOf(ITEM to ids, TIME_SPAN to times.runningOf(ids))
-    }) { store, targets ->
-        val s = clock.tick()
-        for (target in targets.getValue(ITEM)) {
-            store.put(requireNotNull(store.row(target)) { "no item $target" }.edit(SCHEDULE, s, mapOf("deleted_at" to s.hlc)))
+    suspend fun delete(id: String) {
+        requireRowHere(id)
+        pageOfRowTask(id)?.takeIf { rowIsLive(id, it) }?.let { trashPage(db, writes, it, now()); return }
+        writes.write({
+            // A second delete would stamp the item again, and its restore would no longer find the subtasks the first took.
+            requireNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no item $id" }
+            val ids = listOf(id) + dao.liveChildren(id)
+            mapOf(ITEM to ids, TIME_SPAN to times.runningOf(ids))
+        }) { store, targets ->
+            val s = clock.tick()
+            for (target in targets.getValue(ITEM)) {
+                store.put(requireNotNull(store.row(target)) { "no item $target" }.edit(SCHEDULE, s, mapOf("deleted_at" to s.hlc)))
+            }
+            endRunning(store, targets.getValue(TIME_SPAN), now(), s)
         }
-        endRunning(store, targets.getValue(TIME_SPAN), now(), s)
     }
 
     /**
@@ -290,6 +299,15 @@ internal class ItemRepository(
     }
 
     private suspend fun edit(id: String, group: String, changes: Map<String, Any?>) = writes.edit(ITEM, id, group) { changes }
+
+    /**
+     * Refuses a rename or a delete of a row's task whose page has not reached this device yet: its
+     * title and its life are its row's, so the page's arrival would undo either.
+     */
+    private suspend fun requireRowHere(id: String) {
+        val page = pageOfRowTask(id) ?: return
+        require(pageStates(db, listOf(page)).getValue(page) != PageState.ABSENT) { "the row of task $id has not reached this device yet" }
+    }
 
     /** Whether row task [id] and its page [pageId] are both live: deleting it then deletes its row; a task its row let go of is deleted alone. */
     private suspend fun rowIsLive(id: String, pageId: String) =
