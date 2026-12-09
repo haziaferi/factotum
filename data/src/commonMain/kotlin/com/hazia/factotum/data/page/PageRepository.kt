@@ -1,6 +1,6 @@
 package com.hazia.factotum.data.page
 
-import com.hazia.factotum.core.page.Placed
+import com.hazia.factotum.core.page.OutlineBlock
 import com.hazia.factotum.core.page.keyAfter
 import com.hazia.factotum.core.page.keyBetween
 import com.hazia.factotum.core.page.outlineOf
@@ -215,7 +215,7 @@ internal class PageRepository(
     /** A page's live blocks in outline order (Tendril's `outlineOf`). */
     suspend fun outline(pageId: String): List<BlockView> {
         val blocks = dao.blocksOf(pageId).filter { it.deletedAt == null }.associateBy { it.id }
-        return outlineOf(blocks.values.map { Placed(it.id, it.parentBlockId, it.sortKey) }).map { e ->
+        return outlineOf(blocks.values.map { OutlineBlock(it.id, it.parentBlockId, it.sortKey) }).map { e ->
             val b = blocks.getValue(e.id)
             BlockView(b.id, e.depth, BlockType.valueOf(b.type), b.content, b.spans, b.parentBlockId, b.attrs(), b.picture())
         }

@@ -9,14 +9,14 @@ class OutlineTest {
 
     @Test
     fun blocksComeOutDepthFirstInKeyOrderAndTiesGoById() {
-        val blocks = listOf(Placed("b", null, "k"), Placed("a", null, "h"), Placed("a1", "a", "h"), Placed("c2", null, "k"))
+        val blocks = listOf(OutlineBlock("b", null, "k"), OutlineBlock("a", null, "h"), OutlineBlock("a1", "a", "h"), OutlineBlock("c2", null, "k"))
 
         assertEquals(listOf("a" to 0, "a1" to 1, "b" to 0, "c2" to 0), outlineOf(blocks).map { it.id to it.depth })
     }
 
     @Test
     fun anOrphanIsARootAndACycleIsBrokenWithNothingLost() {
-        val blocks = listOf(Placed("x", "y", "1"), Placed("y", "x", "2"), Placed("z", "gone", "3"), Placed("x1", "x", "1"))
+        val blocks = listOf(OutlineBlock("x", "y", "1"), OutlineBlock("y", "x", "2"), OutlineBlock("z", "gone", "3"), OutlineBlock("x1", "x", "1"))
 
         assertEquals(listOf("x" to 0, "x1" to 1, "y" to 0, "z" to 0), outlineOf(blocks).map { it.id to it.depth })
     }

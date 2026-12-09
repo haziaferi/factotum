@@ -58,10 +58,10 @@ internal class HabitRepository(
     private val writes: LocalWrites,
     private val newId: () -> String,
     private val personal: PersonalSettings,
+    private val trackers: TrackerRepository = TrackerRepository(db, writes, newId),
 ) {
     private val items = db.itemDao()
     private val readings = db.trackerDao()
-    private val trackers = TrackerRepository(db, writes, newId)
     private val clock = writes.clock
 
     /**
@@ -187,7 +187,7 @@ internal class HabitRepository(
 
     /** How [habitId] comes up in [ifId]'s runs (SPEC:R244): at its time, in its turn, or null for the default. */
     suspend fun setTiming(ifId: String, habitId: String, timing: StepTiming?) = writes.write(mapOf(ROUTINE_STEP to listOf(stepId(ifId, habitId)))) { store ->
-        val row = requireNotNull(store.row(stepId(ifId, habitId))) { "$habitId is not a step of $ifId" }
+        val row = requireNotNull(store.row(stepId(ifId, habitId))?.takeIf { it.toStepEntity().isMember }) { "$habitId is not a step of $ifId" }
         store.put(row.set(TIMING, clock.tick(), mapOf("timing" to timing?.name)))
     }
 

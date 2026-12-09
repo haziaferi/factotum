@@ -29,7 +29,7 @@ data class RoutineWindow(val days: Set<DayOfWeek>, val start: LocalTime? = null,
      * to the day the window started.
      */
     fun contains(day: DayOfWeek, at: LocalTime?): Boolean =
-        if (at == null) day in days else intervals().any { it.holds(minuteOf(day, at)) || it.holds(minuteOf(day, at) + WEEK) }
+        if (at == null) day in days else intervals().any { it.holds(minuteOf(day, at)) }
 
     /** The day a run that holds [day] at [at] belongs to: the window's start day (SPEC:R232). */
     fun runDay(day: DayOfWeek, at: LocalTime?): DayOfWeek =

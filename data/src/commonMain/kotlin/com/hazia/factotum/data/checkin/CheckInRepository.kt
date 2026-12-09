@@ -88,8 +88,10 @@ internal class CheckInRepository(
         record(at, energy = axisValue(level, 5), sourceLevels = 5, day = day)
 
     /** Equipoise's energy widget: Low, Some or High, at the values it has always stored (`EnergyWidget.kt`). */
-    suspend fun recordWidgetEnergy(at: LocalDateTime, level: Int): String =
-        record(at, energy = WIDGET_ENERGY[level - 1], sourceLevels = WIDGET_ENERGY.size)
+    suspend fun recordWidgetEnergy(at: LocalDateTime, level: Int): String {
+        require(level in 1..WIDGET_ENERGY.size) { "a widget level is 1 to ${WIDGET_ENERGY.size}: $level" }
+        return record(at, energy = WIDGET_ENERGY[level - 1], sourceLevels = WIDGET_ENERGY.size)
+    }
 
     suspend fun setNote(id: String, note: String?) = writes.edit(CHECK_IN, id, NOTE) { mapOf("note" to note?.trim()?.ifEmpty { null }) }
 

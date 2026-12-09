@@ -45,8 +45,7 @@ import androidx.sqlite.execSQL
 /**
  * The triggers Room's annotations cannot declare, dropped and created again on every open so an
  * upgrade never keeps an old body:
- * - each table's rules on `item`, `completion` and `reminder`, standing in for CHECK constraints
- *   (ADR 02, ADR 03);
+ * - the rules of each table [rules] names, standing in for CHECK constraints (ADR 02, ADR 03);
  * - the sync outbox: every write to a synced table, and every purge, queues the row for export
  *   (ADR 13), so no write path can forget to; a deleted row's base and pending questions go too.
  *

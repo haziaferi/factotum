@@ -28,8 +28,7 @@ internal fun labelKey(name: String): String = nameKey(nfc(name))
 /**
  * Labels (ADR 08): one vocabulary for every item, trackers and checklists (amended 2026-10-09),
  * each carrying at most one, and pages (ADR 12), which carry many. Names are unique ignoring case; a sync that finds two merges them
- * ([mergeDuplicates]). A label's scope only decides where it is offered: narrowing it leaves what
- * already carries it alone (owner, 2026-10-02).
+ * ([mergeDuplicates]).
  *
  * A merged label stays as a record of where it went (`merged_into`), and whatever names it reads
  * as the label it went into ([resolver]). Nothing that carried it is rewritten, so a merge never
@@ -233,7 +232,7 @@ internal class LabelRepository(
     /**
      * After every import: live labels a sync left with one name (ignoring case and Unicode form)
      * merge into the one made first, whose id is the lowest, as ULIDs begin with the time; it keeps
-     * its colour and scope (owner, 2026-10-02). Every device reaches the same result.
+     * its colour (owner, 2026-10-02). Every device reaches the same result.
      */
     suspend fun mergeDuplicates() {
         var into: Map<String, String> = emptyMap()

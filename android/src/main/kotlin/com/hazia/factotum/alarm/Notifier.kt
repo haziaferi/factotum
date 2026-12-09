@@ -26,7 +26,9 @@ import com.hazia.factotum.data.reminder.AlertKind
 object Notifier {
     const val ALARMS = "alarms"
     const val REMINDERS = "reminders"
-    const val NOTICES = "notices"
+
+    /** A channel earlier versions made for notices nothing posted; deleted so it leaves the system settings. */
+    private const val UNUSED_NOTICES = "notices"
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -40,8 +42,8 @@ object Notifier {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val reminders = NotificationChannel(REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH)
-        val notices = NotificationChannel(NOTICES, "Notices", NotificationManager.IMPORTANCE_DEFAULT)
-        manager.createNotificationChannels(listOf(alarm, reminders, notices))
+        manager.createNotificationChannels(listOf(alarm, reminders))
+        manager.deleteNotificationChannel(UNUSED_NOTICES)
     }
 
     /** One notification per reminder: a later firing of the same reminder replaces it. */
@@ -95,20 +97,6 @@ object Notifier {
     /** The item's picture, shown small when folded and whole when the notification opens. */
     private fun Notification.Builder.picture(picture: Bitmap?): Notification.Builder =
         if (picture == null) this else setLargeIcon(picture).setStyle(Notification.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Bitmap?))
-
-    /** A notice the app gives about itself (R61's force-stop), on its own quiet channel. */
-    fun notice(context: Context, id: Int, title: String, text: String) {
-        val open = PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), IMMUTABLE)
-        val n = Notification.Builder(context, NOTICES)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        context.getSystemService(NotificationManager::class.java).notify(id, n)
-    }
 
     private const val IMMUTABLE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 }

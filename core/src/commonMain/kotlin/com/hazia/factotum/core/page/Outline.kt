@@ -1,7 +1,7 @@
 package com.hazia.factotum.core.page
 
 /** A block as the outline reads it: its place among its siblings, by [sortKey] and then [id]. */
-data class Placed(val id: String, val parentId: String?, val sortKey: String)
+data class OutlineBlock(val id: String, val parentId: String?, val sortKey: String)
 
 /** One block in drawing order, with how deep it is indented. */
 data class OutlineEntry(val id: String, val depth: Int)
@@ -12,13 +12,13 @@ data class OutlineEntry(val id: String, val depth: Int)
  * comes out (Tendril's `outlineOf`): a child whose parent is not on the page is a root, and a
  * parent cycle, which only a merge can make, is broken where the walk would repeat.
  */
-fun outlineOf(blocks: List<Placed>): List<OutlineEntry> {
+fun outlineOf(blocks: List<OutlineBlock>): List<OutlineEntry> {
     val byId = blocks.associateBy { it.id }
     val sorted = blocks.sortedWith(compareBy({ it.sortKey }, { it.id }))
 
     // A root has no parent here, or is on a cycle: following its parents comes back to it. A block
     // hanging off a cycle is not on it, and is drawn beneath it. (Tendril's check made it a root too.)
-    fun isRoot(block: Placed): Boolean {
+    fun isRoot(block: OutlineBlock): Boolean {
         var current = block.parentId?.let(byId::get) ?: return true
         val seen = mutableSetOf<String>()
         while (true) {
@@ -28,14 +28,14 @@ fun outlineOf(blocks: List<Placed>): List<OutlineEntry> {
         }
     }
 
-    val children = LinkedHashMap<String, MutableList<Placed>>()
-    val roots = mutableListOf<Placed>()
+    val children = LinkedHashMap<String, MutableList<OutlineBlock>>()
+    val roots = mutableListOf<OutlineBlock>()
     for (block in sorted) {
         if (isRoot(block)) roots += block else children.getOrPut(requireNotNull(block.parentId)) { mutableListOf() } += block
     }
     val out = mutableListOf<OutlineEntry>()
     val emitted = mutableSetOf<String>()
-    fun walk(block: Placed, depth: Int) {
+    fun walk(block: OutlineBlock, depth: Int) {
         if (!emitted.add(block.id)) return
         out += OutlineEntry(block.id, depth)
         children[block.id]?.forEach { walk(it, depth + 1) }

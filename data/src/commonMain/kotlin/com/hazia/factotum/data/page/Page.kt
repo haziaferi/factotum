@@ -210,6 +210,8 @@ internal data class PageRevisionEntity(
 @Dao
 internal interface PageDao {
     @Query("SELECT * FROM page WHERE id IN (:ids)") suspend fun pages(ids: List<String>): List<PageEntity>
+
+    /** Every page, live or trashed: the tree and the revive pass read it whole. */
     @Query("SELECT * FROM page ORDER BY parent_id IS NOT NULL, id") suspend fun allPages(): List<PageEntity>
     @Query("SELECT EXISTS(SELECT 1 FROM page WHERE deleted_at IS NOT NULL)") suspend fun anyTrashed(): Boolean
     @Upsert suspend fun putPages(rows: List<PageEntity>)
@@ -229,8 +231,6 @@ internal interface PageDao {
     @Query("SELECT * FROM page_notice ORDER BY page_id, id") suspend fun allNotices(): List<PageNoticeEntity>
     @Upsert suspend fun putNotices(rows: List<PageNoticeEntity>)
     @Query("DELETE FROM page_notice WHERE id IN (:ids)") suspend fun deleteNotices(ids: List<String>)
-
-    /** Every page, live or trashed: the tree and the revive pass read it whole. */
 
     @Query("SELECT * FROM block WHERE deleted_at IS NOT NULL") suspend fun deletedBlocks(): List<BlockEntity>
     @Query("SELECT * FROM block WHERE image IS NOT NULL") suspend fun pictured(): List<BlockEntity>
