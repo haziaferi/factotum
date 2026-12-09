@@ -242,6 +242,7 @@ internal suspend fun ItemDao.legacyStepTargets(rows: List<Row>): List<String> {
  * means (SPEC:R221): the habit a step of the routine it names and of no other, under the group's
  * stamp, so every device makes the same rows from the same line, and a step written later stands.
  * A step purged after the group stays purged (SPEC:R27). [steps] are the rows [legacyStepTargets] loaded.
+ * A step row arriving in [rows], beside the group or in a later read, meets the group its habit holds.
  */
 internal fun bridgeLegacyIfs(store: StagedStore, rows: List<Row>, steps: List<String>) {
     val byHabit = steps.mapNotNull { store.row(it)?.toStepEntity() }.groupBy({ it.habitId }, { it.id })
@@ -264,7 +265,20 @@ internal fun bridgeLegacyIfs(store: StagedStore, rows: List<Row>, steps: List<St
             store.put(stepRow(named, r.id, order, g.stamp))
         }
     }
+    // Every device ends with the same rows whichever it read first.
+    for (id in rows.filter { it.table == ROUTINE_STEP }.map { it.id }) {
+        val row = store.row(id) ?: continue
+        val step = row.toStepEntity()
+        val held = store.row(step.habitId)?.groups?.get(IF) ?: continue
+        if (Stamp(step.memberHlc, step.memberDevice) < held.stamp) {
+            store.put(row.set(MEMBER, held.stamp, mapOf("member" to if (step.ifId == held.values["if_id"]) 1L else 0L)))
+        }
+    }
 }
+
+/** The habits of the step rows in [rows], loaded so an `if` group held on one can meet its steps (SPEC:R221). */
+internal fun arrivingStepHabits(rows: List<Row>): List<String> =
+    rows.filter { it.table == ROUTINE_STEP }.mapNotNull { it.groups[WHOLE]?.values?.get("habit_id") as String? }.distinct()
 
 internal fun habitIfTable(dao: ItemDao) =
     EntityTable(dao::ifs, dao::allIfs, dao::putIfs, dao::deleteIfs, HabitIfEntity::toRow, Row::toIfEntity) { emptyList() }

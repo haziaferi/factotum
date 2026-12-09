@@ -9,7 +9,9 @@ import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.SCHEMA_VERSION
 import com.hazia.factotum.data.isConstraintViolation
 import com.hazia.factotum.data.item.ASK_GROUPS
+import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.ROUTINE_STEP
+import com.hazia.factotum.data.item.arrivingStepHabits
 import com.hazia.factotum.data.item.bridgeLegacyIfs
 import com.hazia.factotum.data.item.legacyStepTargets
 import com.hazia.factotum.data.page.KEEP_LOSER_GROUPS
@@ -224,7 +226,10 @@ internal class FolderSync(
             connection.immediateTransaction {
                 // A habit's `if` from a version before 32 moves its step rows (SPEC:R221).
                 val steps = db.itemDao().legacyStepTargets(rows)
-                val byTable = rows.groupBy({ it.table }, { it.id }).let { m -> if (steps.isEmpty()) m else m + (ROUTINE_STEP to (m[ROUTINE_STEP].orEmpty() + steps).distinct()) }
+                val habits = arrivingStepHabits(rows)
+                val byTable = rows.groupBy({ it.table }, { it.id }).let { m ->
+                    m + (ROUTINE_STEP to (m[ROUTINE_STEP].orEmpty() + steps).distinct()) + (ITEM to (m[ITEM].orEmpty() + habits).distinct())
+                }
                 val store = StagedStore.load(dao, tables, byTable, purges.keys)
                 merger.import(store, rows, purges, own)
                 bridgeLegacyIfs(store, rows, steps)
