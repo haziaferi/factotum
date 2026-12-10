@@ -115,7 +115,7 @@ internal class FolderSync(
         // settings included, even with no peer. The tables are marked known only once the read is
         // done, so a first import stopped part way, or a run that never reached one, reads them again.
         val own = readOwn || known == null
-        val held = dao.reads().associate { it.path to it.readBytes }
+        val held = dao.reads().associateBy { it.path }
         val present = mutableListOf<String>()
         var report = ImportReport(0, 0)
         for (owner in folder.list(FolderLayout.DEVICES)) {
@@ -136,12 +136,17 @@ internal class FolderSync(
                     if (copy) folder.delete(path)
                 } else if (data && (owner != device || own)) {
                     present += path
-                    val from = held[path] ?: 0
+                    val read = held[path]
+                    val from = read?.readBytes ?: 0
                     // Unchanged since the last read: a peer's snapshot is read once, not on every import.
                     if (folder.size(path) == from) continue
                     val bytes = folder.read(path) ?: continue
-                    // Shorter than what was read: rewritten under us (a torn SAF write); read it again.
-                    report += merge(completeLines(bytes, if (bytes.size < from) 0 else from.toInt()), path, own = owner == device)
+                    // Shorter than what was read, or no longer starting with it: rewritten under us (a torn
+                    // SAF write, or a folder emptied by hand and written again under an old name); read it
+                    // again from its start.
+                    val head = if (from in 1..bytes.size) headHash(bytes, from.toInt()) else null
+                    val start = if (head != null && head == read?.readHash) from.toInt() else 0
+                    report += merge(completeLines(bytes, start), path, own = owner == device, file = bytes, from = start, fromHash = head.takeIf { start > 0 } ?: headHash(bytes, 0))
                 }
             }
         }
@@ -161,11 +166,26 @@ internal class FolderSync(
      * Sync gives no order between files, so a line can name a parent that is not here yet: it
      * waits for it ([retryWaiting]). One whose parent was purged will never apply, and is dropped.
      */
-    private suspend fun merge(lines: List<Line>, path: String?, own: Boolean = false): ImportReport {
+    private suspend fun merge(
+        lines: List<Line>,
+        path: String?,
+        own: Boolean = false,
+        file: ByteArray = ByteArray(0),
+        from: Int = 0,
+        fromHash: Long = headHash(file, 0),
+    ): ImportReport {
         var report = ImportReport(0, 0)
+        // The hash of the bytes read so far, carried on from [from] chunk by chunk.
+        var hash = fromHash
+        var hashed = from
         for (chunk in lines.chunked(MERGE_LINES)) {
             val readable = chunk.mapNotNull { line -> readable(line.text)?.let { line.text to it } }
-            val position = path?.let { ReadEntity(it, chunk.last().end.toLong()) }
+            val position = path?.let {
+                val end = chunk.last().end
+                hash = headHash(file, end, from = hashed, seed = hash)
+                hashed = end
+                ReadEntity(it, end.toLong(), hash)
+            }
             val sorted = sortByParents(readable)
             var dropped = sorted.dropped.size
             val changed = try {
@@ -299,7 +319,10 @@ internal class FolderSync(
         val segments = names.mapNotNull(FolderLayout::segmentSeq).sorted()
         val snapshots = names.mapNotNull(FolderLayout::snapshotSeq)
 
-        val first = segments.lastOrNull() ?: snapshots.maxOrNull()?.plus(1) ?: 0
+        // With none of its files in the folder, a folder emptied by hand goes on past every name this id wrote:
+        // a peer on an older version, which read an old log-000000 part way, would read a new one of that name on
+        // from the same byte. A first export still starts at 0, so two devices under one id clash at once (SPEC:R37).
+        val first = segments.lastOrNull() ?: snapshots.maxOrNull()?.plus(1) ?: dao.written(device)?.plus(1) ?: 0
         var seq = first
         val segment = mutableListOf(folder.read(FolderLayout.segment(device, seq)) ?: ByteArray(0))
         var size = segment.single().size
@@ -313,6 +336,7 @@ internal class FolderSync(
             size += line.size
         }
         folder.replace(FolderLayout.segment(device, seq), concat(segment))
+        wrote(seq)
         // Only once the lines are in the folder: a crash before here exports them again, harmlessly.
         dao.clearOutbox(upTo = pending.maxOf { it.n })
 
@@ -322,6 +346,7 @@ internal class FolderSync(
             // peer that read it would take the new one, larger, for the old one grown and read on mid-file (SPEC:R35).
             val name = maxOf(seq, (snapshots.maxOrNull() ?: -1) + 1)
             folder.replace(FolderLayout.snapshot(device, name), snapshotOfEverything())
+            wrote(name)
             held.forEach { folder.delete(FolderLayout.segment(device, it)) }
             snapshots.forEach { folder.delete(FolderLayout.snapshot(device, it)) }
         }
@@ -340,8 +365,14 @@ internal class FolderSync(
         val seq = (names.mapNotNull(FolderLayout::segmentSeq) + names.mapNotNull(FolderLayout::snapshotSeq)).maxOrNull()?.plus(1) ?: 0
         val upTo = dao.outbox().maxOfOrNull { it.n }
         folder.replace(FolderLayout.snapshot(device, seq), snapshotOfEverything())
+        wrote(seq)
         upTo?.let { dao.clearOutbox(it) }
         dao.clearIdOwed()
+    }
+
+    /** Raises the highest file number this id wrote to [seq]; a folder emptied in part never lowers it. */
+    private suspend fun wrote(seq: Long) {
+        dao.putWritten(WrittenEntity(device, maxOf(seq, dao.written(device) ?: seq)))
     }
 
     /** One line per id: its row if a table holds it, else its purge. An id can be queued with and without its table. */
@@ -411,6 +442,19 @@ private fun concat(parts: List<ByteArray>): ByteArray {
     }
     return out
 }
+
+/**
+ * FNV-1a, 64 bits, of [bytes] from [from] up to [until], carried on from [seed]: what a read position
+ * holds of the bytes before it. Not cryptographic; it tells a file rewritten under its name from one grown.
+ */
+internal fun headHash(bytes: ByteArray, until: Int, from: Int = 0, seed: Long = FNV_OFFSET): Long {
+    var h = seed
+    for (i in from until until) h = (h xor (bytes[i].toLong() and 0xff)) * FNV_PRIME
+    return h
+}
+
+private const val FNV_OFFSET = -0x340d631b7bdddcdbL
+private const val FNV_PRIME = 0x100000001b3L
 
 /** A line of a folder file, and the byte offset just past its newline. */
 internal data class Line(val text: String, val end: Int)

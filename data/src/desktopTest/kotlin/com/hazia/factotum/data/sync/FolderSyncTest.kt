@@ -374,6 +374,73 @@ class FolderSyncTest {
         assertEquals(2_500, memory.rows.size)
     }
 
+    /** A device's folder emptied by hand: its next file takes a name it never wrote, so an older peer reads all of it. */
+    @Test
+    fun aFolderEmptiedByHandGoesOnPastTheNamesItWrote() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        w.syncthing.now = 1_000
+        val first = a.create()
+        a.export()
+        w.syncthing.session("A", "B")
+        b.import()
+        assertNotNull(b.rows()[first])
+
+        val folder = w.syncthing.folder("A")
+        val dir = FolderLayout.dir("A")
+        folder.list(dir).forEach { folder.delete("$dir/$it") }
+        w.syncthing.now = 2_000
+        val second = a.create()
+        a.export()
+        assertEquals(listOf("log-000001.jsonl"), folder.list(dir))
+        w.syncthing.session("A", "B")
+        b.import()
+        assertNotNull(b.rows()[second])
+    }
+
+    /** A folder emptied in part, its newest files gone: the export after it does not lower the names a later emptying goes on from. */
+    @Test
+    fun aFolderEmptiedInPartDoesNotLowerTheNamesItGoesOnFrom() {
+        val w = world(segmentBytes = 1)
+        val a = w.Device("A")
+        val folder = w.syncthing.folder("A")
+        val dir = FolderLayout.dir("A")
+        fun seqs() = folder.list(dir).mapNotNull(FolderLayout::segmentSeq).sorted()
+        repeat(3) { a.create() }
+        a.export()
+        val highest = seqs().last()
+        assertTrue(highest > 0)
+
+        seqs().drop(1).forEach { folder.delete(FolderLayout.segment("A", it)) }
+        a.create()
+        a.export()
+        seqs().forEach { folder.delete(FolderLayout.segment("A", it)) }
+        a.create()
+        a.export()
+        assertTrue(seqs().first() > highest, "${seqs()} after $highest")
+    }
+
+    /** A file written again under a name already read part way, as an older device does after its folder is emptied: read again from its start. */
+    @Test
+    fun aFileRewrittenUnderANameReadPartWayIsReadFromItsStart() {
+        val w = world()
+        val b = w.Device("B", extra = mapOf(ITEM to MemoryTable()))
+        val path = FolderLayout.segment("A", 0)
+        val folder = w.syncthing.folder("B")
+        folder.replace(path, "${line("x")}\n".encodeToByteArray())
+        b.import()
+
+        val rewritten = "${line("y")}\n${line("z")}\n".encodeToByteArray()
+        folder.replace(path, rewritten)
+        b.import()
+
+        assertNotNull(b.rows()["y"], "the line where the old file's bytes were")
+        assertNotNull(b.rows()["z"])
+        val read = runBlocking { b.db.syncDao().reads() }.single()
+        assertEquals(headHash(rewritten, read.readBytes.toInt()), read.readHash)
+    }
+
     @Test
     fun aLineStillBeingWrittenWaitsForItsNewline() {
         val w = world()

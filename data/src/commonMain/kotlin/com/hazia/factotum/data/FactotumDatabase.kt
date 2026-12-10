@@ -57,6 +57,7 @@ import com.hazia.factotum.data.sync.ReadEntity
 import com.hazia.factotum.data.sync.RowTable
 import com.hazia.factotum.data.sync.SyncDao
 import com.hazia.factotum.data.sync.WaitingEntity
+import com.hazia.factotum.data.sync.WrittenEntity
 import com.hazia.factotum.data.label.LABEL
 import com.hazia.factotum.data.label.LabelDao
 import com.hazia.factotum.data.label.LabelEntity
@@ -172,7 +173,7 @@ import com.hazia.factotum.data.sync.LostEntity
         PageCanvasEntity::class, CanvasNodeEntity::class, CanvasEdgeEntity::class, PageRelationEntity::class, RelationLinkEntity::class,
         ChecklistEntity::class, ChecklistItemEntity::class, SavedChartEntity::class, ChartSourceEntity::class,
         SensoryLogEntity::class, MaskingEntryEntity::class, RegulationEventEntity::class, PendingOutcomeEntity::class,
-        BlobSeenEntity::class, IdOwedEntity::class, TimeAmountEntity::class,
+        BlobSeenEntity::class, IdOwedEntity::class, TimeAmountEntity::class, WrittenEntity::class,
     ],
     version = SCHEMA_VERSION,
     exportSchema = true,
@@ -185,6 +186,7 @@ import com.hazia.factotum.data.sync.LostEntity
         AutoMigration(from = 24, to = 25, spec = DropLabelScope::class), AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27), AutoMigration(from = 27, to = 28), AutoMigration(from = 28, to = 29),
         AutoMigration(from = 29, to = 30), AutoMigration(from = 30, to = 31), AutoMigration(from = 31, to = 32, spec = RoutineSteps::class),
+        AutoMigration(from = 32, to = 33),
     ],
 )
 @ConstructedBy(FactotumDatabaseConstructor::class)
@@ -278,4 +280,4 @@ expect object FactotumDatabaseConstructor : RoomDatabaseConstructor<FactotumData
 const val DATABASE_NAME = "factotum.db"
 
 /** The schema's version; a file below it is upgraded by Room's migrations on open. */
-internal const val SCHEMA_VERSION = 32
+internal const val SCHEMA_VERSION = 33

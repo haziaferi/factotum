@@ -870,7 +870,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | snapshot | `snapshot-<seq>.jsonl`, one record per line, every 64 segments |
 | export delay | 30 s after the last local write |
 
-**Evidence:** ADR 13 (`decisions/13-folder.md`): the simulator `tools/folder_sim.py`, a reviewed model and the scores. `FolderSync` in `com.hazia.factotum.data.sync`; `tools/mutants.py 13` shows each rule is needed.
+**Evidence:** ADR 13 (`decisions/13-folder.md`): the simulator `tools/folder_sim.py`, a reviewed model and the scores. `FolderSync` in `com.hazia.factotum.data.sync`; `tools/mutants.py 13` shows each rule is needed. Since Schema 33 the database keeps the highest file number each id wrote (`sync_written`), and an export into a folder that holds none of the device's files goes on past it, so a folder emptied by hand never has a name written again that a peer read part way (R40); a first export still starts at 0, so two devices under one id clash on their first file (R37). `FolderSyncTest.aFolderEmptiedByHandGoesOnPastTheNamesItWrote` kills `a folder emptied by hand reuses log-000000` and `aFolderEmptiedInPartDoesNotLowerTheNamesItGoesOnFrom` kills `a folder emptied in part lowers the names it goes on from` (slice `folderreset`). Not covered: a folder emptied by hand on a device whose database was also lost starts at 0 again; R40's check reads such a file from its start.
 
 **Acceptance:** The 4 cases of `decisions/cases/13-folder.jsonl` pass through the real importer and exporter under a Syncthing double (`FolderSyncTest`).
 
@@ -946,11 +946,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R40 · Read positions
 
-**Rule:** Read positions are per file, in bytes, and local to the device. A peer file is read only once it has grown, a last line with no newline is left for a later read, and a file that shrank (a torn SAF write) is read again from the start.
+**Rule:** Read positions are per file, in bytes, and local to the device. A peer file is read only once it has grown, a last line with no newline is left for a later read, and a file that shrank (a torn SAF write), or no longer starts with the bytes read (written again under its name, as by a device whose folder was emptied by hand), is read again from the start.
 
-**Evidence:** `FolderSync.kt:103` reads a shorter file from its start; `FolderSyncTest.aFileThatShrankIsReadAgainFromTheStart` kills mutant `a shrunk file read from the old position` (`tools/mutants.py`, slice `gapA`), 2026-11-21.
+**Evidence:** `FolderSync.readFiles` reads a shorter file from its start; `FolderSyncTest.aFileThatShrankIsReadAgainFromTheStart` kills mutant `a shrunk file read from the old position` (`tools/mutants.py`, slice `gapA`), 2026-11-21. Since Schema 33 a position also holds `read_hash`, a 64-bit FNV-1a hash of the bytes before it (`headHash`), and a file whose first bytes no longer hash to it is read from its start: `aFileRewrittenUnderANameReadPartWayIsReadFromItsStart` kills `a file rewritten under its name is read on from the old position` and `a read position holds the hash of the wrong bytes` (slice `folderreset`). Not covered: a file rewritten to exactly the size read is not opened until it grows, as any unchanged file is not; a device on this version never writes one (R35).
 
-**Acceptance:** `FolderSyncTest.aPeerFileIsReadOnlyWhenItHasGrown`, `aLineStillBeingWrittenWaitsForItsNewline` and `aFileThatShrankIsReadAgainFromTheStart` pass.
+**Acceptance:** `FolderSyncTest.aPeerFileIsReadOnlyWhenItHasGrown`, `aLineStillBeingWrittenWaitsForItsNewline`, `aFileThatShrankIsReadAgainFromTheStart` and `aFileRewrittenUnderANameReadPartWayIsReadFromItsStart` pass.
 
 **Since:** 2026-11-24 · owner · agreed rewording
 
@@ -3574,7 +3574,7 @@ Not checked: a phone, and Android 11.
 - R37 · Conflict copies: `FolderSyncTest.aClonedDeviceIdsClashIsMergedAndTheCopyRemoved` merges and deletes a conflict copy. `FolderSyncTest.aClonedIdIsOwedANewOneUntilTheDeviceRunsUnderAnother`: after one in its own folder the device owes a new id across imports; built again under a new id it owes none, its folder starts with a snapshot, and the clone and a third device hold every row with no further clash. `FolderSyncTest.aClonedIdIsOwedBeforeItsConflictCopyIsDeleted`: an import stopped at the copy's delete leaves the debt held. `SyncStorageTest.anOwedIdOutlivesAReopen` and `SyncStorageTest.aRenewedDeviceIdReplacesTheOldOneForGood` cover the debt and the id file. Each shell asks `newIdOwed` at start and after each import and, while owed, renews and builds again.
 - R38 · A local outbox decides what to export: A write through any repository, and an import that changes a row, each leave the row queued for export.
 - R39 · Imports in chunks: `FolderSyncTest` imports a snapshot larger than one chunk and stops and resumes it at a chunk boundary.
-- R40 · Read positions: `FolderSyncTest.aPeerFileIsReadOnlyWhenItHasGrown`, `aLineStillBeingWrittenWaitsForItsNewline` and `aFileThatShrankIsReadAgainFromTheStart` pass.
+- R40 · Read positions: `FolderSyncTest.aPeerFileIsReadOnlyWhenItHasGrown`, `aLineStillBeingWrittenWaitsForItsNewline`, `aFileThatShrankIsReadAgainFromTheStart` and `aFileRewrittenUnderANameReadPartWayIsReadFromItsStart` pass.
 - R41 · Lines this version cannot read: `FolderSyncTest` skips an unreadable line, applies it after the table set changes, applies a group an older version dropped after the schema changes (`aGroupAnOlderVersionReadPastIsAppliedAfterTheUpgrade`, mutant `a new schema reads no file again`), and drops a line that breaks its table's rules.
 - R42 · A row whose parent has not arrived waits: A completion imported before its item waits, then applies once the item arrives; one whose item was purged is dropped.
 - R43 · A deleted row takes its merge state: Purging a row with a pending question leaves no base or question behind.
