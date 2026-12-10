@@ -55,11 +55,26 @@ internal data class AskEntity(
     val theirs: String,
 )
 
-/** How far into a peer's file the importer has read, in bytes (ADR 13); local only. */
+/**
+ * How far into a peer's file the importer has read, in bytes (ADR 13), and [readHash], the
+ * [headHash] of those bytes, so a file rewritten under the same name is read again from its start;
+ * local only.
+ */
 @Entity(tableName = "sync_read")
 internal data class ReadEntity(
     @PrimaryKey val path: String,
     @ColumnInfo(name = "read_bytes") val readBytes: Long,
+    @ColumnInfo(name = "read_hash") val readHash: Long? = null,
+)
+
+/**
+ * The highest file number a device id wrote in the folder; local only. An export into a folder
+ * emptied by hand goes on past it, so no name a peer read part way is written again.
+ */
+@Entity(tableName = "sync_written")
+internal data class WrittenEntity(
+    @PrimaryKey val device: String,
+    val seq: Long,
 )
 
 /**
@@ -204,6 +219,12 @@ internal interface SyncDao {
 
     @Query("DELETE FROM sync_outbox WHERE n <= :upTo")
     suspend fun clearOutbox(upTo: Long)
+
+    @Query("SELECT seq FROM sync_written WHERE device = :device")
+    suspend fun written(device: String): Long?
+
+    @Upsert
+    suspend fun putWritten(written: WrittenEntity)
 }
 
 internal fun PurgeEntity.stamp() = Stamp(hlc, device)

@@ -1152,7 +1152,7 @@ SLICES = {
         ("a firing writes its reminder", REMREPO, "            .sortedWith(compareBy({ it.at }, { it.reminderId }))\n    }",
          "            .sortedWith(compareBy({ it.at }, { it.reminderId }))\n            .also { fs -> fs.forEach { writes.edit(REMINDER, it.reminderId, STATUS) { emptyMap() } } }\n    }",
          ":data:desktopTest", {"aReminderFiringLeavesTheOutboxEmpty"}),
-        ("a shrunk file read from the old position", FOLDER, "if (bytes.size < from) 0 else from.toInt()", "from.toInt()",
+        ("a shrunk file read from the old position", FOLDER, "headHash(bytes, from.toInt()) else null", "headHash(bytes, from.toInt()) else read?.readHash",
          ":data:desktopTest", {"aFileThatShrankIsReadAgainFromTheStart"}),
         ("details and status ask", ITEMTABLES, "internal val ASK_GROUPS = setOf(SCHEDULE)", "internal val ASK_GROUPS = setOf(SCHEDULE, DETAILS, STATUS)",
          ":data:desktopTest", {"theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion"}),
@@ -1467,7 +1467,7 @@ SLICES = {
          ":core:desktopTest", {"aDevicesOwnChangeReadBackDoesNotHideALaterClash", "aDevicesTwoOwnChangesReadBackAskNothing"}),
         ("a device's own older change read back is asked about", MERGE, "if (own && theirs.stamp <= mine.stamp) continue", "if (own && theirs.stamp == mine.stamp) continue",
          ":core:desktopTest", {"aDevicesTwoOwnChangesReadBackAskNothing"}),
-        ("own files are read as a peer's", FOLDER, "path, own = owner == device)", "path, own = false)",
+        ("own files are read as a peer's", FOLDER, "path, own = owner == device, file", "path, own = false, file",
          ":data:desktopTest", {"anAnswerSettlesTheQuestionOnBothDevices"}),
         ("the shells save a secret", STORES, 'check(value == null) { "no secret store yet: $key cannot be saved" }', "Unit",
          ":data:desktopTest", {"theShellsSecretStoreHoldsNoneAndRefusesToSaveOne"}),
@@ -1619,6 +1619,22 @@ SLICES = {
         ("a row task is deleted before its page is here", REPO,
          "requireRowHere(id)\n        pageOfRowTask(id)?.takeIf", "pageOfRowTask(id)?.takeIf",
          ":data:desktopTest", {"aTaskThatArrivesBeforeItsPageWaitsForIt"}),
+    ],
+    # A folder emptied by hand: its device goes on past the names it wrote, and a reader reads a file
+    # that no longer starts with what it read again from its start.
+    "folderreset": [
+        ("a folder emptied by hand reuses log-000000", FOLDER,
+         "?: dao.written(device)?.plus(1) ?: 0", "?: 0",
+         ":data:desktopTest", {"aFolderEmptiedByHandGoesOnPastTheNamesItWrote"}),
+        ("a folder emptied in part lowers the names it goes on from", FOLDER,
+         "WrittenEntity(device, maxOf(seq, dao.written(device) ?: seq))", "WrittenEntity(device, seq)",
+         ":data:desktopTest", {"aFolderEmptiedInPartDoesNotLowerTheNamesItGoesOnFrom"}),
+        ("a file rewritten under its name is read on from the old position", FOLDER,
+         "if (head != null && head == read?.readHash)", "if (head != null)",
+         ":data:desktopTest", {"aFileRewrittenUnderANameReadPartWayIsReadFromItsStart"}),
+        ("a read position holds the hash of the wrong bytes", FOLDER,
+         "headHash(file, end, from = hashed, seed = hash)", "headHash(file, end, from = end, seed = hash)",
+         ":data:desktopTest", {"aFileRewrittenUnderANameReadPartWayIsReadFromItsStart"}),
     ],
     # The review's low-severity items that change behaviour: C10, F8, L3.
     "low": [
