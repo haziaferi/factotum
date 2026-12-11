@@ -44,8 +44,8 @@ data class TodayRow(
 /** A zone of Today: its open rows, then those that fold into "Done today · n" (decision 15). */
 data class TodayZone(val open: List<TodayRow>, val done: List<TodayRow>)
 
-/** Today's zones in M1 (SPEC:R248): "Still open from earlier" and the agenda. */
-data class Today(val day: LocalDate, val earlier: TodayZone, val agenda: TodayZone)
+/** Today's zones in M1 (SPEC:R248): "Still open from earlier" and the agenda; [ends] is the next day's start (R94). */
+data class Today(val day: LocalDate, val earlier: TodayZone, val agenda: TodayZone, val ends: LocalDateTime)
 
 /** What a capture line made (SPEC:R247): the item, or why nothing was made. */
 sealed interface Captured {
@@ -103,7 +103,7 @@ internal class TodayRepository(
                 agenda += item.row(on, o, key in outcomes[item.id].orEmpty(), label)
             }
         }
-        return Today(day, zone(earlier, byStart = true), zone(agenda, byStart = false))
+        return Today(day, zone(earlier, byStart = true), zone(agenda, byStart = false), LocalDateTime(next, dayStart))
     }
 
     /**

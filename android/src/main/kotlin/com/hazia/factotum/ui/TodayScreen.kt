@@ -54,12 +54,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlin.time.Clock
 import kotlinx.datetime.LocalTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -102,6 +106,17 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
     var version by remember { mutableStateOf(0) }
     var today by remember { mutableStateOf<Today?>(null) }
     LaunchedEffect(refresh, version) { actions.load()?.let { today = it } }
+    // A new personal day (SPEC:R94) is read on each return to the screen, since `delay` does not count deep
+    // sleep, and at the day's end while the screen stays open.
+    LifecycleResumeEffect(Unit) {
+        version++
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(today?.ends) {
+        val ends = today?.ends ?: return@LaunchedEffect
+        delay(ends.toInstant(TimeZone.currentSystemDefault()) - Clock.System.now())
+        version++
+    }
     val scope = rememberCoroutineScope()
     var toast by remember { mutableStateOf<List<TodayRow>>(emptyList()) }
     LaunchedEffect(toast) {

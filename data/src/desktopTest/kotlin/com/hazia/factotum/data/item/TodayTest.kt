@@ -140,6 +140,8 @@ class TodayTest : TodayFixture() {
         val t = now()
         assertEquals(listOf("night owl"), t.agenda.titles())
         assertEquals(listOf("past midnight"), t.earlier.titles())
+        // The screen reads Today again when the next personal day starts.
+        assertEquals(LocalDateTime(tomorrow, LocalTime(4, 0)), t.ends)
     }
 
     @Test

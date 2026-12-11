@@ -1205,7 +1205,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Agenda | the day's top-level tasks and events, every day an event spans, and each repeating one's occurrence on the day; standalone reminders only with `show_reminders_on_day` (R55) |
 | Routines due | comes with the Habits screen |
 
-**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-06); M1's Today (`docs/m1-phone-app.md`, owner 2026-11-30: `today-top-*.html`, `toast-*.html`, `empty-*.html`). Built 2026-12-11: `TodayRepository.today`, `tick`, `untick`; the order of R231 within each zone. Not checked: a phone; ticking a task from an earlier day leaves no row in "Done today", as a status keeps no day it was set on.
+**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-06); M1's Today (`docs/m1-phone-app.md`, owner 2026-11-30: `today-top-*.html`, `toast-*.html`, `empty-*.html`). Built 2026-12-11: `TodayRepository.today`, `tick`, `untick`; the order of R231 within each zone; the screen reads Today again on each return to it and when the next day starts (`Today.ends`). Not checked: a phone; ticking a task from an earlier day leaves no row in "Done today", as a status keeps no day it was set on.
 
 **Acceptance:** `TodayTest` keeps a task from yesterday in the earlier zone until ticked; folds a ticked task into "Done today" and puts it back; resolves only today's occurrence of a daily task; deletes every completion of an occurrence and none of another's; shows a three-day event on its middle day, with no Done; places a 01:00 task by the day start; shows a standalone reminder only with the setting; and leaves subtasks and deleted items out.
 
