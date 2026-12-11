@@ -199,6 +199,24 @@ class TodayTest : TodayFixture() {
     }
 
     @Test
+    fun aLineAddedAgainAfterAFailedLabelMakesItsItemOnce() {
+        var failed = false
+        var n = 0
+        val flaky = LabelRepository(db, writes) {
+            if (!failed) {
+                failed = true
+                error("the label's write failed")
+            }
+            "label-${n++}"
+        }
+        val capturing = TodayRepository(db, writes, items, OccurrenceRepository(db, writes, { "occ-${n++}" }, settings), flaky, settings)
+        assertFailsWith<IllegalStateException> { go { capturing.capture(readCapture("buy milk #home", day)) } }
+        go { capturing.capture(readCapture("buy milk #home", day)) }
+        assertEquals(listOf("buy milk"), now().agenda.titles())
+        assertEquals("home", now().agenda.open.single().label?.name)
+    }
+
+    @Test
     fun aRepeatMarkerRepeatsFromTheDay() {
         val made = go { today.capture(readCapture("water plants *weekly", day)) } as Captured.Made
         assertEquals(Recurrence.Rule(RRule.parse("FREQ=WEEKLY")!!), go { items.item(made.itemId) }!!.recurrence)

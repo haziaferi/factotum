@@ -141,14 +141,15 @@ internal class TodayRepository(
         if (kind != CaptureKind.TASK && kind != CaptureKind.EVENT) return Captured.NotYet(kind)
         if (line.title.isBlank()) return Captured.NoTitle
         val recurrence = line.repeat?.let { Recurrence.Rule(requireNotNull(RRule.parse(RULES.getValue(it)))) }
-        val id = if (kind == CaptureKind.EVENT) {
-            items.createEvent(line.title, line.date, line.time, recurrence = recurrence)
-        } else {
-            items.createTask(line.title, line.date, line.time, recurrence = recurrence)
+        // The label first, found again by its name on a retry; then the item with it, in one write, so a line
+        // added again after a failure never makes the item twice.
+        val labelId = line.label?.let { name ->
+            labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)
         }
-        line.label?.let { name ->
-            val labelId = labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)
-            labels.label(id, labelId)
+        val id = if (kind == CaptureKind.EVENT) {
+            items.createEvent(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)
+        } else {
+            items.createTask(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)
         }
         return Captured.Made(id, dayOf(LocalDateTime(line.date, line.time ?: settings.dayStart()), settings.dayStart()))
     }

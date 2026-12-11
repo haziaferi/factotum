@@ -1682,6 +1682,27 @@ SLICES = {
         ("a label is made again for its name", TODAY,
          "labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)", "labels.create(name)",
          ":data:desktopTest", {"aLabelIsReusedByNameOrMadeOnce"}),
+        # The order before the fix: the item written, then its label found or made and put on it in a second write.
+        ("a captured item is written before its label", TODAY,
+         "        val labelId = line.label?.let { name ->\n"
+         "            labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)\n"
+         "        }\n"
+         "        val id = if (kind == CaptureKind.EVENT) {\n"
+         "            items.createEvent(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)\n"
+         "        } else {\n"
+         "            items.createTask(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)\n"
+         "        }\n",
+         "        val id = if (kind == CaptureKind.EVENT) {\n"
+         "            items.createEvent(line.title, line.date, line.time, recurrence = recurrence)\n"
+         "        } else {\n"
+         "            items.createTask(line.title, line.date, line.time, recurrence = recurrence)\n"
+         "        }\n"
+         "        line.label?.let { name ->\n"
+         "            labels.label(id, labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name))\n"
+         "        }\n",
+         ":data:desktopTest", {"aLineAddedAgainAfterAFailedLabelMakesItsItemOnce"}),
+        ("a new item drops its label", ITEMREPO, 'LABELLED to Group(s, mapOf("label_id" to labelId))',
+         'LABELLED to Group(s, mapOf("label_id" to null))', ":data:desktopTest", {"aLabelIsReusedByNameOrMadeOnce"}),
         ("a kind M1 does not build makes a task", TODAY,
          "        if (kind != CaptureKind.TASK && kind != CaptureKind.EVENT) return Captured.NotYet(kind)\n", "",
          ":data:desktopTest", {"aKindM1DoesNotBuildMakesNothing"}),
