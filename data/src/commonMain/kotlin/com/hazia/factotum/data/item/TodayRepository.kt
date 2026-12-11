@@ -17,8 +17,13 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /** A label as a row shows it: its dot's colour and, for the screen reader, its name. */
 data class RowLabel(val id: String, val name: String, val color: Long)
@@ -96,11 +101,18 @@ internal class TodayRepository(
         val outcomes = outcomesOf(repeating.map { it.id })
         for (item in repeating) {
             val untimed = item.startTime == null
-            for (o in occurrences.occurrences(item.id, LocalDateTime(day, LocalTime(0, 0)), LocalDateTime(next.plus(DatePeriod(days = 1)), LocalTime(0, 0)))) {
+            // An occurrence that started on an earlier day still shows on each later day it spans, as a one-off does.
+            val back = (item.length() ?: Duration.ZERO).inWholeDays + 1
+            val from = LocalDateTime(day.minus(DatePeriod(days = back.toInt())), LocalTime(0, 0))
+            for (o in occurrences.occurrences(item.id, from, LocalDateTime(next.plus(DatePeriod(days = 1)), LocalTime(0, 0)))) {
                 val on = if (untimed && o.at.time == LocalTime(0, 0)) o.at.date else dayOf(o.at, dayStart)
-                if (on != day) continue
+                val ends = item.endOf(o)
+                // A whole-day end date counts its day; a timed end counts once past the day's midnight.
+                val spans = item.kind == ItemKind.EVENT.name && on < day && ends != null &&
+                    (if (untimed) ends.date >= day else ends > LocalDateTime(day, LocalTime(0, 0)))
+                if (on != day && !spans) continue
                 val key = o.original ?: o.at
-                agenda += item.row(on, o, key in outcomes[item.id].orEmpty(), label)
+                agenda += item.row(on, o, key in outcomes[item.id].orEmpty(), label, ends)
             }
         }
         return Today(day, zone(earlier, byStart = true), zone(agenda, byStart = false), LocalDateTime(next, dayStart))
@@ -165,14 +177,33 @@ internal class TodayRepository(
     private suspend fun outcomesOf(ids: List<String>): Map<String, Set<LocalDateTime>> =
         if (ids.isEmpty()) emptyMap() else dao.completionsOfItems(ids).groupBy({ it.itemId }, { LocalDateTime.parse(it.occurrence) }).mapValues { it.value.toSet() }
 
-    private fun ItemEntity.row(on: LocalDate, o: Occurrence?, done: Boolean, label: (String?) -> RowLabel?) = TodayRow(
+    /**
+     * How long each occurrence of a repeating item lasts when no edit gives its own: the series' `duration_min`,
+     * else its first occurrence's span, from the start to `end_date` and `end_time`. Null when it has neither.
+     */
+    private fun ItemEntity.length(): Duration? {
+        durationMin?.let { return it.minutes }
+        if (endDate == null && endTime == null) return null
+        val start = LocalDate.parse(startDate!!)
+        val at = startTime?.let(LocalTime::parse) ?: LocalTime(0, 0)
+        val end = LocalDateTime(endDate?.let(LocalDate::parse) ?: start, endTime?.let(LocalTime::parse) ?: at)
+        return (end.toInstant(TimeZone.UTC) - LocalDateTime(start, at).toInstant(TimeZone.UTC)).takeIf { it.isPositive() }
+    }
+
+    /** When the occurrence [o] ends, by its own length or else the series' (floating times, so read in UTC). */
+    private fun ItemEntity.endOf(o: Occurrence): LocalDateTime? {
+        val length = o.durationMin?.minutes ?: length() ?: return null
+        return (o.at.toInstant(TimeZone.UTC) + length).toLocalDateTime(TimeZone.UTC)
+    }
+
+    private fun ItemEntity.row(on: LocalDate, o: Occurrence?, done: Boolean, label: (String?) -> RowLabel?, ends: LocalDateTime? = null) = TodayRow(
         itemId = id,
         kind = ItemKind.valueOf(kind),
         title = o?.title ?: title,
         day = on,
         at = if (o != null) o.at.time.takeIf { startTime != null || it != LocalTime(0, 0) } else startTime?.let(LocalTime::parse),
-        endDate = if (o == null) endDate?.let(LocalDate::parse) else null,
-        endTime = if (o == null) endTime?.let(LocalTime::parse) else o.durationMin?.let { m -> LocalTime.fromSecondOfDay(((o.at.time.toSecondOfDay() + m * 60) % 86_400).toInt()) },
+        endDate = if (o == null) endDate?.let(LocalDate::parse) else ends?.date?.takeIf { it != o.at.date },
+        endTime = if (o == null) endTime?.let(LocalTime::parse) else ends?.time?.takeIf { startTime != null },
         occurrence = o?.let { it.original ?: it.at },
         done = done && kind != ItemKind.EVENT.name,
         importance = importance,

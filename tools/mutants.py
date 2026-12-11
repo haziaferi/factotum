@@ -1683,6 +1683,14 @@ SLICES = {
          "labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)", "labels.create(name)",
          ":data:desktopTest", {"aLabelIsReusedByNameOrMadeOnce"}),
         # The order before the fix: the item written, then its label found or made and put on it in a second write.
+        ("a repeating event shows on its first day alone", TODAY, "if (on != day && !spans) continue", "if (on != day) continue",
+         ":data:desktopTest", {"aRepeatingEventShowsOnEachDayItsOccurrenceSpans"}),
+        ("occurrences are not read back by their length", TODAY,
+         "val back = (item.length() ?: Duration.ZERO).inWholeDays + 1", "val back = 0L",
+         ":data:desktopTest", {"aRepeatingEventShowsOnEachDayItsOccurrenceSpans"}),
+        ("a timed end at midnight spills into the day", TODAY,
+         "ends > LocalDateTime(day, LocalTime(0, 0))", "ends >= LocalDateTime(day, LocalTime(0, 0))",
+         ":data:desktopTest", {"aRepeatingEventShowsOnEachDayItsOccurrenceSpans"}),
         ("a captured item is written before its label", TODAY,
          "        val labelId = line.label?.let { name ->\n"
          "            labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)\n"

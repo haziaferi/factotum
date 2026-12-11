@@ -131,6 +131,26 @@ class TodayTest : TodayFixture() {
     }
 
     @Test
+    fun aRepeatingEventShowsOnEachDayItsOccurrenceSpans() {
+        val weekly = Recurrence.Rule(RRule.parse("FREQ=WEEKLY")!!)
+        val lastTuesday = LocalDate(2026, 12, 1)
+        val lastWednesday = LocalDate(2026, 12, 2)
+        go {
+            // This week's run of each: Tuesday to Thursday; Tuesday 22:00 to 01:00; 23:00 to midnight; Tuesday alone.
+            items.createEvent("retreat", lastTuesday, endDate = LocalDate(2026, 12, 3), recurrence = weekly)
+            items.createEvent("late talk", lastTuesday, LocalTime(22, 0), lastWednesday, LocalTime(1, 0), weekly)
+            items.createEvent("evening class", lastTuesday, LocalTime(23, 0), lastWednesday, LocalTime(0, 0), weekly)
+            items.createEvent("bin day", lastTuesday, endDate = lastTuesday, recurrence = weekly)
+        }
+        val t = now()
+        assertEquals(listOf("late talk", "retreat"), t.agenda.titles())
+        assertEquals(LocalTime(1, 0), t.agenda.open[0].endTime)
+        assertEquals(tomorrow, t.agenda.open[1].endDate)
+        assertEquals(listOf("retreat"), go { today.today(tomorrow) }.agenda.titles())
+        assertTrue(go { today.today(LocalDate(2026, 12, 11)) }.agenda.open.isEmpty())
+    }
+
+    @Test
     fun theDayStartsAtTheDayStartSetting_SPEC_R94() {
         go {
             settings.set(Settings.DAY_START, LocalTime(4, 0))
