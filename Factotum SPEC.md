@@ -74,6 +74,8 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | O-R228 | The weekly walk-through | 5. Items |
 | O-R229 | How full a day is | 5. Items |
 | O-R231 | Importance within Today's zones | 5. Items |
+| D-R247 | The capture line | 5. Items |
+| D-R248 | Today in M1 | 5. Items |
 | D-R53 | Reminders on any item | 6. Reminders |
 | D-R54 | Reminder field groups | 6. Reminders |
 | D-R55 | Standalone reminders on the day view | 6. Reminders |
@@ -1161,6 +1163,53 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 **Not:** A score of urgency and importance that lifts past tasks into the day: it undoes decision 15's neutral zone.
 
 **Since:** 2026-12-05 · owner · yes of 2026-12-05 to P17, wording the builder's, confirmed by the owner 2026-12-05
+
+### D-R247 · The capture line
+
+**Rule:** A captured line is read by decision 17's shorthand rules and for the words below, each piece read highlighted and taken out of the title, and "Keep as text" puts any one piece back. In M1 a line makes a task, or an event with `ev`, on the day and at the time it names, else whole-day on the personal day it is typed (R94). A line naming a kind M1 does not build, or with no title left, makes nothing.
+
+**Why:** Capture should file a line where it was typed: a task with no day would go to the Inbox, a view M1 does not show (R227). "sat" and "sun" are English words, so only their full names count, as decision 17's safety rule keeps words people write as text.
+
+**Values:**
+
+| Read | As | Example |
+|---|---|---|
+| a kind: the line's whole first token, then a space and more text | `td` task, `ev` event; the others make nothing in M1 | "ev dentist" |
+| a field marker: at a token's start, its value parsing | as below; `!`, `~`, `@`, `^` and `*every` stay in the title in M1 | "buy milk #home" |
+| today, tomorrow (the first day word) | that day | "call mum tomorrow" |
+| monday to sunday in full; mon, tue, wed, thu, fri | the nearest such day, today included | "call mum fri" |
+| 21:00, 9am, 9:30pm (the first time word) | that time | "meds 21:00" |
+| a bare hour, 0 to 23, right after the day word | that hour | "dentist tomorrow 9" |
+| `#name` | the live label of that name, any case; made with R109's colour when none has it | "buy milk #home" |
+| `*daily`, `*weekly`, `*monthly`, `*yearly`, `*weekdays` | repeats from its day (R62) | "water plants *weekly" |
+
+**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.3 v4 and the shorthand rules, owner 2026-10-07; the reference matcher `tools/screens/shorthand_rules.py`); M1's capture sheet (`docs/m1-phone-app.md`, owner 2026-11-30). Builder, 2026-12-11: the day and time words, the bare hour after a day word (the approved mockup `today-m3-light.html` highlights "tomorrow 9"), a line without a day landing on the day it is typed, and what M1 reads of the markers are provisional, to be confirmed. Built 2026-12-11: `readShorthand`, `readCapture`, `TodayRepository.capture`. Not read in M1: `!`, `~`, `@`, `^` and `*every`, which stay in the title. Not checked: a phone.
+
+**Acceptance:** `ShorthandCasesTest` passes the 48 cases of `docs/screens/t1/shorthand-cases.jsonl`; `CaptureTest` reads the day, time, label and repeat words and leaves kept pieces in the title; `TodayTest` makes a task on today from a plain line, an event from `ev` on its day and time, a label once by name, a weekly repeat, and nothing from `j`.
+
+**Not:** Matching a kind or a date by part of a word (Vikunja read a date out of "Renovation").
+
+**Since:** 2026-12-11 · builder · M1 step 1, to be confirmed by the owner
+
+### D-R248 · Today in M1
+
+**Rule:** Today shows decision 15's zones under the capture line, as the values say, each ending in its own "Done today · n" that done and skipped rows fold into. Ticking a task's Done marks a one-off done, or records a completion for its occurrence (R50), and an event has no Done (decision 02). Undo, or tapping a done row's Done, puts it back: a one-off to pending, an occurrence by deleting every live completion of it, so the deletion syncs.
+
+**Why:** The approved Today (owner, 2026-11-30) is decision 15's zones. A completion can be written on two devices, so putting an occurrence back must take both, or the other device's would keep it done.
+
+**Values:**
+
+| Zone | Holds |
+|---|---|
+| Still open from earlier · n, folded and neutral | the open one-off top-level tasks whose personal day (R94) is before today |
+| Agenda | the day's top-level tasks and events, every day an event spans, and each repeating one's occurrence on the day; standalone reminders only with `show_reminders_on_day` (R55) |
+| Routines due | comes with the Habits screen |
+
+**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-06); M1's Today (`docs/m1-phone-app.md`, owner 2026-11-30: `today-top-*.html`, `toast-*.html`, `empty-*.html`). Built 2026-12-11: `TodayRepository.today`, `tick`, `untick`; the order of R231 within each zone. Not checked: a phone; ticking a task from an earlier day leaves no row in "Done today", as a status keeps no day it was set on.
+
+**Acceptance:** `TodayTest` keeps a task from yesterday in the earlier zone until ticked; folds a ticked task into "Done today" and puts it back; resolves only today's occurrence of a daily task; deletes every completion of an occurrence and none of another's; shows a three-day event on its middle day, with no Done; places a 01:00 task by the day start; shows a standalone reminder only with the setting; and leaves subtasks and deleted items out.
+
+**Since:** 2026-12-11 · builder · M1 step 1, to be confirmed by the owner
 
 ## 6. Reminders
 
@@ -3591,6 +3640,8 @@ Not checked: a phone, and Android 11.
 - R228 · The weekly walk-through: `WalkthroughTest` lists each step's items in order from a fixture, a missed Waiting for task in Waiting for only, empties a step once its items are handled, writes nothing when a step is skipped, and offers the walk-through on the set weekday only.
 - R229 · How full a day is: `DayLoadTest` counts P10's seven days as its weighted row says, reads the allowance from the day's latest check-in by each row above and a low moment as 1, ignores a later check-in about yesterday, takes `duration_min` before the usual length, and counts nothing for a subtask, a whole-day event, a habit, a held task or one from earlier days.
 - R231 · Importance within Today's zones: `TodayOrderTest` orders a zone's open untimed tasks by importance, then by the zone's order, keeps a 09:00 task above an important 17:00 one, and leaves a task with a high importance from an earlier day in its own zone.
+- R247 · The capture line: `ShorthandCasesTest` passes the 48 cases of `docs/screens/t1/shorthand-cases.jsonl`; `CaptureTest` reads the day, time, label and repeat words and leaves kept pieces in the title; `TodayTest` makes a task on today from a plain line, an event from `ev` on its day and time, a label once by name, a weekly repeat, and nothing from `j`.
+- R248 · Today in M1: `TodayTest` keeps a task from yesterday in the earlier zone until ticked; folds a ticked task into "Done today" and puts it back; resolves only today's occurrence of a daily task; deletes every completion of an occurrence and none of another's; shows a three-day event on its middle day, with no Done; places a 01:00 task by the day start; shows a standalone reminder only with the setting; and leaves subtasks and deleted items out.
 - R53 · Reminders on any item: The 11 cases of `decisions/cases/03-reminder.jsonl` pass: ten in `ReminderCasesTest`, and `chronicle-standalone-repeats` in `RecurringItemTest`, where `shared-one-recurrence-home` is also checked across every synced table.
 - R54 · Reminder field groups: `FolderSyncTest.aSnoozeOnOneDeviceAndAnAlertChangeOnAnotherBothStayWithoutAQuestion` passes.
 - R55 · Standalone reminders on the day view: `ReminderCasesTest` reads the day with the setting off and on.
@@ -3647,7 +3698,7 @@ Not checked: a phone, and Android 11.
 - R223 · The energy filter: `HabitShapeTest.theEnergyFilterIsCumulativeFromLow`, `theEnergyFilterIsHighOnAnyDayButTheOneItWasSetOn` and `theEnergyFilterReadsBackAndRefusesWhatNoVersionWrote` pass; `HabitIfTest.theEnergyFilterFollowsThePersonAndIsHighTheNextDay` carries Low to a peer for that day only, High the next, and shows a routine's 1, 2 and 3 steps under Low, Mid and High; `aHabitIsAStepOfSeveralRoutinesEachHoldingItsOwnOccurrences` counts the steps of Evening's run that day.
 - R224 · A habit's several "at" times: `HabitShapeTest.aHabitsDaysAndTimesWriteTheScheduleAndReadBack` and `aRuleThatIsNotDaysAndTimesReadsAsNone` pass; `HabitIfTest.aHabitWithSeveralTimesHasAnOccurrenceAtEachLoggedOnItsOwn` gives a habit at 08:00 and 20:00 two occurrences a day, and a Log naming the first leaves the second.
 - R232 · The routine runner: `RoutineRunTest` runs a three-step routine with Done, Skip and Back and finds a Log naming its occurrence, an occurrence skip and nothing; asks a rating step's value; starts a step's timer and ends it on each way of leaving the step; passes over a step whose occurrence is Logged and not one with a later dose due; Dones one step on two devices apart and finds the habit's 20:00 dose still due; resumes a run on a peer at its step after the filter changed; makes one row when two devices start it; runs Morning once a day, Logging a pill's 08:00 dose and leaving its 20:00 one; and reads yesterday's run as ended, its timer ended at the step's length.
-- R242 · A routine asks before it would lose a step: `HabitIfTest.joiningARoutineThatWouldNeverHoldTheHabitAsks` joins a pill at 08:00 and 20:00 and an untimed step to Morning without a question, asks about a run at 18:00, showing its schedule and the window, writes nothing and makes no habit or tracker without a yes, asks again when a yes was to times since changed, and joins on a yes; `theQuestionShowsAnEndingSchedule` shows a daily rule's UNTIL; `aRoutineChangeAsksBeforeAStepItHeldFallsOutside` moves Morning without a question while meds still falls in it, asks before a move that would miss it and writes nothing until a yes, never asks about an untimed step or a window that never held the step, and asks before meds's new time falls outside, from the Habits screen and the item's When sheet, but not when it was already outside; `aWindowHoldsTheOccurrencesThatFallInIt` reads a planned habit's days, a random habit's window and an untimed roll, takes a rule's missing hour or minute from the habit's start time, and never asks about a rule it cannot tell or one repeating within the day; `aRoutineIsDuplicatedAtAnotherWindow` asks before a copy would miss meds and makes nothing without a yes.
+- R242 · A routine asks before it would lose a step: `HabitIfTest.joiningARoutineThatWouldNeverHoldTheHabitAsks` joins a pill at 08:00 and 20:00 and an untimed step to Morning without a question, asks about a run at 18:00, showing its schedule and the window, writes nothing and makes no habit or tracker without a yes, asks again when a yes was to times since changed, and joins on a yes; `theQuestionShowsAnEndingSchedule` shows a daily rule's UNTIL; `aRoutineChangeAsksBeforeAStepItHeldFallsOutside` moves Morning without a question while meds still falls in it, asks before a move that would miss it and writes nothing until a yes, never asks about an untimed step or a window that never held the step, and asks before meds's new time falls outside, from the Habits screen and the item's When sheet, but not when it was already outside; `aWindowHoldsTheOccurrencesThatFallInIt` reads a planned habit's days, a random habit's window and an untimed roll, and never asks about a rule it cannot tell; `aRoutineIsDuplicatedAtAnotherWindow` asks before a copy would miss meds and makes nothing without a yes.
 - R243 · Routines never share time: `HabitIfTest.routinesNeverShareTime` refuses a new routine and a move into Morning's time, makes one starting at Morning's end, an all-day Saturday routine, and a Sunday one beside it, and refuses a second all-day Saturday one, then sets a window beside Morning while its habit is in the Trash and flags both once it is restored; `windowsSetApartThatShareTimeAreFlagged` keeps two windows set apart that share time, flags both on both devices, and clears the flag when one moves; `aRoutineIsDuplicatedAtAnotherWindow` refuses a copy at its own window and one sharing Morning's time.
 - R244 · A step's timing: `HabitIfTest.aStepsTimingAndPlaceAreItsRoutines` reads a timed step at its time and untimed ones in their turn, switches and clears a step's timing, moves steps first, last and between two, and refuses a timing or membership that is not one; `aRoutineIsDuplicatedAtAnotherWindow` copies a step's timing.
 - R245 · A routine's reminder: When built, `ReminderRoutineTest` fires Morning's reminder at 07:30 on its days, once a run, with its step count, and leaves its steps' own reminders as they are.

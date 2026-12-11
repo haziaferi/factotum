@@ -1,0 +1,204 @@
+package com.hazia.factotum.data.item
+
+import com.hazia.factotum.core.capture.Capture
+import com.hazia.factotum.core.capture.CaptureKind
+import com.hazia.factotum.core.capture.Repeat
+import com.hazia.factotum.core.habit.dayOf
+import com.hazia.factotum.core.recurrence.Occurrence
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.data.FactotumDatabase
+import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.label.LabelRepository
+import com.hazia.factotum.data.label.resolver
+import com.hazia.factotum.data.settings.SettingsRepository
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+
+/** A label as a row shows it: its dot's colour and, for the screen reader, its name. */
+data class RowLabel(val id: String, val name: String, val color: Long)
+
+/**
+ * One row of Today (SPEC:R248): a one-off item, or one occurrence of a repeating one, named by the date-time
+ * its series gave it ([occurrence]). [day] is the personal day it falls on; [done] is done or skipped.
+ */
+data class TodayRow(
+    val itemId: String,
+    val kind: ItemKind,
+    val title: String,
+    val day: LocalDate,
+    val at: LocalTime?,
+    val endDate: LocalDate?,
+    val endTime: LocalTime?,
+    val occurrence: LocalDateTime?,
+    val done: Boolean,
+    val importance: Long,
+    val label: RowLabel?,
+)
+
+/** A zone of Today: its open rows, then those that fold into "Done today · n" (decision 15). */
+data class TodayZone(val open: List<TodayRow>, val done: List<TodayRow>)
+
+/** Today's zones in M1 (SPEC:R248): "Still open from earlier" and the agenda. */
+data class Today(val day: LocalDate, val earlier: TodayZone, val agenda: TodayZone)
+
+/** What a capture line made (SPEC:R247): the item, or why nothing was made. */
+sealed interface Captured {
+    data class Made(val itemId: String, val day: LocalDate) : Captured
+    /** A kind M1 does not build yet; the line is kept as typed. */
+    data class NotYet(val kind: CaptureKind) : Captured
+    /** Nothing left to name the item once the understood words were taken out. */
+    data object NoTitle : Captured
+}
+
+/** Today's rows, ticking them and the capture line (SPEC:R247, R248), each write through [items] or [writes]. */
+internal class TodayRepository(
+    private val db: FactotumDatabase,
+    private val writes: LocalWrites,
+    private val items: ItemRepository,
+    private val occurrences: OccurrenceRepository,
+    private val labels: LabelRepository,
+    private val settings: SettingsRepository,
+) {
+    private val dao = db.itemDao()
+
+    /** The personal day [now] falls in (SPEC:R94). */
+    suspend fun personalDay(now: LocalDateTime): LocalDate = dayOf(now, settings.dayStart())
+
+    suspend fun today(day: LocalDate): Today {
+        val dayStart = settings.dayStart()
+        val showReminders = settings.get(Settings.SHOW_REMINDERS_ON_DAY)
+        val next = day.plus(DatePeriod(days = 1))
+        val candidates = dao.todayCandidates(day.minus(DatePeriod(days = 1)).toString(), next.toString())
+            .filter { it.kind != ItemKind.REMINDER.name || showReminders }
+        val label = labelsOf(candidates)
+        val earlier = mutableListOf<TodayRow>()
+        val agenda = mutableListOf<TodayRow>()
+        val (repeating, oneOff) = candidates.partition { it.repeat.kind != null }
+
+        for (item in oneOff) {
+            val start = LocalDate.parse(item.startDate!!)
+            val time = item.startTime?.let(LocalTime::parse)
+            val on = if (time != null) dayOf(LocalDateTime(start, time), dayStart) else start
+            val end = item.endDate?.let(LocalDate::parse) ?: on
+            val row = item.row(on, null, item.status != null && item.status != TaskStatus.PENDING.name, label)
+            when {
+                on == day || (item.kind == ItemKind.EVENT.name && on < day && end >= day) -> agenda += row
+                on < day && item.kind == ItemKind.TASK.name && !row.done -> earlier += row
+            }
+        }
+
+        val outcomes = outcomesOf(repeating.map { it.id })
+        for (item in repeating) {
+            val untimed = item.startTime == null
+            for (o in occurrences.occurrences(item.id, LocalDateTime(day, LocalTime(0, 0)), LocalDateTime(next.plus(DatePeriod(days = 1)), LocalTime(0, 0)))) {
+                val on = if (untimed && o.at.time == LocalTime(0, 0)) o.at.date else dayOf(o.at, dayStart)
+                if (on != day) continue
+                val key = o.original ?: o.at
+                agenda += item.row(on, o, key in outcomes[item.id].orEmpty(), label)
+            }
+        }
+        return Today(day, zone(earlier, byStart = true), zone(agenda, byStart = false))
+    }
+
+    /**
+     * Ticks [row] done: a one-off task's status, or a completion for its occurrence. An event has no Done
+     * (decision 02). [untick] puts it back.
+     */
+    suspend fun tick(row: TodayRow) {
+        require(row.kind != ItemKind.EVENT) { "an event has no Done" }
+        val occurrence = row.occurrence
+        if (occurrence == null) items.setStatus(row.itemId, TaskStatus.DONE) else items.resolve(row.itemId, occurrence, Outcome.DONE)
+    }
+
+    /**
+     * Puts [row] back open: a one-off task to pending, or every live completion of its occurrence deleted, so the
+     * deletion syncs and one written on another device goes too.
+     */
+    suspend fun untick(row: TodayRow) {
+        val occurrence = row.occurrence ?: return items.setStatus(row.itemId, TaskStatus.PENDING)
+        writes.write({
+            mapOf(COMPLETION to dao.completionsOf(row.itemId).filter { LocalDateTime.parse(it.occurrence) == occurrence }.map { it.id })
+        }) { store, targets ->
+            val s = writes.clock.tick()
+            for (id in targets.getValue(COMPLETION)) {
+                store.put(requireNotNull(store.row(id)) { "no completion $id" }.edit(WHOLE, s, mapOf("deleted_at" to s.hlc)))
+            }
+        }
+    }
+
+    /**
+     * Makes the item a capture line read as (SPEC:R247): a task, or an event for `ev`, on its day and time, with
+     * its label, made if no live label has that name, and its repeat.
+     */
+    suspend fun capture(line: Capture): Captured {
+        val kind = line.kind ?: CaptureKind.TASK
+        if (kind != CaptureKind.TASK && kind != CaptureKind.EVENT) return Captured.NotYet(kind)
+        if (line.title.isBlank()) return Captured.NoTitle
+        val recurrence = line.repeat?.let { Recurrence.Rule(requireNotNull(RRule.parse(RULES.getValue(it)))) }
+        val id = if (kind == CaptureKind.EVENT) {
+            items.createEvent(line.title, line.date, line.time, recurrence = recurrence)
+        } else {
+            items.createTask(line.title, line.date, line.time, recurrence = recurrence)
+        }
+        line.label?.let { name ->
+            val labelId = labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)
+            labels.label(id, labelId)
+        }
+        return Captured.Made(id, dayOf(LocalDateTime(line.date, line.time ?: settings.dayStart()), settings.dayStart()))
+    }
+
+    private suspend fun labelsOf(items: List<ItemEntity>): (String?) -> RowLabel? {
+        val all = db.labelDao().allLabels()
+        val live = resolver(all)
+        val byId = all.associateBy { it.id }
+        return { id -> live(id)?.let(byId::getValue)?.let { RowLabel(it.id, it.name, it.color) } }
+    }
+
+    /** Each repeating item's resolved occurrences; two devices resolving one leave two rows, either counts. */
+    private suspend fun outcomesOf(ids: List<String>): Map<String, Set<LocalDateTime>> =
+        if (ids.isEmpty()) emptyMap() else dao.completionsOfItems(ids).groupBy({ it.itemId }, { LocalDateTime.parse(it.occurrence) }).mapValues { it.value.toSet() }
+
+    private fun ItemEntity.row(on: LocalDate, o: Occurrence?, done: Boolean, label: (String?) -> RowLabel?) = TodayRow(
+        itemId = id,
+        kind = ItemKind.valueOf(kind),
+        title = o?.title ?: title,
+        day = on,
+        at = if (o != null) o.at.time.takeIf { startTime != null || it != LocalTime(0, 0) } else startTime?.let(LocalTime::parse),
+        endDate = if (o == null) endDate?.let(LocalDate::parse) else null,
+        endTime = if (o == null) endTime?.let(LocalTime::parse) else o.durationMin?.let { m -> LocalTime.fromSecondOfDay(((o.at.time.toSecondOfDay() + m * 60) % 86_400).toInt()) },
+        occurrence = o?.let { it.original ?: it.at },
+        done = done && kind != ItemKind.EVENT.name,
+        importance = importance,
+        label = label(labelId),
+    )
+
+    /**
+     * A zone in SPEC:R231's order: timed rows by time, then the untimed by importance, higher first, then the
+     * zone's own order: the start date for the earlier days, else the order they were made in.
+     */
+    private fun zone(rows: List<TodayRow>, byStart: Boolean): TodayZone {
+        val order = compareBy<TodayRow> { if (byStart) 0 else if (it.at == null) 1 else 0 }
+            .thenBy { if (byStart || it.at == null) 0 else it.at.toSecondOfDay() }
+            .thenByDescending { if (byStart || it.at == null) it.importance else 0 }
+            .thenBy { if (byStart) it.day else LocalDate(1, 1, 1) }
+            .thenBy { it.itemId }
+        val sorted = rows.sortedWith(order)
+        return TodayZone(sorted.filter { !it.done }, sorted.filter { it.done })
+    }
+
+    private companion object {
+        val RULES = mapOf(
+            Repeat.DAILY to "FREQ=DAILY",
+            Repeat.WEEKLY to "FREQ=WEEKLY",
+            Repeat.MONTHLY to "FREQ=MONTHLY",
+            Repeat.YEARLY to "FREQ=YEARLY",
+            Repeat.WEEKDAYS to "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+        )
+    }
+}

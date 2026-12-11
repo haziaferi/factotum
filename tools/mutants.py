@@ -99,6 +99,9 @@ REMPICS = "android/src/main/kotlin/com/hazia/factotum/alarm/ReminderPictures.kt"
 SHAPE = "core/src/commonMain/kotlin/com/hazia/factotum/core/habit/HabitShape.kt"
 ROUTINEWINDOW = "core/src/commonMain/kotlin/com/hazia/factotum/core/habit/RoutineWindow.kt"
 HABITIF = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/HabitIf.kt"
+SHORTHAND = "core/src/commonMain/kotlin/com/hazia/factotum/core/capture/Shorthand.kt"
+CAPTURE = "core/src/commonMain/kotlin/com/hazia/factotum/core/capture/Capture.kt"
+TODAY = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/TodayRepository.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
 SLICES = {
@@ -1635,6 +1638,56 @@ SLICES = {
         ("a read position holds the hash of the wrong bytes", FOLDER,
          "headHash(file, end, from = hashed, seed = hash)", "headHash(file, end, from = end, seed = hash)",
          ":data:desktopTest", {"aFileRewrittenUnderANameReadPartWayIsReadFromItsStart"}),
+    ],
+    # R231, R247, R248 (M1 step 1): the capture line and Today's zones, ticking and Undo.
+    "today": [
+        ("a kind counts as a word's start", SHORTHAND, "KINDS[it.value.lowercase()]",
+         "KINDS.entries.firstOrNull { e -> it.value.lowercase().startsWith(e.key) }?.value",
+         ":core:desktopTest", {"everyCaseReadsAsDecision17Says"}),
+        ("a marker counts inside a word", SHORTHAND, '"""(?:(?<=\\s)|^)', '"""(?:(?<=\\s)|^|(?<=\\S))',
+         ":core:desktopTest", {"everyCaseReadsAsDecision17Says"}),
+        ("any value after # counts", SHORTHAND, "'#' to NAME,", "'#' to \"\"\"\\S+\"\"\",",
+         ":core:desktopTest", {"everyCaseReadsAsDecision17Says"}),
+        ("sat is Saturday", CAPTURE, '"fri" to DayOfWeek.FRIDAY,', '"fri" to DayOfWeek.FRIDAY, "sat" to DayOfWeek.SATURDAY,',
+         ":core:desktopTest", {"saturdayAndSundayAreReadOnlyInFull"}),
+        ("a weekday named on its day is next week's", CAPTURE, "(day.ordinal - today.dayOfWeek.ordinal + 7) % 7",
+         "(day.ordinal - today.dayOfWeek.ordinal + 6) % 7 + 1",
+         ":core:desktopTest", {"aWeekdayIsTheNearestOneTodayIncluded"}),
+        ("a bare hour counts anywhere", CAPTURE, "token.value.takeIf { follows }", "token.value.takeIf { true }",
+         ":core:desktopTest", {"aBareHourCountsOnlyRightAfterTheDayWord"}),
+        ("a kept piece is read anyway", CAPTURE, "(range !in kept)", "true",
+         ":core:desktopTest", {"keepAsTextLeavesAPieceInTheTitle", "aBareHourCountsOnlyRightAfterTheDayWord"}),
+        ("12am is noon", CAPTURE, "m.groupValues[1].toInt() % 12 +", "m.groupValues[1].toInt() +",
+         ":core:desktopTest", {"timesAreReadInBothForms"}),
+        ("Undo takes one completion of the occurrence", TODAY, "== occurrence }.map { it.id }", "== occurrence }.take(1).map { it.id }",
+         ":data:desktopTest", {"undoDeletesEveryCompletionOfTheOccurrence"}),
+        ("Undo takes every occurrence's completions", TODAY, ".filter { LocalDateTime.parse(it.occurrence) == occurrence }.map", ".map",
+         ":data:desktopTest", {"undoDeletesEveryCompletionOfTheOccurrence"}),
+        ("a done task from an earlier day stays there", TODAY, "on < day && item.kind == ItemKind.TASK.name && !row.done",
+         "on < day && item.kind == ItemKind.TASK.name",
+         ":data:desktopTest", {"aTaskFromAnEarlierDayStaysOpenUntilTicked"}),
+        ("a one-off's day ignores the day start", TODAY,
+         "val on = if (time != null) dayOf(LocalDateTime(start, time), dayStart) else start", "val on = start",
+         ":data:desktopTest", {"theDayStartsAtTheDayStartSetting_SPEC_R94"}),
+        ("an event shows on its first day alone", TODAY, " || (item.kind == ItemKind.EVENT.name && on < day && end >= day)", "",
+         ":data:desktopTest", {"anEventHasNoDoneAndShowsOnEachDayItSpans"}),
+        ("standalone reminders always show", TODAY, '            .filter { it.kind != ItemKind.REMINDER.name || showReminders }\n', "",
+         ":data:desktopTest", {"standaloneRemindersShowOnlyWithTheSetting"}),
+        ("importance is not read", TODAY, "            .thenByDescending { if (byStart || it.at == null) it.importance else 0 }\n", "",
+         ":data:desktopTest", {"aZonesOpenUntimedTasksComeByImportanceThenTheirOrder"}),
+        ("one resolved occurrence marks the series done", TODAY, "key in outcomes[item.id].orEmpty()", "outcomes[item.id].orEmpty().isNotEmpty()",
+         ":data:desktopTest", {"tickingARepeatingTaskResolvesTodaysOccurrenceAlone"}),
+        ("an event can be ticked", TODAY, '        require(row.kind != ItemKind.EVENT) { "an event has no Done" }\n', "",
+         ":data:desktopTest", {"anEventHasNoDoneAndShowsOnEachDayItSpans"}),
+        ("a label is made again for its name", TODAY,
+         "labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)", "labels.create(name)",
+         ":data:desktopTest", {"aLabelIsReusedByNameOrMadeOnce"}),
+        ("a kind M1 does not build makes a task", TODAY,
+         "        if (kind != CaptureKind.TASK && kind != CaptureKind.EVENT) return Captured.NotYet(kind)\n", "",
+         ":data:desktopTest", {"aKindM1DoesNotBuildMakesNothing"}),
+        ("subtasks show on Today", ITEMDAO, "WHERE deleted_at IS NULL AND parent_id IS NULL AND kind IN ('TASK', 'EVENT', 'REMINDER')",
+         "WHERE deleted_at IS NULL AND kind IN ('TASK', 'EVENT', 'REMINDER')",
+         ":data:desktopTest", {"subtasksAndDeletedItemsAreLeftOut"}),
     ],
     # The review's low-severity items that change behaviour: C10, F8, L3.
     "low": [

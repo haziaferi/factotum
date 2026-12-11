@@ -14,6 +14,7 @@ import com.hazia.factotum.data.image.ItemPictureRepository
 import com.hazia.factotum.data.item.HabitRepository
 import com.hazia.factotum.data.item.ItemRepository
 import com.hazia.factotum.data.item.OccurrenceRepository
+import com.hazia.factotum.data.item.TodayRepository
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.page.CanvasRepository
 import com.hazia.factotum.data.page.DatabaseRepository
@@ -78,6 +79,7 @@ internal class Factotum(
     val time = TimeRepository(db, writes, newId, settings)
     val activities = ActivityRepository(db, writes, newId, settings, now)
     val labels = LabelRepository(db, writes, newId)
+    val today = TodayRepository(db, writes, items, occurrences, labels, settings)
     val checkIns = CheckInRepository(db, writes, newId, settings)
     val pages = PageRepository(db, writes, newId, wallMillis, now)
     val databases = DatabaseRepository(db, writes, newId, pages)

@@ -2,7 +2,11 @@ package com.hazia.factotum.data
 
 import android.content.Context
 import android.net.Uri
+import com.hazia.factotum.core.capture.readCapture
 import com.hazia.factotum.core.settings.Setting
+import com.hazia.factotum.data.item.Captured
+import com.hazia.factotum.data.item.Today
+import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.sync.Ulid
 import com.hazia.factotum.data.backup.BackupCipher
@@ -22,6 +26,7 @@ import com.hazia.factotum.data.sync.SyncFolder
 import com.hazia.factotum.data.sync.loadClock
 import com.hazia.factotum.data.time.localNow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -173,6 +178,27 @@ class AndroidDataLayer internal constructor(
     suspend fun setItemPictureKeep(itemId: String, keep: Boolean) = lock.withLock { app().itemPictures.setKeep(itemId, keep) }
 
     suspend fun removeItemPicture(itemId: String) = lock.withLock { app().itemPictures.remove(itemId) }
+
+    /** The personal day it is now (SPEC:R94), and that day's Today (SPEC:R248). */
+    suspend fun today(): Today = lock.withLock {
+        val today = app().today
+        today.today(today.personalDay(localNow()))
+    }
+
+    /** Ticks [row] done (SPEC:R248). */
+    suspend fun tick(row: TodayRow) = lock.withLock { app().today.tick(row) }
+
+    /** Puts [row] back open, as Undo does (SPEC:R248). */
+    suspend fun untick(row: TodayRow) = lock.withLock { app().today.untick(row) }
+
+    /** The personal day it is now (SPEC:R94), which a capture line's words count from (SPEC:R247). */
+    suspend fun personalDay(): LocalDate = lock.withLock { app().today.personalDay(localNow()) }
+
+    /** Makes the item [line] reads as (SPEC:R247). */
+    suspend fun capture(line: String, kept: Set<IntRange> = emptySet()): Captured = lock.withLock {
+        val today = app().today
+        today.capture(readCapture(line, today.personalDay(localNow()), kept))
+    }
 
     /** Snoozes the [firing] of [reminderId] that just rang until [until]; the snooze syncs (SPEC:R57). */
     suspend fun snooze(reminderId: String, firing: LocalDateTime, until: LocalDateTime) = lock.withLock {

@@ -159,6 +159,17 @@ internal interface ItemDao {
     @Query("SELECT id FROM item WHERE tracker_id = :trackerId AND deleted_at IS NULL")
     suspend fun liveHabitsOf(trackerId: String): List<String>
 
+    /**
+     * What Today may show for the days to [to] (SPEC:R248): the live top-level tasks, events and standalone
+     * reminders that start by [to] and repeat, end on [from] or later, or are tasks still open.
+     */
+    @Query(
+        "SELECT * FROM item WHERE deleted_at IS NULL AND parent_id IS NULL AND kind IN ('TASK', 'EVENT', 'REMINDER') " +
+            "AND start_date IS NOT NULL AND start_date <= :to " +
+            "AND (recurrence_kind IS NOT NULL OR COALESCE(end_date, start_date) >= :from OR (kind = 'TASK' AND status = 'PENDING'))",
+    )
+    suspend fun todayCandidates(from: String, to: String): List<ItemEntity>
+
     /** One day's timeline: timed items in time order, then the whole-day ones; standalone reminders only when asked (ADR 03). */
     @Query(
         "SELECT * FROM item WHERE start_date = :date AND deleted_at IS NULL AND (kind <> 'REMINDER' OR :showReminders) " +
