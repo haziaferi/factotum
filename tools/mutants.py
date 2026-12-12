@@ -106,6 +106,7 @@ WHEN = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/When.kt"
 WHENSTORE = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/WhenStore.kt"
 WHENWORDS = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/WhenWords.kt"
 TODAYSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt"
+HABITSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/HabitsScreen.kt"
 REMTABLE = "data/src/commonMain/kotlin/com/hazia/factotum/data/reminder/ReminderTable.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
@@ -1900,6 +1901,40 @@ SLICES = {
         ("an arriving step's habit is not loaded", FOLDER,
          "(ITEM to (m[ITEM].orEmpty() + habits).distinct())", "(ITEM to m[ITEM].orEmpty())",
          ":data:desktopTest", {"anOlderVersionsIfMovesAStepReadAfterIt"}),
+    ],
+    # R251 (M1 step 4): Habits' day, and taking a Log back so it stays taken back on every device.
+    "habitsday": [
+        ("taking back keeps another device's Log", HABITS, "val going = named.ifEmpty {", "val going = named.take(1).ifEmpty {",
+         ":data:desktopTest", {"takingBackALogTakesEveryLogNamingItsOccurrence"}),
+        ("a Log naming none is never taken back", HABITS,
+         "presence.filter { it.occurrence == null && dayOf(", "presence.filter { false && dayOf(",
+         ":data:desktopTest", {"aLogNamingNoOccurrenceIsTakenBackForTheOccurrenceItCounted"}),
+        ("another day's Log naming none is taken back", HABITS,
+         "dayOf(LocalDateTime.parse(it.at), dayStart) == day }", "true }",
+         ":data:desktopTest", {"aLogNamingNoOccurrenceIsTakenBackForTheOccurrenceItCounted"}),
+        ("a Logged occurrence stays open", HABITS, "Placed(line(s, null, s.o !in open)", "Placed(line(s, null, false)",
+         ":data:desktopTest", {"aLoggedOccurrenceFoldsIntoDoneAndOnlyItsOwnLogIsTakenBack"}),
+        ("a number habit is done before its goal", HABITS, "progress.goal?.let { progress.amount >= it }", "progress.goal?.let { progress.amount > 0 }",
+         ":data:desktopTest", {"aNumberHabitIsOneRowCountingTheDayDoneAtItsGoal"}),
+        ("the filter hides no lone habit", HABITS,
+         "it.routine == null && it.line.energy.shownUnder(filter) && !it.line.done", "it.routine == null && !it.line.done",
+         ":data:desktopTest", {"theEnergyFilterHidesHabitsAboveItsLevelAndARoutineSaysHowManyShow"}),
+        ("a routine counts its hidden steps as shown", HABITS, "steps, visible.size, mine.size)", "steps, mine.size, mine.size)",
+         ":data:desktopTest", {"theEnergyFilterHidesHabitsAboveItsLevelAndARoutineSaysHowManyShow"}),
+        ("a routine's run sits at any time", HABITS,
+         "val home = starts?.let { m -> plan.blocks.firstOrNull { m >= it.block.start && m < it.block.end }?.block?.id }", "val home: String? = null",
+         ":data:desktopTest", {"aRoutinesStepsSitUnderItsHeaderInTheBlockItsWindowStartsIn"}),
+        ("a routine with no window leaves its steps alone", HABITS,
+         "ordered.map { s -> Placed(line(s, null, s.o !in open), s, s.routine ?: looseRoutine[id]) }", "ordered.map { s -> Placed(line(s, null, s.o !in open), s, s.routine) }",
+         ":data:desktopTest", {"aRoutineWithNoWindowGathersItsStepsWhereTheFirstFalls"}),
+        ("a Log naming where it moved stays", HABITS, "it == occurrence || it != null && it == moved }", "it == occurrence }",
+         ":data:desktopTest", {"aMovedOccurrenceIsTakenBackWhereItNowFalls"}),
+        ("a moved occurrence's day is where it came from", HABITS, "val falls = moved ?: occurrence", "val falls = occurrence",
+         ":data:desktopTest", {"aMovedOccurrenceIsTakenBackWhereItNowFalls"}),
+        ("a second Add makes the habit twice", HABITSCREEN, "        if (adding) return\n        adding = true", "        adding = true",
+         ":android:testDebugUnitTest", {"aSecondTapOnAddWhileTheFirstSavesMakesNoSecondHabit"}),
+        ("an Add that did not save closes the sheet", HABITSCREEN, "                null -> Unit", "                null -> onDone(null)",
+         ":android:testDebugUnitTest", {"anAddThatDidNotSaveKeepsTheSheetAsWritten"}),
     ],
     # R221, R223, R232, R242, R243, R244, R246 (owner, 2026-12-06): routines are windows a habit can be a step of several of; a step they would lose asks.
     "window": [

@@ -1,0 +1,287 @@
+package com.hazia.factotum.ui
+
+import android.app.Application
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.hazia.factotum.core.habit.Connective
+import com.hazia.factotum.core.habit.Energy
+import com.hazia.factotum.core.habit.HabitTimes
+import com.hazia.factotum.data.item.Counted
+import com.hazia.factotum.data.item.Cue
+import com.hazia.factotum.data.item.HabitEntry
+import com.hazia.factotum.data.item.HabitIf
+import com.hazia.factotum.data.item.HabitLine
+import com.hazia.factotum.data.item.HabitSection
+import com.hazia.factotum.data.item.HabitsDay
+import com.hazia.factotum.data.item.IfChoice
+import com.hazia.factotum.data.item.Step
+import com.hazia.factotum.data.item.Today
+import com.hazia.factotum.data.item.TodayZone
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import org.junit.Rule
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The Habits screen and the New habit sheet (M1 step 4, SPEC:R251). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
+class HabitsScreenTest {
+
+    @get:Rule val compose = createComposeRule()
+
+    private val day = LocalDate(2026, 10, 5)
+    private val waking = Cue(Connective.AFTER, "waking")
+    private val stretch = HabitLine("stretch", "Stretch", LocalDateTime(2026, 10, 5, 7, 0), LocalTime(7, 0), true, null, null, false, Energy.LOW)
+    private val pills = HabitLine("pills", "Take pills", LocalDateTime(2026, 10, 5, 7, 10), LocalTime(7, 10), true, null, null, false, Energy.MID)
+    private val read = HabitLine("read", "Read", null, null, false, Cue(Connective.BEFORE, "bed"), null, false, Energy.MID)
+    private val water = HabitLine("water", "Water", null, LocalTime(13, 0), false, null, Counted(3.0, 8.0, "glasses"), false, Energy.LOW)
+    private val walked = HabitLine("walk", "Walk", LocalDateTime(2026, 10, 5, 8, 0), LocalTime(8, 0), true, null, null, true, Energy.MID)
+
+    private fun habitsDay(filter: Energy = Energy.HIGH) = HabitsDay(
+        day, filter,
+        listOf(
+            HabitSection("block-morning", null, listOf(HabitEntry.Routine("morning", "Morning routine", waking, listOf(stretch, pills), 2, 3))),
+            HabitSection("block-midday", null, listOf(HabitEntry.Single(water))),
+            HabitSection(null, null, listOf(HabitEntry.Single(read))),
+        ),
+        listOf(walked),
+    )
+
+    private class Calls {
+        val logged = mutableListOf<HabitLine>()
+        val unlogged = mutableListOf<HabitLine>()
+        val filters = mutableListOf<Energy>()
+        val created = mutableListOf<List<Any?>>()
+    }
+
+    private fun show(calls: Calls, ifs: List<HabitIf> = emptyList(), added: suspend () -> Added? = { Added.Made("new") }) =
+        compose.setContent {
+            MaterialTheme {
+                HabitsScreen(
+                    0,
+                    HabitActions(
+                        load = { habitsDay() },
+                        log = { calls.logged += it; true },
+                        unlog = { calls.unlogged += it; true },
+                        setFilter = { calls.filters += it },
+                        ifs = { ifs },
+                        create = { title, takes, times, energy -> calls.created += listOf(title, takes, times, energy); added() },
+                    ),
+                )
+            }
+        }
+
+    @Test
+    fun sectionsTakeTheDefaultBlockNamesAndARoutineShowsItsNameOverItsIf() {
+        show(Calls())
+        compose.onNodeWithText("Morning").assertIsDisplayed()
+        compose.onNodeWithText("Midday").assertIsDisplayed()
+        compose.onNodeWithText("Any time").assertIsDisplayed()
+        compose.onNodeWithText("Morning routine").assertIsDisplayed()
+        compose.onNodeWithText("After waking").assertIsDisplayed()
+        // The filter hides one of the routine's three steps.
+        compose.onNodeWithTag("routine:morning:shown", useUnmergedTree = true).assertTextEquals("2 of 3 steps")
+        // A lone habit's if sits above its title.
+        compose.onNodeWithText("Before bed").assertIsDisplayed()
+    }
+
+    @Test
+    fun aNumberHabitSaysItsDayAndLogsAgainEachTap() {
+        val calls = Calls()
+        show(calls)
+        compose.onNodeWithText(" · 3 glasses today").assertIsDisplayed()
+        compose.onNodeWithTag("log:water").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(water), calls.logged)
+        compose.onNodeWithText("Logged").assertIsDisplayed()
+    }
+
+    @Test
+    fun theDoneCircleLogsTheOccurrenceAndUndoTakesItBack() {
+        val calls = Calls()
+        show(calls)
+        compose.onNodeWithTag("done:${stretch.habitId}:${stretch.occurrence}").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(stretch), calls.logged)
+        compose.onNodeWithTag("toast:undo").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(stretch), calls.unlogged)
+    }
+
+    @Test
+    fun doneHabitsFoldIntoDoneTodayAndATapOnTheirCircleTakesTheLogBack() {
+        val calls = Calls()
+        show(calls)
+        compose.onNodeWithText("Done today · 1").assertIsDisplayed()
+        compose.onNodeWithTag("habits:done").performClick()
+        compose.onNodeWithTag("done:${walked.habitId}:${walked.occurrence}").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(walked), calls.unlogged)
+    }
+
+    @Test
+    fun todaysRoutinesZoneListsTheDaysOpenHabitsFlatAndLogsThem() {
+        val calls = Calls()
+        compose.setContent {
+            MaterialTheme {
+                TodayScreen(
+                    0,
+                    TodayActions(
+                        load = { Today(day, TodayZone(emptyList(), emptyList()), TodayZone(emptyList(), emptyList()), LocalDateTime(2026, 10, 6, 0, 0)) },
+                        tick = { false },
+                        untick = { },
+                        item = { null },
+                        setSchedule = { _, _ -> false },
+                    ),
+                    onCapture = { },
+                    habits = HabitActions(load = { habitsDay() }, log = { calls.logged += it; true }),
+                )
+            }
+        }
+        compose.onNodeWithText("Routines").assertIsDisplayed()
+        // Flat: the routine's steps without its header, then the rest in the screen's order.
+        compose.onNodeWithText("Morning routine").assertDoesNotExist()
+        compose.onNodeWithTag("habit:${pills.key()}").assertIsDisplayed()
+        compose.onNodeWithTag("habit:${read.key()}").assertIsDisplayed()
+        compose.onNodeWithText("Done today · 1").assertIsDisplayed()
+        compose.onNodeWithTag("done:${pills.key()}").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(pills), calls.logged)
+    }
+
+    @Test
+    fun theEnergyChipsSetTheFilter() {
+        val calls = Calls()
+        show(calls)
+        compose.onNodeWithTag("energy:LOW").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Energy.LOW), calls.filters)
+    }
+
+    @Test
+    fun theSheetAddsAHabitUnderANewIfOnceBothBlanksAreWritten() {
+        val calls = Calls()
+        show(calls)
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:add").assertDoesNotExist()
+        compose.onNodeWithTag("habit:premise").performTextInput("breakfast")
+        compose.onNodeWithTag("habit:title").performTextInput("Floss")
+        compose.onNodeWithText("A new if, with this one habit").assertIsDisplayed()
+        compose.onNodeWithTag("habit:connective").performClick()
+        compose.onNodeWithText("After").performClick()
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        val (title, takes, times, energy) = calls.created.single()
+        assertEquals("Floss", title)
+        assertEquals(IfChoice.New(Connective.AFTER, "breakfast"), takes)
+        assertEquals(HabitTimes(HabitTimes.EVERY_DAY, emptyList()), times)
+        assertEquals(Energy.DEFAULT, energy)
+        compose.onNodeWithText("Habit added").assertIsDisplayed()
+    }
+
+    @Test
+    fun aChosenIfIsJoinedAndTheReadoutSaysWhichStepItBecomes() {
+        val calls = Calls()
+        val morning = HabitIf("morning", Connective.AFTER, "waking", "Morning routine", listOf(Step("stretch", Energy.LOW), Step("pills", Energy.MID)))
+        show(calls, ifs = listOf(morning))
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithText("Available ifs · 1").assertIsDisplayed()
+        compose.onNodeWithTag("if:morning").performClick()
+        compose.onNodeWithText("Joins “Morning routine” as step 3").assertIsDisplayed()
+        compose.onNodeWithTag("habit:title").performTextInput("Make the bed")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        assertEquals(IfChoice.Existing("morning"), calls.created.single()[1])
+    }
+
+    @Test
+    fun undoAndRedoStepThroughTheSentence() {
+        show(Calls())
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:days").performClick()
+        compose.onNodeWithTag("day:${DayOfWeek.MONDAY.name}").performClick()
+        compose.onNodeWithText("Mon,").assertIsDisplayed()
+        compose.onNodeWithTag("habit:undo").performClick()
+        compose.onNodeWithText("every day,").assertIsDisplayed()
+        compose.onNodeWithTag("habit:redo").performClick()
+        compose.onNodeWithText("Mon,").assertIsDisplayed()
+    }
+
+    @Test
+    fun aRoutineThatWouldMissTheStepAsksAndAddsWithTheConsent() {
+        val calls = Calls()
+        val morning = HabitIf("morning", Connective.AFTER, "waking", "Morning routine", listOf(Step("stretch", Energy.LOW), Step("pills", Energy.MID)))
+        var anyway = 0
+        show(calls, ifs = listOf(morning)) { Added.Asks("Morning routine") { anyway++; "new" } }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("if:morning").performClick()
+        compose.onNodeWithTag("habit:title").performTextInput("Run")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Its times fall outside “Morning routine”, so it would not show in that routine's run.").assertIsDisplayed()
+        compose.onNodeWithTag("habit:anyway").performClick()
+        compose.waitForIdle()
+        assertEquals(1, calls.created.size)
+        assertEquals(1, anyway)
+        compose.onNodeWithText("Habit added").assertIsDisplayed()
+    }
+
+    @Test
+    fun noToTheRoutinesQuestionKeepsTheSheetAsWritten() {
+        val morning = HabitIf("morning", Connective.AFTER, "waking", "Morning routine", listOf(Step("stretch", Energy.LOW), Step("pills", Energy.MID)))
+        show(Calls(), ifs = listOf(morning)) { Added.Asks("Morning routine") { "new" } }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("if:morning").performClick()
+        compose.onNodeWithTag("habit:title").performTextInput("Run")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("habit:not-anyway").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("habit:anyway").assertDoesNotExist()
+        compose.onNodeWithTag("habit:title").assertTextEquals("Run")
+        compose.onNodeWithText("Joins “Morning routine” as step 3").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSecondTapOnAddWhileTheFirstSavesMakesNoSecondHabit() {
+        val calls = Calls()
+        val saved = CompletableDeferred<Added?>()
+        show(calls) { saved.await() }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:premise").performTextInput("breakfast")
+        compose.onNodeWithTag("habit:title").performTextInput("Floss")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        saved.complete(Added.Made("new"))
+        compose.waitForIdle()
+        assertEquals(1, calls.created.size)
+    }
+
+    @Test
+    fun anAddThatDidNotSaveKeepsTheSheetAsWritten() {
+        val calls = Calls()
+        show(calls) { null }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:premise").performTextInput("breakfast")
+        compose.onNodeWithTag("habit:title").performTextInput("Floss")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        assertEquals(1, calls.created.size)
+        compose.onNodeWithTag("habit:title").assertTextEquals("Floss")
+        compose.onNodeWithText("Habit added").assertDoesNotExist()
+    }
+}

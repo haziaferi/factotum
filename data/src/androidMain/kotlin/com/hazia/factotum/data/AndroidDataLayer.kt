@@ -5,8 +5,18 @@ import android.net.Uri
 import com.hazia.factotum.core.capture.readCapture
 import com.hazia.factotum.core.settings.Setting
 import com.hazia.factotum.core.schedule.Schedule
+import com.hazia.factotum.core.habit.Energy
+import com.hazia.factotum.core.habit.EnergyFilter
+import com.hazia.factotum.core.habit.HabitTimes
 import com.hazia.factotum.data.item.Captured
+import com.hazia.factotum.data.item.HabitIf
+import com.hazia.factotum.data.item.HabitLine
+import com.hazia.factotum.data.item.HabitsDay
+import com.hazia.factotum.data.item.IfChoice
 import com.hazia.factotum.data.item.Item
+import com.hazia.factotum.data.item.LeaveConsent
+import com.hazia.factotum.data.item.Leaving
+import com.hazia.factotum.data.item.StepsWouldLeave
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.core.settings.Settings
@@ -34,6 +44,12 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+
+/** What the New habit sheet's Add did: made the habit, or a routine asks first (SPEC:R242). */
+sealed interface NewHabitResult {
+    data class Made(val id: String) : NewHabitResult
+    class Asks(val leaving: List<Leaving>, val consent: LeaveConsent) : NewHabitResult
+}
 
 /** The folder in the app's no-backup files that holds the SECRET store (SPEC:R118). */
 const val SECRETS_FOLDER = "secrets"
@@ -232,6 +248,52 @@ class AndroidDataLayer internal constructor(
         val today = app().today
         today.capture(readCapture(line, today.personalDay(localNow()), kept))
     }
+
+    /** Today's habits under the energy filter in force (SPEC:R251, R223), for Habits and Today's Routines zone. */
+    suspend fun habitsDay(): HabitsDay = lock.withLock {
+        val a = app()
+        val day = a.today.personalDay(localNow())
+        a.habits.day(day, a.settings.get(Settings.HABIT_ENERGY_FILTER).on(day))
+    }
+
+    /** Sets the energy filter to [level] for the personal day it is now (SPEC:R223). */
+    suspend fun setEnergyFilter(level: Energy) = lock.withLock {
+        val a = app()
+        a.settings.set(Settings.HABIT_ENERGY_FILTER, EnergyFilter.set(level, a.today.personalDay(localNow())))
+    }
+
+    /** Logs [line] now: its occurrence, or for a number habit its amount per Log (SPEC:R251). */
+    suspend fun logHabit(line: HabitLine): String = lock.withLock { app().habits.log(line.habitId, localNow(), occurrence = line.occurrence) }
+
+    /**
+     * Takes back [line]'s Log, as Undo or a tap on a done row does (SPEC:R251): its occurrence's Logs, or for a
+     * number habit the day's last Log, one glass less.
+     */
+    suspend fun unlogHabit(line: HabitLine): Boolean = lock.withLock {
+        val a = app()
+        val occurrence = line.occurrence
+        if (occurrence == null) a.habits.undo(line.habitId, a.today.personalDay(localNow())) else a.habits.unlog(line.habitId, occurrence, line.timed, line.moved)
+    }
+
+    /** The ifs a new habit can take (SPEC:R221): every if live habits are steps of. */
+    suspend fun habitIfs(): List<HabitIf> = lock.withLock { app().habits.ifs() }
+
+    /**
+     * Makes a habit from the New habit sheet (SPEC:R251), starting on the personal day it is now. A routine whose
+     * window would miss it asks first (SPEC:R242): [NewHabitResult.Asks] carries the consent to make it anyway.
+     */
+    suspend fun createHabit(title: String, takes: IfChoice?, times: HabitTimes, energy: Energy, consent: LeaveConsent? = null): NewHabitResult = lock.withLock {
+        val a = app()
+        val (at, rule) = times.schedule()
+        try {
+            NewHabitResult.Made(a.habits.create(title.trim(), a.today.personalDay(localNow()), at = at, recurrence = rule, energy = energy, takes = takes, consent = consent))
+        } catch (asked: StepsWouldLeave) {
+            NewHabitResult.Asks(asked.leaving, asked.consent)
+        }
+    }
+
+    /** Deletes habit [id] to the Trash, as Undo of its making does. */
+    suspend fun deleteHabit(id: String) = lock.withLock { app().items.delete(id) }
 
     /** Snoozes the [firing] of [reminderId] that just rang until [until]; the snooze syncs (SPEC:R57). */
     suspend fun snooze(reminderId: String, firing: LocalDateTime, until: LocalDateTime) = lock.withLock {

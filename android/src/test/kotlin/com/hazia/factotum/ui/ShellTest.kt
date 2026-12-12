@@ -3,12 +3,16 @@ package com.hazia.factotum.ui
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -106,6 +110,18 @@ class ShellTest {
 
         assertEquals(listOf(HubScreen.SETTINGS), opened)
         compose.onNodeWithTag("hub-sheet").assertDoesNotExist()
+    }
+
+    /** A Hub sheet's screen names the header while it is open, and a tab on the bar says it was chosen, which closes it. */
+    @Test
+    fun aHubScreenNamesTheHeaderAndATabOnTheBarClosesIt() {
+        var title by mutableStateOf<String?>(HubScreen.HABITS.label)
+        compose.setContent { MaterialTheme { Shell(title = title, onDestination = { title = null }) } }
+
+        compose.onNodeWithTag("header-title").assertTextEquals("Habits")
+        compose.onNodeWithTag("bar:TODAY").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("header-title").assertTextEquals("Today")
     }
 
     /** M1 (owner, 2026-11-30): Calendar, Pages and Check-in stay in the bar and say they come later. */

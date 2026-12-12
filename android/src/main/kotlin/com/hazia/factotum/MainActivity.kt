@@ -32,6 +32,11 @@ import kotlinx.datetime.LocalDate
 import com.hazia.factotum.ui.FolderActions
 import com.hazia.factotum.ui.FolderSettings
 import com.hazia.factotum.ui.FolderState
+import com.hazia.factotum.data.NewHabitResult
+import com.hazia.factotum.ui.Added
+import com.hazia.factotum.ui.HabitActions
+import com.hazia.factotum.ui.label
+import com.hazia.factotum.ui.HabitsScreen
 import com.hazia.factotum.ui.HubScreen
 import com.hazia.factotum.ui.Placeholder
 import com.hazia.factotum.ui.Shell
@@ -69,18 +74,52 @@ class MainActivity : ComponentActivity() {
                         restoreReminder = { id -> app.writeOrNull { it.restoreReminder(id) } != null },
                     )
                 }
+                val habits = remember {
+                    HabitActions(
+                        load = { app.readOrNull { it.habitsDay() } },
+                        log = { line -> app.writeOrNull { it.logHabit(line) } != null },
+                        unlog = { line -> app.writeOrNull { it.unlogHabit(line) } == true },
+                        setFilter = { level -> app.writeOrNull { it.setEnergyFilter(level) } },
+                        ifs = { app.readOrNull { it.habitIfs() }.orEmpty() },
+                        create = { title, takes, times, energy ->
+                            when (val r = app.writeOrNull { it.createHabit(title, takes, times, energy, null) }) {
+                                is NewHabitResult.Made -> Added.Made(r.id)
+                                // SPEC:R242: the routine asks; a yes makes it again with the consent, which only the data layer reads.
+                                is NewHabitResult.Asks -> {
+                                    val routine = app.readOrNull { d -> d.habitIfs().firstOrNull { it.id == r.leaving.firstOrNull()?.ifId } }?.label().orEmpty()
+                                    Added.Asks(routine) { (app.writeOrNull { it.createHabit(title, takes, times, energy, r.consent) } as? NewHabitResult.Made)?.id }
+                                }
+                                null -> null
+                            }
+                        },
+                        delete = { id -> app.writeOrNull { it.deleteHabit(id) } },
+                    )
+                }
+                // A Hub sheet's screen, open over the destination until a tab or Back closes it.
+                var hubScreen by rememberSaveable { mutableStateOf<HubScreen?>(null) }
+                BackHandler(hubScreen != null) { hubScreen = null }
                 // The header's Settings glyph and the Hub sheet's Settings both open the folder settings until the Settings screen.
                 Shell(
                     actions = ShellActions(
                         settings = { settings = true },
-                        open = { if (it == HubScreen.SETTINGS) settings = true },
+                        open = {
+                            when (it) {
+                                HubScreen.SETTINGS -> settings = true
+                                HubScreen.HABITS -> hubScreen = it
+                                HubScreen.REMINDERS -> Unit
+                            }
+                        },
                         capture = { capturing = true },
                     ),
+                    title = hubScreen?.label,
+                    onDestination = { hubScreen = null },
                     content = { d, m ->
                         Column(m) {
                             AlarmNotices(notices)
-                            if (d == Destination.TODAY) {
-                                TodayScreen(last to made, today, onCapture = { capturing = true }, Modifier.weight(1f).fillMaxWidth())
+                            if (hubScreen == HubScreen.HABITS) {
+                                HabitsScreen(last to made, habits, Modifier.weight(1f).fillMaxWidth())
+                            } else if (d == Destination.TODAY) {
+                                TodayScreen(last to made, today, onCapture = { capturing = true }, Modifier.weight(1f).fillMaxWidth(), habits)
                             } else {
                                 Placeholder(d, Modifier.weight(1f).fillMaxWidth())
                             }

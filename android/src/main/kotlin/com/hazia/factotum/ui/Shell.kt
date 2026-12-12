@@ -138,13 +138,16 @@ class ShellActions(
 fun Shell(
     bar: List<Destination> = barOnFreshInstall,
     actions: ShellActions = ShellActions(),
+    /** A Hub sheet's screen open over the destination names the header; a tab on the bar closes it. */
+    title: String? = null,
+    onDestination: (Destination) -> Unit = {},
     content: @Composable (Destination, Modifier) -> Unit = { d, m -> Placeholder(d, m) },
 ) {
     var current by rememberSaveable { mutableStateOf(Destination.TODAY) }
     var hub by rememberSaveable { mutableStateOf(false) }
     Scaffold(
-        topBar = { Header(current.label, actions) },
-        bottomBar = { Bar(bar, current, onSelect = { current = it }, onHub = { hub = true }, actions) },
+        topBar = { Header(title ?: current.label, actions) },
+        bottomBar = { Bar(bar, current, onSelect = { current = it; onDestination(it) }, onHub = { hub = true }, actions) },
     ) { padding ->
         content(current, Modifier.padding(padding).fillMaxSize())
     }

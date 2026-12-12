@@ -556,3 +556,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-12 · R250 · changed · more times and Custom; a standalone reminder's reminders as any item's, its last not removed; a date then the reminder · owner
 - 2026-12-12 · R59 · changed · an import that leaves a live standalone reminder with none brings back the one removed last · owner
 - 2026-12-12 · R54 · changed · a standalone reminder's reminders are retimed in `alert`, its time in its schedule · builder
+- 2026-12-12 · R251 · added · the Habits screen and the New habit sheet: rows by time block, Log and its taking back, Today's Routines zone · builder
+- 2026-12-12 · R248 · changed · the Routines zone lists the day's open habits (R251) · builder
+- 2026-12-12 · R251 · changed · a moved occurrence is taken back by a Log naming the time it was moved to; the sheet saves one Add at a time and stays open when an Add did not save · builder

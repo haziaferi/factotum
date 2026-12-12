@@ -65,6 +65,8 @@ import com.hazia.factotum.core.schedule.When
 import com.hazia.factotum.core.schedule.Word
 import com.hazia.factotum.core.schedule.schedule
 import com.hazia.factotum.core.schedule.words
+import com.hazia.factotum.data.item.HabitLine
+import com.hazia.factotum.data.item.HabitsDay
 import com.hazia.factotum.data.item.Item
 import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.schedule
@@ -156,10 +158,15 @@ private fun TodayRow.key() = "$itemId:${occurrence ?: ""}"
  * or a capture. Ticking shows the merged Undo toast for 7 s, above the bar, swiped away.
  */
 @Composable
-fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, modifier: Modifier = Modifier) {
+fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, modifier: Modifier = Modifier, habits: HabitActions = HabitActions()) {
     var version by remember { mutableStateOf(0) }
     var today by remember { mutableStateOf<Today?>(null) }
-    LaunchedEffect(refresh, version) { actions.load()?.let { today = it } }
+    // The Routines zone: the day's habits as Habits lists them, flat (SPEC:R248, R251).
+    var routines by remember { mutableStateOf<HabitsDay?>(null) }
+    LaunchedEffect(refresh, version) {
+        actions.load()?.let { today = it }
+        routines = habits.load()
+    }
     // A new personal day (SPEC:R94) is read on each return to the screen, since `delay` does not count deep
     // sleep, and at the day's end while the screen stays open.
     LifecycleResumeEffect(Unit) {
@@ -172,6 +179,13 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         version++
     }
     val scope = rememberCoroutineScope()
+    var habitUndo by remember { mutableStateOf<HabitLine?>(null) }
+    LaunchedEffect(habitUndo) {
+        if (habitUndo != null) {
+            delay(TOAST_MILLIS)
+            habitUndo = null
+        }
+    }
     var toast by remember { mutableStateOf<List<TodayRow>>(emptyList()) }
     LaunchedEffect(toast) {
         if (toast.isNotEmpty()) {
@@ -237,6 +251,19 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         ) {
             item { CaptureLine(onCapture) }
             if (t != null) todayZones(t, h)
+            routines?.let { r ->
+                val hh = HabitHandlers(
+                    log = { line -> scope.launch { if (habits.log(line)) habitUndo = line; version++ } },
+                    unlog = { line -> scope.launch { habits.unlog(line); version++ } },
+                )
+                if (r.open.isNotEmpty() || r.done.isNotEmpty()) item(key = "routines:heading") { Heading(HabitWords.ROUTINES) }
+                items(r.open, key = { "routines:${it.key()}" }) { HabitRow(it, hh) }
+                doneFold(r.done, "today:routines:done", hh)
+            }
+        }
+        habitUndo?.let { line ->
+            UndoToast(1, onUndo = { habitUndo = null; scope.launch { habits.unlog(line); version++ } }, onGone = { habitUndo = null },
+                Modifier.align(Alignment.BottomCenter), text = if (line.counted != null) HabitWords.LOGGED else "1 ${TodayWords.DONE}")
         }
         if (toast.isNotEmpty()) {
             UndoToast(
@@ -457,7 +484,7 @@ private fun LazyListScope.zone(title: String, key: String, zone: TodayZone, h: R
 }
 
 @Composable
-private fun Heading(text: String) {
+internal fun Heading(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
@@ -468,7 +495,7 @@ private fun Heading(text: String) {
 
 /** A folded line, "… · n ▾": neutral text, opened in place (decision 15). */
 @Composable
-private fun Fold(label: String, tag: String, content: @Composable () -> Unit) {
+internal fun Fold(label: String, tag: String, content: @Composable () -> Unit) {
     var open by rememberSaveable(tag) { mutableStateOf(false) }
     Column {
         Row(
@@ -500,7 +527,7 @@ private fun CaptureLine(onCapture: () -> Unit) {
     }
 }
 
-private fun LocalTime.hhmm() = "%02d:%02d".format(hour, minute)
+internal fun LocalTime.hhmm() = "%02d:%02d".format(hour, minute)
 
 /** What the left column shows: a time, an event's start over its end, or a quiet kind mark. */
 fun leftColumn(row: TodayRow): List<String> = when {
@@ -587,7 +614,7 @@ private fun DoneCircle(row: TodayRow, tick: (TodayRow) -> Unit, untick: (TodayRo
 
 /** The Undo toast (T1.8): "n done · Undo all", merged, above the bar, swiped away. */
 @Composable
-private fun UndoToast(count: Int, onUndo: () -> Unit, onGone: () -> Unit, modifier: Modifier, text: String = "$count ${TodayWords.DONE}") {
+internal fun UndoToast(count: Int, onUndo: () -> Unit, onGone: () -> Unit, modifier: Modifier, text: String = "$count ${TodayWords.DONE}") {
     var dx by remember { mutableFloatStateOf(0f) }
     val gone = with(LocalDensity.current) { 120.dp.toPx() }
     Surface(
