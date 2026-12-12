@@ -8,7 +8,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.hazia.factotum.core.recurrence.Frequency
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.recurrence.WeekdayNum
 import com.hazia.factotum.core.schedule.Schedule
+import kotlinx.datetime.DayOfWeek
 import com.hazia.factotum.core.schedule.Slot
 import com.hazia.factotum.core.schedule.When
 import com.hazia.factotum.core.schedule.WhenTime
@@ -45,7 +50,7 @@ class ItemPageTest {
         "bank", ItemKind.TASK, "Call the bank", null, dec1, LocalTime(10, 30), null, null, null, false, TaskStatus.PENDING, 0, null, null,
     )
 
-    private fun showToday(written: MutableList<Pair<String, Schedule?>>) = compose.setContent {
+    private fun showToday(written: MutableList<Pair<String, Schedule?>>, item: Item = this.item) = compose.setContent {
         MaterialTheme {
             TodayScreen(
                 refresh = 0,
@@ -87,7 +92,37 @@ class ItemPageTest {
         compose.onNodeWithTag("when-sheet").assertExists()
         compose.onNodeWithTag("when:done").performClick()
         compose.waitForIdle()
-        assertEquals(emptyList(), written)
+        assertEquals(emptyList<Pair<String, Schedule?>>(), written)
+    }
+
+    @Test
+    fun doneOnARuleTheSentenceCannotSayLeavesItAsItWas_SPEC_R249() {
+        // Cron's "the 1st, or any Monday": the page reads it as its own rule, and the sheet opens on a Once.
+        val cron = Recurrence.RuleSet(listOf(RRule(Frequency.MONTHLY, byMonthDay = listOf(1)), RRule(Frequency.WEEKLY, byDay = listOf(WeekdayNum(null, DayOfWeek.MONDAY)))))
+        val written = mutableListOf<Pair<String, Schedule?>>()
+        showToday(written, item.copy(recurrence = cron))
+        compose.onNodeWithTag("title:bank").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(ItemWords.OWN_RULE).assertExists()
+        compose.onNodeWithTag("page:when").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("when:done").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<Pair<String, Schedule?>>(), written)
+    }
+
+    @Test
+    fun doneOnAnItemWithNoDateGivesItTheDateShown_SPEC_R249() {
+        val written = mutableListOf<Pair<String, Schedule?>>()
+        showToday(written, item.copy(start = null, at = null))
+        compose.onNodeWithTag("title:bank").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(ItemWords.ADD_DATE).assertExists()
+        compose.onNodeWithTag("page:when").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("when:done").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<Pair<String, Schedule?>>("bank" to Schedule(dec1)), written)
     }
 
     @Test

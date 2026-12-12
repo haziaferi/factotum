@@ -105,6 +105,7 @@ TODAY = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/TodayRepository
 WHEN = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/When.kt"
 WHENSTORE = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/WhenStore.kt"
 WHENWORDS = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/WhenWords.kt"
+TODAYSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
 SLICES = {
@@ -1773,6 +1774,12 @@ SLICES = {
          ":core:desktopTest", {"anItemsKindLimitsWhatItsSentenceOffers_SPEC_R249"}),
         ("a sentence's write drops the due date", ITEMREPO, '- "due_date" - "deleted_at" +', '- "deleted_at" +',
          ":data:desktopTest", {"aSentenceWrittenToAnItemReadsBackAndKeepsItsDueDate_SPEC_R249"}),
+        ("a whole day is gone once it begins", WHENWORDS, "val from = if (untimed) LocalDateTime(now.date, MIDNIGHT) else now", "val from = now",
+         ":core:desktopTest", {"theReadoutSaysTheNextAndTheLast_SPEC_R249"}),
+        ("Done on the sentence opened writes it", TODAYSCREEN, "val unchanged = item.start != null && chosen == initial.normalised()",
+         "val unchanged = false", ":android:testDebugUnitTest", {"doneOnARuleTheSentenceCannotSayLeavesItAsItWas_SPEC_R249"}),
+        ("Done on an undated item writes nothing", TODAYSCREEN, "val unchanged = item.start != null && chosen == initial.normalised()",
+         "val unchanged = chosen == initial.normalised()", ":android:testDebugUnitTest", {"doneOnAnItemWithNoDateGivesItTheDateShown_SPEC_R249"}),
         ("the readout leaves out the last", WHENWORDS, '        last?.let { parts += "last: " + day(it.date) }\n', "",
          ":core:desktopTest", {"theApprovedMockupsSentencesRead_SPEC_R249", "theReadoutSaysTheNextAndTheLast_SPEC_R249"}),
     ],

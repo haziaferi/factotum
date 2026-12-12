@@ -229,15 +229,20 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
     editing?.let { item ->
         val day = today?.day ?: return@let
         val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val initial = remember(item) { item.sentence() ?: When(false, item.start ?: day, limits = item.kind.whenLimits) }
         WhenSheet(
-            initial = item.sentence() ?: When(false, item.start ?: day, limits = item.kind.whenLimits),
+            initial = initial,
             itemId = item.id,
             now = now,
             onDone = { chosen ->
                 editing = null
                 val was = item.schedule()
                 val next = chosen.schedule()
-                if (next != was) scope.launch {
+                // SPEC:R249: a schedule changes only when a new sentence is chosen. Done on the sentence the sheet opened
+                // with writes nothing, so a rule the sentence cannot say is not replaced by the Once it opened on; an
+                // item with no date takes the one shown, as Done there is the choice.
+                val unchanged = item.start != null && chosen == initial.normalised()
+                if (!unchanged && next != was) scope.launch {
                     if (actions.setSchedule(item.id, next)) saved = item.id to was
                     version++
                 }

@@ -67,13 +67,15 @@ fun When.readout(itemId: String, now: LocalDateTime, count: Int = 1): String {
     val s = w.schedule()
     val dtstart = LocalDateTime(s.start, s.at ?: LocalTime(0, 0))
     val r = s.recurrence
-    // Windows that widen, so every few minutes costs a day's expansion, not years'.
-    val next = if (r == null) listOf(dtstart).filter { it >= now } else {
-        SPANS.firstNotNullOfOrNull { days ->
-            r.occurrences(itemId, dtstart, now, LocalDateTime(now.date.plus(days, DateTimeUnit.DAY), MIDNIGHT)).takeIf { it.size >= count }
-        } ?: r.occurrences(itemId, dtstart, now, LocalDateTime(now.date.plus(SPANS.last(), DateTimeUnit.DAY), MIDNIGHT))
-    }.take(count)
     val untimed = s.at == null || w.time is WhenTime.Random
+    // A whole day, or a day whose times are drawn, is still to come all of today.
+    val from = if (untimed) LocalDateTime(now.date, MIDNIGHT) else now
+    // Windows that widen, so every few minutes costs a day's expansion, not years'.
+    val next = if (r == null) listOf(dtstart).filter { it >= from } else {
+        SPANS.firstNotNullOfOrNull { days ->
+            r.occurrences(itemId, dtstart, from, LocalDateTime(now.date.plus(days, DateTimeUnit.DAY), MIDNIGHT)).takeIf { it.size >= count }
+        } ?: r.occurrences(itemId, dtstart, from, LocalDateTime(now.date.plus(SPANS.last(), DateTimeUnit.DAY), MIDNIGHT))
+    }.take(count)
     val parts = mutableListOf("Next: " + (next.joinToString(", ") { if (untimed) day(it.date) else "${day(it.date)} ${hm(it.time)}" }.ifEmpty { "none" }))
     if (r != null) {
         val last = when (val e = w.end) {

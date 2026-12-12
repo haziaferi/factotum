@@ -283,6 +283,9 @@ class WhenTest {
     fun theReadoutSaysTheNextAndTheLast_SPEC_R249() {
         val now = LocalDateTime(dec1, t(12))
         assertEquals("Next: none", When(false, dec1, time = at(t(10, 30))).readout(id, now))
+        // A whole day is still to come all of that day.
+        assertEquals("Next: Tue 1 Dec", When(false, dec1).readout(id, now))
+        assertEquals("Next: Tue 1 Dec", every(1, WhenUnit.WEEK).readout(id, now))
         assertEquals("Next: Wed 2 Dec 10:30", When(false, LocalDate(2026, 12, 2), time = at(t(10, 30))).readout(id, now))
         assertEquals(
             "Next: Wed 2 Dec 08:00, Thu 3 Dec 08:00, Fri 4 Dec 08:00 · last: Thu 10 Dec",
