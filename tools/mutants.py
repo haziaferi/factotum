@@ -254,8 +254,14 @@ SLICES = {
     # M1 step 3: the item page's reminder editor; each mutant breaks one guard, and ReminderEditorTest names it.
     "m1rem": [
         ("a standalone reminder's last removed from its page", "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt",
-         "onRemove = if (isNew || standalone) null else", "onRemove = if (isNew) null else",
-         ":android:testDebugUnitTest", {"aStandaloneRemindersOneReminderIsNeitherRetimedNorRemovedHere_SPEC_R59"}),
+         "onRemove = if (isNew || last) null else", "onRemove = if (isNew) null else",
+         ":android:testDebugUnitTest", {"aStandaloneRemindersRemindersAreEqualButTheLastIsNotRemovedHere_SPEC_R250"}),
+        ("any item's last reminder kept from Remove", "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt",
+         "val last = item.kind == ItemKind.REMINDER && open.live <= 1", "val last = open.live <= 1",
+         ":android:testDebugUnitTest", {"aRemovedReminderComesBackWithUndo"}),
+        ("the reminder after a date not opened", "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt",
+         "                        if (thenRemind) actions.item(item.id)?.takeIf { it.start != null }?.let { newReminder(it, 0) }\n", "",
+         ":android:testDebugUnitTest", {"anItemWithNoDateIsGivenADateAndThenItsReminder_SPEC_R58"}),
         ("a removal's Undo does nothing", "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt",
          "Saved(ReminderWords.REMOVED) { actions.restoreReminder(was.id) }", "Saved(ReminderWords.REMOVED) { }",
          ":android:testDebugUnitTest", {"aRemovedReminderComesBackWithUndo"}),
@@ -266,8 +272,8 @@ SLICES = {
          "Saved(ReminderWords.ADDED) { actions.deleteReminder(id) }", "Saved(ReminderWords.ADDED) { }",
          ":android:testDebugUnitTest", {"aNewReminderTakesTheSnoozeSettingAndUndoRemovesIt_SPEC_R226"}),
         ("a reminder offered on an item with no date", "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt",
-         "if (i.start == null) onWhen(i) else onReminder(i, null)", "onReminder(i, null)",
-         ":android:testDebugUnitTest", {"anItemWithNoDateIsGivenADateBeforeAReminder_SPEC_R58"}),
+         "                        item.start == null -> { remindAfter = true; editing = item }\n", "",
+         ":android:testDebugUnitTest", {"anItemWithNoDateIsGivenADateAndThenItsReminder_SPEC_R58"}),
         ("Done with no change writes", "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt",
          "chosen != was -> if", "true -> if",
          ":android:testDebugUnitTest", {"doneWithNoChangeWritesNothing"}),
@@ -280,9 +286,21 @@ SLICES = {
         ("a whole-day reminder set without a time moved on Done", "android/src/main/kotlin/com/hazia/factotum/ui/ReminderSheet.kt",
          "if (!timed && initial.id.isEmpty() && initial.anchor == null)", "if (!timed && initial.anchor == null)",
          ":android:testDebugUnitTest", {"aWholeDayReminderSetWithoutATimeIsLeftAtMidnight"}),
-        ("a standalone reminder offered another", "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt",
-         "                if (i.kind != ItemKind.REMINDER) {", "                if (i.kind != ItemKind.REMINDER || listed.isEmpty()) {",
-         ":android:testDebugUnitTest", {"aStandaloneReminderWithNoneLeftIsOfferedNoOther_SPEC_R59"}),
+        ("a custom time ignores its unit", "android/src/main/kotlin/com/hazia/factotum/ui/ReminderSheet.kt",
+         "onPick(-n.coerceAtMost(unit.third) * unit.second)", "onPick(-n.coerceAtMost(unit.third).toLong())",
+         ":android:testDebugUnitTest", {"aCustomTimeAndSnoozeAreTakenAsTyped"}),
+    ],
+    # SPEC:R59, R250: a standalone reminder keeps a reminder; ReminderCasesTest and FolderSyncTest name each.
+    "r250": [
+        ("a page's removal takes a standalone item", REMREPO,
+         "        require(!(keepItem && standalone && last)) {", "        require(true) {",
+         ":data:desktopTest", {"aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250"}),
+        ("removals on two devices leave a standalone bare", "data/src/commonMain/kotlin/com/hazia/factotum/data/Factotum.kt",
+         "        reminders.settleStandalones()\n", "",
+         ":data:desktopTest", {"aStandaloneRemindersLastTwoRemovedOnTwoDevicesLeaveTheOneRemovedLast_SPEC_R59"}),
+        ("every removed reminder brought back", REMREPO,
+         ".map { removed -> removed.maxWith(compareBy({ it.deletedAt }, { it.id })).id }", ".flatMap { removed -> removed.map { it.id } }",
+         ":data:desktopTest", {"aStandaloneRemindersLastTwoRemovedOnTwoDevicesLeaveTheOneRemovedLast_SPEC_R59"}),
     ],
     # SPEC:R215 to R219: the app's own backup; each mutant breaks one clause, and BackupTest names it.
     "r213": [
@@ -2051,6 +2069,11 @@ def main(slices, only=None):
                 continue
             original = open(path, "rb").read()
             text = original.decode("utf-8")
+            # --check reads with universal newlines; a pattern spanning a line end matches a CRLF file only as CRLF.
+            if old not in text and "\r\n" in text:
+                old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
+            # A pattern that does not apply would leave the source as it is and read as a survivor.
+            assert text.count(old) == 1, "%s: pattern found %d times in %s" % (name, text.count(old), path)
             try:
                 open(path, "wb").write(text.replace(old, new).encode("utf-8"))
                 code, failed = run(task)

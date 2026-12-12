@@ -181,8 +181,8 @@ class AndroidDataLayer internal constructor(
     /** Saves [r]'s timing, kind and snooze length in one change (SPEC:R226). */
     suspend fun updateReminder(r: ItemReminder) = lock.withLock { app().reminders.update(r) }
 
-    /** Deletes reminder [id]; a standalone reminder's item goes with its last one (SPEC:R59). */
-    suspend fun deleteReminder(id: String) = lock.withLock { app().reminders.delete(id) }
+    /** Removes reminder [id] from its item's page: never a standalone reminder's last, which would take its item (SPEC:R250). */
+    suspend fun deleteReminder(id: String) = lock.withLock { app().reminders.delete(id, keepItem = true) }
 
     /** Brings back reminder [id], as Undo does. */
     suspend fun restoreReminder(id: String) = lock.withLock { app().reminders.restore(id) }

@@ -414,19 +414,19 @@ private fun Label(text: String) {
 
 /** A chip, 32 dp drawn in a 48 dp hit area (M3's own); a selected one has a tick and weight 500. */
 @Composable
-internal fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Choice(label: String, selected: Boolean, tag: String = "chip:$label", onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal) },
         leadingIcon = if (selected) ({ Text("✓") }) else null,
-        modifier = Modifier.testTag("chip:$label"),
+        modifier = Modifier.testTag(tag),
     )
 }
 
 /** A typed count, 1 or more; what is not a number is ignored. */
 @Composable
-private fun NumberField(value: Int, max: Int = When.MAX_EVERY, onValue: (Int) -> Unit) {
+internal fun NumberField(value: Int, max: Int = When.MAX_EVERY, onValue: (Int) -> Unit) {
     var text by remember(value) { mutableStateOf("$value") }
     OutlinedTextField(
         text,

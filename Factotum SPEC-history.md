@@ -552,3 +552,7 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-12 · R54 · changed · a reminder row gains a third group, `snooze`, holding only its length (R226) · builder
 - 2026-12-12 · R250 · added · the Reminder field: a reminder's sheet, each change with Undo; a standalone reminder neither retimed nor removed there · builder
 - 2026-12-12 · R120 · changed · the PERSONAL key `snooze_length`, 1 to 120 minutes, 10 by default (R226) · builder
+- 2026-12-12 · R226 · changed · Evidence and Acceptance brought up to what was built; the Rule unchanged · owner
+- 2026-12-12 · R250 · changed · more times and Custom; a standalone reminder's reminders as any item's, its last not removed; a date then the reminder · owner
+- 2026-12-12 · R59 · changed · an import that leaves a live standalone reminder with none brings back the one removed last · owner
+- 2026-12-12 · R54 · changed · a standalone reminder's reminders are retimed in `alert`, its time in its schedule · builder
