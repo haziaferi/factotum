@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity() {
                         load = { app.readOrNull { it.today() } },
                         tick = { row -> app.writeOrNull { it.tick(row) } == true },
                         untick = { row -> app.writeOrNull { it.untick(row) } },
+                        item = { id -> app.readOrNull { it.item(id) } },
+                        setSchedule = { id, schedule -> app.writeOrNull { it.setSchedule(id, schedule) } != null },
                     )
                 }
                 // The header's Settings glyph and the Hub sheet's Settings both open the folder settings until the Settings screen.

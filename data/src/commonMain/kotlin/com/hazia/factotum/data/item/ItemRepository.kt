@@ -20,6 +20,7 @@ import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.time.endRunning
 import com.hazia.factotum.data.time.localNow
 import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.schedule.Schedule
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -105,6 +106,22 @@ internal class ItemRepository(
         mapOf(ITEM to listOf(id), HABIT_IF to routineOf(id))
     }) { store, targets ->
         asStep(store, id, recurrenceValues(recurrence), targets.getValue(HABIT_IF), consent)
+    }
+
+    /**
+     * Writes a When sentence's stored form (SPEC:R249) to [id] as one change: its start, end and recurrence together,
+     * so no reader sees a new start under an old rule. The due date is not the sentence's and is kept; a length
+     * (`duration_min`) gives way to an end the sentence sets. A null [schedule] takes the item's date away, as Undo
+     * does for an item that had none; one with live reminders keeps it (ADR 03).
+     */
+    suspend fun setSchedule(id: String, schedule: Schedule?, consent: LeaveConsent? = null) = writes.write({
+        require(schedule != null || reminders.remindersOf(id).isEmpty()) { "item $id has reminders, so it keeps a start date" }
+        mapOf(ITEM to listOf(id), HABIT_IF to routineOf(id))
+    }) { store, targets ->
+        val ends = schedule?.endDate != null || schedule?.endTime != null
+        val values = schedule(schedule?.start, schedule?.at, schedule?.endDate, schedule?.endTime, null) - "due_date" - "deleted_at" +
+            recurrenceValues(schedule?.recurrence) + (if (ends) mapOf("duration_min" to null) else emptyMap())
+        asStep(store, id, values, targets.getValue(HABIT_IF), consent)
     }
 
     /** The ifs of the routines [id] is a step of, when it is a habit (SPEC:R221), so a write can read their windows. */

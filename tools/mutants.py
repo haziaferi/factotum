@@ -102,6 +102,10 @@ HABITIF = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/HabitIf.kt"
 SHORTHAND = "core/src/commonMain/kotlin/com/hazia/factotum/core/capture/Shorthand.kt"
 CAPTURE = "core/src/commonMain/kotlin/com/hazia/factotum/core/capture/Capture.kt"
 TODAY = "data/src/commonMain/kotlin/com/hazia/factotum/data/item/TodayRepository.kt"
+WHEN = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/When.kt"
+WHENSTORE = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/WhenStore.kt"
+WHENWORDS = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/WhenWords.kt"
+TODAYSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
 SLICES = {
@@ -1726,6 +1730,58 @@ SLICES = {
         ("subtasks show on Today", ITEMDAO, "WHERE deleted_at IS NULL AND parent_id IS NULL AND kind IN ('TASK', 'EVENT', 'REMINDER')",
          "WHERE deleted_at IS NULL AND kind IN ('TASK', 'EVENT', 'REMINDER')",
          ":data:desktopTest", {"subtasksAndDeletedItemsAreLeftOut"}),
+    ],
+    # R249 (M1 step 2): the When sentence writes what it says and reads back only what it can say.
+    "when": [
+        ("a schedule is read without writing it back", WHENSTORE, "candidate()?.takeIf { same(it.schedule(), this) }", "candidate()",
+         ":core:desktopTest", {"aScheduleTheGrammarCannotSayReadsAsItsOwnRule_SPEC_R249"}),
+        ("day 31 skips shorter months", WHENSTORE,
+         "byMonthDay = (28..d.day).toList(), bySetPos = listOf(-1))", "byMonthDay = listOf(d.day))",
+         ":core:desktopTest", {"aSentenceExpandsToTheDaysItSays_SPEC_R249"}),
+        ("29 February skips other years", WHENSTORE,
+         "byMonthDay = listOf(28, 29), byMonth = listOf(2), bySetPos = listOf(-1))", "byMonthDay = listOf(29), byMonth = listOf(2))",
+         ":core:desktopTest", {"aSentenceExpandsToTheDaysItSays_SPEC_R249"}),
+        ("minutes run on past the window", WHENSTORE, "(from..last step step)", "(from..last + step step step)",
+         ":core:desktopTest", {"aSentenceExpandsToTheDaysItSays_SPEC_R249", "eachSentenceIsStoredAsR62sForms_SPEC_R249"}),
+        ("a window past midnight stops at midnight", WHENSTORE,
+         "val last = if (to <= from) to + MINUTES_PER_DAY else to", "val last = if (to <= from) MINUTES_PER_DAY - 1 else to",
+         ":core:desktopTest", {"aSentenceExpandsToTheDaysItSays_SPEC_R249"}),
+        ("set times lose their minutes", WHENSTORE,
+         "base.copy(byHour = listOf(it.hour), byMinute = listOf(it.minute))", "base.copy(byHour = listOf(it.hour))",
+         ":core:desktopTest", {"eachSentenceReadsBackFromWhatItWrites_SPEC_R249", "eachSentenceIsStoredAsR62sForms_SPEC_R249"}),
+        ("an overnight span ends on its own day", WHENSTORE, "lastDay ?: start.nextIf(t.to <= t.from)", "lastDay",
+         ":core:desktopTest", {"eachSentenceIsStoredAsR62sForms_SPEC_R249"}),
+        ("random gaps lose their window", WHENSTORE,
+         "val window = (time as? WhenTime.Span)?.let { TimeWindow(it.from, it.to) }", "val window: TimeWindow? = null",
+         ":core:desktopTest", {"eachSentenceReadsBackFromWhatItWrites_SPEC_R249", "eachSentenceIsStoredAsR62sForms_SPEC_R249"}),
+        ("a rule on its start's own weekday is not the plain rule", WHENSTORE,
+         "    frequency == Frequency.WEEKLY && byDay == listOf(WeekdayNum(null, start.dayOfWeek)) -> copy(byDay = emptyList())\n", "",
+         ":core:desktopTest", {"aRuleNamingOnlyItsStartsOwnDayReadsAsThePlainRule_SPEC_R249"}),
+        ("an end before the start is kept", WHEN,
+         "        (w.end as? WhenEnd.Until)?.let { if (it.date < w.start) w = w.copy(end = WhenEnd.Until(w.start)) }\n", "",
+         ":core:desktopTest", {"aChoiceMadeImpossibleFallsBackAndBackwardsInputIsSwapped_SPEC_R249"}),
+        ("a count is offered over several rules", WHEN,
+         "EndKind.COUNT.takeIf { random != null || (!unit.withinDay && ((time as? WhenTime.At)?.times?.size ?: 1) <= 1) }",
+         "EndKind.COUNT.takeIf { true }",
+         ":core:desktopTest", {"theOptionsNoStoredFormHoldsAreNotOffered_SPEC_R249"}),
+        ("after it's done takes any unit", WHEN, "afterDone -> listOf(WhenUnit.DAY, WhenUnit.WEEK, WhenUnit.MONTH)", "afterDone -> WhenUnit.entries",
+         ":core:desktopTest", {"theOptionsNoStoredFormHoldsAreNotOffered_SPEC_R249"}),
+        ("a task is offered an end of its own", WHEN, "val noEnd = k == TimeKind.SPAN && spanIsEnd() && !limits.ends", "val noEnd = false",
+         ":core:desktopTest", {"anItemsKindLimitsWhatItsSentenceOffers_SPEC_R249"}),
+        ("a task rolls after it's done", WHEN, "        if (w.afterDone && !w.afterDoneOffered()) w = w.copy(afterDone = false)\n", "",
+         ":core:desktopTest", {"anItemsKindLimitsWhatItsSentenceOffers_SPEC_R249"}),
+        ("a reminder is offered no time", WHEN, "        val noTime = limits.timed && (", "        val noTime = false && (",
+         ":core:desktopTest", {"anItemsKindLimitsWhatItsSentenceOffers_SPEC_R249"}),
+        ("a sentence's write drops the due date", ITEMREPO, '- "due_date" - "deleted_at" +', '- "deleted_at" +',
+         ":data:desktopTest", {"aSentenceWrittenToAnItemReadsBackAndKeepsItsDueDate_SPEC_R249"}),
+        ("a whole day is gone once it begins", WHENWORDS, "val from = if (untimed) LocalDateTime(now.date, MIDNIGHT) else now", "val from = now",
+         ":core:desktopTest", {"theReadoutSaysTheNextAndTheLast_SPEC_R249"}),
+        ("Done on the sentence opened writes it", TODAYSCREEN, "val unchanged = item.start != null && chosen == initial.normalised()",
+         "val unchanged = false", ":android:testDebugUnitTest", {"doneOnARuleTheSentenceCannotSayLeavesItAsItWas_SPEC_R249"}),
+        ("Done on an undated item writes nothing", TODAYSCREEN, "val unchanged = item.start != null && chosen == initial.normalised()",
+         "val unchanged = chosen == initial.normalised()", ":android:testDebugUnitTest", {"doneOnAnItemWithNoDateGivesItTheDateShown_SPEC_R249"}),
+        ("the readout leaves out the last", WHENWORDS, '        last?.let { parts += "last: " + day(it.date) }\n', "",
+         ":core:desktopTest", {"theApprovedMockupsSentencesRead_SPEC_R249", "theReadoutSaysTheNextAndTheLast_SPEC_R249"}),
     ],
     # The review's low-severity items that change behaviour: C10, F8, L3.
     "low": [

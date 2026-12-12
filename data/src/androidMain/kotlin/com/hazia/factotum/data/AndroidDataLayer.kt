@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import com.hazia.factotum.core.capture.readCapture
 import com.hazia.factotum.core.settings.Setting
+import com.hazia.factotum.core.schedule.Schedule
 import com.hazia.factotum.data.item.Captured
+import com.hazia.factotum.data.item.Item
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.core.settings.Settings
@@ -190,6 +192,12 @@ class AndroidDataLayer internal constructor(
 
     /** Puts [row] back open, as Undo does (SPEC:R248). */
     suspend fun untick(row: TodayRow) = lock.withLock { app().today.untick(row) }
+
+    /** The item [id], for its page in place (M1 step 2); null when it has gone. */
+    suspend fun item(id: String): Item? = lock.withLock { app().items.item(id)?.takeUnless { it.deleted } }
+
+    /** Writes a When sentence's stored form to [id] in one change (SPEC:R249); null takes its date away, for Undo. */
+    suspend fun setSchedule(id: String, schedule: Schedule?) = lock.withLock { app().items.setSchedule(id, schedule) }
 
     /** The personal day it is now (SPEC:R94), which a capture line's words count from (SPEC:R247). */
     suspend fun personalDay(): LocalDate = lock.withLock { app().today.personalDay(localNow()) }
