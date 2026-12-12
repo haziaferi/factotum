@@ -48,6 +48,3 @@ data class AlarmPlan(val late: List<Ring>, val upcoming: List<Ring>) {
         }
     }
 }
-
-/** How long "Snooze 10 min" snoozes (owner, 2026-11-30: the reminder's own length, 10 minutes in M1). */
-const val SNOOZE_MINUTES = 10

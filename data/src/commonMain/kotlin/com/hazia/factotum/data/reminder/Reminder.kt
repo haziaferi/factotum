@@ -1,6 +1,19 @@
 package com.hazia.factotum.data.reminder
 
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+
+/** How long a reminder may snooze, in minutes (SPEC:R226). */
+val SNOOZE_MINUTES = 1L..120L
+
+/** What a reminder from before snooze lengths snoozes, and the setting's default (SPEC:R226). */
+const val DEFAULT_SNOOZE_MINUTES = 10L
+
+/**
+ * One live reminder on an item, as its page shows it: [offsetMin] from the item's start (negative is
+ * before), at [anchor] on a whole-day item, how it alerts, and how long it snoozes (SPEC:R226).
+ */
+data class ItemReminder(val id: String, val offsetMin: Long, val anchor: LocalTime?, val kind: AlertKind, val snoozeMin: Long)
 
 enum class AlertKind { NOTIFICATION, ALARM }
 

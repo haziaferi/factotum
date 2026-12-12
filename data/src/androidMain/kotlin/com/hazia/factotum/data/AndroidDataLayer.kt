@@ -16,7 +16,9 @@ import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.Backups
 import com.hazia.factotum.data.backup.PassphraseCipher
 import com.hazia.factotum.data.image.AndroidImageScaler
+import com.hazia.factotum.data.reminder.Alert
 import com.hazia.factotum.data.reminder.AlertKind
+import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.image.DirectoryBlobStore
 import com.hazia.factotum.data.image.ImageScaler
 import com.hazia.factotum.data.image.ItemPicture
@@ -158,9 +160,32 @@ class AndroidDataLayer internal constructor(
     suspend fun firings(after: LocalDateTime?): List<Ring> = lock.withLock {
         val app = app()
         app.reminders.firings(after).map { f ->
-            Ring(f.reminderId, f.itemId, f.at, app.items.item(f.itemId)?.title.orEmpty(), app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION, f.of)
+            Ring(
+                f.reminderId, f.itemId, f.at, app.items.item(f.itemId)?.title.orEmpty(), app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION, f.of,
+                app.reminders.snoozeOf(f.reminderId),
+            )
         }
     }
+
+    /** [itemId]'s live reminders, for its page (M1 step 3). */
+    suspend fun reminders(itemId: String): List<ItemReminder> = lock.withLock { app().reminders.of(itemId) }
+
+    /** How long a new reminder snoozes: the PERSONAL setting (SPEC:R226). */
+    suspend fun snoozeLength(): Long = lock.withLock { app().settings.snoozeLength() }
+
+    /** Adds a reminder to [itemId] as [r] sets it (its id unused); returns the new reminder's id. */
+    suspend fun addReminder(itemId: String, r: ItemReminder): String = lock.withLock {
+        app().reminders.add(itemId, r.offsetMin, r.anchor, Alert(kind = r.kind), r.snoozeMin)
+    }
+
+    /** Saves [r]'s timing, kind and snooze length in one change (SPEC:R226). */
+    suspend fun updateReminder(r: ItemReminder) = lock.withLock { app().reminders.update(r) }
+
+    /** Deletes reminder [id]; a standalone reminder's item goes with its last one (SPEC:R59). */
+    suspend fun deleteReminder(id: String) = lock.withLock { app().reminders.delete(id) }
+
+    /** Brings back reminder [id], as Undo does. */
+    suspend fun restoreReminder(id: String) = lock.withLock { app().reminders.restore(id) }
 
     /**
      * The picture [itemId]'s reminders show now, as stored (a JPEG or PNG of at most 2048 px), or null:

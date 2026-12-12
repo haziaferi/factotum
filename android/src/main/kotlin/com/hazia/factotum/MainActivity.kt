@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.data.reminder.DEFAULT_SNOOZE_MINUTES
 import com.hazia.factotum.ui.AlarmNotices
 import com.hazia.factotum.ui.AskForNotificationsWhenNeeded
 import com.hazia.factotum.ui.CaptureSheet
@@ -60,6 +61,12 @@ class MainActivity : ComponentActivity() {
                         untick = { row -> app.writeOrNull { it.untick(row) } },
                         item = { id -> app.readOrNull { it.item(id) } },
                         setSchedule = { id, schedule -> app.writeOrNull { it.setSchedule(id, schedule) } != null },
+                        reminders = { id -> app.readOrNull { it.reminders(id) } },
+                        snoozeLength = { app.readOrNull { it.snoozeLength() } ?: DEFAULT_SNOOZE_MINUTES },
+                        addReminder = { id, r -> app.writeOrNull { it.addReminder(id, r) } },
+                        updateReminder = { r -> app.writeOrNull { it.updateReminder(r) } != null },
+                        deleteReminder = { id -> app.writeOrNull { it.deleteReminder(id) } != null },
+                        restoreReminder = { id -> app.writeOrNull { it.restoreReminder(id) } != null },
                     )
                 }
                 // The header's Settings glyph and the Hub sheet's Settings both open the folder settings until the Settings screen.

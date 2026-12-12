@@ -9,6 +9,8 @@ import com.hazia.factotum.FactotumApplication
 import com.hazia.factotum.data.AndroidDataLayer
 import com.hazia.factotum.data.Ring
 import com.hazia.factotum.data.reminder.AlertKind
+import com.hazia.factotum.data.reminder.DEFAULT_SNOOZE_MINUTES
+import com.hazia.factotum.data.reminder.SNOOZE_MINUTES
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -24,7 +26,7 @@ import kotlinx.datetime.toLocalDateTime
 
 /**
  * A reminder's alarm going off (SPEC:R60): posts its notification, then sets the next firings. Also
- * the alarm notification's "Snooze 10 min".
+ * the alarm notification's Snooze, by the reminder's own length (SPEC:R226).
  */
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -33,7 +35,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val app = context.applicationContext as FactotumApplication
         val done = goAsync()
         // A snooze's moment is fixed here, so the job it may hand itself to writes the same one.
-        val until = if (intent.action == SNOOZE) snoozeUntil() else null
+        val until = if (intent.action == SNOOZE) snoozeUntil(ring.snoozeMin) else null
         val late: (Job) -> Unit = if (until == null) { _ -> } else { work -> handOff(context, work, ring, until) }
         finishWithin(app.scope, RECEIVER_BUDGET_MS, done::finish, late) {
             try {
@@ -56,7 +58,7 @@ class AlarmReceiver : BroadcastReceiver() {
             if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
             if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)
             val layer = data.await()
-            if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring, until ?: snoozeUntil()) }
+            if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring, until ?: snoozeUntil(ring.snoozeMin)) }
             Alarms.refresh(context, layer, handled = ring)
         }
 
@@ -95,33 +97,38 @@ class AlarmReceiver : BroadcastReceiver() {
         private const val TITLE = "title"
         private const val KIND = "kind"
         private const val OF = "of"
+        private const val SNOOZE_MIN = "snooze_min"
 
         fun putRing(intent: Intent, ring: Ring): Intent = intent
             .putExtra(REMINDER, ring.reminderId).putExtra(ITEM, ring.itemId).putExtra(AT, ring.at.toString())
             .putExtra(TITLE, ring.title).putExtra(KIND, ring.kind.name).putExtra(OF, ring.of.toString())
+            .putExtra(SNOOZE_MIN, ring.snoozeMin)
 
         fun ringOf(intent: Intent): Ring? {
             val reminder = intent.getStringExtra(REMINDER) ?: return null
             val at = intent.getStringExtra(AT)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: return null
             val kind = AlertKind.entries.firstOrNull { it.name == intent.getStringExtra(KIND) } ?: AlertKind.NOTIFICATION
             val of = intent.getStringExtra(OF)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: at
-            return Ring(reminder, intent.getStringExtra(ITEM).orEmpty(), at, intent.getStringExtra(TITLE).orEmpty(), kind, of)
+            return Ring(reminder, intent.getStringExtra(ITEM).orEmpty(), at, intent.getStringExtra(TITLE).orEmpty(), kind, of, snoozeMinOf(intent.getLongExtra(SNOOZE_MIN, 0)))
         }
+
+        /** A ring's snooze length as an intent or a job carried it; one set before lengths, or out of range, snoozes the default (SPEC:R226). */
+        fun snoozeMinOf(carried: Long): Long = carried.takeIf { it in SNOOZE_MINUTES } ?: DEFAULT_SNOOZE_MINUTES
 
         fun snoozeIntent(context: Context, ring: Ring): Intent =
             putRing(Intent(context, AlarmReceiver::class.java).setAction(SNOOZE).setData(android.net.Uri.parse("factotum://snooze/${ring.reminderId}")), ring)
 
         /**
-         * Snoozes [ring] for [SNOOZE_MINUTES] from now; the snooze syncs and holds for this firing only
-         * (SPEC:R57). It names the firing the ring stands for, so snoozing a snoozed alarm snoozes it again.
+         * Snoozes [ring] for its own length from now (SPEC:R226); the snooze syncs and holds for this firing
+         * only (SPEC:R57). It names the firing the ring stands for, so snoozing a snoozed alarm snoozes it again.
          */
-        suspend fun snooze(data: AndroidDataLayer, ring: Ring, until: LocalDateTime = snoozeUntil()) {
+        suspend fun snooze(data: AndroidDataLayer, ring: Ring, until: LocalDateTime = snoozeUntil(ring.snoozeMin)) {
             data.snooze(ring.reminderId, ring.of, until)
         }
 
-        fun snoozeUntil(): LocalDateTime {
+        fun snoozeUntil(minutes: Long): LocalDateTime {
             val zone = TimeZone.currentSystemDefault()
-            return Alarms.localNow().toInstant(zone).plus(SNOOZE_MINUTES, DateTimeUnit.MINUTE).toLocalDateTime(zone)
+            return Alarms.localNow().toInstant(zone).plus(minutes, DateTimeUnit.MINUTE).toLocalDateTime(zone)
         }
     }
 }

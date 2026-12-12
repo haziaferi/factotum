@@ -549,3 +549,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-11 · R247 · added · the capture line: shorthands, day and time words, a label and a repeat; a task or an event in M1 · builder
 - 2026-12-11 · R248 · added · Today in M1: the earlier zone and the agenda, each with Done today; ticking and Undo · builder
 - 2026-12-12 · R249 · added · the When sentence: decision 17's grammar read from and written to the stored recurrence forms · builder
+- 2026-12-12 · R54 · changed · a reminder row gains a third group, `snooze`, holding only its length (R226) · builder
+- 2026-12-12 · R250 · added · the Reminder field: a reminder's sheet, each change with Undo; a standalone reminder neither retimed nor removed there · builder
+- 2026-12-12 · R120 · changed · the PERSONAL key `snooze_length`, 1 to 120 minutes, 10 by default (R226) · builder

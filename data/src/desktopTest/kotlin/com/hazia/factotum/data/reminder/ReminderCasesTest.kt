@@ -189,6 +189,88 @@ class ReminderCasesTest {
         assertEquals(listOf(pills, task), runBlocking { items.day(MONDAY, showReminders = true) }.map { it.id })
     }
 
+    /** SPEC:R226: a reminder takes the PERSONAL setting's snooze length when made, and keeps its own once changed. */
+    @Test
+    fun aReminderSnoozesByTheLengthItWasMadeWithUntilItIsChanged_SPEC_R226() {
+        var n = 0
+        val writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 1_000 } })
+        val fives = ReminderRepository(db, writes, { "five-${n++}" }, FixedSettings(snooze = 5))
+        val task = runBlocking { items.createTask("pills", MONDAY, LocalTime(8, 0)) }
+        val pills = runBlocking { fives.add(task, 0) }
+        val bins = runBlocking { reminders.add(task, -60) }
+        val standalone = runBlocking { fives.remindersOf(fives.createStandalone("water", MONDAY, LocalTime(9, 0))) }.single()
+
+        assertEquals(5, runBlocking { reminders.snoozeOf(pills) })
+        assertEquals(10, runBlocking { reminders.snoozeOf(bins) })
+        assertEquals(5, runBlocking { reminders.snoozeOf(standalone) })
+
+        runBlocking { reminders.setSnooze(bins, 30) }
+        assertEquals(30, runBlocking { reminders.snoozeOf(bins) })
+        // The page lists them soonest first: the bins an hour before, then the pills.
+        assertEquals(listOf(30L, 5L), runBlocking { reminders.of(task) }.map { it.snoozeMin })
+
+        for (bad in listOf(0L, 121L)) {
+            assertFailsWith<IllegalArgumentException> { runBlocking { reminders.setSnooze(bins, bad) } }
+            assertFailsWith<IllegalArgumentException> { runBlocking { reminders.add(task, 0, snoozeMinutes = bad) } }
+        }
+        assertEquals(30, runBlocking { reminders.snoozeOf(bins) })
+    }
+
+    /** SPEC:R226, R41: a reminder from before snooze lengths has no snooze group, reads 10 minutes, and gains the group when set. */
+    @Test
+    fun aReminderFromBeforeSnoozeLengthsReadsTenMinutes_SPEC_R226() {
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        val reminder = runBlocking { reminders.add(task, -5) }
+        runBlocking { db.useWriterConnection { it.execSQL("UPDATE reminder SET snooze_min = NULL, snooze_hlc = NULL, snooze_device = NULL") } }
+
+        val old = runBlocking { db.reminderDao().reminders(listOf(reminder)) }.single()
+        assertEquals(null, old.toRow().groups[SNOOZE], "a line from before lengths gained a snooze group on reading")
+        assertEquals(old, old.toRow().toReminderEntity())
+        assertEquals(10, runBlocking { reminders.snoozeOf(reminder) })
+        assertEquals(10, runBlocking { reminders.of(task) }.single().snoozeMin)
+
+        runBlocking { reminders.setSnooze(reminder, 15) }
+        assertEquals(15, runBlocking { reminders.snoozeOf(reminder) })
+        assertEquals(15L, runBlocking { db.reminderDao().reminders(listOf(reminder)) }.single().toRow().groups[SNOOZE]?.values?.get("snooze_min"))
+    }
+
+    /** SPEC:R226: a length outside 1 to 120 minutes is refused by the database, and a synced line holding one does not fit. */
+    @Test
+    fun aSnoozeLengthOutsideItsRangeIsRefusedEverywhere_SPEC_R226() {
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        val reminder = runBlocking { reminders.add(task, -5) }
+        for (bad in listOf(0, 121)) {
+            val e = runCatching { runBlocking { db.useWriterConnection { it.execSQL("UPDATE reminder SET snooze_min = $bad") } } }.exceptionOrNull()
+            assertTrue(e != null && isConstraintViolation(e),"the database took a $bad-minute snooze")
+            assertFailsWith<IllegalArgumentException> { runBlocking { reminders.setSnooze(reminder, bad.toLong()) } }
+            assertFailsWith<IllegalArgumentException> { runBlocking { reminders.update(ItemReminder(reminder, -5, null, AlertKind.NOTIFICATION, bad.toLong())) } }
+            assertFailsWith<IllegalArgumentException> { runBlocking { reminders.add(task, -10, snoozeMinutes = bad.toLong()) } }
+        }
+        val row = runBlocking { db.reminderDao().reminders(listOf(reminder)) }.single().toRow()
+        val bad = row.copy(groups = row.groups + (SNOOZE to row.groups.getValue(SNOOZE).copy(values = mapOf("snooze_min" to 0L))))
+        assertFailsWith<IllegalArgumentException> { bad.toReminderEntity() }
+    }
+
+    /** M1 step 3: a reminder's page saves its timing, kind and length in one change, and Undo of a removal brings it back. */
+    @Test
+    fun aReminderIsSavedInOneChangeAndARemovedOneComesBack() {
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        val reminder = runBlocking { reminders.add(task, -5) }
+        val stamp = { runBlocking { db.reminderDao().reminders(listOf(reminder)) }.single().alertHlc }
+        val before = stamp()
+
+        runBlocking { reminders.update(ItemReminder(reminder, -30, null, AlertKind.ALARM, 20)) }
+        assertEquals(listOf(ItemReminder(reminder, -30, null, AlertKind.ALARM, 20)), runBlocking { reminders.of(task) })
+        assertTrue(stamp() > before)
+        assertEquals(LocalDateTime(MONDAY, LocalTime(13, 30)), firesAt(reminder))
+
+        runBlocking { reminders.delete(reminder) }
+        assertEquals(emptyList(), runBlocking { reminders.of(task) })
+        assertFailsWith<IllegalArgumentException> { runBlocking { reminders.update(ItemReminder(reminder, 0, null, AlertKind.ALARM, 20)) } }
+        runBlocking { reminders.restore(reminder) }
+        assertEquals(LocalDateTime(MONDAY, LocalTime(13, 30)), firesAt(reminder))
+    }
+
     @Test
     fun aReminderOnAnItemWithNoDateIsRefused() {
         val task = runBlocking { items.createTask("someday") }

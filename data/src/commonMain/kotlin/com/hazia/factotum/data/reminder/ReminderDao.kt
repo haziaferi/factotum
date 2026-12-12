@@ -16,7 +16,8 @@ import com.hazia.factotum.data.item.ItemEntity
  * ADR 03's reminder row, hung off any item; a standalone reminder hangs off an item of kind
  * REMINDER. Two groups: `alert` (when, relative to the item, and how) and `status`, which holds
  * only the snooze and the firing it snoozed, so a snooze on one device and an alert change on
- * another both stay.
+ * another both stay. A third, `snooze`, holds how long a snooze lasts (SPEC:R226); a reminder from
+ * before it has none and snoozes [DEFAULT_SNOOZE_MINUTES].
  */
 @Entity(
     tableName = "reminder",
@@ -43,6 +44,9 @@ internal data class ReminderEntity(
     @ColumnInfo(name = "snoozed_from") val snoozedFrom: String?,
     @ColumnInfo(name = "status_hlc") val statusHlc: Long,
     @ColumnInfo(name = "status_device") val statusDevice: String,
+    @ColumnInfo(name = "snooze_min") val snoozeMin: Long? = null,
+    @ColumnInfo(name = "snooze_hlc") val snoozeHlc: Long? = null,
+    @ColumnInfo(name = "snooze_device") val snoozeDevice: String? = null,
 )
 
 /** What a firing is computed from: a live reminder on a live, pending item with a start date. */

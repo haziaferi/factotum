@@ -34,6 +34,7 @@ internal fun shell(command: String): String =
 private object DeviceSettings : PersonalSettings {
     override suspend fun dayStart() = LocalTime(0, 0)
     override suspend fun longRun() = LONG_RUN
+    override suspend fun snoozeLength() = 10L
 }
 
 /** The app's own database, opened as the Android app opens it (the framework driver), made anew. */

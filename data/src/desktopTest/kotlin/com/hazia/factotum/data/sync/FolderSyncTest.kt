@@ -683,6 +683,30 @@ class FolderSyncTest {
         }
     }
 
+    /** SPEC:R226: the setting and a reminder's own length both reach the peer, and the length merges with no question. */
+    @Test
+    fun aSnoozeLengthReachesThePeer_SPEC_R226() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        runBlocking { a.settings.set(Settings.SNOOZE_LENGTH, 5L) }
+        w.settle(listOf(a, b))
+        val task = runBlocking { b.items.createTask("pills", MONDAY, LocalTime(8, 0)) }
+        val reminder = runBlocking { b.reminders.add(task, 0) }
+        w.settle(listOf(a, b))
+        assertEquals(5, runBlocking { a.reminders.snoozeOf(reminder) }, "B's new reminder took the length A set")
+
+        runBlocking { a.reminders.setSnooze(reminder, 30) }
+        runBlocking { b.reminders.setAlert(reminder, Alert(AlertKind.ALARM)) }
+        w.settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertEquals(30, runBlocking { d.reminders.snoozeOf(reminder) }, d.name)
+            assertEquals(AlertKind.ALARM, runBlocking { d.reminders.alertOf(reminder) }?.kind, d.name)
+            assertEquals(emptyList(), runBlocking { d.items.questions() }, d.name)
+        }
+    }
+
     @Test
     fun keepingBothTimesOfAStandaloneReminderKeepsBothFiring() {
         val w = world()
