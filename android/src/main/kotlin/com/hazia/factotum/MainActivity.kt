@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
                 val today = remember {
                     TodayActions(
                         load = { app.readOrNull { it.today() } },
-                        tick = { row -> app.writeOrNull { it.tick(row) } != null },
+                        tick = { row -> app.writeOrNull { it.tick(row) } == true },
                         untick = { row -> app.writeOrNull { it.untick(row) } },
                     )
                 }

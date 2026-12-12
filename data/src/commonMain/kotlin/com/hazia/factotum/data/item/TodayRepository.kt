@@ -90,10 +90,13 @@ internal class TodayRepository(
             val start = LocalDate.parse(item.startDate!!)
             val time = item.startTime?.let(LocalTime::parse)
             val on = if (time != null) dayOf(LocalDateTime(start, time), dayStart) else start
-            val end = item.endDate?.let(LocalDate::parse) ?: on
+            val endDate = item.endDate?.let(LocalDate::parse)
+            val endTime = item.endTime?.let(LocalTime::parse)
+            val ends = if (time != null && endTime != null) LocalDateTime(endDate ?: start, endTime) else null
+            val spans = item.kind == ItemKind.EVENT.name && on < day && reaches(ends, endDate ?: on, day, dayStart)
             val row = item.row(on, null, item.status != null && item.status != TaskStatus.PENDING.name, label)
             when {
-                on == day || (item.kind == ItemKind.EVENT.name && on < day && end >= day) -> agenda += row
+                on == day || spans -> agenda += row
                 on < day && item.kind == ItemKind.TASK.name && !row.done -> earlier += row
             }
         }
@@ -107,9 +110,8 @@ internal class TodayRepository(
             for (o in occurrences.occurrences(item.id, from, LocalDateTime(next.plus(DatePeriod(days = 1)), LocalTime(0, 0)))) {
                 val on = if (untimed && o.at.time == LocalTime(0, 0)) o.at.date else dayOf(o.at, dayStart)
                 val ends = item.endOf(o)
-                // A whole-day end date counts its day; a timed end counts once past the day's midnight.
                 val spans = item.kind == ItemKind.EVENT.name && on < day && ends != null &&
-                    (if (untimed) ends.date >= day else ends > LocalDateTime(day, LocalTime(0, 0)))
+                    reaches(ends.takeIf { !untimed }, ends.date, day, dayStart)
                 if (on != day && !spans) continue
                 val key = o.original ?: o.at
                 agenda += item.row(on, o, key in outcomes[item.id].orEmpty(), label, ends)
@@ -119,13 +121,28 @@ internal class TodayRepository(
     }
 
     /**
-     * Ticks [row] done: a one-off task's status, or a completion for its occurrence. An event has no Done
-     * (decision 02). [untick] puts it back.
+     * Whether an event that started on an earlier day still shows on [day]: a timed end ([ends]) once past
+     * the day's start (SPEC:R94), so an evening running to 02:00 stays on its own day; else its end date.
      */
-    suspend fun tick(row: TodayRow) {
+    private fun reaches(ends: LocalDateTime?, endDate: LocalDate, day: LocalDate, dayStart: LocalTime): Boolean =
+        if (ends != null) ends > LocalDateTime(day, dayStart) else endDate >= day
+
+    /**
+     * Ticks [row] done: a one-off task's status, or a completion for its occurrence. An event has no Done
+     * (decision 02). A row already done is left as it is, so a second tap writes nothing; returns whether
+     * this tick did it. [untick] puts it back.
+     */
+    suspend fun tick(row: TodayRow): Boolean {
         require(row.kind != ItemKind.EVENT) { "an event has no Done" }
         val occurrence = row.occurrence
-        if (occurrence == null) items.setStatus(row.itemId, TaskStatus.DONE) else items.resolve(row.itemId, occurrence, Outcome.DONE)
+        if (occurrence == null) {
+            if (dao.items(listOf(row.itemId)).singleOrNull()?.status != TaskStatus.PENDING.name) return false
+            items.setStatus(row.itemId, TaskStatus.DONE)
+        } else {
+            if (dao.completionsOf(row.itemId).any { LocalDateTime.parse(it.occurrence) == occurrence }) return false
+            items.resolve(row.itemId, occurrence, Outcome.DONE)
+        }
+        return true
     }
 
     /**

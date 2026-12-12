@@ -186,7 +186,7 @@ class AndroidDataLayer internal constructor(
     }
 
     /** Ticks [row] done (SPEC:R248). */
-    suspend fun tick(row: TodayRow) = lock.withLock { app().today.tick(row) }
+    suspend fun tick(row: TodayRow): Boolean = lock.withLock { app().today.tick(row) }
 
     /** Puts [row] back open, as Undo does (SPEC:R248). */
     suspend fun untick(row: TodayRow) = lock.withLock { app().today.untick(row) }

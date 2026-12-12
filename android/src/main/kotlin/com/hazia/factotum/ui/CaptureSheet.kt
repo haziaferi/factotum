@@ -91,11 +91,20 @@ fun CaptureSheet(day: LocalDate, capture: suspend (String, Set<IntRange>) -> Cap
     val read = readCapture(value.text, day, keptNow)
     val colors = MaterialTheme.colorScheme
 
+    // One add at a time: a second Done before the first clears the line would make the item twice.
+    var adding by remember { mutableStateOf(false) }
+
     fun add() {
         val text = value.text
-        if (text.isBlank()) return
+        if (text.isBlank() || adding) return
+        adding = true
         scope.launch {
-            when (val made = capture(text, keptNow)) {
+            val made = try {
+                capture(text, keptNow)
+            } finally {
+                adding = false
+            }
+            when (made) {
                 is Captured.Made -> {
                     value = TextFieldValue("")
                     kept = emptyMap()

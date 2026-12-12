@@ -91,7 +91,7 @@ const val TOAST_MILLIS = 7_000L
 /** What Today reads and writes, each through the data layer; a null read leaves the screen as it was. */
 class TodayActions(
     val load: suspend () -> Today?,
-    /** Ticks a row done; false when the write failed, so no Undo is offered for it. */
+    /** Ticks a row done; false when the write failed or the row was done already, so no Undo is offered for it. */
     val tick: suspend (TodayRow) -> Boolean,
     val untick: suspend (TodayRow) -> Unit,
 )

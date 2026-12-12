@@ -105,6 +105,16 @@ class TodayTest : TodayFixture() {
     }
 
     @Test
+    fun aSecondTapOnARowAlreadyDoneWritesNothing() {
+        val daily = go { items.createTask("stretch", yesterday, recurrence = Recurrence.Rule(RRule.parse("FREQ=DAILY")!!)) }
+        go { items.createTask("post letter", day) }
+        val (letter, stretch) = now().agenda.open.sortedBy { it.title }
+        assertEquals(listOf(true, false), go { listOf(today.tick(stretch), today.tick(stretch)) })
+        assertEquals(listOf(true, false), go { listOf(today.tick(letter), today.tick(letter)) })
+        assertEquals(1, go { db.itemDao().completionsOf(daily) }.size)
+    }
+
+    @Test
     fun undoDeletesEveryCompletionOfTheOccurrence() {
         val id = go { items.createTask("stretch", yesterday, recurrence = Recurrence.Rule(RRule.parse("FREQ=DAILY")!!)) }
         val row = now().agenda.open.single()
@@ -148,6 +158,19 @@ class TodayTest : TodayFixture() {
         assertEquals(tomorrow, t.agenda.open[1].endDate)
         assertEquals(listOf("retreat"), go { today.today(tomorrow) }.agenda.titles())
         assertTrue(go { today.today(LocalDate(2026, 12, 11)) }.agenda.open.isEmpty())
+    }
+
+    @Test
+    fun aTimedEventRunningPastMidnightStaysOnItsPersonalDay_SPEC_R94() {
+        go {
+            settings.set(Settings.DAY_START, LocalTime(4, 0))
+            items.createEvent("party", yesterday, LocalTime(22, 0), day, LocalTime(2, 0))
+            items.createEvent("night shift", yesterday, LocalTime(22, 0), day, LocalTime(6, 0))
+            items.createEvent("gig", LocalDate(2026, 12, 1), LocalTime(22, 0), LocalDate(2026, 12, 2), LocalTime(2, 0), Recurrence.Rule(RRule.parse("FREQ=WEEKLY")!!))
+        }
+        // Each ends after midnight; only the night shift runs past today's start at 04:00.
+        assertEquals(listOf("night shift"), now().agenda.titles())
+        assertEquals(setOf("party", "night shift", "gig"), go { today.today(yesterday) }.agenda.titles().toSet())
     }
 
     @Test
