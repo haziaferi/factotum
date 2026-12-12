@@ -47,7 +47,8 @@ internal class ItemRepository(
         capacityRank: Long? = null,
         parentId: String? = null,
         recurrence: Recurrence? = null,
-    ): String = create(ItemKind.TASK, title, parentId, schedule(start, at, null, null, due) + recurrenceValues(recurrence), TaskStatus.PENDING, importance, capacityRank)
+        labelId: String? = null,
+    ): String = create(ItemKind.TASK, title, parentId, schedule(start, at, null, null, due) + recurrenceValues(recurrence), TaskStatus.PENDING, importance, capacityRank, labelId)
 
     suspend fun createEvent(
         title: String,
@@ -56,8 +57,10 @@ internal class ItemRepository(
         endDate: LocalDate? = null,
         endTime: LocalTime? = null,
         recurrence: Recurrence? = null,
-    ): String = create(ItemKind.EVENT, title, null, schedule(start, at, endDate, endTime, null) + recurrenceValues(recurrence), null, 0, null)
+        labelId: String? = null,
+    ): String = create(ItemKind.EVENT, title, null, schedule(start, at, endDate, endTime, null) + recurrenceValues(recurrence), null, 0, null, labelId)
 
+    /** Writes the new item, its label included, in one write: a failed write leaves nothing to make again. */
     private suspend fun create(
         kind: ItemKind,
         title: String,
@@ -66,10 +69,11 @@ internal class ItemRepository(
         status: TaskStatus?,
         importance: Long,
         capacityRank: Long?,
+        labelId: String?,
     ): String {
         val id = newId()
         writes.write(mapOf(ITEM to listOf(id))) { store ->
-            merger.created(store, itemRow(id, clock.tick(), kind, title, parentId, schedule, status, importance, capacityRank))
+            merger.created(store, itemRow(id, clock.tick(), kind, title, parentId, schedule, status, importance, capacityRank, labelId = labelId))
         }
         return id
     }
@@ -334,6 +338,7 @@ internal fun itemRow(
     capacityRank: Long?,
     trackerId: String? = null,
     blockId: String? = null,
+    labelId: String? = null,
 ) = Row(ITEM, id, mapOf(
     DETAILS to Group(s, mapOf(
         "kind" to kind.name, "title" to title, "parent_id" to parentId, "tracker_id" to trackerId, "block_id" to blockId,
@@ -341,7 +346,7 @@ internal fun itemRow(
     )),
     SCHEDULE to Group(s, mapOf<String, Any?>("pause_from" to null, "pause_until" to null, "duration_min" to null) + schedule),
     STATUS to Group(s, mapOf("status" to status?.name, "importance" to importance, "capacity_rank" to capacityRank)),
-    LABELLED to Group(s, mapOf("label_id" to null)),
+    LABELLED to Group(s, mapOf("label_id" to labelId)),
 ))
 
 internal fun ItemEntity.toItem() = Item(

@@ -100,6 +100,24 @@ class FactotumApplication : Application() {
         }
     }
 
+    /** A screen's [write] through the data layer, then the alarms set again; null, logged, when it failed. */
+    suspend fun <T> writeOrNull(write: suspend (AndroidDataLayer) -> T): T? = readOrNull(write)?.also { afterWrite() }
+
+    /** Sets the alarms again after a screen's write, which may add, move or end a reminder's item (SPEC:R60). */
+    fun afterWrite() {
+        scope.launch {
+            try {
+                val layer = data.await()
+                Alarms.refresh(this@FactotumApplication, layer)
+                readNotices(layer)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "alarm refresh after a write failed", e)
+            }
+        }
+    }
+
     /** Runs a sync pass now, as at a start, then sets the alarms again; a running pass finishes first. */
     fun syncNow() {
         scope.launch {

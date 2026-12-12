@@ -546,3 +546,5 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-07 · R24 · changed · take theirs re-stamps an older version, so a device that took the newer one still takes the answer · builder
 - 2026-12-07 · R104 · changed · a restore reads an activity's spans in chunks, so a long history comes back · builder
 - 2026-12-07 · R163 · changed · a database's Trash reads its rows' running timers in chunks, so a long database goes · builder
+- 2026-12-11 · R247 · added · the capture line: shorthands, day and time words, a label and a repeat; a task or an event in M1 · builder
+- 2026-12-11 · R248 · added · Today in M1: the earlier zone and the agenda, each with Done today; ticking and Undo · builder

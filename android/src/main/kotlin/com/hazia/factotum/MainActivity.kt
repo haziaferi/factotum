@@ -23,6 +23,11 @@ import androidx.compose.ui.Modifier
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.ui.AlarmNotices
 import com.hazia.factotum.ui.AskForNotificationsWhenNeeded
+import com.hazia.factotum.ui.CaptureSheet
+import com.hazia.factotum.ui.Destination
+import com.hazia.factotum.ui.TodayActions
+import com.hazia.factotum.ui.TodayScreen
+import kotlinx.datetime.LocalDate
 import com.hazia.factotum.ui.FolderActions
 import com.hazia.factotum.ui.FolderSettings
 import com.hazia.factotum.ui.FolderState
@@ -46,16 +51,44 @@ class MainActivity : ComponentActivity() {
                 // A data layer that did not open is logged where it is awaited, and the screens stay up (no crash loop).
                 val hasReminders by produceState(false, last) { value = app.readOrNull { it.hasReminders() } ?: false }
                 AskForNotificationsWhenNeeded(hasReminders, onAnswer = app::refreshNotices)
+                var capturing by rememberSaveable { mutableStateOf(false) }
+                var made by remember { mutableIntStateOf(0) }
+                val today = remember {
+                    TodayActions(
+                        load = { app.readOrNull { it.today() } },
+                        tick = { row -> app.writeOrNull { it.tick(row) } == true },
+                        untick = { row -> app.writeOrNull { it.untick(row) } },
+                    )
+                }
                 // The header's Settings glyph and the Hub sheet's Settings both open the folder settings until the Settings screen.
                 Shell(
-                    actions = ShellActions(settings = { settings = true }, open = { if (it == HubScreen.SETTINGS) settings = true }),
+                    actions = ShellActions(
+                        settings = { settings = true },
+                        open = { if (it == HubScreen.SETTINGS) settings = true },
+                        capture = { capturing = true },
+                    ),
                     content = { d, m ->
                         Column(m) {
                             AlarmNotices(notices)
-                            Placeholder(d, Modifier.weight(1f).fillMaxWidth())
+                            if (d == Destination.TODAY) {
+                                TodayScreen(last to made, today, onCapture = { capturing = true }, Modifier.weight(1f).fillMaxWidth())
+                            } else {
+                                Placeholder(d, Modifier.weight(1f).fillMaxWidth())
+                            }
                         }
                     },
                 )
+                if (capturing) {
+                    val day by produceState<LocalDate?>(null) { value = app.readOrNull { it.personalDay() } }
+                    day?.let { d ->
+                        CaptureSheet(
+                            d,
+                            capture = { line, kept -> app.writeOrNull { it.capture(line, kept) } },
+                            onMade = { made++ },
+                            onDismiss = { capturing = false },
+                        )
+                    }
+                }
                 if (settings) {
                     BackHandler { settings = false }
                     // Read again after each pass and each choice, which a pass follows.
