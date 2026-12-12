@@ -121,6 +121,21 @@ internal class ReminderRepository(
         store.put(requireNotNull(store.row(id)).edit(ALERT, clock.tick(), mapOf("deleted_at" to null)))
     }
 
+    /**
+     * Brings back, for each live standalone reminder left with no live reminder, the one removed last
+     * (SPEC:R59): two devices each removed one of its last two, each leaving one. Every device picks the
+     * same one, so they agree. Run after each import.
+     */
+    suspend fun settleStandalones() {
+        val back = dao.removedOfBareStandalones().groupBy { it.itemId }.values
+            .map { removed -> removed.maxWith(compareBy({ it.deletedAt }, { it.id })).id }
+        if (back.isEmpty()) return
+        writes.write(mapOf(REMINDER to back)) { store ->
+            val s = clock.tick()
+            for (id in back) store.put(requireNotNull(store.row(id)).edit(ALERT, s, mapOf("deleted_at" to null)))
+        }
+    }
+
     /** [itemId]'s live reminders, as its page lists them: soonest first, then in the order they were made. */
     suspend fun of(itemId: String): List<ItemReminder> = dao.remindersOf(itemId)
         .map { ItemReminder(it.id, it.offsetMin, it.anchorTime?.let(LocalTime::parse), AlertKind.valueOf(it.alertKind), it.snoozeMin ?: DEFAULT_SNOOZE_MINUTES) }
@@ -139,11 +154,15 @@ internal class ReminderRepository(
     suspend fun snooze(id: String, firing: LocalDateTime, until: LocalDateTime) =
         writes.edit(REMINDER, id, STATUS) { mapOf("snoozed_until" to until.toString(), "snoozed_from" to firing.toString()) }
 
-    /** Deletes [id]; a standalone reminder's item goes with its last reminder, or it would sit unseen, never firing. */
-    suspend fun delete(id: String) = writes.write({
+    /**
+     * Deletes [id]; a standalone reminder's item goes with its last reminder, or it would sit unseen, never
+     * firing. With [keepItem], as an item page removes one, that last reminder is refused instead (SPEC:R250).
+     */
+    suspend fun delete(id: String, keepItem: Boolean = false) = writes.write({
         val itemId = requireNotNull(dao.reminders(listOf(id)).singleOrNull()) { "no reminder $id" }.itemId
         val standalone = items.items(listOf(itemId)).single().kind == ItemKind.REMINDER.name
         val last = dao.remindersOf(itemId).map { it.id } == listOf(id)
+        require(!(keepItem && standalone && last)) { "reminder $id is its standalone item's last" }
         mapOf(REMINDER to listOf(id), ITEM to if (standalone && last) listOf(itemId) else emptyList())
     }) { store, targets ->
         val s = clock.tick()

@@ -86,6 +86,14 @@ internal interface ReminderDao {
     @Query("SELECT * FROM reminder WHERE item_id = :itemId ORDER BY id")
     suspend fun everyReminderOf(itemId: String): List<ReminderEntity>
 
+    /** The removed reminders of live standalone reminders left with none live (SPEC:R59): removals on two devices at once. */
+    @Query(
+        "SELECT r.* FROM reminder r JOIN item i ON i.id = r.item_id " +
+            "WHERE i.kind = 'REMINDER' AND i.deleted_at IS NULL AND r.deleted_at IS NOT NULL " +
+            "AND NOT EXISTS (SELECT 1 FROM reminder l WHERE l.item_id = r.item_id AND l.deleted_at IS NULL)",
+    )
+    suspend fun removedOfBareStandalones(): List<ReminderEntity>
+
     @Query(
         "SELECT r.id AS reminderId, i.id AS itemId, i.start_date AS startDate, i.start_time AS startTime, " +
             "r.offset_min AS offsetMin, r.anchor_time AS anchorTime, r.snoozed_until AS snoozedUntil, r.snoozed_from AS snoozedFrom, " +

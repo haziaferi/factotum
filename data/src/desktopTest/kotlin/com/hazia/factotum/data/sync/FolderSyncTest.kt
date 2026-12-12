@@ -707,6 +707,32 @@ class FolderSyncTest {
         }
     }
 
+    /** SPEC:R59: each device removes one of a standalone reminder's last two; the one removed last comes back, the same on both. */
+    @Test
+    fun aStandaloneRemindersLastTwoRemovedOnTwoDevicesLeaveTheOneRemovedLast_SPEC_R59() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val bins = runBlocking { a.reminders.createStandalone("bins", MONDAY, LocalTime(7, 0)) }
+        val atTheTime = runBlocking { a.reminders.remindersOf(bins) }.single()
+        val evening = runBlocking { a.reminders.add(bins, -660) }
+        w.settle(listOf(a, b))
+
+        runBlocking { a.reminders.delete(evening, keepItem = true) }
+        runBlocking { b.reminders.delete(atTheTime, keepItem = true) }
+        w.settle(listOf(a, b))
+
+        // Both devices bring back the same one, so the item keeps firing and they agree.
+        val back = runBlocking { a.reminders.remindersOf(bins) }
+        assertEquals(1, back.size)
+        assertTrue(back.single() in listOf(atTheTime, evening))
+        for (d in listOf(a, b)) {
+            assertEquals(back, runBlocking { d.reminders.remindersOf(bins) }, d.name)
+            assertEquals(false, runBlocking { d.items.item(bins) }?.deleted, d.name)
+            assertEquals(emptyList(), runBlocking { d.items.questions() }, d.name)
+        }
+    }
+
     @Test
     fun keepingBothTimesOfAStandaloneReminderKeepsBothFiring() {
         val w = world()
