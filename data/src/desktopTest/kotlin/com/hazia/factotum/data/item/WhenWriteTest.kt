@@ -72,6 +72,12 @@ class WhenWriteTest {
             items.setSchedule(event, gig.schedule())
             assertEquals("Once on Tue 1 Dec from 22:00 to 02:00 the next day", items.item(event)!!.sentence()!!.text())
             assertEquals(LocalDate(2026, 12, 2), items.item(event)!!.endDate)
+
+            // Undo of a first date takes it away again, in one change.
+            val undated = items.createTask("Buy stamps")
+            items.setSchedule(undated, When(false, start).schedule())
+            items.setSchedule(undated, null)
+            assertNull(items.item(undated)!!.start)
         } finally {
             db.close()
         }

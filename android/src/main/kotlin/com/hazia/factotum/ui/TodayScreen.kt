@@ -55,7 +55,22 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import com.hazia.factotum.core.schedule.Schedule
+import com.hazia.factotum.core.schedule.When
+import com.hazia.factotum.core.schedule.Word
+import com.hazia.factotum.core.schedule.schedule
+import com.hazia.factotum.core.schedule.words
+import com.hazia.factotum.data.item.Item
 import com.hazia.factotum.data.item.ItemKind
+import com.hazia.factotum.data.item.schedule
+import com.hazia.factotum.data.item.sentence
+import com.hazia.factotum.data.item.whenLimits
+import kotlinx.datetime.toLocalDateTime
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
@@ -79,6 +94,8 @@ object TodayWords {
     /** Provisional: the toast's action for one row, where the mockup shows only the merged "Undo all". */
     const val UNDO = "Undo"
     const val DONE = "done"
+    /** Provisional: the toast after an item page's field is saved, with its Undo. */
+    const val SAVED = "Saved"
     /** A task's kind mark: a dash, never a dot, since dots are labels (owner, 2026-11-30). */
     const val TASK_MARK = "–"
     /** Provisional: a whole-day event's kind mark, which no mockup draws. */
@@ -94,7 +111,23 @@ class TodayActions(
     /** Ticks a row done; false when the write failed or the row was done already, so no Undo is offered for it. */
     val tick: suspend (TodayRow) -> Boolean,
     val untick: suspend (TodayRow) -> Unit,
+    /** The item a row shows, for its page in place; null when it has gone or the read failed. */
+    val item: suspend (String) -> Item? = { null },
+    /** Writes a When sentence's stored form (SPEC:R249); null takes the date away, for Undo. False when the write failed. */
+    val setSchedule: suspend (String, Schedule?) -> Boolean = { _, _ -> false },
 )
+
+/** What a row does: tick, untick, and open its page in place under its title (M1 step 2). */
+class RowHandlers(
+    val tick: (TodayRow) -> Unit,
+    val untick: (TodayRow) -> Unit,
+    val isOpen: (TodayRow) -> Boolean,
+    val toggle: (TodayRow) -> Unit,
+    val page: @Composable (TodayRow) -> Unit,
+)
+
+/** The key a row opens by: an occurrence opens alone, not its whole series. */
+private fun TodayRow.key() = "$itemId:${occurrence ?: ""}"
 
 /**
  * Today in M1 (SPEC:R248; owner, 2026-11-30): the capture line, "Still open from earlier · n" folded, the
@@ -137,6 +170,22 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
             version++
         }
     }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<Item?>(null) }
+    // The last When saved, for its Undo: the item and the schedule it had (autosave, owner 2026-11-30).
+    var saved by remember { mutableStateOf<Pair<String, Schedule?>?>(null) }
+    LaunchedEffect(saved) {
+        if (saved != null) {
+            delay(TOAST_MILLIS)
+            saved = null
+        }
+    }
+    val h = RowHandlers(
+        tick, untick,
+        isOpen = { it.key() == open },
+        toggle = { open = if (open == it.key()) null else it.key() },
+        page = { row -> ItemPage(row, version, actions.item, onWhen = { editing = it }) },
+    )
     Box(modifier.testTag("screen:TODAY")) {
         val t = today
         LazyColumn(
@@ -145,7 +194,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
             contentPadding = PaddingValues(bottom = if (toast.isEmpty()) 16.dp else 64.dp),
         ) {
             item { CaptureLine(onCapture) }
-            if (t != null) todayZones(t, tick, untick)
+            if (t != null) todayZones(t, h)
         }
         if (toast.isNotEmpty()) {
             UndoToast(
@@ -161,11 +210,117 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                 onGone = { toast = emptyList() },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+        } else saved?.let { (id, was) ->
+            UndoToast(
+                count = 1,
+                text = TodayWords.SAVED,
+                onUndo = {
+                    saved = null
+                    scope.launch {
+                        actions.setSchedule(id, was)
+                        version++
+                    }
+                },
+                onGone = { saved = null },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
+    }
+    editing?.let { item ->
+        val day = today?.day ?: return@let
+        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        WhenSheet(
+            initial = item.sentence() ?: When(false, item.start ?: day, limits = item.kind.whenLimits),
+            itemId = item.id,
+            now = now,
+            onDone = { chosen ->
+                editing = null
+                val was = item.schedule()
+                val next = chosen.schedule()
+                if (next != was) scope.launch {
+                    if (actions.setSchedule(item.id, next)) saved = item.id to was
+                    version++
+                }
+            },
+            onCancel = { editing = null },
+        )
     }
 }
 
-private fun LazyListScope.todayZones(t: Today, tick: (TodayRow) -> Unit, untick: (TodayRow) -> Unit) {
+/**
+ * An item's page in place (T2; M1's `item-page-m3-*.html`): its fields under its title, each listed, an unset one
+ * read in primary. When opens the When sheet; Reminder, Label and Notes have their editors in later M1 steps.
+ */
+@Composable
+private fun ItemPage(row: TodayRow, version: Int, load: suspend (String) -> Item?, onWhen: (Item) -> Unit) {
+    val item by produceState<Item?>(null, row.itemId, version) { value = load(row.itemId) }
+    val colors = MaterialTheme.colorScheme
+    val measurer = rememberTextMeasurer()
+    val keyStyle = MaterialTheme.typography.labelLarge
+    // The field names' column grows with the text, up to 72 dp (M1).
+    val keys = listOf(ItemWords.WHEN, ItemWords.REMINDER, ItemWords.LABEL, ItemWords.NOTES)
+    val indent = with(LocalDensity.current) { keys.maxOf { measurer.measure(it, keyStyle).size.width }.toDp() }.coerceAtMost(72.dp) + 12.dp
+    val i = item ?: return
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("page:${row.itemId}")) {
+        Field(ItemWords.WHEN, indent) {
+            val sentence = i.sentence()
+            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.WHEN) { onWhen(i) }.testTag("page:when"), contentAlignment = Alignment.CenterStart) {
+                when {
+                    i.start == null -> Text(ItemWords.ADD_DATE, color = colors.primary)
+                    sentence == null -> Text(ItemWords.OWN_RULE, color = colors.onSurface)
+                    else -> Text(sentenceText(sentence.words(), colors.primary), color = colors.onSurface)
+                }
+            }
+        }
+        Field(ItemWords.REMINDER, indent) { Text(ItemWords.ADD_REMINDER, color = colors.primary, modifier = Modifier.padding(vertical = 14.dp)) }
+        Field(ItemWords.LABEL, indent) {
+            val label = row.label
+            if (label == null) {
+                Text(ItemWords.ADD_LABEL, color = colors.primary, modifier = Modifier.padding(vertical = 14.dp))
+            } else {
+                Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).background(dotColor(label.color, colors.surface, isSystemInDarkTheme()), CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                    Text(label.name, color = colors.onSurface)
+                }
+            }
+        }
+        Field(ItemWords.NOTES, indent) { Text(ItemWords.ADD_NOTE, color = colors.primary, modifier = Modifier.padding(vertical = 14.dp)) }
+    }
+}
+
+@Composable
+private fun Field(name: String, indent: Dp, value: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(indent))
+        Box(Modifier.weight(1f)) { value() }
+    }
+}
+
+/** A sentence as the page reads it: its tappable words in primary, as the sheet draws them. */
+private fun sentenceText(words: List<Word>, primary: Color) = buildAnnotatedString {
+    for (w in words) {
+        if (w.slot == null) append(w.text) else withStyle(SpanStyle(color = primary)) { append(w.text) }
+    }
+}
+
+/** The item page's words: the approved `item-page-m3-*.html`; those marked provisional are the builder's (R07). */
+object ItemWords {
+    const val WHEN = "When"
+    const val REMINDER = "Reminder"
+    const val LABEL = "Label"
+    const val NOTES = "Notes"
+    const val ADD_REMINDER = "Add a reminder"
+    const val ADD_NOTE = "Add a note"
+    /** Provisional: an unset label, as "Add a reminder" reads. */
+    const val ADD_LABEL = "Add a label"
+    /** Provisional: an item with no date. */
+    const val ADD_DATE = "Add a date"
+    /** SPEC:R249: a schedule the sentence cannot say. */
+    const val OWN_RULE = "Repeats by its own rule"
+}
+
+private fun LazyListScope.todayZones(t: Today, h: RowHandlers) {
     val nothing = t.earlier.open.isEmpty() && t.agenda.open.isEmpty()
     if (nothing) {
         item {
@@ -177,23 +332,23 @@ private fun LazyListScope.todayZones(t: Today, tick: (TodayRow) -> Unit, untick:
     if (t.earlier.open.isNotEmpty()) {
         item(key = "earlier") {
             Fold("${TodayWords.EARLIER} · ${t.earlier.open.size}", "today:earlier") {
-                Column { t.earlier.open.forEach { RowView(it, tick, untick) } }
+                Column { t.earlier.open.forEach { RowView(it, h) } }
             }
         }
     }
-    zone(TodayWords.AGENDA, "agenda", t.agenda, tick, untick)
+    zone(TodayWords.AGENDA, "agenda", t.agenda, h)
 }
 
-private fun LazyListScope.zone(title: String, key: String, zone: TodayZone, tick: (TodayRow) -> Unit, untick: (TodayRow) -> Unit) {
+private fun LazyListScope.zone(title: String, key: String, zone: TodayZone, h: RowHandlers) {
     if (zone.open.isEmpty() && zone.done.isEmpty()) return
     item(key = "$key:heading") { Heading(title) }
-    items(zone.open, key = { "$key:${it.itemId}:${it.occurrence}" }) { RowView(it, tick, untick) }
+    items(zone.open, key = { "$key:${it.itemId}:${it.occurrence}" }) { RowView(it, h) }
     if (zone.done.isNotEmpty()) {
         item(key = "$key:done") {
             Column {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Fold("${TodayWords.DONE_TODAY} · ${zone.done.size}", "today:$key:done") {
-                    Column { zone.done.forEach { RowView(it, tick, untick) } }
+                    Column { zone.done.forEach { RowView(it, h) } }
                 }
             }
         }
@@ -266,12 +421,14 @@ fun rowDescription(row: TodayRow): String = buildList {
 
 /** An item row (T1.2 D in Material 3): 56 dp, the left column, the title wrapping, the Done circle for a task. */
 @Composable
-private fun RowView(row: TodayRow, tick: (TodayRow) -> Unit, untick: (TodayRow) -> Unit) {
+private fun RowView(row: TodayRow, h: RowHandlers) {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val small = MaterialTheme.typography.bodySmall
     // The time column grows with the text: as wide as "00:00" at the current size.
     val column = with(LocalDensity.current) { measurer.measure("00:00", small).size.width.toDp() } + 12.dp
+    val open = h.isOpen(row)
+    Column {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp)
             .testTag("row:${row.itemId}:${row.occurrence ?: ""}"),
@@ -284,13 +441,21 @@ private fun RowView(row: TodayRow, tick: (TodayRow) -> Unit, untick: (TodayRow) 
                 Box(Modifier.size(8.dp).background(dotColor(label.color, colors.surface, isSystemInDarkTheme()), CircleShape))
             }
         }
+        // A tap on the title opens the item's page in place, and another closes it (M1 step 2).
         Text(
             row.title,
             style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (open) FontWeight.Medium else FontWeight.Normal,
             color = if (row.done) colors.onSurfaceVariant else colors.onSurface,
-            modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics { contentDescription = rowDescription(row) },
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Open") { h.toggle(row) }
+                .padding(vertical = 12.dp)
+                .semantics { contentDescription = rowDescription(row); stateDescription = if (open) "open" else "closed" }
+                .testTag("title:${row.itemId}"),
         )
-        if (row.kind == ItemKind.TASK) DoneCircle(row, tick, untick)
+        if (row.kind == ItemKind.TASK) DoneCircle(row, h.tick, h.untick)
+    }
+    if (open) h.page(row)
     }
 }
 
@@ -321,7 +486,7 @@ private fun DoneCircle(row: TodayRow, tick: (TodayRow) -> Unit, untick: (TodayRo
 
 /** The Undo toast (T1.8): "n done · Undo all", merged, above the bar, swiped away. */
 @Composable
-private fun UndoToast(count: Int, onUndo: () -> Unit, onGone: () -> Unit, modifier: Modifier) {
+private fun UndoToast(count: Int, onUndo: () -> Unit, onGone: () -> Unit, modifier: Modifier, text: String = "$count ${TodayWords.DONE}") {
     var dx by remember { mutableFloatStateOf(0f) }
     val gone = with(LocalDensity.current) { 120.dp.toPx() }
     Surface(
@@ -338,7 +503,7 @@ private fun UndoToast(count: Int, onUndo: () -> Unit, onGone: () -> Unit, modifi
             .testTag("toast"),
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("$count ${TodayWords.DONE}", color = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.weight(1f))
+            Text(text, color = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.weight(1f))
             TextButton(onUndo, Modifier.testTag("toast:undo")) {
                 Text(
                     if (count > 1) TodayWords.UNDO_ALL else TodayWords.UNDO,

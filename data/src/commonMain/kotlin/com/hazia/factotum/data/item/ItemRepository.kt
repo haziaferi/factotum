@@ -111,14 +111,16 @@ internal class ItemRepository(
     /**
      * Writes a When sentence's stored form (SPEC:R249) to [id] as one change: its start, end and recurrence together,
      * so no reader sees a new start under an old rule. The due date is not the sentence's and is kept; a length
-     * (`duration_min`) gives way to an end the sentence sets.
+     * (`duration_min`) gives way to an end the sentence sets. A null [schedule] takes the item's date away, as Undo
+     * does for an item that had none; one with live reminders keeps it (ADR 03).
      */
-    suspend fun setSchedule(id: String, schedule: Schedule, consent: LeaveConsent? = null) = writes.write({
+    suspend fun setSchedule(id: String, schedule: Schedule?, consent: LeaveConsent? = null) = writes.write({
+        require(schedule != null || reminders.remindersOf(id).isEmpty()) { "item $id has reminders, so it keeps a start date" }
         mapOf(ITEM to listOf(id), HABIT_IF to routineOf(id))
     }) { store, targets ->
-        val ends = schedule.endDate != null || schedule.endTime != null
-        val values = schedule(schedule.start, schedule.at, schedule.endDate, schedule.endTime, null) - "due_date" - "deleted_at" +
-            recurrenceValues(schedule.recurrence) + (if (ends) mapOf("duration_min" to null) else emptyMap())
+        val ends = schedule?.endDate != null || schedule?.endTime != null
+        val values = schedule(schedule?.start, schedule?.at, schedule?.endDate, schedule?.endTime, null) - "due_date" - "deleted_at" +
+            recurrenceValues(schedule?.recurrence) + (if (ends) mapOf("duration_min" to null) else emptyMap())
         asStep(store, id, values, targets.getValue(HABIT_IF), consent)
     }
 

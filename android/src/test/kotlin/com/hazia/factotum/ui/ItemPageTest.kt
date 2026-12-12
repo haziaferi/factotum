@@ -1,0 +1,129 @@
+package com.hazia.factotum.ui
+
+import android.app.Application
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.hazia.factotum.core.schedule.Schedule
+import com.hazia.factotum.core.schedule.Slot
+import com.hazia.factotum.core.schedule.When
+import com.hazia.factotum.core.schedule.WhenTime
+import com.hazia.factotum.core.schedule.WhenUnit
+import com.hazia.factotum.core.schedule.text
+import com.hazia.factotum.data.item.Item
+import com.hazia.factotum.data.item.ItemKind
+import com.hazia.factotum.data.item.RowLabel
+import com.hazia.factotum.data.item.TaskStatus
+import com.hazia.factotum.data.item.Today
+import com.hazia.factotum.data.item.TodayRow
+import com.hazia.factotum.data.item.TodayZone
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import org.junit.Rule
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** The item's page in place on Today and its When sheet (M1 step 2, SPEC:R249). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class ItemPageTest {
+
+    @get:Rule val compose = createComposeRule()
+
+    private val dec1 = LocalDate(2026, 12, 1)
+    private val row = TodayRow("bank", ItemKind.TASK, "Call the bank", dec1, LocalTime(10, 30), null, null, null, false, 0, RowLabel("home", "Home", 0xFF8E4B10))
+    private val item = Item(
+        "bank", ItemKind.TASK, "Call the bank", null, dec1, LocalTime(10, 30), null, null, null, false, TaskStatus.PENDING, 0, null, null,
+    )
+
+    private fun showToday(written: MutableList<Pair<String, Schedule?>>) = compose.setContent {
+        MaterialTheme {
+            TodayScreen(
+                refresh = 0,
+                actions = TodayActions(
+                    load = { Today(dec1, TodayZone(emptyList(), emptyList()), TodayZone(listOf(row), emptyList()), LocalDateTime(2026, 12, 2, 0, 0)) },
+                    tick = { false },
+                    untick = { },
+                    item = { item },
+                    setSchedule = { id, s -> written += id to s; true },
+                ),
+                onCapture = { },
+            )
+        }
+    }
+
+    @Test
+    fun aTapOnTheTitleOpensTheItemsFieldsAndAnotherClosesThem() {
+        showToday(mutableListOf())
+        compose.onNodeWithTag("title:bank").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("page:bank").assertExists()
+        compose.onNodeWithText("Once on Tue 1 Dec at 10:30").assertExists()
+        compose.onNodeWithText(ItemWords.ADD_REMINDER).assertExists()
+        compose.onNodeWithText("Home").assertExists()
+        compose.onNodeWithText(ItemWords.ADD_NOTE).assertExists()
+        compose.onNodeWithTag("title:bank").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("page:bank").assertDoesNotExist()
+    }
+
+    @Test
+    fun whenOpensTheSheetAndDoneWithNoChangeWritesNothing_SPEC_R249() {
+        val written = mutableListOf<Pair<String, Schedule?>>()
+        showToday(written)
+        compose.onNodeWithTag("title:bank").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("page:when").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("when-sheet").assertExists()
+        compose.onNodeWithTag("when:done").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList(), written)
+    }
+
+    @Test
+    fun everyChangeInTheSheetIsOneUndoStepAndDoneHandsBackTheSentence_SPEC_R249() {
+        var done: When? = null
+        val weekly = When(true, dec1, unit = WhenUnit.WEEK, time = WhenTime.At(listOf(LocalTime(9, 0))))
+        compose.setContent {
+            MaterialTheme {
+                WhenSheet(weekly, "bank", LocalDateTime(dec1, LocalTime(8, 0)), onDone = { done = it }, onCancel = { }, entry = Slot.INTERVAL)
+            }
+        }
+        compose.onNodeWithTag("when:undo").assertIsNotEnabled()
+        compose.onNodeWithTag("chip:2").performClick()
+        compose.onNodeWithTag("chip:days").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("when:undo").assertIsEnabled()
+        compose.onNodeWithTag("when:undo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("when:redo").assertIsEnabled()
+        compose.onNodeWithTag("when:done").performClick()
+        compose.waitForIdle()
+        assertEquals("Every 2 weeks on Tue at 09:00, forever", done?.text())
+    }
+
+    @Test
+    fun cancelHandsBackNothing() {
+        var done: When? = null
+        var cancelled = false
+        compose.setContent {
+            MaterialTheme {
+                WhenSheet(When(false, dec1), "bank", LocalDateTime(dec1, LocalTime(8, 0)), onDone = { done = it }, onCancel = { cancelled = true })
+            }
+        }
+        compose.onNodeWithTag("when:cancel").performClick()
+        compose.waitForIdle()
+        assertNull(done)
+        assertEquals(true, cancelled)
+    }
+}
