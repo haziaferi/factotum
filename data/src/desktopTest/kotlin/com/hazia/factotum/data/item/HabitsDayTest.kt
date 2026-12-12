@@ -12,6 +12,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import org.junit.After
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -135,6 +136,31 @@ class HabitsDayTest {
         assertTrue(runBlocking { a.habits.unlog(walk, occurrence, timed = false) })
         assertEquals(listOf("Walk"), a.habitsDay().open.map { it.title })
         assertTrue(a.habitsDay(day.minus(1, DateTimeUnit.DAY)).open.isEmpty(), "the day before's Log stays")
+    }
+
+    @Test
+    fun aMovedOccurrenceIsTakenBackWhereItNowFalls() {
+        // A Log naming where the dose moved to counts it (an import's, say), so taking it back must take that Log.
+        val a = device()
+        val meds = a.habit("Take meds", listOf(LocalTime(8, 0)))
+        val morning = LocalDateTime(day, LocalTime(8, 0))
+        val later = LocalDateTime(day, LocalTime(9, 0))
+        runBlocking { a.occurrences.move(meds, morning, day, LocalTime(9, 0)) }
+        runBlocking { a.habits.log(meds, LocalDateTime(day, LocalTime(9, 5)), occurrence = later) }
+        val done = a.habitsDay().done.single()
+        assertEquals(morning to later, done.occurrence to done.moved)
+        assertTrue(runBlocking { a.habits.unlog(meds, morning, timed = true, moved = done.moved) })
+        assertEquals(listOf(morning), a.habitsDay().open.map { it.occurrence })
+
+        // An unnamed Log counts the day the occurrence now falls on, not the day it came from.
+        val walk = a.habit("Walk")
+        val next = day.plus(1, DateTimeUnit.DAY)
+        val first = a.habitsDay().open.single { it.title == "Walk" }.occurrence!!
+        runBlocking { a.occurrences.move(walk, first, next) }
+        runBlocking { a.habits.log(walk, LocalDateTime(next, LocalTime(10, 0))) }
+        val moved = a.habitsDay(next).done.single { it.title == "Walk" }.moved
+        assertTrue(runBlocking { a.habits.unlog(walk, first, timed = false, moved = moved) })
+        assertEquals(2, a.habitsDay(next).open.count { it.title == "Walk" })
     }
 
     @Test

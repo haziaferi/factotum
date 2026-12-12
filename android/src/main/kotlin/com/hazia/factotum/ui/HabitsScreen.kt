@@ -149,19 +149,27 @@ private fun NewHabitFlow(actions: HabitActions, onDone: (String?) -> Unit) {
     val scope = rememberCoroutineScope()
     val ifs by produceState<List<HabitIf>?>(null) { value = actions.ifs() }
     var asking by remember { mutableStateOf<Added.Asks?>(null) }
+    // One Add at a time, as a second tap while the first is saving would make the habit twice.
+    var adding by remember { mutableStateOf(false) }
     val known = ifs ?: return
+    // A write that did not go through (null) leaves the sheet open with its words, as the capture sheet does.
+    fun add(write: suspend () -> Unit) {
+        if (adding) return
+        adding = true
+        scope.launch { try { write() } finally { adding = false } }
+    }
     NewHabitSheet(known, onAdd = { d ->
-        scope.launch {
+        add {
             when (val made = actions.create(d.title.trim(), d.takes(known), d.habitTimes(), d.energy ?: Energy.DEFAULT)) {
                 is Added.Made -> onDone(made.id)
                 is Added.Asks -> asking = made
-                null -> onDone(null)
+                null -> Unit
             }
         }
     }, onCancel = { onDone(null) })
     asking?.let { asks ->
         // The sheet stays under the question: No leaves its words as written.
-        AddAnyway(asks.routine, onYes = { asking = null; scope.launch { onDone(asks.anyway()) } }, onNo = { asking = null })
+        AddAnyway(asks.routine, onYes = { asking = null; add { asks.anyway()?.let(onDone) } }, onNo = { asking = null })
     }
 }
 

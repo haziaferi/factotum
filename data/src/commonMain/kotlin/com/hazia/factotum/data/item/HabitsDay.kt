@@ -15,7 +15,8 @@ data class Counted(val amount: Double, val goal: Double?, val unit: String?)
 /**
  * One row on Habits and in Today's Routines zone (SPEC:R251): a habit's occurrence of the day, or a number
  * habit's whole day. [occurrence] is what a Log names; a number habit's row names none, as each Log adds to
- * the day. [at] is the time column: the occurrence's time, or a number habit's next block's start.
+ * the day. [at] is the time column: the occurrence's time, or a number habit's next block's start. [moved] is
+ * where a moved occurrence now falls, as a Log naming it there counts it too.
  */
 data class HabitLine(
     val habitId: String,
@@ -27,6 +28,7 @@ data class HabitLine(
     val counted: Counted?,
     val done: Boolean,
     val energy: Energy,
+    val moved: LocalDateTime? = null,
 )
 
 /** What a section lists: a habit's row, or a routine's header with its steps under it (SPEC:R221). */

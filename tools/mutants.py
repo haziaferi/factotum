@@ -106,6 +106,7 @@ WHEN = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/When.kt"
 WHENSTORE = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/WhenStore.kt"
 WHENWORDS = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/WhenWords.kt"
 TODAYSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt"
+HABITSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/HabitsScreen.kt"
 REMTABLE = "data/src/commonMain/kotlin/com/hazia/factotum/data/reminder/ReminderTable.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
@@ -1926,6 +1927,14 @@ SLICES = {
         ("a routine with no window leaves its steps alone", HABITS,
          "ordered.map { s -> Placed(line(s, null, s.o !in open), s, s.routine ?: looseRoutine[id]) }", "ordered.map { s -> Placed(line(s, null, s.o !in open), s, s.routine) }",
          ":data:desktopTest", {"aRoutineWithNoWindowGathersItsStepsWhereTheFirstFalls"}),
+        ("a Log naming where it moved stays", HABITS, "it == occurrence || it != null && it == moved }", "it == occurrence }",
+         ":data:desktopTest", {"aMovedOccurrenceIsTakenBackWhereItNowFalls"}),
+        ("a moved occurrence's day is where it came from", HABITS, "val falls = moved ?: occurrence", "val falls = occurrence",
+         ":data:desktopTest", {"aMovedOccurrenceIsTakenBackWhereItNowFalls"}),
+        ("a second Add makes the habit twice", HABITSCREEN, "        if (adding) return\n        adding = true", "        adding = true",
+         ":android:testDebugUnitTest", {"aSecondTapOnAddWhileTheFirstSavesMakesNoSecondHabit"}),
+        ("an Add that did not save closes the sheet", HABITSCREEN, "                null -> Unit", "                null -> onDone(null)",
+         ":android:testDebugUnitTest", {"anAddThatDidNotSaveKeepsTheSheetAsWritten"}),
     ],
     # R221, R223, R232, R242, R243, R244, R246 (owner, 2026-12-06): routines are windows a habit can be a step of several of; a step they would lose asks.
     "window": [

@@ -23,6 +23,7 @@ import com.hazia.factotum.data.item.IfChoice
 import com.hazia.factotum.data.item.Step
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayZone
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -66,7 +67,7 @@ class HabitsScreenTest {
         val created = mutableListOf<List<Any?>>()
     }
 
-    private fun show(calls: Calls, ifs: List<HabitIf> = emptyList(), added: () -> Added = { Added.Made("new") }) =
+    private fun show(calls: Calls, ifs: List<HabitIf> = emptyList(), added: suspend () -> Added? = { Added.Made("new") }) =
         compose.setContent {
             MaterialTheme {
                 HabitsScreen(
@@ -252,5 +253,35 @@ class HabitsScreenTest {
         compose.onNodeWithTag("habit:anyway").assertDoesNotExist()
         compose.onNodeWithTag("habit:title").assertTextEquals("Run")
         compose.onNodeWithText("Joins “Morning routine” as step 3").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSecondTapOnAddWhileTheFirstSavesMakesNoSecondHabit() {
+        val calls = Calls()
+        val saved = CompletableDeferred<Added?>()
+        show(calls) { saved.await() }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:premise").performTextInput("breakfast")
+        compose.onNodeWithTag("habit:title").performTextInput("Floss")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        saved.complete(Added.Made("new"))
+        compose.waitForIdle()
+        assertEquals(1, calls.created.size)
+    }
+
+    @Test
+    fun anAddThatDidNotSaveKeepsTheSheetAsWritten() {
+        val calls = Calls()
+        show(calls) { null }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:premise").performTextInput("breakfast")
+        compose.onNodeWithTag("habit:title").performTextInput("Floss")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        assertEquals(1, calls.created.size)
+        compose.onNodeWithTag("habit:title").assertTextEquals("Floss")
+        compose.onNodeWithText("Habit added").assertDoesNotExist()
     }
 }

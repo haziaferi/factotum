@@ -492,6 +492,7 @@ internal class HabitRepository(
             val open = states.getValue(id).unlogged(ordered.map { it.o }) { o -> ordered.first { it.o == o }.minute != null }.toSet()
             fun line(s: Spot, counted: Counted?, done: Boolean) = HabitLine(
                 id, h.title, s.o.original ?: s.o.at, s.minute?.let { s.o.at.time }, s.minute != null, cueOf[id], counted, done, h.energyLevel(),
+                s.o.at.takeIf { s.o.original != null },
             )
             if (TrackerType.valueOf(tracker.type) == TrackerType.NUMBER) {
                 val next = ordered.firstOrNull { it.o in open } ?: ordered.last()
@@ -499,7 +500,7 @@ internal class HabitRepository(
                 val counted = Counted(progress.amount, progress.goal, tracker.unitLabel ?: tracker.unit?.takeIf { it != "CUSTOM" }?.lowercase())
                 val done = progress.goal?.let { progress.amount >= it } ?: open.isEmpty()
                 val at = next.minute?.let { next.o.at.time } ?: plan.blocks.firstOrNull { it.block.id == next.section }?.block?.start?.let { LocalTime(it / 60, it % 60) }
-                listOf(Placed(line(next, counted, done).copy(occurrence = null, at = at), next, next.routine ?: looseRoutine[id]))
+                listOf(Placed(line(next, counted, done).copy(occurrence = null, at = at, moved = null), next, next.routine ?: looseRoutine[id]))
             } else {
                 ordered.map { s -> Placed(line(s, null, s.o !in open), s, s.routine ?: looseRoutine[id]) }
             }
@@ -532,16 +533,18 @@ internal class HabitRepository(
     /**
      * Takes back [habitId]'s Log of [occurrence] (SPEC:R251): every live Log naming it, so one made on another
      * device goes too; when none names it, the Log naming none that counted it, the latest of its personal day
-     * ([timed]: the day its time counts for). False when there was none.
+     * ([timed]: the day its time counts for). A [moved] occurrence is also taken back by a Log naming where it
+     * now falls, and its day is the one it falls on. False when there was none.
      */
-    suspend fun unlog(habitId: String, occurrence: LocalDateTime, timed: Boolean): Boolean {
+    suspend fun unlog(habitId: String, occurrence: LocalDateTime, timed: Boolean, moved: LocalDateTime? = null): Boolean {
         var any = false
         writes.write({
             val tracker = habitAndTracker(habitId).second.id
             val presence = readings.liveReadingsOf(listOf(tracker)).filter { it.toLog().isPresence }
             val dayStart = personal.dayStart()
-            val day = if (timed) dayOf(occurrence, dayStart) else occurrence.date
-            val named = presence.filter { it.occurrence?.let(LocalDateTime::parse) == occurrence }
+            val falls = moved ?: occurrence
+            val day = if (timed) dayOf(falls, dayStart) else falls.date
+            val named = presence.filter { r -> r.occurrence?.let(LocalDateTime::parse).let { it == occurrence || it != null && it == moved } }
             val going = named.ifEmpty {
                 listOfNotNull(presence.filter { it.occurrence == null && dayOf(LocalDateTime.parse(it.at), dayStart) == day }.maxByOrNull { Stamp(it.hlc, it.device) })
             }

@@ -272,7 +272,7 @@ class AndroidDataLayer internal constructor(
     suspend fun unlogHabit(line: HabitLine): Boolean = lock.withLock {
         val a = app()
         val occurrence = line.occurrence
-        if (occurrence == null) a.habits.undo(line.habitId, a.today.personalDay(localNow())) else a.habits.unlog(line.habitId, occurrence, line.timed)
+        if (occurrence == null) a.habits.undo(line.habitId, a.today.personalDay(localNow())) else a.habits.unlog(line.habitId, occurrence, line.timed, line.moved)
     }
 
     /** The ifs a new habit can take (SPEC:R221): every if live habits are steps of. */
