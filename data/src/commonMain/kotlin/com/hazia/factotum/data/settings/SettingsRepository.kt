@@ -40,6 +40,8 @@ internal class SettingsRepository(
 
     override suspend fun longRun(): Duration = get(Settings.LONG_RUN)
 
+    override suspend fun snoozeLength(): Long = get(Settings.SNOOZE_LENGTH)
+
     /**
      * Sets [setting]; its default clears it, so a later change of the default reaches it. App lock
      * goes on only once this device has its PIN, which never leaves the device (owner, 2026-10-02).

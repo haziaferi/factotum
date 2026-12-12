@@ -14,4 +14,7 @@ interface PersonalSettings {
 
     /** How long a timer runs before it is asked about (ADR 07). */
     suspend fun longRun(): Duration
+
+    /** How long a new reminder snoozes, in minutes (SPEC:R226). */
+    suspend fun snoozeLength(): Long
 }

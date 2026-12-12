@@ -71,7 +71,7 @@ object Notifier {
                 .setFullScreenIntent(ringing, true)
                 .setContentIntent(ringing)
                 .setOngoing(true)
-                .addAction(Notification.Action.Builder(null, "Snooze $SNOOZE_MINUTES min", snooze).build())
+                .addAction(Notification.Action.Builder(null, "Snooze ${ring.snoozeMin} min", snooze).build())
                 .addAction(Notification.Action.Builder(null, "Open", ringing).build())
                 .picture(picture)
                 .build()

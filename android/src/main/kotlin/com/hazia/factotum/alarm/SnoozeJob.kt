@@ -55,6 +55,7 @@ class SnoozeJob : JobService() {
         private const val KIND = "kind"
         private const val OF = "of"
         private const val UNTIL = "until"
+        private const val SNOOZE_MIN = "snooze_min"
 
         /** One job per reminder, never [SentinelJob.ID]: a second snooze of one reminder replaces its first. */
         fun id(reminderId: String): Int = Notifier.id(reminderId).let { if (it == SentinelJob.ID) it + 1 else it }
@@ -76,6 +77,7 @@ class SnoozeJob : JobService() {
             putString(KIND, ring.kind.name)
             putString(OF, ring.of.toString())
             putString(UNTIL, until.toString())
+            putLong(SNOOZE_MIN, ring.snoozeMin)
         }
 
         fun read(extras: PersistableBundle): Pair<Ring, LocalDateTime>? {
@@ -84,7 +86,8 @@ class SnoozeJob : JobService() {
             val at = time(AT) ?: return null
             val until = time(UNTIL) ?: return null
             val kind = AlertKind.entries.firstOrNull { it.name == extras.getString(KIND) } ?: AlertKind.NOTIFICATION
-            return Ring(reminder, extras.getString(ITEM).orEmpty(), at, extras.getString(TITLE).orEmpty(), kind, time(OF) ?: at) to until
+            val snooze = AlarmReceiver.snoozeMinOf(extras.getLong(SNOOZE_MIN, 0))
+            return Ring(reminder, extras.getString(ITEM).orEmpty(), at, extras.getString(TITLE).orEmpty(), kind, time(OF) ?: at, snooze) to until
         }
     }
 }

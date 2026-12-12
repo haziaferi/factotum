@@ -74,6 +74,9 @@ import kotlinx.datetime.toLocalDateTime
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
+import com.hazia.factotum.data.reminder.AlertKind
+import com.hazia.factotum.data.reminder.DEFAULT_SNOOZE_MINUTES
+import com.hazia.factotum.data.reminder.ItemReminder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -115,7 +118,25 @@ class TodayActions(
     val item: suspend (String) -> Item? = { null },
     /** Writes a When sentence's stored form (SPEC:R249); null takes the date away, for Undo. False when the write failed. */
     val setSchedule: suspend (String, Schedule?) -> Boolean = { _, _ -> false },
+    /** An item's live reminders, for its page; null when the read failed. */
+    val reminders: suspend (String) -> List<ItemReminder>? = { null },
+    /** How long a new reminder snoozes (SPEC:R226). */
+    val snoozeLength: suspend () -> Long = { DEFAULT_SNOOZE_MINUTES },
+    /** Adds a reminder to an item; its id, or null when the write failed. */
+    val addReminder: suspend (String, ItemReminder) -> String? = { _, _ -> null },
+    /** Saves a reminder's timing, kind and length; false when the write failed. */
+    val updateReminder: suspend (ItemReminder) -> Boolean = { false },
+    /** Removes a reminder; false when the write failed. */
+    val deleteReminder: suspend (String) -> Boolean = { false },
+    /** Brings a removed reminder back, for Undo. */
+    val restoreReminder: suspend (String) -> Boolean = { false },
 )
+
+/** The last change an item page saved, and how to take it back (autosave, owner 2026-11-30). */
+private class Saved(val text: String, val undo: suspend () -> Unit)
+
+/** The reminder sheet open: the item and the reminder edited, an empty id for a new one. */
+private class Reminding(val item: Item, val reminder: ItemReminder)
 
 /** What a row does: tick, untick, and open its page in place under its title (M1 step 2). */
 class RowHandlers(
@@ -172,8 +193,9 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
     }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
-    // The last When saved, for its Undo: the item and the schedule it had (autosave, owner 2026-11-30).
-    var saved by remember { mutableStateOf<Pair<String, Schedule?>?>(null) }
+    var reminding by remember { mutableStateOf<Reminding?>(null) }
+    // The last field saved on a page, for its Undo.
+    var saved by remember { mutableStateOf<Saved?>(null) }
     LaunchedEffect(saved) {
         if (saved != null) {
             delay(TOAST_MILLIS)
@@ -184,7 +206,19 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         tick, untick,
         isOpen = { it.key() == open },
         toggle = { open = if (open == it.key()) null else it.key() },
-        page = { row -> ItemPage(row, version, actions.item, onWhen = { editing = it }) },
+        page = { row ->
+            ItemPage(
+                row, version, actions,
+                onWhen = { editing = it },
+                onReminder = { item, r ->
+                    if (r != null) reminding = Reminding(item, r)
+                    else scope.launch {
+                        val snooze = actions.snoozeLength()
+                        reminding = Reminding(item, ItemReminder("", if (item.at != null) -10 else 0, null, AlertKind.NOTIFICATION, snooze))
+                    }
+                },
+            )
+        },
     )
     Box(modifier.testTag("screen:TODAY")) {
         val t = today
@@ -210,14 +244,14 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                 onGone = { toast = emptyList() },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
-        } else saved?.let { (id, was) ->
+        } else saved?.let { s ->
             UndoToast(
                 count = 1,
-                text = TodayWords.SAVED,
+                text = s.text,
                 onUndo = {
                     saved = null
                     scope.launch {
-                        actions.setSchedule(id, was)
+                        s.undo()
                         version++
                     }
                 },
@@ -243,22 +277,54 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                 // item with no date takes the one shown, as Done there is the choice.
                 val unchanged = item.start != null && chosen == initial.normalised()
                 if (!unchanged && next != was) scope.launch {
-                    if (actions.setSchedule(item.id, next)) saved = item.id to was
+                    if (actions.setSchedule(item.id, next)) saved = Saved(TodayWords.SAVED) { actions.setSchedule(item.id, was) }
                     version++
                 }
             },
             onCancel = { editing = null },
         )
     }
+    reminding?.let { open ->
+        val item = open.item
+        val was = open.reminder
+        val isNew = was.id.isEmpty()
+        val standalone = item.kind == ItemKind.REMINDER
+        ReminderSheet(
+            initial = was,
+            timed = item.at != null,
+            // A standalone reminder's time is its item's When (SPEC:R54), and its one reminder is the item (SPEC:R59).
+            retimable = !standalone,
+            onDone = { chosen ->
+                reminding = null
+                scope.launch {
+                    when {
+                        isNew -> actions.addReminder(item.id, chosen)?.let { id -> saved = Saved(ReminderWords.ADDED) { actions.deleteReminder(id) } }
+                        chosen != was -> if (actions.updateReminder(chosen)) saved = Saved(TodayWords.SAVED) { actions.updateReminder(was) }
+                    }
+                    version++
+                }
+            },
+            onRemove = if (isNew || standalone) null else ({
+                reminding = null
+                scope.launch {
+                    if (actions.deleteReminder(was.id)) saved = Saved(ReminderWords.REMOVED) { actions.restoreReminder(was.id) }
+                    version++
+                }
+            }),
+            onCancel = { reminding = null },
+        )
+    }
 }
 
 /**
  * An item's page in place (T2; M1's `item-page-m3-*.html`): its fields under its title, each listed, an unset one
- * read in primary. When opens the When sheet; Reminder, Label and Notes have their editors in later M1 steps.
+ * read in primary. When opens the When sheet; Reminder lists the item's reminders, each opening the reminder
+ * sheet, then "Add a reminder" (M1 step 3). Label and Notes have their editors in later M1 steps.
  */
 @Composable
-private fun ItemPage(row: TodayRow, version: Int, load: suspend (String) -> Item?, onWhen: (Item) -> Unit) {
-    val item by produceState<Item?>(null, row.itemId, version) { value = load(row.itemId) }
+private fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen: (Item) -> Unit, onReminder: (Item, ItemReminder?) -> Unit) {
+    val item by produceState<Item?>(null, row.itemId, version) { value = actions.item(row.itemId) }
+    val reminders by produceState<List<ItemReminder>?>(null, row.itemId, version) { value = actions.reminders(row.itemId) }
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val keyStyle = MaterialTheme.typography.labelLarge
@@ -277,7 +343,26 @@ private fun ItemPage(row: TodayRow, version: Int, load: suspend (String) -> Item
                 }
             }
         }
-        Field(ItemWords.REMINDER, indent) { Text(ItemWords.ADD_REMINDER, color = colors.primary, modifier = Modifier.padding(vertical = 14.dp)) }
+        Field(ItemWords.REMINDER, indent) {
+            Column {
+                val listed = reminders.orEmpty()
+                listed.forEach { r ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.REMINDER) { onReminder(i, r) }.testTag("page:reminder:${r.id}"), contentAlignment = Alignment.CenterStart) {
+                        Text(reminderLine(r), color = colors.onSurface)
+                    }
+                }
+                // A standalone reminder is its one reminder (SPEC:R59); an item with no date takes a date first,
+                // since a reminder on it could never fire (SPEC:R58).
+                if (i.kind != ItemKind.REMINDER || listed.isEmpty()) {
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { if (i.start == null) onWhen(i) else onReminder(i, null) }
+                            .testTag("page:add-reminder"),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { Text(ItemWords.ADD_REMINDER, color = colors.primary) }
+                }
+            }
+        }
         Field(ItemWords.LABEL, indent) {
             val label = row.label
             if (label == null) {

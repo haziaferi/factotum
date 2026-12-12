@@ -66,6 +66,9 @@ object Settings {
     /** Mnemo's default alert mode for a new reminder (ADR 03's `AlertMode` by name), SCHEDULE as a new reminder's is. */
     val DEFAULT_ALERT_MODE = Setting("default_alert_mode", SettingScope.DEVICE_PREF, "SCHEDULE", { it }, { it.takeIf { m -> m in ALERT_MODES } })
 
+    /** How long a new reminder snoozes (SPEC:R226), 1 to 120 minutes; each reminder keeps its own once made. */
+    val SNOOZE_LENGTH = Setting("snooze_length", SettingScope.PERSONAL, 10L, { it.toString() }, { v -> v.toLongOrNull()?.takeIf { it in 1L..120L } })
+
     /** App lock, per device (owner, 2026-10-02): on or off, and how long the app stays open after leaving it. */
     val APP_LOCK = flag("app_lock", SettingScope.DEVICE_PREF, false)
     val APP_LOCK_GRACE: Setting<Duration> = Setting("app_lock_grace_seconds", SettingScope.DEVICE_PREF, Duration.ZERO, { it.inWholeSeconds.toString() }, { v ->
@@ -117,7 +120,7 @@ object Settings {
     val all: List<Setting<*>> = listOf(
         DAY_START, LONG_RUN, BURNOUT_THRESHOLD, CRISIS_CONTACTS, ONBOARDING_ANSWER, MIXED_MODE, SLEEP_TRACKER, SHOW_REMINDERS_ON_DAY, DEFAULT_ALERT_MODE, APP_LOCK, APP_LOCK_GRACE,
         FIRST_RUN_DONE, SYNC_FOLDER, WINDOW_FRAME, LLM_MODEL, AI_KEY, LLM_ENDPOINT_KEY, APP_LOCK_PIN, BACKUP_FOLDER, BACKUP_PASSPHRASE,
-        FORCE_STOP_SENTINEL, HABIT_ENERGY_FILTER,
+        FORCE_STOP_SENTINEL, HABIT_ENERGY_FILTER, SNOOZE_LENGTH,
     )
 
     fun byKey(key: String): Setting<*>? = all.firstOrNull { it.key == key }

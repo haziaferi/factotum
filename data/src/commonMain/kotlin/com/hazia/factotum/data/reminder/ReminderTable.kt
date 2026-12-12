@@ -9,6 +9,7 @@ import com.hazia.factotum.data.item.STATUS
 
 internal const val REMINDER = "reminder"
 internal const val ALERT = "alert"
+internal const val SNOOZE = "snooze"
 
 internal fun reminderTable(dao: ReminderDao) =
     EntityTable(dao::reminders, dao::allReminders, dao::putReminders, dao::deleteReminders, ReminderEntity::toRow, Row::toReminderEntity) {
@@ -22,12 +23,16 @@ internal fun ReminderEntity.toRow() = Row(REMINDER, id, mapOf(
         "mode" to mode, "skin" to skin, "exact" to exact, "deleted_at" to deletedAt,
     )),
     STATUS to Group(Stamp(statusHlc, statusDevice), mapOf("snoozed_until" to snoozedUntil, "snoozed_from" to snoozedFrom)),
-))
+) + listOfNotNull(snoozeHlc?.let { SNOOZE to Group(Stamp(it, requireNotNull(snoozeDevice)), mapOf("snooze_min" to snoozeMin)) }))
 
 /** Throws when [this] lacks a reminder's groups or holds a value of the wrong type. */
 internal fun Row.toReminderEntity(): ReminderEntity {
     val a = groups.getValue(ALERT)
     val s = groups.getValue(STATUS)
+    // A line from before snooze lengths has no such group (SPEC:R226, R41), and snoozes the default.
+    val z = groups[SNOOZE]
+    val snoozeMin = z?.values?.get("snooze_min") as Long?
+    require(z == null || snoozeMin in SNOOZE_MINUTES) { "not a snooze length: $snoozeMin" }
     return ReminderEntity(
         id = id,
         itemId = a.values["item_id"] as String,
@@ -48,5 +53,8 @@ internal fun Row.toReminderEntity(): ReminderEntity {
         snoozedFrom = s.values["snoozed_from"] as String?,
         statusHlc = s.stamp.hlc,
         statusDevice = s.stamp.device,
+        snoozeMin = snoozeMin,
+        snoozeHlc = z?.stamp?.hlc,
+        snoozeDevice = z?.stamp?.device,
     )
 }

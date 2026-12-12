@@ -1226,11 +1226,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R54 · Reminder field groups
 
-**Rule:** A reminder row has two groups, neither of which asks a person: `alert` (the offset, anchor, alert settings and `deleted_at`) and `status` (only the snooze, `snoozed_until` and `snoozed_from`). Retiming a standalone reminder is a change to its item's schedule, which does ask.
+**Rule:** A reminder row has three groups, none of which asks a person: `alert` (the offset, anchor, alert settings and `deleted_at`), `status` (only the snooze, `snoozed_until` and `snoozed_from`) and `snooze` (only its length, `snooze_min`, R226), which a reminder from before lengths does not have until its length is first set. Retiming a standalone reminder is a change to its item's schedule, which does ask.
 
-**Acceptance:** `FolderSyncTest.aSnoozeOnOneDeviceAndAnAlertChangeOnAnotherBothStayWithoutAQuestion` passes.
+**Acceptance:** `FolderSyncTest.aSnoozeOnOneDeviceAndAnAlertChangeOnAnotherBothStayWithoutAQuestion` and `FolderSyncTest.aSnoozeLengthReachesThePeer_SPEC_R226` pass.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-12 · builder · the `snooze` group added (R226)
 
 ### D-R55 · Standalone reminders on the day view
 
@@ -2481,6 +2481,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the passphrase this device's backups are sealed with | `backup_passphrase` | SECRET | none | R218 |
 | the device that set the force-stop sentinel | `force_stop_sentinel` | DEVICE_STATE | none | R206 |
 | the habits' energy filter, with the personal day it was set on | `habit_energy_filter` | PERSONAL | High | R223 |
+| how long a new reminder snoozes, 1 to 120 minutes | `snooze_length` | PERSONAL | 10 min | R226 |
 
 **Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the last seven rows as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29; R206's value `force_stop_sentinel`, which R206 names, declared 2026-12-01 (`SettingsCasesTest` reads its scope and default). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`).
 
@@ -2488,7 +2489,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Crisis contacts kept per device, out of the folder: the owner chose to have them on every device (2026-11-24); the folder reaches only the person's own devices (R20).
 
-**Since:** 2026-12-03 · builder · a key added (R223)
+**Since:** 2026-12-12 · builder · a key added (R226)
 
 ### D-R121 · Where each scope lives
 
@@ -3685,7 +3686,7 @@ Not checked: a phone, and Android 11.
 - R247 · The capture line: `ShorthandCasesTest` passes the 48 cases of `docs/screens/t1/shorthand-cases.jsonl`; `CaptureTest` reads the day, time, label and repeat words and leaves kept pieces in the title; `TodayTest` makes a task on today from a plain line, an event from `ev` on its day and time, a label once by name, a weekly repeat, and nothing from `j`.
 - R248 · Today in M1: `TodayTest` keeps a task from yesterday in the earlier zone until ticked; folds a ticked task into "Done today" and puts it back; resolves only today's occurrence of a daily task; deletes every completion of an occurrence and none of another's; shows a three-day event on its middle day, with no Done, and a weekly one's occurrence on each day it spans, a timed one ending at midnight on its own day alone; places a 01:00 task, and an event ending at 02:00, by the day start; writes nothing for a second tap on a done row; shows a standalone reminder only with the setting; and leaves subtasks and deleted items out.
 - R53 · Reminders on any item: The 11 cases of `decisions/cases/03-reminder.jsonl` pass: ten in `ReminderCasesTest`, and `chronicle-standalone-repeats` in `RecurringItemTest`, where `shared-one-recurrence-home` is also checked across every synced table.
-- R54 · Reminder field groups: `FolderSyncTest.aSnoozeOnOneDeviceAndAnAlertChangeOnAnotherBothStayWithoutAQuestion` passes.
+- R54 · Reminder field groups: `FolderSyncTest.aSnoozeOnOneDeviceAndAnAlertChangeOnAnotherBothStayWithoutAQuestion` and `FolderSyncTest.aSnoozeLengthReachesThePeer_SPEC_R226` pass.
 - R55 · Standalone reminders on the day view: `ReminderCasesTest` reads the day with the setting off and on.
 - R56 · Fire time: `ReminderCasesTest` computes fire times across a DST change and after an item is done, skipped and deleted, and a firing writes no synced row.
 - R57 · Snooze syncs: `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time; `aSnoozedFiringSnoozedAgainMovesAgain` snoozes a snoozed firing again and gets the later time.

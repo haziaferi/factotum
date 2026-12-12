@@ -414,7 +414,7 @@ private fun Label(text: String) {
 
 /** A chip, 32 dp drawn in a 48 dp hit area (M3's own); a selected one has a tick and weight 500. */
 @Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -443,7 +443,7 @@ private fun NumberField(value: Int, max: Int = When.MAX_EVERY, onValue: (Int) ->
 /** A time as a pill; tapping it opens Android's M3 time picker in 24-hour mode (M1). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeField(time: LocalTime, tag: String, onTime: (LocalTime) -> Unit) {
+internal fun TimeField(time: LocalTime, tag: String, onTime: (LocalTime) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     Choice("%02d:%02d".format(time.hour, time.minute), false) { picking = true }
     if (picking) {

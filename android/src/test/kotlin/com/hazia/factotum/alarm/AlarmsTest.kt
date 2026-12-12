@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.hazia.factotum.core.settings.Settings
@@ -235,6 +236,29 @@ class AlarmsTest {
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
     }
 
+    /**
+     * SPEC:R226: a heads-up snoozes by its reminder's own length, which its Snooze names, and the length
+     * goes with the ring through the snooze's intent and its job; a ring set before lengths snoozes 10 minutes.
+     */
+    @Test
+    fun aHeadsUpSnoozesByItsRemindersLength_SPEC_R226() {
+        Notifier.createChannels(context)
+        val pill = ring("a", "2026-12-01T07:00", AlertKind.ALARM).copy(snoozeMin = 5)
+
+        assertEquals(listOf("Snooze 5 min", "Open"), Notifier.build(context, pill).actions.map { it.title.toString() })
+        val snoozing = assertNotNull(AlarmReceiver.ringOf(AlarmReceiver.snoozeIntent(context, pill)))
+        assertEquals(5, snoozing.snoozeMin)
+        val until = LocalDateTime.parse("2026-12-01T07:05")
+        assertEquals(pill to until, SnoozeJob.read(SnoozeJob.bundle(pill, until)))
+
+        val before = AlarmReceiver.putRing(android.content.Intent(), pill).apply { removeExtra("snooze_min") }
+        assertEquals(10, AlarmReceiver.ringOf(before)?.snoozeMin)
+        val now = Alarms.localNow()
+        val snoozedUntil = AlarmReceiver.snoozeUntil(snoozing.snoozeMin)
+        val zone = TimeZone.currentSystemDefault()
+        assertEquals(5L, (snoozedUntil.toInstant(zone) - now.toInstant(zone)).inWholeMinutes)
+    }
+
     @Test
     fun aNotificationOpensTheAppAndOffersNoAction() {
         Notifier.createChannels(context)
@@ -300,8 +324,10 @@ class AlarmsTest {
     fun theRingingScreenSnoozesAndASlideToTheEndDismisses() {
         var snoozed = 0
         var dismissed = 0
-        compose.setContent { MaterialTheme { Ringing(ring("a", "2026-12-01T07:00", AlertKind.ALARM), { snoozed++ }, { dismissed++ }) } }
+        compose.setContent { MaterialTheme { Ringing(ring("a", "2026-12-01T07:00", AlertKind.ALARM).copy(snoozeMin = 30), { snoozed++ }, { dismissed++ }) } }
 
+        // SPEC:R226: the bins want 30 minutes, and the button says so.
+        compose.onNodeWithText("Snooze 30 min").assertExists()
         compose.onNodeWithTag("snooze").performClick()
         compose.onNodeWithTag("slide-to-dismiss").performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
         compose.waitForIdle()

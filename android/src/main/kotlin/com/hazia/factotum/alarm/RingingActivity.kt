@@ -63,7 +63,7 @@ class RingingActivity : ComponentActivity() {
                     ring,
                     onSnooze = {
                         // As from the notification: not written within the budget, the snooze goes to SnoozeJob (SPEC:R57).
-                        val until = AlarmReceiver.snoozeUntil()
+                        val until = AlarmReceiver.snoozeUntil(ring.snoozeMin)
                         Notifier.cancel(appContext, ring.reminderId)
                         finishWithin(app.scope, RECEIVER_BUDGET_MS, finish = {}, late = { AlarmReceiver.handOff(appContext, it, ring, until) }) {
                             try {
@@ -119,7 +119,7 @@ fun Ringing(ring: Ring, onSnooze: () -> Unit, onDismiss: () -> Unit, picture: Im
             Text(ring.title.ifEmpty { "Alarm" }, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("ringing-title"))
             // Provisional size, as the screen's layout is track B's.
             if (picture != null) Image(picture, "The reminder's picture", Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("ringing-picture"), contentScale = ContentScale.Fit)
-            Button(onSnooze, Modifier.testTag("snooze")) { Text("Snooze $SNOOZE_MINUTES min") }
+            Button(onSnooze, Modifier.testTag("snooze")) { Text("Snooze ${ring.snoozeMin} min") }
             Slider(
                 value = slide,
                 onValueChange = { slide = it },

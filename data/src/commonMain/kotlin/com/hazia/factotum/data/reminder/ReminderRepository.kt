@@ -55,10 +55,11 @@ internal class ReminderRepository(
     suspend fun createStandalone(text: String, date: LocalDate, at: LocalTime, alert: Alert = Alert(), recurrence: Recurrence? = null): String {
         val itemId = newId()
         val reminderId = newId()
+        val snooze = personal.snoozeLength()
         writes.write(mapOf(ITEM to listOf(itemId), REMINDER to listOf(reminderId))) { store ->
             val s = clock.tick()
             writes.merger.created(store, itemRow(itemId, s, ItemKind.REMINDER, text, null, schedule(date, at, null, null, null) + recurrenceValues(recurrence), TaskStatus.PENDING, 0, null))
-            writes.merger.created(store, reminderRow(reminderId, itemId, 0, null, alert))
+            writes.merger.created(store, reminderRow(reminderId, itemId, 0, null, alert, snooze))
         }
         return itemId
     }
@@ -66,19 +67,64 @@ internal class ReminderRepository(
     /**
      * A reminder [offsetMinutes] from [itemId]'s start (negative is before). [anchor] is the time of
      * day used when the item has no start time. An item with no start date, or a deleted one, is
-     * refused: its reminder could never fire.
+     * refused: its reminder could never fire. It snoozes [snoozeMinutes], else the PERSONAL setting's
+     * length (SPEC:R226).
      */
-    suspend fun add(itemId: String, offsetMinutes: Long, anchor: LocalTime? = null, alert: Alert = Alert()): String {
+    suspend fun add(itemId: String, offsetMinutes: Long, anchor: LocalTime? = null, alert: Alert = Alert(), snoozeMinutes: Long? = null): String {
         val id = newId()
+        val snooze = snoozeMinutes ?: personal.snoozeLength()
         writes.write({
             val item = requireNotNull(items.items(listOf(itemId)).singleOrNull()) { "no item $itemId" }
             require(item.startDate != null && item.deletedAt == null) { "item $itemId has no start date or is deleted, so a reminder on it could never fire" }
             mapOf(REMINDER to listOf(id))
         }) { store, _ ->
-            writes.merger.created(store, reminderRow(id, itemId, offsetMinutes, anchor, alert))
+            writes.merger.created(store, reminderRow(id, itemId, offsetMinutes, anchor, alert, snooze))
         }
         return id
     }
+
+    /** How long [id] snoozes (SPEC:R226): its own length, or the default for a reminder from before lengths. */
+    suspend fun snoozeOf(id: String): Long = dao.reminders(listOf(id)).singleOrNull()?.snoozeMin ?: DEFAULT_SNOOZE_MINUTES
+
+    /**
+     * Sets how long [id] snoozes (SPEC:R226); a reminder from before lengths gains the group. A length
+     * outside 1 to 120 minutes is refused where every reminder row is read, so here as on a peer.
+     */
+    suspend fun setSnooze(id: String, minutes: Long) {
+        writes.write(mapOf(REMINDER to listOf(id))) { store ->
+            store.put(requireNotNull(store.row(id)) { "no reminder $id" }.set(SNOOZE, clock.tick(), mapOf("snooze_min" to minutes)))
+        }
+    }
+
+    /**
+     * Sets [r]'s timing, kind and snooze length in one change, as the item page saves it; its other
+     * alert settings stay. A deleted reminder is refused: its page has closed on it.
+     */
+    suspend fun update(r: ItemReminder) {
+        writes.write({
+            require(dao.reminders(listOf(r.id)).singleOrNull()?.deletedAt == null) { "reminder ${r.id} is gone" }
+            mapOf(REMINDER to listOf(r.id))
+        }) { store, _ ->
+            val s = clock.tick()
+            val row = requireNotNull(store.row(r.id)) { "no reminder ${r.id}" }
+                .edit(ALERT, s, mapOf("offset_min" to r.offsetMin, "anchor_time" to r.anchor?.toString(), "alert_kind" to r.kind.name))
+            store.put(row.set(SNOOZE, s, mapOf("snooze_min" to r.snoozeMin)))
+        }
+    }
+
+    /** Brings back [id] deleted from its page, as Undo does; its item must still be live. */
+    suspend fun restore(id: String) = writes.write({
+        val itemId = requireNotNull(dao.reminders(listOf(id)).singleOrNull()) { "no reminder $id" }.itemId
+        require(items.items(listOf(itemId)).singleOrNull()?.deletedAt == null) { "item $itemId is in the Trash" }
+        mapOf(REMINDER to listOf(id))
+    }) { store, _ ->
+        store.put(requireNotNull(store.row(id)).edit(ALERT, clock.tick(), mapOf("deleted_at" to null)))
+    }
+
+    /** [itemId]'s live reminders, as its page lists them: soonest first, then in the order they were made. */
+    suspend fun of(itemId: String): List<ItemReminder> = dao.remindersOf(itemId)
+        .map { ItemReminder(it.id, it.offsetMin, it.anchorTime?.let(LocalTime::parse), AlertKind.valueOf(it.alertKind), it.snoozeMin ?: DEFAULT_SNOOZE_MINUTES) }
+        .sortedBy { it.offsetMin }
 
     suspend fun retime(id: String, offsetMinutes: Long, anchor: LocalTime? = null) =
         writes.edit(REMINDER, id, ALERT) { mapOf("offset_min" to offsetMinutes, "anchor_time" to anchor?.toString()) }
@@ -215,11 +261,12 @@ internal class ReminderRepository(
         }
     }
 
-    private fun reminderRow(id: String, itemId: String, offset: Long, anchor: LocalTime?, alert: Alert): Row {
+    private fun reminderRow(id: String, itemId: String, offset: Long, anchor: LocalTime?, alert: Alert, snooze: Long): Row {
         val s = clock.tick()
         return Row(REMINDER, id, mapOf(
             ALERT to Group(s, mapOf("item_id" to itemId, "offset_min" to offset, "anchor_time" to anchor?.toString(), "deleted_at" to null) + alertValues(alert)),
             STATUS to Group(s, mapOf("snoozed_until" to null, "snoozed_from" to null)),
+            SNOOZE to Group(s, mapOf("snooze_min" to snooze)),
         ))
     }
 
