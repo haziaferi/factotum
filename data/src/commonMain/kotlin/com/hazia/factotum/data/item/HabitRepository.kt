@@ -24,12 +24,15 @@ import com.hazia.factotum.core.recurrence.occurrencesWithEdits
 import com.hazia.factotum.core.recurrence.timed
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
+import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.settings.PersonalSettings
 import com.hazia.factotum.data.tracker.GOAL
 import com.hazia.factotum.data.tracker.TRACKER
+import com.hazia.factotum.data.tracker.TRACKER_READING
 import com.hazia.factotum.data.tracker.TrackerRepository
+import com.hazia.factotum.data.tracker.toLog
 import com.hazia.factotum.data.tracker.TrackerType
 import com.hazia.factotum.data.sync.StagedStore
 import com.hazia.factotum.data.tracker.TrackerDao
@@ -42,6 +45,11 @@ import kotlinx.datetime.plus
 
 /** The start of a day, as local times are kept. */
 internal val MIDNIGHT = LocalTime(0, 0)
+
+private const val MINUTES_A_DAY = 24 * 60
+
+/** An occurrence a routine's run holds (SPEC:R223), and whether it is at a time. */
+private class Held(val habitId: String, val occurrence: Occurrence, val timed: Boolean)
 
 /** Today's amount against a daily goal: "6 of 8 glasses". */
 data class Progress(val amount: Double, val goal: Double?)
@@ -119,7 +127,7 @@ internal class HabitRepository(
         val steps = items.memberSteps().filter { it.habitId in live }
         val rows = steps.map { it.ifId }.distinct().chunked(StagedStore.CHUNK).flatMap { items.ifs(it) }.associateBy { it.id }
         val windows = rows.values.mapNotNull { r -> r.window?.let { r.id to it } }.toMap()
-        val held = on?.let { heldOn(it, live, steps, windows) }
+        val held = on?.let { heldOn(it, live, steps, windows).mapValues { (_, run) -> run.map { h -> h.habitId }.toSet() } }
         return steps.groupBy { it.ifId }.mapNotNull { (id, mine) ->
             val row = rows[id] ?: return@mapNotNull null
             val ordered = mine.sortedWith(STEP_ORDER).map { st ->
@@ -410,18 +418,18 @@ internal class HabitRepository(
     }
 
     /**
-     * For each routine with a window, the steps of [live] with an occurrence its run on [day] holds
+     * For each routine with a window, the occurrences of [live] steps its run on [day] holds
      * (SPEC:R223): the run is filed on the day its window starts (SPEC:R232), so a run past midnight
      * holds the next morning's occurrences up to its end.
      */
-    private suspend fun heldOn(day: LocalDate, live: Map<String, ItemEntity>, steps: List<RoutineStepEntity>, windows: Map<String, RoutineWindow>): Map<String, Set<String>> {
+    private suspend fun heldOn(day: LocalDate, live: Map<String, ItemEntity>, steps: List<RoutineStepEntity>, windows: Map<String, RoutineWindow>): Map<String, List<Held>> {
         val routines = steps.filter { it.ifId in windows }.groupBy({ it.habitId }, { it.ifId to windows.getValue(it.ifId) })
         val habits = routines.keys.map { live.getValue(it) }
         val from = LocalDateTime(day, MIDNIGHT)
         val to = LocalDateTime(day.plus(2, DateTimeUnit.DAY), MIDNIGHT)
         val edits = items.liveEdits().groupBy({ it.itemId }, { it.toEdit() })
         val states = habitStates(readings, habits.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, personal.dayStart(), from, to)
-        val held = mutableMapOf<String, MutableSet<String>>()
+        val held = mutableMapOf<String, MutableList<Held>>()
         habits.forEach { h ->
             val recurrence = runCatching { h.recurrence() }.getOrElse { return@forEach }
             val mine = edits[h.id].orEmpty()
@@ -431,10 +439,119 @@ internal class HabitRepository(
                 val owner = ownerOf(o, timed, routines.getValue(h.id)) ?: return@forEach
                 val at = if (timed) o.at.time else null
                 val run = if (windows.getValue(owner).runDay(o.at.dayOfWeek, at) == o.at.dayOfWeek) o.at.date else o.at.date.plus(-1, DateTimeUnit.DAY)
-                if (run == day && !state.paused(o, timed)) held.getOrPut(owner) { mutableSetOf() } += h.id
+                if (run == day && !state.paused(o, timed)) held.getOrPut(owner) { mutableListOf() } += Held(h.id, o, timed)
             }
         }
         return held
+    }
+
+    /**
+     * [day]'s habits as Habits lists them (SPEC:R251): each time block's, then those outside every block or at
+     * any time. A routine's steps sit under its header, in the block its window starts in or, with no window,
+     * where its first step falls; a lone habit's if is on its row; a number habit is one row for the day. Rows
+     * [filter] hides are left out, a routine keeping its header while it hides any (SPEC:R223), and Logged rows
+     * are folded into [HabitsDay.done].
+     */
+    suspend fun day(day: LocalDate, filter: Energy): HabitsDay {
+        val plan = planWeek(day).days.single { it.date == day }
+        val live = items.liveHabits().associateBy { it.id }
+        val trackerOf = readings.trackers(live.values.mapNotNull { it.trackerId }.distinct()).associateBy { it.id }
+        val names = items.liveBlocks().associate { it.id to it.name }
+        val ifs = ifs()
+        val windows = ifs.mapNotNull { f -> f.window?.let { f.id to it } }.toMap()
+        val held = heldOn(day, live, items.memberSteps().filter { it.habitId in live }, windows)
+
+        // Every occurrence of the day and where it goes: a section (a block's id, or null) and, held by a run, a routine.
+        class Spot(val habitId: String, val o: Occurrence, val minute: Int?, val section: String?, val order: Int, val routine: String?)
+        val sections = plan.blocks.map { it.block.id } + null
+        val spots = mutableListOf<Spot>()
+        plan.blocks.forEach { pb -> (pb.timed + pb.flexible).forEach { p -> spots += Spot(p.itemId, p.occurrence, p.minute, pb.block.id, spots.size, null) } }
+        (plan.outside + plan.anyTime).forEach { p -> spots += Spot(p.itemId, p.occurrence, p.minute, null, spots.size, null) }
+        held.forEach { (ifId, run) ->
+            val w = windows.getValue(ifId)
+            val starts = w.start?.let { it.hour * 60 + it.minute }
+            val home = starts?.let { m -> plan.blocks.firstOrNull { m >= it.block.start && m < it.block.end }?.block?.id }
+            run.forEach { h -> spots += Spot(h.habitId, h.occurrence, h.occurrence.at.time.takeIf { h.timed }?.let { it.hour * 60 + it.minute }, home, spots.size, ifId) }
+        }
+
+        // A routine with no window holds its steps' rows wherever they fall; a habit in two shows under the first.
+        val looseRoutine = ifs.filter { it.isRoutine && it.window == null }.flatMap { f -> f.steps.map { it.habitId to f.id } }
+            .groupBy({ it.first }, { it.second }).mapValues { (_, f) -> f.min() }
+        val cueOf = ifs.filter { !it.isRoutine }.flatMap { f -> f.steps.map { it.habitId to Cue(f.connective, f.premise) } }.toMap()
+        val states = habitStates(
+            readings, live.values.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, personal.dayStart(),
+            LocalDateTime(day, MIDNIGHT), LocalDateTime(day.plus(1, DateTimeUnit.DAY), MIDNIGHT),
+        )
+        fun sorted(of: List<Spot>) = of.sortedWith(compareBy({ sections.indexOf(it.section) }, { it.minute ?: MINUTES_A_DAY }, { it.order }))
+
+        class Placed(val line: HabitLine, val spot: Spot, val routine: String?)
+        val placed = spots.groupBy { it.habitId }.flatMap { (id, mine) ->
+            val h = live.getValue(id)
+            val tracker = trackerOf.getValue(requireNotNull(h.trackerId))
+            val ordered = sorted(mine)
+            val open = states.getValue(id).unlogged(ordered.map { it.o }) { o -> ordered.first { it.o == o }.minute != null }.toSet()
+            fun line(s: Spot, counted: Counted?, done: Boolean) = HabitLine(
+                id, h.title, s.o.original ?: s.o.at, s.minute?.let { s.o.at.time }, s.minute != null, cueOf[id], counted, done, h.energyLevel(),
+            )
+            if (TrackerType.valueOf(tracker.type) == TrackerType.NUMBER) {
+                val next = ordered.firstOrNull { it.o in open } ?: ordered.last()
+                val progress = progress(id, day)
+                val counted = Counted(progress.amount, progress.goal, tracker.unitLabel ?: tracker.unit?.takeIf { it != "CUSTOM" }?.lowercase())
+                val done = progress.goal?.let { progress.amount >= it } ?: open.isEmpty()
+                val at = next.minute?.let { next.o.at.time } ?: plan.blocks.firstOrNull { it.block.id == next.section }?.block?.start?.let { LocalTime(it / 60, it % 60) }
+                listOf(Placed(line(next, counted, done).copy(occurrence = null, at = at), next, next.routine ?: looseRoutine[id]))
+            } else {
+                ordered.map { s -> Placed(line(s, null, s.o !in open), s, s.routine ?: looseRoutine[id]) }
+            }
+        }
+        val shown = placed.filter { it.line.energy.shownUnder(filter) }
+
+        val entries = mutableMapOf<String?, MutableList<Pair<Int, HabitEntry>>>()
+        fun key(s: Spot) = (s.minute ?: MINUTES_A_DAY) * spots.size + s.order
+        placed.filter { it.routine == null && it.line.energy.shownUnder(filter) && !it.line.done }.forEach { p ->
+            entries.getOrPut(p.spot.section) { mutableListOf() } += key(p.spot) to HabitEntry.Single(p.line)
+        }
+        val ifById = ifs.associateBy { it.id }
+        placed.filter { it.routine != null }.groupBy { it.routine!! }.forEach { (ifId, mine) ->
+            val f = ifById.getValue(ifId)
+            val first = sorted(mine.map { it.spot }).first()
+            val visible = mine.filter { it.line.energy.shownUnder(filter) }
+            val steps = sorted(visible.filter { !it.line.done }.map { it.spot }).map { s -> visible.first { it.spot == s }.line.copy(cue = null) }
+            if (steps.isEmpty() && visible.size == mine.size) return@forEach
+            val at = f.window?.start?.let { it.hour * 60 + it.minute } ?: first.minute ?: MINUTES_A_DAY
+            entries.getOrPut(first.section) { mutableListOf() } += at * spots.size + first.order to
+                HabitEntry.Routine(ifId, f.name, Cue(f.connective, f.premise), steps, visible.size, mine.size)
+        }
+        return HabitsDay(
+            day, filter,
+            sections.mapNotNull { id -> entries[id]?.sortedBy { it.first }?.map { it.second }?.let { HabitSection(id, id?.let(names::get), it) } },
+            sorted(shown.filter { it.line.done }.map { it.spot }).map { s -> shown.first { it.spot == s }.line },
+        )
+    }
+
+    /**
+     * Takes back [habitId]'s Log of [occurrence] (SPEC:R251): every live Log naming it, so one made on another
+     * device goes too; when none names it, the Log naming none that counted it, the latest of its personal day
+     * ([timed]: the day its time counts for). False when there was none.
+     */
+    suspend fun unlog(habitId: String, occurrence: LocalDateTime, timed: Boolean): Boolean {
+        var any = false
+        writes.write({
+            val tracker = habitAndTracker(habitId).second.id
+            val presence = readings.liveReadingsOf(listOf(tracker)).filter { it.toLog().isPresence }
+            val dayStart = personal.dayStart()
+            val day = if (timed) dayOf(occurrence, dayStart) else occurrence.date
+            val named = presence.filter { it.occurrence?.let(LocalDateTime::parse) == occurrence }
+            val going = named.ifEmpty {
+                listOfNotNull(presence.filter { it.occurrence == null && dayOf(LocalDateTime.parse(it.at), dayStart) == day }.maxByOrNull { Stamp(it.hlc, it.device) })
+            }
+            any = going.isNotEmpty()
+            mapOf(TRACKER_READING to going.map { it.id })
+        }) { store, targets ->
+            val s = clock.tick()
+            for (id in targets.getValue(TRACKER_READING)) store.put(requireNotNull(store.row(id)) { "no Log $id" }.edit(WHOLE, s, mapOf("deleted_at" to s.hlc)))
+        }
+        return any
     }
 
     /** The live time blocks, in their order. */
