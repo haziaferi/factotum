@@ -242,8 +242,26 @@ class WhenTest {
         assertTrue(EndKind.FOR_DAYS in every(30, WhenUnit.MINUTE).endKinds())
         assertFalse(EndKind.FOR_DAYS in every(1, WhenUnit.DAY).endKinds())
 
-        assertEquals(at(t(8)), When(false, dec1, time = at(t(20), t(8))).normalised().time)
+        assertEquals(at(t(20)), When(false, dec1, time = at(t(20), t(8))).normalised().time)
         assertEquals(listOf(TimeKind.AT, TimeKind.SPAN, TimeKind.NONE), When(false, dec1).timeKinds())
+    }
+
+    @Test
+    fun anItemsKindLimitsWhatItsSentenceOffers_SPEC_R249() {
+        val task = WhenLimits(ends = false, rolls = false)
+        val once = When(false, dec1, time = WhenTime.Span(t(22), t(2)), lastDay = LocalDate(2026, 12, 4), limits = task)
+        assertEquals(listOf(TimeKind.AT, TimeKind.NONE), once.timeKinds())
+        assertEquals(Schedule(dec1, t(22)), once.schedule())
+        // A window by minutes is not an end, so a task keeps it.
+        assertTrue(TimeKind.SPAN in every(30, WhenUnit.MINUTE).copy(limits = task).timeKinds())
+        assertEquals(Recurrence.Rule(RRule(Frequency.DAILY, 3)), every(3, WhenUnit.DAY).copy(afterDone = true, limits = task).schedule().recurrence)
+
+        val reminder = WhenLimits(ends = false, rolls = false, timed = true)
+        assertEquals(listOf(TimeKind.AT), every(1, WhenUnit.DAY).copy(limits = reminder).timeKinds())
+        assertEquals(listOf(TimeKind.SPAN), every(30, WhenUnit.MINUTE).copy(limits = reminder).timeKinds())
+        assertFalse(WhenUnit.MINUTE in every(1, WhenUnit.DAY).copy(random = 1..2, limits = reminder).units())
+        assertNotNull(every(1, WhenUnit.DAY).copy(limits = reminder).schedule().at)
+        assertNotNull(every(1, WhenUnit.MINUTE).copy(random = 20..40, limits = reminder).schedule().at)
     }
 
     @Test

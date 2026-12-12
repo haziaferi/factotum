@@ -1,6 +1,10 @@
 package com.hazia.factotum.data.item
 
 import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.schedule.Schedule
+import com.hazia.factotum.core.schedule.When
+import com.hazia.factotum.core.schedule.WhenLimits
+import com.hazia.factotum.core.schedule.sentence
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
@@ -42,6 +46,16 @@ data class Item(
     val blockId: String? = null,
     val durationMin: Long? = null,
 )
+
+/** The item's schedule as the When sentence reads it (SPEC:R249), or null when it has no start. */
+fun Item.schedule(): Schedule? = start?.let { Schedule(it, at, endDate, endTime, recurrence) }
+
+/** What a sentence on this kind of item may say: the item rules let only an event end, only a habit roll, and a reminder always has a time. */
+val ItemKind.whenLimits: WhenLimits
+    get() = WhenLimits(ends = this == ItemKind.EVENT, rolls = this == ItemKind.HABIT, timed = this == ItemKind.REMINDER)
+
+/** The item's When sentence, or null when it has no start or the sentence cannot say its schedule (SPEC:R249). */
+fun Item.sentence(): When? = schedule()?.sentence()?.copy(limits = kind.whenLimits)
 
 /** A person's answer to a clash on an item's schedule (ADR 01). */
 enum class Answer { KEEP_MINE, TAKE_THEIRS, KEEP_BOTH }

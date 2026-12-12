@@ -1616,10 +1616,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | random gaps of years | yes |
 | [n] times in all with several times a day, or by minutes or hours, where a RULE_SET counts each rule apart | yes |
 | several times on Once | yes |
+| from–to, or days, as the item's own end on anything but an event (only an event has `end_date` and `end_time`) | no: the item rules |
+| after it's done on anything but a habit (only a habit rolls) | no: the item rules |
+| all day, a random time, or a window with no first time, on a standalone reminder (it always has a time) | no: the item rules |
 
 **Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.5 + T1.6 merged, owner 2026-10-08; the behaviour reference `docs/screens/t1/when-prototype.html`); M1's When sheet (`docs/m1-phone-app.md`, `docs/screens/m1/when-m3.html`, owner 2026-11-30). Builder, 2026-12-12: the stored forms, the options not offered and "Repeats by its own rule" are provisional, to be confirmed. Not checked: a phone.
 
-**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words, expands it to the occurrences the sentence says, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered.
+**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words, expands it to the occurrences the sentence says, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day.
 
 **Not:** Storing the sentence's words; the stored forms are the only truth, and the sentence is read from them each time.
 
@@ -3706,7 +3709,7 @@ Not checked: a phone, and Android 11.
 - R69 · One recurrence engine: Tasks, events, reminders and habits all expand through `com.hazia.factotum.core.recurrence`, with no second expander in `core/` or `data/`.
 - R70 · Reminders on a repeating item: `RecurringItemTest` passes, including a whole-day item reminded before its anchor after a firing has passed.
 - R240 · Calendar files: `IcsTest` writes an RRULE item whose start the rule does not match, and a RULE_SET of two set times, each with a moved and a cancelled occurrence, reads it back with an RFC 5545 parser to the same occurrences over two years, and leaves out and names an item with a FROM edit and a ROLLING habit.
-- R249 · The When sentence: `WhenTest` writes each row's sentence, reads it back to the same sentence and words, expands it to the occurrences the sentence says, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered.
+- R249 · The When sentence: `WhenTest` writes each row's sentence, reads it back to the same sentence and words, expands it to the occurrences the sentence says, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day.
 - R71 · The occurrence-edit log: The 10 cases of `decisions/cases/11-occurrence-edits.jsonl` pass on the engine (`OccurrenceEditsTest`, with `tools/occurrence_sim.py`'s fixture) and across two syncing devices (`OccurrenceEditSyncTest`).
 - R72 · What each scope reaches: `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does.
 - R73 · A clash on one occurrence asks: `OccurrenceEditSyncTest` makes the clash on two devices and a third that saw only one, and asks exactly once.
