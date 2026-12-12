@@ -1227,7 +1227,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R54 · Reminder field groups
 
-**Rule:** A reminder row has three groups, none of which asks a person: `alert` (the offset, anchor, alert settings and `deleted_at`), `status` (only the snooze, `snoozed_until` and `snoozed_from`) and `snooze` (only its length, `snooze_min`, R226), which a reminder from before lengths does not have until its length is first set. Retiming a standalone reminder is a change to its item's schedule, which does ask.
+**Rule:** A reminder row has three groups, none of which asks a person: `alert` (the offset, anchor, alert settings and `deleted_at`), `status` (only the snooze, `snoozed_until` and `snoozed_from`) and `snooze` (only its length, `snooze_min`, R226), which a reminder from before lengths does not have until its length is first set. A standalone reminder's time is its item's schedule, which does ask; each of its reminders' offsets is in `alert`, as on any item (R250).
 
 **Acceptance:** `FolderSyncTest.aSnoozeOnOneDeviceAndAnAlertChangeOnAnotherBothStayWithoutAQuestion` and `FolderSyncTest.aSnoozeLengthReachesThePeer_SPEC_R226` pass.
 
@@ -1284,11 +1284,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R59 · A standalone reminder's last reminder
 
-**Rule:** Deleting a standalone reminder's last reminder deletes its item, which would otherwise sit unseen, never firing. "Keep both" on a clash over a standalone reminder copies its reminders onto the new item, so both times fire.
+**Rule:** Deleting a standalone reminder's last reminder deletes its item, which would otherwise sit unseen, never firing; an import that leaves a live one with no live reminder, as when two devices each removed one of its last two, brings back the one removed last, the same on every device. "Keep both" on a clash over a standalone reminder copies its reminders onto the new item, so both times fire.
 
-**Acceptance:** `ReminderCasesTest` deletes the last reminder and keeps both on a clash.
+**Acceptance:** `ReminderCasesTest` deletes the last reminder and keeps both on a clash; `FolderSyncTest.aStandaloneRemindersLastTwoRemovedOnTwoDevicesLeaveTheOneRemovedLast_SPEC_R59` removes one of the last two on each of two devices and both keep the same one.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-12 · owner · an import brings one back (owner, 2026-12-12: "Bring one back")
 
 ### D-R60 · Alarms and missed occurrences
 
@@ -1444,36 +1444,38 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** The owner set the snooze length in the reminder (T2): a pill wants 5 minutes, the bins 30.
 
-**Evidence:** Owner, `decisions/18-screens-t2.md` ("One Snooze, whose length is set in the reminder"); no reminder field held it (found 2026-12-05, `docs/proposals-2026-12-05-borrowed.md`); owner, 2026-12-05: yes. Not built: when it is, R120 gains `snooze_length` (PERSONAL, 10 minutes), and the heads-up's "Snooze 10 min" (R60) names the reminder's length, and R54 gains the `snooze` group.
+**Evidence:** Owner, `decisions/18-screens-t2.md` ("One Snooze, whose length is set in the reminder"); no reminder field held it (found 2026-12-05, `docs/proposals-2026-12-05-borrowed.md`); owner, 2026-12-05: yes. Built 2026-12-12: R120's `snooze_length` (PERSONAL, 10 minutes), R54's `snooze` group, and the heads-up's and ringing screen's "Snooze n min" (R60) naming the reminder's length; Later on an upcoming notice comes with R225, not yet built.
 
-**Acceptance:** `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, carries it to a peer and reads a line written without it as 10 minutes; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
+**Acceptance:** `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, and reads a line written without it as 10 minutes; `FolderSyncTest.aSnoozeLengthReachesThePeer_SPEC_R226` carries it to a peer; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
 
 **Not:** One length for every reminder: T2 set it per reminder.
 
-**Since:** 2026-12-05 · owner · T2's ruling and the yes of 2026-12-05, wording the builder's, confirmed by the owner 2026-12-05
+**Since:** 2026-12-12 · owner · Evidence and Acceptance brought up to what was built, approved by the owner 2026-12-12; the Rule unchanged since 2026-12-05
 
 ### D-R250 · The Reminder field
 
-**Rule:** An item's page lists its live reminders and offers "Add a reminder", each opening a sheet that sets when it fires, Notification or Alarm and its snooze length (R226); an add, an edit or a removal is one write offered back with Undo, and Done on what the sheet opened with writes nothing. An item with no date is given one first, since a reminder on it could never fire (R58). A standalone reminder's page offers no other reminder, no retiming (its time is its When, R54) and no Remove, since its item goes with its last reminder (R59).
+**Rule:** An item's page lists its live reminders and offers "Add a reminder", each opening a sheet that sets when it fires, Notification or Alarm and its snooze length (R226); an add, an edit or a removal is one write offered back with Undo, and Done on what the sheet opened with writes nothing. An item with no date is given one in the When sheet first, since a reminder on it could never fire (R58), and the reminder sheet then opens. A standalone reminder's reminders are as any item's, but the page never removes its last one, Undo included, since its item would go with it (R59).
 
-**Why:** M1 step 3: the item page's Reminder field (T2: "Add a reminder"). A removal or an Undo that took a standalone reminder's last reminder would delete the item unasked.
+**Why:** M1 step 3: the item page's Reminder field (T2: "Add a reminder"). A standalone reminder can need two alerts, such as bins put out the evening before and checked in the morning (owner, 2026-12-12: any number, all equal); a removal or an Undo that took its last reminder would delete the item unasked.
 
 **Values:**
 
 | Choice | Offered | Provisional |
 |---|---|---|
-| when | at the time; 5, 10, 15, 30 min, 1 h or 1 day before; an offset set elsewhere stays listed | yes |
-| a new reminder | 10 min before a timed item; at the time, 09:00, on a whole-day item; the setting's snooze length | yes |
-| snooze | 5, 10, 15, 30 min, and a length set elsewhere | yes |
+| when | at the time; 5, 10, 15, 30 min, 1 h, 2 h, 1, 2 or 7 days before; Custom: a number of minutes, hours or days before; an offset set elsewhere stays listed | no: owner, 2026-12-12 |
+| Custom's most | 999 minutes, 999 hours, 365 days | yes |
+| a new reminder | 10 min before a timed item; at the time, 09:00, on a whole-day item; Notification; the setting's snooze length | no: owner, 2026-12-12 |
+| snooze | 5, 10, 15, 30 min; Custom: 1 to 120 min (R226); a length set elsewhere stays listed | no: owner, 2026-12-12 |
+| the sheet's layout and words | "When", "How", "Snooze", "At", "Custom…", "Remove", "Reminder added", "Reminder removed" | yes: kept for M1 (owner, 2026-12-12) |
 | a whole-day item's reminder | also takes a time of day | yes |
 | a whole-day reminder set without a time | shown at 00:00, when it fires | no: R56 fires it at midnight |
 | Undo | removes an added reminder, puts an edited one's earlier values back, brings a removed one back | no |
 
-**Evidence:** T2 (`decisions/18-screens-t2.md`) and M1's item page (`docs/screens/m1/item-page-m3-*.html`) show only "Add a reminder": the sheet, its words and the values are the builder's, provisional, to be confirmed (R07). Built 2026-12-12: `ReminderSheet`, the page's Reminder field, `ReminderRepository.of`, `update`, `restore`. Not checked: a phone.
+**Evidence:** T2 (`decisions/18-screens-t2.md`) and M1's item page (`docs/screens/m1/item-page-m3-*.html`) show only "Add a reminder": the sheet and its words are the builder's (R07), kept for M1. The owner's answers of 2026-12-12 (PR #40): the times and Custom, the defaults, any number of equal reminders on a standalone reminder with Remove hidden on its last, and a date then the reminder for an item with none. Built 2026-12-12: `ReminderSheet`, the page's Reminder field, `ReminderRepository.of`, `update`, `restore`, `delete`'s `keepItem`. Not checked: a phone.
 
-**Acceptance:** `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; offers a standalone reminder neither retiming, Remove nor another reminder; opens the When sheet for an item with no date. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` passes.
+**Acceptance:** `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; adds, retimes and removes a standalone reminder's reminders but offers no Remove on its last; gives an item with no date its date, then opens its reminder; takes a custom time and snooze as typed. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` and `ReminderCasesTest.aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250` pass.
 
-**Since:** 2026-12-12 · builder · M1 step 3, to be confirmed by the owner
+**Since:** 2026-12-12 · owner · the answers of 2026-12-12 to PR #40's questions; layout and words the builder's
 
 ## 7. Recurrence
 
@@ -3715,7 +3717,7 @@ Not checked: a phone, and Android 11.
 - R56 · Fire time: `ReminderCasesTest` computes fire times across a DST change and after an item is done, skipped and deleted, and a firing writes no synced row.
 - R57 · Snooze syncs: `ReminderCasesTest` snoozes on one device, reads the snooze on the other, then reschedules and gets the new time; `aSnoozedFiringSnoozedAgainMovesAgain` snoozes a snoozed firing again and gets the later time.
 - R58 · A reminder needs a start date: `ReminderCasesTest` is refused in each of the three cases and keeps the synced reminder silent.
-- R59 · A standalone reminder's last reminder: `ReminderCasesTest` deletes the last reminder and keeps both on a clash.
+- R59 · A standalone reminder's last reminder: `ReminderCasesTest` deletes the last reminder and keeps both on a clash; `FolderSyncTest.aStandaloneRemindersLastTwoRemovedOnTwoDevicesLeaveTheOneRemovedLast_SPEC_R59` removes one of the last two on each of two devices and both keep the same one.
 - R60 · Alarms and missed occurrences: On each platform an alarm set before the app is closed rings (Android) or is shown at the next start (Windows), and a missed NOTIFICATION fires once. On Android an alarm set before a reboot rings after it.
 - R61 · A force-stopped app says so: On a device, force-stopping the app and opening it again shows the notice, and the alarms are set again.
 - R206 · How a force-stop is told: `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh`, finds the job gone after a force-stop of a running and of an idle app, and pending after a plain end, an update and a reboot. On a device, the app shows R61's notice after either force-stop, and not after a reboot, an update, a first start, "Clear data" or an import of a previous automatic backup or manual export of the app's settings and contents, from the device's memory files.
@@ -3723,8 +3725,8 @@ Not checked: a phone, and Android 11.
 - R208 · Notification and full-screen permissions: On Android 13 or later, a fresh install asks for notifications when its first reminder is set, and not before; a fresh install that syncs a folder already holding reminders asks at the first open after the import. With notifications, or on Android 14 full-screen alarms, turned off in Settings, the next start says which is off.
 - R220 · A picture on a reminded item: `ItemPictureTest` shows a picture at each firing with Keep, hides it with Until done once an occurrence of its day or later (both by the day start) is resolved after it, brings it back when that is undone, keeps it through a resolution before it or an older occurrence resolved after it, keeps the later of two set at once, keeps it through an older peer's line without it, carries it to a peer, and collects the folder copy 30 days after it is replaced or its item is trashed; `BackupTest.anItemsPictureIsCarriedByABackupAndComesBack` restores it; `ReminderPicturesTest` shows it in both kinds of notification and on the ringing screen. On a phone, a reminder with a picture shows it in its notification and, as an alarm, on the ringing screen.
 - R225 · The upcoming notification: On Robolectric, `AlarmsTest` posts a QUIET notice an hour before a repeating alarm made with the defaults, with "Skip for today", whose skip writes an occurrence skip so the alarm does not ring; posts a one-off's with "Open"; posts none for a NOTIFICATION reminder until its notice is turned on, then one at its own lead and loudness; posts one merged notice for two merged alarms, and two for alarms kept apart, where "Skip this alarm" silences one and the other rings; posts none for a firing set inside its lead or missed across a reboot; and takes a notice away when its firing rings and when its occurrence is Logged on a peer; "Later" takes the notice away and the alarm rings at its time plus the reminder's snooze length, its occurrence unmoved, while a merged alarm at the time the next day keeps its time. `ReminderCasesTest` asks about merging when a second reminder with its notice on is added, and carries the `upcoming` group to a peer, kept through a line written without it. On a phone, each loudness shows as its row says.
-- R226 · A reminder's snooze length: `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, carries it to a peer and reads a line written without it as 10 minutes; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
-- R250 · The Reminder field: `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; offers a standalone reminder neither retiming, Remove nor another reminder; opens the When sheet for an item with no date. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` passes.
+- R226 · A reminder's snooze length: `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, and reads a line written without it as 10 minutes; `FolderSyncTest.aSnoozeLengthReachesThePeer_SPEC_R226` carries it to a peer; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
+- R250 · The Reminder field: `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; adds, retimes and removes a standalone reminder's reminders but offers no Remove on its last; gives an item with no date its date, then opens its reminder; takes a custom time and snooze as typed. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` and `ReminderCasesTest.aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250` pass.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
 - R63 · Random forms: `RandomKindsTest` and `WhenKindsTest` pass.
 - R64 · Seeded random draws: `RecurrenceCasesTest` compares the draws with the spike's own SplitMix64 in Python and in its Java, and checks the random kinds' properties.

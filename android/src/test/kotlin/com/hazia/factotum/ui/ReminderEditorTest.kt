@@ -6,6 +6,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.hazia.factotum.data.item.Item
 import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.TaskStatus
@@ -40,7 +43,14 @@ class ReminderEditorTest {
         val log = mutableListOf<String>()
     }
 
-    private fun show(store: Store, item: Item = task, snooze: Long = 10) = compose.setContent {
+    private fun show(store: Store, item: Item = task, snooze: Long = 10) {
+        // The item as written: a When sheet's Done gives it its date.
+        var current = item
+        compose.setContent { Screen(store, item, snooze, { current }, { current = it }) }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun Screen(store: Store, item: Item, snooze: Long, current: () -> Item, write: (Item) -> Unit) {
         MaterialTheme {
             TodayScreen(
                 refresh = 0,
@@ -51,7 +61,8 @@ class ReminderEditorTest {
                     },
                     tick = { false },
                     untick = { },
-                    item = { item },
+                    item = { current() },
+                    setSchedule = { _, s -> write(current().copy(start = s?.start, at = s?.at)); store.log += "schedule ${s?.start}"; true },
                     reminders = { store.live },
                     snoozeLength = { snooze },
                     addReminder = { _, r -> store.live = store.live + r.copy(id = "new"); store.log += "add $r"; "new" },
@@ -72,8 +83,11 @@ class ReminderEditorTest {
         compose.waitForIdle()
     }
 
+    /** Taps [tag], scrolled into view first where it sits in the sheet's scrolling part. */
     private fun tap(tag: String) {
-        compose.onNodeWithTag(tag).performClick()
+        val node = compose.onNodeWithTag(tag)
+        if (node.fetchSemanticsNode().let { n -> generateSequence(n.parent) { it.parent }.any { SemanticsProperties.VerticalScrollAxisRange in it.config } }) node.performScrollTo()
+        node.performClick()
         compose.waitForIdle()
     }
 
@@ -138,28 +152,28 @@ class ReminderEditorTest {
     }
 
     @Test
-    fun aStandaloneRemindersOneReminderIsNeitherRetimedNorRemovedHere_SPEC_R59() {
-        val standalone = task.copy(id = "pills", kind = ItemKind.REMINDER, title = "Pills", status = null)
+    fun aStandaloneRemindersRemindersAreEqualButTheLastIsNotRemovedHere_SPEC_R250() {
+        // Bins: Wednesday 07:00, and the evening before (owner, 2026-12-12: any number, all equal).
+        val bins = task.copy(id = "bins", kind = ItemKind.REMINDER, title = "Bins", at = LocalTime(7, 0), status = null)
         val store = Store(listOf(ItemReminder("r1", 0, null, AlertKind.ALARM, 10)))
-        show(store, standalone)
-        open(standalone)
-        compose.onNodeWithTag("page:add-reminder").assertDoesNotExist()
+        show(store, bins)
+        open(bins)
         tap("page:reminder:r1")
-        compose.onNodeWithTag("chip:${ReminderWords.AT_THE_TIME}").assertDoesNotExist()
         compose.onNodeWithTag("reminder:remove").assertDoesNotExist()
-        tap("chip:5 min")
+        tap("reminder:cancel")
+        tap("page:add-reminder")
+        tap("chip:2 h before")
         tap("reminder:done")
-        assertEquals(listOf("update ${ItemReminder("r1", 0, null, AlertKind.ALARM, 5)}"), store.log)
-    }
-
-    @Test
-    fun aStandaloneReminderWithNoneLeftIsOfferedNoOther_SPEC_R59() {
-        // Adding one and taking it back with Undo would delete its last reminder, and so the item.
-        val standalone = task.copy(id = "pills", kind = ItemKind.REMINDER, title = "Pills", status = null)
-        show(Store(emptyList()), standalone)
-        open(standalone)
-        compose.onNodeWithTag("page:${standalone.id}").assertExists()
-        compose.onNodeWithTag("page:add-reminder").assertDoesNotExist()
+        assertEquals(listOf("add ${ItemReminder("", -120, null, AlertKind.NOTIFICATION, 10)}"), store.log)
+        tap("page:reminder:r1")
+        tap("chip:15 min before")
+        tap("reminder:done")
+        assertEquals("update ${ItemReminder("r1", -15, null, AlertKind.ALARM, 10)}", store.log.last())
+        tap("page:reminder:r1")
+        tap("reminder:remove")
+        assertEquals("delete r1", store.log.last())
+        tap("page:reminder:new")
+        compose.onNodeWithTag("reminder:remove").assertDoesNotExist()
     }
 
     @Test
@@ -175,13 +189,48 @@ class ReminderEditorTest {
     }
 
     @Test
-    fun anItemWithNoDateIsGivenADateBeforeAReminder_SPEC_R58() {
+    fun anItemWithNoDateIsGivenADateAndThenItsReminder_SPEC_R58() {
         val store = Store(emptyList())
         show(store, task.copy(start = null, at = null))
         open()
         tap("page:add-reminder")
         compose.onNodeWithTag("when-sheet").assertExists()
         compose.onNodeWithTag("reminder-sheet").assertDoesNotExist()
+        tap("when:done")
+        assertEquals(listOf("schedule $dec1"), store.log)
+        compose.onNodeWithTag("reminder-sheet").assertExists()
+        tap("reminder:done")
+        assertEquals("add ${ItemReminder("", 0, LocalTime(9, 0), AlertKind.NOTIFICATION, 10)}", store.log.last())
+    }
+
+    @Test
+    fun whenOpenedFromTheDateLeavesNoReminderAfter() {
+        val store = Store(emptyList())
+        show(store, task.copy(start = null, at = null))
+        open()
+        tap("page:when")
+        tap("when:done")
+        assertEquals(listOf("schedule $dec1"), store.log)
+        compose.onNodeWithTag("reminder-sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun aCustomTimeAndSnoozeAreTakenAsTyped() {
+        val store = Store(emptyList())
+        show(store)
+        open()
+        tap("page:add-reminder")
+        tap("reminder:custom-when")
+        compose.onNodeWithTag("number").performTextReplacement("3")
+        tap("chip:${ReminderWords.DAYS}")
+        tap("custom:ok")
+        tap("reminder:custom-snooze")
+        compose.onNodeWithTag("number").performTextReplacement("45")
+        tap("custom:ok")
+        compose.onNodeWithTag("chip:3 days before").assertExists()
+        tap("reminder:done")
+        assertEquals(listOf("add ${ItemReminder("", -4320, null, AlertKind.NOTIFICATION, 45)}"), store.log)
+        compose.onNodeWithText("3 days before · Notification · snooze 45 min").assertExists()
     }
 
     @Test
@@ -198,7 +247,7 @@ class ReminderEditorTest {
 
     @Test
     fun anOffsetIsReadInMinutesHoursOrDays() {
-        assertEquals(listOf("At the time", "5 min before", "1 h before", "90 min before", "1 day before", "2 days before", "10 min after"),
-            listOf(0L, -5, -60, -90, -1440, -2880, 10).map(::offsetWords))
+        assertEquals(listOf("At the time", "5 min before", "1 h before", "90 min before", "2 h before", "1 day before", "2 days before", "7 days before", "10 min after"),
+            listOf(0L, -5, -60, -90, -120, -1440, -2880, -10080, 10).map(::offsetWords))
     }
 }

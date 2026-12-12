@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -23,11 +24,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.ItemReminder
+import com.hazia.factotum.data.reminder.SNOOZE_MINUTES
 import kotlinx.datetime.LocalTime
 
 /** The reminder editor's words. No mockup draws it, so every one is provisional (R07). */
@@ -44,13 +47,23 @@ object ReminderWords {
     const val DONE = "Done"
     const val ADDED = "Reminder added"
     const val REMOVED = "Reminder removed"
+    const val CUSTOM = "Custom…"
+    const val BEFORE = "before"
+    const val MINUTES = "minutes"
+    const val MIN = "min"
+    const val HOURS = "h"
+    const val DAYS = "days"
+    const val OK = "OK"
 }
 
-/** The offsets offered before an item's start, in minutes (provisional). */
-val REMINDER_OFFSETS = listOf(0L, -5L, -10L, -15L, -30L, -60L, -1440L)
+/** The offsets offered before an item's start, in minutes (owner, 2026-12-12: 2 h, 2 days and 7 days added). */
+val REMINDER_OFFSETS = listOf(0L, -5L, -10L, -15L, -30L, -60L, -120L, -1440L, -2880L, -10080L)
 
-/** The snooze lengths offered (provisional); the setting allows 1 to 120 minutes (SPEC:R226). */
+/** The snooze lengths offered (provisional), and any other through Custom (owner, 2026-12-12). */
 val SNOOZE_CHOICES = listOf(5L, 10L, 15L, 30L)
+
+/** A custom offset's units in minutes, and the most of each a custom offset takes (provisional). */
+private val UNITS = listOf(Triple(ReminderWords.MIN, 1L, 999), Triple(ReminderWords.HOURS, 60L, 999), Triple(ReminderWords.DAYS, 1440L, 365))
 
 /** A whole-day item's reminder time when none is set yet (provisional). */
 val DEFAULT_ANCHOR = LocalTime(9, 0)
@@ -75,17 +88,15 @@ fun reminderLine(r: ItemReminder): String = buildList {
 }.joinToString(" · ")
 
 /**
- * The reminder editor (M1 step 3, provisional: no approved layout). [initial] is the reminder edited, or a new
- * one with an empty id. [timed] says the item has a start time; a whole-day item's reminder also takes a time
- * of day. [retimable] is false for a standalone reminder's own reminder, whose time is its item's When (SPEC:R54).
- * [onRemove] is null where Remove is not offered: a new reminder, or a standalone reminder's last (SPEC:R59).
+ * The reminder editor (M1 step 3, SPEC:R250; provisional: no approved layout). [initial] is the reminder edited,
+ * or a new one with an empty id. [timed] says the item has a start time; a whole-day item's reminder also takes a
+ * time of day. [onRemove] is null where Remove is not offered: a new reminder, or a standalone reminder's last (SPEC:R59).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReminderSheet(
     initial: ItemReminder,
     timed: Boolean,
-    retimable: Boolean,
     onDone: (ItemReminder) -> Unit,
     onRemove: (() -> Unit)?,
     onCancel: () -> Unit,
@@ -93,21 +104,22 @@ fun ReminderSheet(
     // A new whole-day reminder starts at DEFAULT_ANCHOR; one already set without a time fires at midnight, and is
     // shown so, since Done on what it opened with must write nothing.
     var r by remember { mutableStateOf(if (!timed && initial.id.isEmpty() && initial.anchor == null) initial.copy(anchor = DEFAULT_ANCHOR) else initial) }
+    var customWhen by remember { mutableStateOf(false) }
+    var customSnooze by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), modifier = Modifier.testTag("reminder-sheet")) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (retimable) {
-                    Part(ReminderWords.WHEN)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // An offset set elsewhere, not one offered, stays listed and chosen.
-                        (REMINDER_OFFSETS + listOf(r.offsetMin)).distinct().forEach { o ->
-                            Choice(offsetWords(o), r.offsetMin == o) { r = r.copy(offsetMin = o) }
-                        }
+                Part(ReminderWords.WHEN)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // An offset set elsewhere or through Custom, not one offered, stays listed and chosen.
+                    (REMINDER_OFFSETS + listOf(r.offsetMin)).distinct().forEach { o ->
+                        Choice(offsetWords(o), r.offsetMin == o) { r = r.copy(offsetMin = o) }
                     }
-                    if (!timed) {
-                        Part(ReminderWords.AT)
-                        TimeField(r.anchor ?: LocalTime(0, 0), "reminder:at") { r = r.copy(anchor = it) }
-                    }
+                    Choice(ReminderWords.CUSTOM, false, tag = "reminder:custom-when") { customWhen = true }
+                }
+                if (!timed) {
+                    Part(ReminderWords.AT)
+                    TimeField(r.anchor ?: LocalTime(0, 0), "reminder:at") { r = r.copy(anchor = it) }
                 }
                 Part(ReminderWords.HOW)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -119,8 +131,11 @@ fun ReminderSheet(
                     (SNOOZE_CHOICES + listOf(r.snoozeMin)).distinct().sorted().forEach { m ->
                         Choice("$m min", r.snoozeMin == m) { r = r.copy(snoozeMin = m) }
                     }
+                    Choice(ReminderWords.CUSTOM, false, tag = "reminder:custom-snooze") { customSnooze = true }
                 }
             }
+            if (customWhen) CustomOffset(onPick = { r = r.copy(offsetMin = it); customWhen = false }, onClose = { customWhen = false })
+            if (customSnooze) CustomSnooze(r.snoozeMin, onPick = { r = r.copy(snoozeMin = it); customSnooze = false }, onClose = { customSnooze = false })
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                 if (onRemove != null) {
                     TextButton(onRemove, Modifier.testTag("reminder:remove")) { Text(ReminderWords.REMOVE, color = MaterialTheme.colorScheme.error) }
@@ -132,6 +147,49 @@ fun ReminderSheet(
             }
         }
     }
+}
+
+/** Any number of minutes, hours or days before (owner, 2026-12-12); its caps are provisional. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomOffset(onPick: (Long) -> Unit, onClose: () -> Unit) {
+    var n by remember { mutableStateOf(1) }
+    var unit by remember { mutableStateOf(UNITS[1]) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton({ onPick(-n.coerceAtMost(unit.third) * unit.second) }, Modifier.testTag("custom:ok")) { Text(ReminderWords.OK) } },
+        dismissButton = { TextButton(onClose) { Text(ReminderWords.CANCEL) } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NumberField(n, unit.third) { n = it }
+                    Spacer(Modifier.width(8.dp))
+                    Text(ReminderWords.BEFORE)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UNITS.forEach { u -> Choice(u.first, unit == u) { unit = u } }
+                }
+            }
+        },
+    )
+}
+
+/** Any snooze length from 1 to 120 minutes, as the setting allows (SPEC:R226; owner, 2026-12-12). */
+@Composable
+private fun CustomSnooze(current: Long, onPick: (Long) -> Unit, onClose: () -> Unit) {
+    var n by remember { mutableStateOf(current.toInt()) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton({ onPick(n.toLong().coerceIn(SNOOZE_MINUTES)) }, Modifier.testTag("custom:ok")) { Text(ReminderWords.OK) } },
+        dismissButton = { TextButton(onClose) { Text(ReminderWords.CANCEL) } },
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NumberField(n, SNOOZE_MINUTES.last.toInt()) { n = it }
+                Spacer(Modifier.width(8.dp))
+                Text(ReminderWords.MINUTES)
+            }
+        },
+    )
 }
 
 @Composable

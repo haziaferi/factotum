@@ -118,6 +118,7 @@ internal class Factotum(
         databases.settle()
         canvases.settle()
         rowTasks.settle()
+        reminders.settleStandalones()
     })
 
     suspend fun export() {

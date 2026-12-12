@@ -251,6 +251,19 @@ class ReminderCasesTest {
         assertFailsWith<IllegalArgumentException> { bad.toReminderEntity() }
     }
 
+    /** SPEC:R250: a page removes a standalone reminder's reminders, but never its last, which would take the item. */
+    @Test
+    fun aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250() {
+        val bins = runBlocking { reminders.createStandalone("bins", MONDAY, LocalTime(7, 0)) }
+        val atTheTime = runBlocking { reminders.remindersOf(bins) }.single()
+        val evening = runBlocking { reminders.add(bins, -660) }
+        runBlocking { reminders.delete(atTheTime, keepItem = true) }
+        assertEquals(listOf(evening), runBlocking { reminders.remindersOf(bins) })
+        assertFailsWith<IllegalArgumentException> { runBlocking { reminders.delete(evening, keepItem = true) } }
+        assertEquals(listOf(evening), runBlocking { reminders.remindersOf(bins) })
+        assertEquals(false, runBlocking { items.item(bins) }?.deleted)
+    }
+
     /** M1 step 3: a reminder's page saves its timing, kind and length in one change, and Undo of a removal brings it back. */
     @Test
     fun aReminderIsSavedInOneChangeAndARemovedOneComesBack() {
