@@ -351,9 +351,10 @@ private fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen:
                         Text(reminderLine(r), color = colors.onSurface)
                     }
                 }
-                // A standalone reminder is its one reminder (SPEC:R59); an item with no date takes a date first,
+                // A standalone reminder is offered no other: its item goes with its last reminder (SPEC:R59), so an
+                // added one's Undo could take the item. An item with no date takes a date first,
                 // since a reminder on it could never fire (SPEC:R58).
-                if (i.kind != ItemKind.REMINDER || listed.isEmpty()) {
+                if (i.kind != ItemKind.REMINDER) {
                     Box(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .clickable(role = Role.Button) { if (i.start == null) onWhen(i) else onReminder(i, null) }

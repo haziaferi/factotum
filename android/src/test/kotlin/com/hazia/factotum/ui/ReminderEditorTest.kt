@@ -153,6 +153,28 @@ class ReminderEditorTest {
     }
 
     @Test
+    fun aStandaloneReminderWithNoneLeftIsOfferedNoOther_SPEC_R59() {
+        // Adding one and taking it back with Undo would delete its last reminder, and so the item.
+        val standalone = task.copy(id = "pills", kind = ItemKind.REMINDER, title = "Pills", status = null)
+        show(Store(emptyList()), standalone)
+        open(standalone)
+        compose.onNodeWithTag("page:${standalone.id}").assertExists()
+        compose.onNodeWithTag("page:add-reminder").assertDoesNotExist()
+    }
+
+    @Test
+    fun aWholeDayReminderSetWithoutATimeIsLeftAtMidnight() {
+        // Such a reminder fires at midnight; the sheet shows that, and Done on it writes nothing.
+        val store = Store(listOf(ItemReminder("r1", -1440, null, AlertKind.NOTIFICATION, 10)))
+        show(store, task.copy(at = null))
+        open()
+        tap("page:reminder:r1")
+        compose.onNodeWithTag("chip:00:00").assertExists()
+        tap("reminder:done")
+        assertEquals(emptyList(), store.log)
+    }
+
+    @Test
     fun anItemWithNoDateIsGivenADateBeforeAReminder_SPEC_R58() {
         val store = Store(emptyList())
         show(store, task.copy(start = null, at = null))

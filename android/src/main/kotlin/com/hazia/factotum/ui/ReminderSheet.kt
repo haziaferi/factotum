@@ -90,7 +90,9 @@ fun ReminderSheet(
     onRemove: (() -> Unit)?,
     onCancel: () -> Unit,
 ) {
-    var r by remember { mutableStateOf(if (!timed && initial.anchor == null) initial.copy(anchor = DEFAULT_ANCHOR) else initial) }
+    // A new whole-day reminder starts at DEFAULT_ANCHOR; one already set without a time fires at midnight, and is
+    // shown so, since Done on what it opened with must write nothing.
+    var r by remember { mutableStateOf(if (!timed && initial.id.isEmpty() && initial.anchor == null) initial.copy(anchor = DEFAULT_ANCHOR) else initial) }
     ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), modifier = Modifier.testTag("reminder-sheet")) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,7 +106,7 @@ fun ReminderSheet(
                     }
                     if (!timed) {
                         Part(ReminderWords.AT)
-                        TimeField(r.anchor ?: DEFAULT_ANCHOR, "reminder:at") { r = r.copy(anchor = it) }
+                        TimeField(r.anchor ?: LocalTime(0, 0), "reminder:at") { r = r.copy(anchor = it) }
                     }
                 }
                 Part(ReminderWords.HOW)

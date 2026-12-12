@@ -91,6 +91,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R220 | A picture on a reminded item | 6. Reminders |
 | O-R225 | The upcoming notification | 6. Reminders |
 | O-R226 | A reminder's snooze length | 6. Reminders |
+| D-R250 | The Reminder field | 6. Reminders |
 | D-R62 | Recurrence kinds | 7. Recurrence |
 | D-R63 | Random forms | 7. Recurrence |
 | D-R64 | Seeded random draws | 7. Recurrence |
@@ -1450,6 +1451,29 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 **Not:** One length for every reminder: T2 set it per reminder.
 
 **Since:** 2026-12-05 · owner · T2's ruling and the yes of 2026-12-05, wording the builder's, confirmed by the owner 2026-12-05
+
+### D-R250 · The Reminder field
+
+**Rule:** An item's page lists its live reminders and offers "Add a reminder", each opening a sheet that sets when it fires, Notification or Alarm and its snooze length (R226); an add, an edit or a removal is one write offered back with Undo, and Done on what the sheet opened with writes nothing. An item with no date is given one first, since a reminder on it could never fire (R58). A standalone reminder's page offers no other reminder, no retiming (its time is its When, R54) and no Remove, since its item goes with its last reminder (R59).
+
+**Why:** M1 step 3: the item page's Reminder field (T2: "Add a reminder"). A removal or an Undo that took a standalone reminder's last reminder would delete the item unasked.
+
+**Values:**
+
+| Choice | Offered | Provisional |
+|---|---|---|
+| when | at the time; 5, 10, 15, 30 min, 1 h or 1 day before; an offset set elsewhere stays listed | yes |
+| a new reminder | 10 min before a timed item; at the time, 09:00, on a whole-day item; the setting's snooze length | yes |
+| snooze | 5, 10, 15, 30 min, and a length set elsewhere | yes |
+| a whole-day item's reminder | also takes a time of day | yes |
+| a whole-day reminder set without a time | shown at 00:00, when it fires | no: R56 fires it at midnight |
+| Undo | removes an added reminder, puts an edited one's earlier values back, brings a removed one back | no |
+
+**Evidence:** T2 (`decisions/18-screens-t2.md`) and M1's item page (`docs/screens/m1/item-page-m3-*.html`) show only "Add a reminder": the sheet, its words and the values are the builder's, provisional, to be confirmed (R07). Built 2026-12-12: `ReminderSheet`, the page's Reminder field, `ReminderRepository.of`, `update`, `restore`. Not checked: a phone.
+
+**Acceptance:** `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; offers a standalone reminder neither retiming, Remove nor another reminder; opens the When sheet for an item with no date. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` passes.
+
+**Since:** 2026-12-12 · builder · M1 step 3, to be confirmed by the owner
 
 ## 7. Recurrence
 
@@ -3700,6 +3724,7 @@ Not checked: a phone, and Android 11.
 - R220 · A picture on a reminded item: `ItemPictureTest` shows a picture at each firing with Keep, hides it with Until done once an occurrence of its day or later (both by the day start) is resolved after it, brings it back when that is undone, keeps it through a resolution before it or an older occurrence resolved after it, keeps the later of two set at once, keeps it through an older peer's line without it, carries it to a peer, and collects the folder copy 30 days after it is replaced or its item is trashed; `BackupTest.anItemsPictureIsCarriedByABackupAndComesBack` restores it; `ReminderPicturesTest` shows it in both kinds of notification and on the ringing screen. On a phone, a reminder with a picture shows it in its notification and, as an alarm, on the ringing screen.
 - R225 · The upcoming notification: On Robolectric, `AlarmsTest` posts a QUIET notice an hour before a repeating alarm made with the defaults, with "Skip for today", whose skip writes an occurrence skip so the alarm does not ring; posts a one-off's with "Open"; posts none for a NOTIFICATION reminder until its notice is turned on, then one at its own lead and loudness; posts one merged notice for two merged alarms, and two for alarms kept apart, where "Skip this alarm" silences one and the other rings; posts none for a firing set inside its lead or missed across a reboot; and takes a notice away when its firing rings and when its occurrence is Logged on a peer; "Later" takes the notice away and the alarm rings at its time plus the reminder's snooze length, its occurrence unmoved, while a merged alarm at the time the next day keeps its time. `ReminderCasesTest` asks about merging when a second reminder with its notice on is added, and carries the `upcoming` group to a peer, kept through a line written without it. On a phone, each loudness shows as its row says.
 - R226 · A reminder's snooze length: `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, carries it to a peer and reads a line written without it as 10 minutes; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
+- R250 · The Reminder field: `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; offers a standalone reminder neither retiming, Remove nor another reminder; opens the When sheet for an item with no date. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` passes.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
 - R63 · Random forms: `RandomKindsTest` and `WhenKindsTest` pass.
 - R64 · Seeded random draws: `RecurrenceCasesTest` compares the draws with the spike's own SplitMix64 in Python and in its Java, and checks the random kinds' properties.

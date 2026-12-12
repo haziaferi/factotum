@@ -275,8 +275,14 @@ SLICES = {
          "val snooze = actions.snoozeLength()", "val snooze = DEFAULT_SNOOZE_MINUTES",
          ":android:testDebugUnitTest", {"aNewReminderTakesTheSnoozeSettingAndUndoRemovesIt_SPEC_R226"}),
         ("a whole-day reminder without its time", "android/src/main/kotlin/com/hazia/factotum/ui/ReminderSheet.kt",
-         "if (!timed && initial.anchor == null) initial.copy(anchor = DEFAULT_ANCHOR) else initial", "initial",
+         "if (!timed && initial.id.isEmpty() && initial.anchor == null) initial.copy(anchor = DEFAULT_ANCHOR) else initial", "initial",
          ":android:testDebugUnitTest", {"aWholeDayItemsReminderTakesATimeOfDay"}),
+        ("a whole-day reminder set without a time moved on Done", "android/src/main/kotlin/com/hazia/factotum/ui/ReminderSheet.kt",
+         "if (!timed && initial.id.isEmpty() && initial.anchor == null)", "if (!timed && initial.anchor == null)",
+         ":android:testDebugUnitTest", {"aWholeDayReminderSetWithoutATimeIsLeftAtMidnight"}),
+        ("a standalone reminder offered another", "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt",
+         "                if (i.kind != ItemKind.REMINDER) {", "                if (i.kind != ItemKind.REMINDER || listed.isEmpty()) {",
+         ":android:testDebugUnitTest", {"aStandaloneReminderWithNoneLeftIsOfferedNoOther_SPEC_R59"}),
     ],
     # SPEC:R215 to R219: the app's own backup; each mutant breaks one clause, and BackupTest names it.
     "r213": [
