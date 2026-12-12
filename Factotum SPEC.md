@@ -101,6 +101,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R69 | One recurrence engine | 7. Recurrence |
 | D-R70 | Reminders on a repeating item | 7. Recurrence |
 | O-R240 | Calendar files | 7. Recurrence |
+| D-R249 | The When sentence | 7. Recurrence |
 | D-R71 | The occurrence-edit log | 8. Occurrence edits |
 | D-R72 | What each scope reaches | 8. Occurrence edits |
 | D-R73 | A clash on one occurrence asks | 8. Occurrence edits |
@@ -1585,6 +1586,44 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 **Acceptance:** `IcsTest` writes an RRULE item whose start the rule does not match, and a RULE_SET of two set times, each with a moved and a cancelled occurrence, reads it back with an RFC 5545 parser to the same occurrences over two years, and leaves out and names an item with a FROM edit and a ROLLING habit.
 
 **Since:** 2026-12-05 · owner · yes of 2026-12-05 to P19, wording the builder's, confirmed by the owner 2026-12-05
+
+### D-R249 · The When sentence
+
+**Rule:** The When sheet reads an item's start, end and recurrence as one sentence of decision 17's grammar, and writes the sentence back as the stored forms below, so a sentence read back says what was written. A schedule the grammar cannot say, such as a planner habit, a cron rule set or a rule with a part the sentence has no word for, reads as "Repeats by its own rule" and changes only when a new sentence is chosen. An option no stored form can hold is not offered, as decision 17 hides impossible options.
+
+**Why:** One sentence for dates, times and repeats (decision 17, owner 2026-10-08); a sentence that read back differently from what was chosen would lose the person's schedule unasked.
+
+**Values:**
+
+| The sentence | Stored as (R62) |
+|---|---|
+| Once on [date] at [time] · from [a] to [b] · all day | the start date and time, no recurrence; from–to sets `end_time`, on the next day when [b] is at or before [a] |
+| Every [n] days · weeks on [days] · months on day [d] or the [nth] [weekday] · years on [date], at [time] | RRULE: INTERVAL, with BYDAY, BYMONTHDAY, an ordinal BYDAY, or BYMONTH and BYMONTHDAY; the time is the start's |
+| day 29 to 31 of a month, 29 February | BYMONTHDAY 28 to the day with BYSETPOS -1: the last day in shorter months, 28 February in other years |
+| … at [t1] and [t2] | RULE_SET, one rule per time with BYHOUR and BYMINUTE (R65) |
+| … from [a] to [b], days or longer | the item's span: each occurrence lasts as the first (R248) |
+| Every [n] minutes · hours between [a] and [b], or all day, on [days] | RULE_SET of daily rules, one per minute past the hour, giving [a], [a]+[n], … up to [b] |
+| … at [k] random times between [a] and [b] | RANDOM_WINDOW, or RANDOM_TIMES for [k] over 1 or an end (R63) |
+| Every [a]–[b] [units] at random, at [time] or between [a] and [b] | RANDOM_DAYS, or RANDOM_GAPS for a unit other than days, a window or an end (R63) |
+| Every [n] days · weeks · months after it's done | ROLLING (R87) |
+| …, starting [date] | the start date, once moved from Once's date |
+| forever · until [date] · [n] times in all · for [n] days | no end · UNTIL at the end of that date · COUNT · R63's until |
+
+| Not offered (stored forms cannot hold it) | Provisional |
+|---|---|
+| after it's done by minutes, hours or years, with an end, or at several times | yes |
+| a random time on an interval over 1, or by months or years | yes |
+| random gaps of years | yes |
+| [n] times in all with several times a day, or by minutes or hours, where a RULE_SET counts each rule apart | yes |
+| several times on Once | yes |
+
+**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.5 + T1.6 merged, owner 2026-10-08; the behaviour reference `docs/screens/t1/when-prototype.html`); M1's When sheet (`docs/m1-phone-app.md`, `docs/screens/m1/when-m3.html`, owner 2026-11-30). Builder, 2026-12-12: the stored forms, the options not offered and "Repeats by its own rule" are provisional, to be confirmed. Not checked: a phone.
+
+**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words, expands it to the occurrences the sentence says, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered.
+
+**Not:** Storing the sentence's words; the stored forms are the only truth, and the sentence is read from them each time.
+
+**Since:** 2026-12-12 · builder · M1 step 2, to be confirmed by the owner
 
 ## 8. Occurrence edits
 
@@ -3667,6 +3706,7 @@ Not checked: a phone, and Android 11.
 - R69 · One recurrence engine: Tasks, events, reminders and habits all expand through `com.hazia.factotum.core.recurrence`, with no second expander in `core/` or `data/`.
 - R70 · Reminders on a repeating item: `RecurringItemTest` passes, including a whole-day item reminded before its anchor after a firing has passed.
 - R240 · Calendar files: `IcsTest` writes an RRULE item whose start the rule does not match, and a RULE_SET of two set times, each with a moved and a cancelled occurrence, reads it back with an RFC 5545 parser to the same occurrences over two years, and leaves out and names an item with a FROM edit and a ROLLING habit.
+- R249 · The When sentence: `WhenTest` writes each row's sentence, reads it back to the same sentence and words, expands it to the occurrences the sentence says, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered.
 - R71 · The occurrence-edit log: The 10 cases of `decisions/cases/11-occurrence-edits.jsonl` pass on the engine (`OccurrenceEditsTest`, with `tools/occurrence_sim.py`'s fixture) and across two syncing devices (`OccurrenceEditSyncTest`).
 - R72 · What each scope reaches: `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does.
 - R73 · A clash on one occurrence asks: `OccurrenceEditSyncTest` makes the clash on two devices and a third that saw only one, and asks exactly once.

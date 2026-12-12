@@ -548,3 +548,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-07 · R163 · changed · a database's Trash reads its rows' running timers in chunks, so a long database goes · builder
 - 2026-12-11 · R247 · added · the capture line: shorthands, day and time words, a label and a repeat; a task or an event in M1 · builder
 - 2026-12-11 · R248 · added · Today in M1: the earlier zone and the agenda, each with Done today; ticking and Undo · builder
+- 2026-12-12 · R249 · added · the When sentence: decision 17's grammar read from and written to the stored recurrence forms · builder
