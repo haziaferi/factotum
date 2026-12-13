@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -132,6 +133,10 @@ class TodayActions(
     val deleteReminder: suspend (String) -> Boolean = { false },
     /** Brings a removed reminder back, for Undo. */
     val restoreReminder: suspend (String) -> Boolean = { false },
+    /** Deletes an item to the Trash; false when the write failed (SPEC:R256). */
+    val deleteItem: suspend (String) -> Boolean = { false },
+    /** Brings a deleted item back, for Undo. */
+    val restoreItem: suspend (String) -> Boolean = { false },
 )
 
 /** The last change an item page saved, and how to take it back (autosave, owner 2026-11-30). */
@@ -237,6 +242,13 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                         r != null -> reminding = Reminding(item, r, live)
                         item.start == null -> { remindAfter = true; editing = item }
                         else -> newReminder(item, live)
+                    }
+                },
+                onDelete = { item ->
+                    open = null
+                    scope.launch {
+                        if (actions.deleteItem(item.id)) saved = Saved(ItemWords.DELETED) { actions.restoreItem(item.id) }
+                        version++
                     }
                 },
             )
@@ -359,10 +371,11 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
 /**
  * An item's page in place (T2; M1's `item-page-m3-*.html`): its fields under its title, each listed, an unset one
  * read in primary. When opens the When sheet; Reminder lists the item's reminders, each opening the reminder
- * sheet, then "Add a reminder" (M1 step 3). Label and Notes have their editors in later M1 steps.
+ * sheet, then "Add a reminder" (M1 step 3). Label and Notes have their editors in later M1 steps. Delete, last,
+ * moves the item to the Trash (SPEC:R256).
  */
 @Composable
-private fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen: (Item) -> Unit, onReminder: (Item, ItemReminder?, Int) -> Unit) {
+private fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen: (Item) -> Unit, onReminder: (Item, ItemReminder?, Int) -> Unit, onDelete: (Item) -> Unit) {
     val item by produceState<Item?>(null, row.itemId, version) { value = actions.item(row.itemId) }
     val reminders by produceState<List<ItemReminder>?>(null, row.itemId, version) { value = actions.reminders(row.itemId) }
     val colors = MaterialTheme.colorScheme
@@ -414,6 +427,10 @@ private fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen:
             }
         }
         Field(ItemWords.NOTES, indent) { Text(ItemWords.ADD_NOTE, color = colors.primary, modifier = Modifier.padding(vertical = 14.dp)) }
+        // SPEC:R256: to the Trash, with Undo; a repeating item goes with its whole series, so the button says so.
+        OutlinedButton({ onDelete(i) }, Modifier.padding(top = 8.dp).testTag("page:delete")) {
+            Text(if (i.recurrence != null) ItemWords.DELETE_SERIES else ItemWords.DELETE)
+        }
     }
 }
 
@@ -446,6 +463,12 @@ object ItemWords {
     const val ADD_DATE = "Add a date"
     /** SPEC:R249: a schedule the sentence cannot say. */
     const val OWN_RULE = "Repeats by its own rule"
+    /** Provisional (SPEC:R256), as a label's page reads. */
+    const val DELETE = "Delete"
+    /** Provisional: a repeating item's Delete, which takes every day of it. */
+    const val DELETE_SERIES = "Delete every repeat"
+    /** Provisional: the toast after Delete, as "Label deleted" reads. */
+    const val DELETED = "Moved to the Trash"
 }
 
 private fun LazyListScope.todayZones(t: Today, h: RowHandlers) {

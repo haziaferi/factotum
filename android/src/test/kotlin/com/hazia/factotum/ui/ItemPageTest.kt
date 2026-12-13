@@ -50,7 +50,10 @@ class ItemPageTest {
         "bank", ItemKind.TASK, "Call the bank", null, dec1, LocalTime(10, 30), null, null, null, false, TaskStatus.PENDING, 0, null, null,
     )
 
-    private fun showToday(written: MutableList<Pair<String, Schedule?>>, item: Item = this.item) = compose.setContent {
+    /** What Delete and its Undo wrote, in order: "delete:<id>" and "restore:<id>". */
+    private val deletes = mutableListOf<String>()
+
+    private fun showToday(written: MutableList<Pair<String, Schedule?>>, item: Item = this.item, deleteWorks: Boolean = true) = compose.setContent {
         MaterialTheme {
             TodayScreen(
                 refresh = 0,
@@ -60,6 +63,8 @@ class ItemPageTest {
                     untick = { },
                     item = { item },
                     setSchedule = { id, s -> written += id to s; true },
+                    deleteItem = { id -> deletes += "delete:$id"; deleteWorks },
+                    restoreItem = { id -> deletes += "restore:$id"; true },
                 ),
                 onCapture = { },
             )
@@ -79,6 +84,42 @@ class ItemPageTest {
         compose.onNodeWithTag("title:bank").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("page:bank").assertDoesNotExist()
+    }
+
+    @Test
+    fun deleteMovesTheItemToTheTrashOnceAndUndoBringsItBack_SPEC_R256() {
+        showToday(mutableListOf())
+        compose.onNodeWithTag("title:bank").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(ItemWords.DELETE).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("delete:bank"), deletes)
+        compose.onNodeWithTag("page:bank").assertDoesNotExist()
+        compose.onNodeWithText(ItemWords.DELETED).assertExists()
+        compose.onNodeWithText(TodayWords.UNDO).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("delete:bank", "restore:bank"), deletes)
+    }
+
+    @Test
+    fun aDeleteThatFailedOffersNoUndo_SPEC_R256() {
+        showToday(mutableListOf(), deleteWorks = false)
+        compose.onNodeWithTag("title:bank").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("page:delete").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("delete:bank"), deletes)
+        compose.onNodeWithText(ItemWords.DELETED).assertDoesNotExist()
+    }
+
+    @Test
+    fun aRepeatingItemsDeleteSaysItTakesEveryRepeat_SPEC_R256() {
+        val weekly = Recurrence.Rule(RRule(Frequency.WEEKLY, byDay = listOf(WeekdayNum(null, DayOfWeek.TUESDAY))))
+        showToday(mutableListOf(), item.copy(recurrence = weekly))
+        compose.onNodeWithTag("title:bank").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(ItemWords.DELETE_SERIES).assertExists()
+        compose.onNodeWithText(ItemWords.DELETE).assertDoesNotExist()
     }
 
     @Test

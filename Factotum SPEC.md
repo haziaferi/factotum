@@ -93,6 +93,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | O-R225 | The upcoming notification | 6. Reminders |
 | O-R226 | A reminder's snooze length | 6. Reminders |
 | D-R250 | The Reminder field | 6. Reminders |
+| D-R256 | Delete on an item's page | 6. Reminders |
 | D-R62 | Recurrence kinds | 7. Recurrence |
 | D-R63 | Random forms | 7. Recurrence |
 | D-R64 | Seeded random draws | 7. Recurrence |
@@ -1504,6 +1505,29 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 **Acceptance:** `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; adds, retimes and removes a standalone reminder's reminders but offers no Remove on its last; gives an item with no date its date, then opens its reminder; takes a custom time and snooze as typed. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` and `ReminderCasesTest.aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250` pass.
 
 **Since:** 2026-12-12 · owner · the answers of 2026-12-12 to PR #40's questions; layout and words the builder's
+
+### D-R256 · Delete on an item's page
+
+**Rule:** An item's page ends with Delete, which moves the item to the Trash (R253) in one write, closes the page and offers Undo, which brings it back with its subtasks and, for a standalone reminder, its reminders; a Delete whose write failed offers no Undo. A repeating item goes with its whole series, and its button says so. A deleted item's reminders do not fire.
+
+**Why:** M1 step 6: the owner's day check found no way to delete a task, an event or a reminder (owner, 2026-12-13: "add Delete"). Only habits and labels could be deleted. The data layer's delete and restore already existed (`ItemRepository.delete`, `restore`); the page lacked the button.
+
+**Values:**
+
+| Choice | Value | Provisional |
+|---|---|---|
+| where | the last row of the page, under Notes, an outlined button | yes |
+| the words | "Delete"; a repeating item's "Delete every repeat"; the toast "Moved to the Trash", with Undo for 7 s | yes |
+| a repeating item | the whole series; skipping one day is not offered in M1 | yes |
+| a confirmation | none: Undo and the Trash take it back | yes |
+
+**Evidence:** The 9 Pro and the 6T on 2026-12-13: the "Day check" items could not be deleted. Built 2026-12-13: `ItemPage`'s Delete, `AndroidDataLayer.deleteItem`, `restoreItem`. Not checked: a phone.
+
+**Acceptance:** `ItemPageTest` deletes once and closes the page, brings the item back on Undo, offers no Undo after a failed write, and words a repeating item's Delete for every repeat. `ItemCasesTest` brings a restored task's subtasks back with it; `ReminderCasesTest` silences a deleted task's reminder and fires a restored standalone reminder again.
+
+**Not:** Deleting one occurrence of a repeating item: M1 has no way to skip a day.
+
+**Since:** 2026-12-13 · builder · asked for by the owner 2026-12-13, to be confirmed by the owner
 
 ## 7. Recurrence
 
@@ -3846,6 +3870,7 @@ Not checked: a phone, and Android 11.
 - R225 · The upcoming notification: On Robolectric, `AlarmsTest` posts a QUIET notice an hour before a repeating alarm made with the defaults, with "Skip for today", whose skip writes an occurrence skip so the alarm does not ring; posts a one-off's with "Open"; posts none for a NOTIFICATION reminder until its notice is turned on, then one at its own lead and loudness; posts one merged notice for two merged alarms, and two for alarms kept apart, where "Skip this alarm" silences one and the other rings; posts none for a firing set inside its lead or missed across a reboot; and takes a notice away when its firing rings and when its occurrence is Logged on a peer; "Later" takes the notice away and the alarm rings at its time plus the reminder's snooze length, its occurrence unmoved, while a merged alarm at the time the next day keeps its time. `ReminderCasesTest` asks about merging when a second reminder with its notice on is added, and carries the `upcoming` group to a peer, kept through a line written without it. On a phone, each loudness shows as its row says.
 - R226 · A reminder's snooze length: `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, and reads a line written without it as 10 minutes; `FolderSyncTest.aSnoozeLengthReachesThePeer_SPEC_R226` carries it to a peer; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
 - R250 · The Reminder field: `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; adds, retimes and removes a standalone reminder's reminders but offers no Remove on its last; gives an item with no date its date, then opens its reminder; takes a custom time and snooze as typed. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` and `ReminderCasesTest.aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250` pass.
+- R256 · Delete on an item's page: `ItemPageTest` deletes once and closes the page, brings the item back on Undo, offers no Undo after a failed write, and words a repeating item's Delete for every repeat. `ItemCasesTest` brings a restored task's subtasks back with it; `ReminderCasesTest` silences a deleted task's reminder and fires a restored standalone reminder again.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
 - R63 · Random forms: `RandomKindsTest` and `WhenKindsTest` pass.
 - R64 · Seeded random draws: `RecurrenceCasesTest` compares the draws with the spike's own SplitMix64 in Python and in its Java, and checks the random kinds' properties.
