@@ -257,7 +257,10 @@ internal class ReminderRepository(
             }
             val natural = first(after, skip = snoozedFrom)
             return when {
-                snoozed != null && (natural == null || snoozed <= natural.first) -> Triple(snoozed, snoozedFrom!!, first(secondBefore(snoozedFrom))?.second)
+                snoozed != null && (natural == null || snoozed <= natural.first) -> {
+                    val from = snoozedFrom!!
+                    Triple(snoozed, from, first(secondBefore(from))?.second)
+                }
                 natural != null -> Triple(natural.first, natural.first, natural.second)
                 else -> null
             }

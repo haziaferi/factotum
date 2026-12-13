@@ -223,7 +223,7 @@ SLICES = {
     # SPEC:R57: a snoozed firing names the firing it snoozed, so a further snooze holds.
     "r57": [
         ("a snoozed firing stands for itself", REMREPO,
-         "Triple(snoozed, snoozedFrom!!,", "Triple(snoozed, snoozed,",
+         "Triple(snoozed, from,", "Triple(snoozed, snoozed,",
          ":data:desktopTest", {"aSnoozedFiringSnoozedAgainMovesAgain"}),
     ],
     # SPEC:R226: a reminder's snooze length, in a group of its own that merges silently (M1 step 3).
@@ -315,7 +315,7 @@ SLICES = {
          "occurrence = o?.let { it.original ?: it.at },", "occurrence = o?.at,",
          ":data:desktopTest", {"aMovedOccurrenceIsKeyedByWhereItWasSoTickingItFromTheListTakesItAway"}),
         ("a snooze's occurrence lost", REMREPO,
-         "Triple(snoozed, snoozedFrom!!, first(secondBefore(snoozedFrom))?.second)", "Triple(snoozed, snoozedFrom!!, null)",
+         "Triple(snoozed, from, first(secondBefore(from))?.second)", "Triple(snoozed, from, null)",
          ":data:desktopTest", {"aSnoozedReminderStandsForTheOccurrenceItSnoozed"}),
         ("Done today takes unreminded items", TODAY,
          ".filter { it.itemId in reminded }", "",
