@@ -72,12 +72,9 @@ import com.hazia.factotum.data.item.Item
 import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.schedule
 import com.hazia.factotum.data.item.sentence
-import com.hazia.factotum.data.item.whenLimits
-import kotlinx.datetime.toLocalDateTime
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
-import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.DEFAULT_SNOOZE_MINUTES
 import com.hazia.factotum.data.reminder.ItemReminder
 import kotlinx.coroutines.delay
