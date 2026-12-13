@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -78,7 +79,11 @@ class RemindersScreenTest {
         assertEquals(headings.sorted(), headings)
         assertTrue(top("title:bank") < top("heading:TOMORROW") && top("title:vitamins") < top("heading:THIS_WEEK"))
         assertTrue(top("title:fine") < top("heading:LATER") && top("heading:LATER") < top("title:passport"))
-        listOf("Today", "Tomorrow", "This week", "Later", "Fri", "15 Dec").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Today", "Tomorrow", "This week", "Later").forEach { compose.onNodeWithText(it).assertExists() }
+        // The day is drawn over the time, and the screen reader says it with the row.
+        listOf("Fri", "15 Dec").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertExists() }
+        compose.onNodeWithContentDescription("Pay the fine, Fri, 09:00").assertExists()
+        compose.onNodeWithContentDescription("Renew the passport, 15 Dec, 12:00").assertExists()
     }
 
     @Test

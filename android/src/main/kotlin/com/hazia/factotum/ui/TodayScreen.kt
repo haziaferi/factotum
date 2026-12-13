@@ -465,9 +465,13 @@ fun leftColumn(row: TodayRow): List<String> = when {
     else -> listOf(TodayWords.TASK_MARK)
 }
 
-/** The row as the screen reader reads it: "Dentist, 09:00 to 09:45, label Health" (owner, 2026-11-30). */
-fun rowDescription(row: TodayRow): String = buildList {
+/**
+ * The row as the screen reader reads it: "Dentist, 09:00 to 09:45, label Health" (owner, 2026-11-30); on the Reminders
+ * list's later days its [day] comes before the time, as the left column shows it ("Pay the fine, Fri, 09:00", SPEC:R257).
+ */
+fun rowDescription(row: TodayRow, day: String? = null): String = buildList {
     add(row.title)
+    day?.let(::add)
     when {
         row.at != null && row.endTime != null && row.kind == ItemKind.EVENT -> add("${row.at!!.hhmm()} to ${row.endTime!!.hhmm()}")
         row.at != null -> add(row.at!!.hhmm())
@@ -509,7 +513,7 @@ internal fun RowView(row: TodayRow, h: RowHandlers, day: String? = null) {
             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Open") { h.toggle(row) }
                 .padding(vertical = 12.dp)
-                .semantics { contentDescription = rowDescription(row); stateDescription = if (open) "open" else "closed" }
+                .semantics { contentDescription = rowDescription(row, day); stateDescription = if (open) "open" else "closed" }
                 .testTag("title:${row.itemId}"),
         )
         if (row.kind == ItemKind.TASK) DoneCircle(row, h.tick, h.untick)
