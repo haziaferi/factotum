@@ -56,13 +56,18 @@ internal class ReminderRepository(
         val itemId = newId()
         val reminderId = newId()
         val snooze = personal.snoozeLength()
+        val upcoming = newUpcoming(alert.kind)
         writes.write(mapOf(ITEM to listOf(itemId), REMINDER to listOf(reminderId))) { store ->
             val s = clock.tick()
             writes.merger.created(store, itemRow(itemId, s, ItemKind.REMINDER, text, null, schedule(date, at, null, null, null) + recurrenceValues(recurrence), TaskStatus.PENDING, 0, null))
-            writes.merger.created(store, reminderRow(reminderId, itemId, 0, null, alert, snooze))
+            writes.merger.created(store, reminderRow(reminderId, itemId, 0, null, alert, snooze, upcoming))
         }
         return itemId
     }
+
+    /** A new reminder's upcoming notice (SPEC:R225): on for an ALARM, at the PERSONAL settings' lead and loudness, kept apart until asked. */
+    private suspend fun newUpcoming(kind: AlertKind) =
+        Upcoming(on = kind == AlertKind.ALARM, leadMin = personal.upcomingLead(), loudness = personal.upcomingLoudness())
 
     /**
      * A reminder [offsetMinutes] from [itemId]'s start (negative is before). [anchor] is the time of
@@ -73,14 +78,55 @@ internal class ReminderRepository(
     suspend fun add(itemId: String, offsetMinutes: Long, anchor: LocalTime? = null, alert: Alert = Alert(), snoozeMinutes: Long? = null): String {
         val id = newId()
         val snooze = snoozeMinutes ?: personal.snoozeLength()
+        val upcoming = newUpcoming(alert.kind)
         writes.write({
             val item = requireNotNull(items.items(listOf(itemId)).singleOrNull()) { "no item $itemId" }
             require(item.startDate != null && item.deletedAt == null) { "item $itemId has no start date or is deleted, so a reminder on it could never fire" }
             mapOf(REMINDER to listOf(id))
         }) { store, _ ->
-            writes.merger.created(store, reminderRow(id, itemId, offsetMinutes, anchor, alert, snooze))
+            writes.merger.created(store, reminderRow(id, itemId, offsetMinutes, anchor, alert, snooze, upcoming))
         }
         return id
+    }
+
+    /** [id]'s upcoming notice (SPEC:R225): its own, or what a reminder from before the group reads. */
+    suspend fun upcomingOf(id: String): Upcoming? = dao.reminders(listOf(id)).singleOrNull()?.upcoming()
+
+    /**
+     * Sets [id]'s upcoming notice (SPEC:R225); a reminder from before the group gains it. A lead outside 5
+     * minutes to 24 hours is refused where every reminder row is read, so here as on a peer.
+     */
+    suspend fun setUpcoming(id: String, upcoming: Upcoming) = writeUpcoming(listOf(id)) { e -> upcoming to e.upcomingSilenced }
+
+    /**
+     * "Skip this alarm" on a notice kept apart (SPEC:R225): [id]'s [firing] does not ring, on any device; its
+     * occurrence stays due and its other firings ring. Named as a snooze names its firing (SPEC:R57).
+     */
+    suspend fun silence(id: String, firing: LocalDateTime) = writeUpcoming(listOf(id)) { e -> e.upcoming() to firing.toString() }
+
+    /**
+     * Whether adding a reminder left [itemId] with two or more whose notice is on, so the app asks whether
+     * their notices merge (SPEC:R225).
+     */
+    suspend fun asksMerge(itemId: String): Boolean = dao.remindersOf(itemId).count { it.upcoming().on } >= 2
+
+    /** The answer to "Merge their upcoming notices?", written to each of [itemId]'s reminders with its notice on, in one change (SPEC:R225). */
+    suspend fun setMerge(itemId: String, merge: Boolean) {
+        val on = dao.remindersOf(itemId).filter { it.upcoming().on }.map { it.id }
+        writeUpcoming(on) { e -> e.upcoming().copy(merge = merge) to e.upcomingSilenced }
+    }
+
+    /** Writes the `upcoming` group of each of [ids] in one change, as [change] makes it from the reminder's row: its notice and the firing it silences. */
+    private suspend fun writeUpcoming(ids: List<String>, change: (ReminderEntity) -> Pair<Upcoming, String?>) {
+        if (ids.isEmpty()) return
+        writes.write(mapOf(REMINDER to ids)) { store ->
+            val s = clock.tick()
+            for (id in ids) {
+                val row = requireNotNull(store.row(id)) { "no reminder $id" }
+                val (u, silenced) = change(row.toReminderEntity())
+                store.put(row.set(UPCOMING, s, upcomingValues(u, silenced)))
+            }
+        }
     }
 
     /** How long [id] snoozes (SPEC:R226): its own length, or the default for a reminder from before lengths. */
@@ -226,8 +272,8 @@ internal class ReminderRepository(
         private val order = blockOrder(blocks)
         private val anchor = s.anchorTime?.let(LocalTime::parse) ?: MIDNIGHT
 
-        /** The first firing after [after] (from the start when null) other than [skip], and its occurrence, searched in widening windows. */
-        fun first(after: LocalDateTime?, skip: LocalDateTime? = null): Pair<LocalDateTime, Occurrence>? {
+        /** The first firing after [after] (from the start when null) not in [skip], and its occurrence, searched in widening windows. */
+        fun first(after: LocalDateTime?, skip: Set<LocalDateTime> = emptySet()): Pair<LocalDateTime, Occurrence>? {
             // An occurrence fires up to its offset after itself, and a whole-day one hours into its day:
             // search from the start of the day before, less the offset in whole days.
             val back = maxOf(0L, s.offsetMin).let { (it + MINUTES_PER_DAY - 1) / MINUTES_PER_DAY } + 1
@@ -239,7 +285,7 @@ internal class ReminderRepository(
                     .filter { (it.original ?: it.at) !in resolved && !habit.paused(it, timed(it)) }
                     .map { fire(it) to it }
                     // The earliest, as firings need not follow the occurrences' order: an "n a day" habit's blocks need not.
-                    .filter { (at, _) -> (after == null || at > after) && at != skip }
+                    .filter { (at, _) -> (after == null || at > after) && at !in skip }
                     .minByOrNull { it.first }
                     ?.let { return it }
             }
@@ -248,14 +294,16 @@ internal class ReminderRepository(
 
         /**
          * The next firing after [after], the firing it stands for, and that firing's occurrence: a snooze stands for
-         * the firing it snoozed (SPEC:R57), and so for its occurrence.
+         * the firing it snoozed (SPEC:R57), and so for its occurrence. A firing "Skip this alarm" silenced rings
+         * neither itself nor snoozed (SPEC:R225).
          */
         fun next(after: LocalDateTime?): Triple<LocalDateTime, LocalDateTime, Occurrence?>? {
             val snoozedFrom = s.snoozedFrom?.let(LocalDateTime::parse)
+            val silenced = s.silenced?.let(LocalDateTime::parse)
             val snoozed = s.snoozedUntil?.let(LocalDateTime::parse)?.takeIf { until ->
-                (after == null || until > after) && snoozedFrom != null && isDue(snoozedFrom)
+                (after == null || until > after) && snoozedFrom != null && snoozedFrom != silenced && isDue(snoozedFrom)
             }
-            val natural = first(after, skip = snoozedFrom)
+            val natural = first(after, skip = setOfNotNull(snoozedFrom, silenced))
             return when {
                 snoozed != null && (natural == null || snoozed <= natural.first) -> {
                     val from = snoozedFrom!!
@@ -286,20 +334,31 @@ internal class ReminderRepository(
         }
     }
 
-    private fun reminderRow(id: String, itemId: String, offset: Long, anchor: LocalTime?, alert: Alert, snooze: Long): Row {
+    private fun reminderRow(id: String, itemId: String, offset: Long, anchor: LocalTime?, alert: Alert, snooze: Long, upcoming: Upcoming): Row {
         val s = clock.tick()
         return Row(REMINDER, id, mapOf(
             ALERT to Group(s, mapOf("item_id" to itemId, "offset_min" to offset, "anchor_time" to anchor?.toString(), "deleted_at" to null) + alertValues(alert)),
             STATUS to Group(s, mapOf("snoozed_until" to null, "snoozed_from" to null)),
             SNOOZE to Group(s, mapOf("snooze_min" to snooze)),
+            UPCOMING to Group(s, upcomingValues(upcoming, null)),
         ))
     }
+
+    private fun upcomingValues(u: Upcoming, silenced: String?) = mapOf(
+        "upcoming_on" to u.on, "upcoming_lead_min" to u.leadMin, "upcoming_loudness" to u.loudness.name,
+        "upcoming_merge" to u.merge, "upcoming_silenced" to silenced,
+    )
 
     private fun alertValues(a: Alert) = mapOf(
         "alert_kind" to a.kind.name, "nag_repeats" to a.nagRepeats, "nag_minutes" to a.nagMinutes, "sound" to a.sound,
         "vibration" to a.vibration, "mode" to a.mode.name, "skin" to a.skin, "exact" to a.exact,
     )
 }
+
+/** This reminder's upcoming notice (SPEC:R225); one from before the group reads [Upcoming.before]. */
+internal fun ReminderEntity.upcoming(): Upcoming =
+    if (upcomingHlc == null) Upcoming.before(AlertKind.valueOf(alertKind))
+    else Upcoming(upcomingOn!!, upcomingLeadMin!!, Loudness.valueOf(upcomingLoudness!!), upcomingMerge!!)
 
 internal fun ReminderEntity.toAlert() = Alert(
     kind = AlertKind.valueOf(alertKind),

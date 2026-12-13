@@ -330,8 +330,16 @@ class SettingsCasesTest {
         declared(Settings.BACKUP_PASSPHRASE, "backup_passphrase", SettingScope.SECRET, "")
         declared(Settings.FORCE_STOP_SENTINEL, "force_stop_sentinel", SettingScope.DEVICE_STATE, "")
         declared(Settings.HABIT_ENERGY_FILTER, "habit_energy_filter", SettingScope.PERSONAL, EnergyFilter.NONE)
+        declared(Settings.SNOOZE_LENGTH, "snooze_length", SettingScope.PERSONAL, 10L)
+        declared(Settings.UPCOMING_LEAD, "upcoming_lead", SettingScope.PERSONAL, 60L)
+        declared(Settings.UPCOMING_LOUDNESS, "upcoming_loudness", SettingScope.PERSONAL, "QUIET")
+
+        assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.UPCOMING_LEAD, 4L) } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.UPCOMING_LOUDNESS, "SIREN") } }
 
         runBlocking {
+            a.settings.set(Settings.UPCOMING_LEAD, 30L)
+            a.settings.set(Settings.UPCOMING_LOUDNESS, "POP_UP")
             a.settings.set(Settings.DAY_START, LocalTime(5, 0))
             a.settings.set(Settings.ONBOARDING_ANSWER, OnboardingAnswer.LESS)
             a.settings.set(Settings.MIXED_MODE, MixedMode.AUTO)
@@ -343,12 +351,12 @@ class SettingsCasesTest {
         settle(listOf(a, b))
 
         assertEquals(
-            listOf(LocalTime(5, 0), OnboardingAnswer.LESS, MixedMode.AUTO, "sleep", 0.7, "Ada 555-0100", low),
+            listOf(LocalTime(5, 0), OnboardingAnswer.LESS, MixedMode.AUTO, "sleep", 0.7, "Ada 555-0100", low, 30L, "POP_UP"),
             runBlocking {
                 listOf(
                     b.settings.get(Settings.DAY_START), b.settings.get(Settings.ONBOARDING_ANSWER), b.settings.get(Settings.MIXED_MODE),
                     b.settings.get(Settings.SLEEP_TRACKER), b.settings.get(Settings.BURNOUT_THRESHOLD), b.settings.get(Settings.CRISIS_CONTACTS),
-                    b.settings.get(Settings.HABIT_ENERGY_FILTER),
+                    b.settings.get(Settings.HABIT_ENERGY_FILTER), b.settings.get(Settings.UPCOMING_LEAD), b.settings.get(Settings.UPCOMING_LOUDNESS),
                 )
             },
         )

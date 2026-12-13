@@ -32,6 +32,7 @@ private fun flag(key: String, scope: SettingScope, default: Boolean) =
 
 /** ADR 03's alert modes, as `AlertMode` names them. */
 private val ALERT_MODES = setOf("EASE", "SCHEDULE", "ALERT")
+private val LOUDNESSES = setOf("QUIET", "SOUND", "POP_UP")
 
 /** The settings Factotum has so far, each placed by ADR 09 or the owner (2026-10-02). */
 object Settings {
@@ -68,6 +69,12 @@ object Settings {
 
     /** How long a new reminder snoozes (SPEC:R226), 1 to 120 minutes; each reminder keeps its own once made. */
     val SNOOZE_LENGTH = Setting("snooze_length", SettingScope.PERSONAL, 10L, { it.toString() }, { v -> v.toLongOrNull()?.takeIf { it in 1L..120L } })
+
+    /** How long before a firing a new reminder's upcoming notice comes (SPEC:R225), 5 minutes to 24 hours. */
+    val UPCOMING_LEAD = Setting("upcoming_lead", SettingScope.PERSONAL, 60L, { it.toString() }, { v -> v.toLongOrNull()?.takeIf { it in 5L..1440L } })
+
+    /** How loud a new reminder's upcoming notice is (SPEC:R225): QUIET, SOUND or POP_UP. */
+    val UPCOMING_LOUDNESS = Setting("upcoming_loudness", SettingScope.PERSONAL, "QUIET", { it }, { it.takeIf { l -> l in LOUDNESSES } })
 
     /** App lock, per device (owner, 2026-10-02): on or off, and how long the app stays open after leaving it. */
     val APP_LOCK = flag("app_lock", SettingScope.DEVICE_PREF, false)
@@ -120,7 +127,7 @@ object Settings {
     val all: List<Setting<*>> = listOf(
         DAY_START, LONG_RUN, BURNOUT_THRESHOLD, CRISIS_CONTACTS, ONBOARDING_ANSWER, MIXED_MODE, SLEEP_TRACKER, SHOW_REMINDERS_ON_DAY, DEFAULT_ALERT_MODE, APP_LOCK, APP_LOCK_GRACE,
         FIRST_RUN_DONE, SYNC_FOLDER, WINDOW_FRAME, LLM_MODEL, AI_KEY, LLM_ENDPOINT_KEY, APP_LOCK_PIN, BACKUP_FOLDER, BACKUP_PASSPHRASE,
-        FORCE_STOP_SENTINEL, HABIT_ENERGY_FILTER, SNOOZE_LENGTH,
+        FORCE_STOP_SENTINEL, HABIT_ENERGY_FILTER, SNOOZE_LENGTH, UPCOMING_LEAD, UPCOMING_LOUDNESS,
     )
 
     fun byKey(key: String): Setting<*>? = all.firstOrNull { it.key == key }

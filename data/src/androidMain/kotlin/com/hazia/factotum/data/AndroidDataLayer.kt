@@ -34,6 +34,7 @@ import com.hazia.factotum.data.image.AndroidImageScaler
 import com.hazia.factotum.data.reminder.Alert
 import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.ItemReminder
+import com.hazia.factotum.data.reminder.Upcoming
 import com.hazia.factotum.data.image.DirectoryBlobStore
 import com.hazia.factotum.data.image.ImageScaler
 import com.hazia.factotum.data.image.ItemPicture
@@ -184,12 +185,38 @@ class AndroidDataLayer internal constructor(
     suspend fun firings(after: LocalDateTime?): List<Ring> = lock.withLock {
         val app = app()
         app.reminders.firings(after).map { f ->
+            val item = app.items.item(f.itemId)
+            val kind = app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION
             Ring(
-                f.reminderId, f.itemId, f.at, app.items.item(f.itemId)?.title.orEmpty(), app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION, f.of,
+                f.reminderId, f.itemId, f.at, item?.title.orEmpty(), kind, f.of,
                 app.reminders.snoozeOf(f.reminderId),
+                upcoming = app.reminders.upcomingOf(f.reminderId) ?: Upcoming.before(kind),
+                occurrence = f.occurrence?.takeIf { item?.recurrence != null }?.let { it.original ?: it.at },
+                repeats = item?.recurrence != null,
             )
         }
     }
+
+    /** [id]'s upcoming notice (SPEC:R225). */
+    suspend fun upcoming(id: String): Upcoming? = lock.withLock { app().reminders.upcomingOf(id) }
+
+    /** Sets [id]'s upcoming notice: on or off, its lead and loudness, whether it merges (SPEC:R225). */
+    suspend fun setUpcoming(id: String, upcoming: Upcoming) = lock.withLock { app().reminders.setUpcoming(id, upcoming) }
+
+    /** Whether [itemId] now has two or more reminders with their notice on, so the app asks "Merge their upcoming notices?" (SPEC:R225). */
+    suspend fun asksMerge(itemId: String): Boolean = lock.withLock { app().reminders.asksMerge(itemId) }
+
+    /** The answer to "Merge their upcoming notices?", for each of [itemId]'s reminders with the notice on (SPEC:R225). */
+    suspend fun setMerge(itemId: String, merge: Boolean) = lock.withLock { app().reminders.setMerge(itemId, merge) }
+
+    /**
+     * "Skip for today" from an upcoming notice (SPEC:R225): skips [occurrence] of [itemId] as the Reminders list's does
+     * (SPEC:R257, R71), so no reminder of it rings on any device. Returns the skip's id.
+     */
+    suspend fun skipOccurrence(itemId: String, occurrence: LocalDateTime): String = lock.withLock { app().occurrences.skip(itemId, occurrence) }
+
+    /** "Skip this alarm" from a notice kept apart (SPEC:R225): [firing] of [reminderId] does not ring, on any device; the occurrence stays due. */
+    suspend fun silence(reminderId: String, firing: LocalDateTime) = lock.withLock { app().reminders.silence(reminderId, firing) }
 
     /** [itemId]'s live reminders, for its page (M1 step 3). */
     suspend fun reminders(itemId: String): List<ItemReminder> = lock.withLock { app().reminders.of(itemId) }

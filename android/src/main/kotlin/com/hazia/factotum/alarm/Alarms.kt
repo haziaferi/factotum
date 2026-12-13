@@ -11,9 +11,12 @@ import com.hazia.factotum.data.reminder.AlertKind
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
@@ -30,11 +33,15 @@ object Alarms {
     private const val PREFS = "alarms"
     private const val CHECKED = "checked_until"
     private const val SET = "set"
+    private const val NOTICES_SET = "notices_set"
+    private const val POSTED = "notices_posted"
+    private const val SHOWN = "notices_shown"
     private val lock = Mutex()
 
     /**
      * Reads the firings and sets them. [handled] is a firing the caller has just rung itself, so it,
-     * and only it, is not rung again as missed.
+     * and only it, is not rung again as missed. [noticeDue] is the upcoming notice whose own alarm has
+     * just gone off: it is posted if its firings are still to come (SPEC:R225).
      */
     suspend fun refresh(
         context: Context,
@@ -42,6 +49,7 @@ object Alarms {
         handled: Ring? = null,
         now: Instant = Clock.System.now(),
         zone: TimeZone = TimeZone.currentSystemDefault(),
+        noticeDue: String? = null,
     ) = lock.withLock {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val checked = prefs.getString(CHECKED, null)?.let(LocalDateTime::parse)
@@ -52,9 +60,85 @@ object Alarms {
         val pictures = ReminderPictures.ofAll(data, plan.late)
         plan.late.forEach { Notifier.post(context, it, pictures[it]) }
         apply(context, plan.upcoming)
+        notices(context, plan.upcoming, now, zone, noticeDue)
         prefs.edit().putString(CHECKED, from.toString()).apply()
         plan
     }
+
+    /**
+     * The upcoming notices (SPEC:R225), at each refresh: a notice showing goes once one of its firings is no
+     * longer to come (it rang, or its occurrence was skipped, done, Logged or rescheduled, or the firing
+     * silenced); the one [due] now is posted; and an exact alarm is set for each notice's moment still to come,
+     * beside its firings' own, each set before taken back when its notice is no longer planned. Nothing is ever
+     * posted late: a notice comes only from its own alarm, at its moment.
+     */
+    fun notices(context: Context, upcoming: List<Ring>, now: Instant, zone: TimeZone, due: String? = null) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = Notices.of(upcoming)
+        val live = upcoming.map(::member).toSet()
+        // A firing posted for is kept a day past it, so a skip undone or a snooze does not bring its notice back.
+        val keep = now.toLocalDateTime(zone).let { LocalDateTime(it.date.plus(-1, DateTimeUnit.DAY), it.time) }
+        val posted = prefs.getStringSet(POSTED, emptySet()).orEmpty().filter { firingOf(it)?.let { at -> at >= keep } ?: false }.toMutableSet()
+        val shown = prefs.getStringSet(SHOWN, emptySet()).orEmpty().toMutableSet()
+        for (key in shown.toList()) {
+            if (key.split(",").any { it !in live }) {
+                Notifier.cancelNotice(context, key)
+                shown -= key
+            }
+        }
+        all.firstOrNull { it.key == due }?.takeIf { n -> n.first.at.toInstant(zone) > now && n.members.none { it in posted } }?.let { n ->
+            Notifier.postNotice(context, n)
+            posted += n.members
+            shown += n.key
+        }
+        val manager = context.getSystemService(AlarmManager::class.java)
+        val set = Notices.toSet(all, now, zone, posted)
+        for (gone in prefs.getStringSet(NOTICES_SET, emptySet()).orEmpty() - set.map { it.key }.toSet()) manager.cancel(noticePending(context, gone))
+        val exact = canExact(manager)
+        for (n in set) {
+            val at = n.moment(zone).toEpochMilliseconds()
+            if (exact) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, noticePending(context, n.key))
+            else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, noticePending(context, n.key))
+        }
+        prefs.edit().putStringSet(POSTED, posted).putStringSet(SHOWN, shown).putStringSet(NOTICES_SET, set.map { it.key }.toSet()).apply()
+    }
+
+    /**
+     * A notice's action (SPEC:R225): the notice goes at once, then "Skip for today" skips the occurrence on every
+     * device (SPEC:R71), "Skip this alarm" silences its one firing on every device, and "Later" snoozes the first
+     * firing it names from its own time by its reminder's snooze length, as a snooze does (SPEC:R57, R226); the
+     * occurrence never moves. The notice is read again from the data, so one whose firings have gone does nothing.
+     */
+    suspend fun act(
+        context: Context,
+        data: AndroidDataLayer,
+        action: String,
+        key: String,
+        now: Instant = Clock.System.now(),
+        zone: TimeZone = TimeZone.currentSystemDefault(),
+    ) {
+        Notifier.cancelNotice(context, key)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putStringSet(SHOWN, prefs.getStringSet(SHOWN, emptySet()).orEmpty() - key).apply()
+        val upcoming = AlarmPlan.of(emptyList(), data.firings(after = AlarmPlan.readFrom(now, zone)), now, zone).upcoming
+        val notice = Notices.of(upcoming).firstOrNull { it.key == key }
+        if (notice != null) {
+            val first = notice.first
+            when (action) {
+                AlarmReceiver.NOTICE_SKIP_TODAY -> first.occurrence?.let { data.skipOccurrence(first.itemId, it) }
+                AlarmReceiver.NOTICE_SKIP_THIS -> data.silence(first.reminderId, first.of)
+                AlarmReceiver.NOTICE_LATER -> data.snooze(first.reminderId, first.of, (first.at.toInstant(zone) + first.snoozeMin.minutes).toLocalDateTime(zone))
+            }
+        }
+        refresh(context, data, now = now, zone = zone)
+    }
+
+    /** The firing a notice's member names, "reminder@firing" (see [member]). */
+    private fun firingOf(member: String): LocalDateTime? = runCatching { LocalDateTime.parse(member.substringAfter('@')) }.getOrNull()
+
+    /** One PendingIntent per notice, named by its key: setting it again replaces the earlier one. */
+    private fun noticePending(context: Context, key: String): PendingIntent =
+        PendingIntent.getBroadcast(context, Notifier.noticeId(key), AlarmReceiver.noticeIntent(context, AlarmReceiver.NOTICE, key), FLAGS)
 
     /** Sets [upcoming] and cancels every alarm set before for a reminder that no longer fires. */
     fun apply(context: Context, upcoming: List<Ring>) {

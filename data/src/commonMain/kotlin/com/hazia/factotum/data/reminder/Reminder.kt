@@ -16,6 +16,26 @@ const val DEFAULT_SNOOZE_MINUTES = 10L
  */
 data class ItemReminder(val id: String, val offsetMin: Long, val anchor: LocalTime?, val kind: AlertKind, val snoozeMin: Long)
 
+/** How long before its firing an upcoming notice may come, in minutes (SPEC:R225): 5 minutes to 24 hours. */
+val UPCOMING_LEAD_MINUTES = 5L..1440L
+
+/** The setting's default lead, and a reminder's from before the group (SPEC:R225). */
+const val DEFAULT_UPCOMING_LEAD = 60L
+
+/** How loud an upcoming notice is (SPEC:R225): in the shade only, with sound, or as a heads-up. */
+enum class Loudness { QUIET, SOUND, POP_UP }
+
+/**
+ * A reminder's upcoming notice (SPEC:R225): whether it has one, [leadMin] before each firing, how loud,
+ * and whether it merges with the notices of its item's other reminders.
+ */
+data class Upcoming(val on: Boolean, val leadMin: Long = DEFAULT_UPCOMING_LEAD, val loudness: Loudness = Loudness.QUIET, val merge: Boolean = false) {
+    companion object {
+        /** What a reminder from before the group reads: on for an ALARM, off for a NOTIFICATION, kept apart (SPEC:R225). */
+        fun before(kind: AlertKind) = Upcoming(on = kind == AlertKind.ALARM)
+    }
+}
+
 enum class AlertKind { NOTIFICATION, ALARM }
 
 /** Mnemo's modes: how insistent a reminder is. */
