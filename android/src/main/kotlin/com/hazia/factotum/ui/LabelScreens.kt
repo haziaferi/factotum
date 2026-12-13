@@ -62,6 +62,9 @@ import com.hazia.factotum.data.label.Carrier
 import com.hazia.factotum.data.label.CarrierKind
 import com.hazia.factotum.data.label.Label
 import com.materialkolor.hct.Hct
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -158,6 +161,8 @@ class LabelActions(
     val delete: suspend (String) -> Unit = {},
     /** Undo of a deletion; false when its name was taken meanwhile. */
     val restore: suspend (String) -> Boolean = { true },
+    /** Where a name typed and left without Done is saved once its page has closed. */
+    val background: CoroutineScope? = null,
 )
 
 /** One row of Settings: a title, the line under it, and a tap. */
@@ -269,17 +274,33 @@ private fun MoveButton(name: String, glyph: String, tag: String, enabled: Boolea
  * it; and Delete, to the Trash with Undo on Settings › Labels.
  */
 @Composable
-fun LabelPage(id: String, refresh: Any, actions: LabelActions, onDeleted: (String) -> Unit, modifier: Modifier = Modifier) {
+fun LabelPage(id: String, refresh: Any, actions: LabelActions, onDeleted: (String) -> Unit, modifier: Modifier = Modifier, onGone: () -> Unit = {}) {
     var version by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val all by produceState<List<LabelSummary>?>(null, refresh, version) { value = actions.load() }
-    val s = all?.firstOrNull { it.label.id == id } ?: return
-    var name by remember(s.label.name) { mutableStateOf(s.label.name) }
+    val list = all ?: return
+    val s = list.firstOrNull { it.label.id == id }
+    if (s == null) {
+        // Deleted or merged on another device while open: nothing is left to show.
+        LaunchedEffect(id) { onGone() }
+        return
+    }
+    var name by remember { mutableStateOf(s.label.name) }
+    LaunchedEffect(s.label.name) { name = s.label.name }
     var taken by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     fun save() {
         if (name.trim() == s.label.name) return
         scope.launch { taken = !actions.rename(id, name); if (!taken) version++ }
+    }
+    // A name typed and left without Done is kept: the page's own scope ends with it, so it is saved in the background.
+    val stored by rememberUpdatedState(s.label.name)
+    val deleting = remember { booleanArrayOf(false) }
+    DisposableEffect(id) {
+        onDispose {
+            val typed = name
+            if (!deleting[0] && typed.trim() != stored) actions.background?.launch { actions.rename(id, typed) }
+        }
     }
     Column(modifier.verticalScroll(rememberScrollState()).testTag("label-page")) {
         OutlinedTextField(
@@ -307,10 +328,10 @@ fun LabelPage(id: String, refresh: Any, actions: LabelActions, onDeleted: (Strin
             Text(carriedBy(s.carriers), style = MaterialTheme.typography.bodyLarge)
         }
         HorizontalDivider()
-        OutlinedButton({ scope.launch { actions.delete(id); onDeleted(id) } }, Modifier.padding(16.dp).testTag("label:delete")) { Text(LabelWords.DELETE) }
+        OutlinedButton({ deleting[0] = true; scope.launch { actions.delete(id); onDeleted(id) } }, Modifier.padding(16.dp).testTag("label:delete")) { Text(LabelWords.DELETE) }
     }
     if (picking) {
-        ColourSheet(s.label, all.orEmpty().map { it.label }, onPick = { argb -> picking = false; scope.launch { actions.recolor(id, argb); version++ } }, onDismiss = { picking = false })
+        ColourSheet(s.label, list.map { it.label }, onPick = { argb -> picking = false; scope.launch { actions.recolor(id, argb); version++ } }, onDismiss = { picking = false })
     }
 }
 

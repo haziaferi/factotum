@@ -153,7 +153,7 @@ fun HoldButton(text: String, tag: String, onHeld: () -> Unit, modifier: Modifier
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     Box(
-        modifier.heightIn(min = 40.dp).clip(shape).border(1.dp, colors.error, shape)
+        modifier.heightIn(min = 48.dp).clip(shape).border(1.dp, colors.error, shape)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 onLongClick(text) { onHeld(); true }

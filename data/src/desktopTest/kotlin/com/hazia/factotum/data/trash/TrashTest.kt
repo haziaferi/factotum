@@ -68,11 +68,14 @@ class TrashTest {
         val plumber = go { a.items.createTask("Call the plumber") }
         val errands = go { a.labels.create("Errands") }
         val later = go { a.items.createTask("Water the plants") }
+        val floss = a.habit("Floss")
         go { a.items.delete(plumber) }
         go { a.labels.delete(errands) }
+        go { a.items.delete(floss) }
         val shown = go { a.trash.list() }
         go { a.items.delete(later) }
-        assertEquals(2, go { a.trash.empty(shown) })
+        assertEquals(3, go { a.trash.empty(shown) })
+        assertTrue(go { a.db.itemDao().items(listOf(floss)) }.isEmpty(), "a habit alone is deleted forever too")
         assertEquals(listOf("Water the plants"), go { a.trash.list() }.map { it.title })
         assertTrue(go { a.db.itemDao().items(listOf(plumber)) }.isEmpty(), "the plumber is gone for good")
         assertTrue(go { a.db.labelDao().labels(listOf(errands)) }.isEmpty())
@@ -141,6 +144,18 @@ class TrashTest {
         assertEquals(listOf("Health", "Work", "Home"), go { a.labels.labels() }.map { it.name })
         go { a.labels.move(health, before = null) }
         assertEquals(listOf("Work", "Home", "Health"), go { a.labels.labels() }.map { it.name })
+    }
+
+    @Test
+    fun aLabelMovesBetweenTwoThatShareAPlace() {
+        // Two devices each made a label last while apart: Home and Work share 2.0.
+        val a = device()
+        val (health, home, work, zoo) = listOf("Health", "Home", "Work", "Zoo").map { go { a.labels.create(it) } }
+        go { a.labels.setSortOrder(work, 2.0) }
+        go { a.labels.move(zoo, before = work) }
+        assertEquals(listOf("Health", "Home", "Zoo", "Work"), go { a.labels.labels() }.map { it.name })
+        assertEquals(listOf(1.0, 2.0, 3.0, 4.0), go { a.labels.labels() }.map { it.sortOrder })
+        assertEquals(listOf(health, home, zoo, work), go { a.labels.labels() }.map { it.id })
     }
 
     @Test

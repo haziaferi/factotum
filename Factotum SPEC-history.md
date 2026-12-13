@@ -563,3 +563,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-13 · R253 · added · the Trash: every kind by group, Empty Trash takes only what it showed, a habit's tracker restored with it · builder
 - 2026-12-13 · R254 · added · Settings › Labels and a label's page: what carries each, reordering, rename, Delete with Undo · builder
 - 2026-12-13 · R255 · added · M1's Hub sheet by the purpose map's groups, Settings behind ⚙ only, and the screens' stack · builder
+- 2026-12-13 · R254 · changed · labels sharing a place are numbered again when one moves between them; a name left without Done is saved · builder

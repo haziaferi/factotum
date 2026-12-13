@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.hazia.factotum.ui.FactotumTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -105,14 +106,17 @@ class MainActivity : ComponentActivity() {
                         delete = { id -> app.writeOrNull { it.deleteHabit(id) } },
                     )
                 }
+                // Counts renames, so the header reads a label's page's new name.
+                var renamed by remember { mutableIntStateOf(0) }
                 val labels = remember {
                     LabelActions(
                         load = { app.readOrNull { it.labelSummaries() } },
-                        rename = { id, name -> app.writeOrNull { it.renameLabel(id, name) } == true },
+                        rename = { id, name -> (app.writeOrNull { it.renameLabel(id, name) } == true).also { if (it) renamed++ } },
                         recolor = { id, argb -> app.writeOrNull { it.recolorLabel(id, argb) } },
                         move = { id, before -> app.writeOrNull { it.moveLabel(id, before) } },
                         delete = { id -> app.writeOrNull { it.deleteLabel(id) } },
                         restore = { id -> app.writeOrNull { it.restoreLabel(id) } == true },
+                        background = app.scope,
                     )
                 }
                 val trash = remember {
@@ -136,7 +140,12 @@ class MainActivity : ComponentActivity() {
                 val counts by produceState(0 to 0, last, top, trashState.version) {
                     value = if (top == Over.Settings) (app.readOrNull { it.labelSummaries().size } ?: 0) to (app.readOrNull { it.trash().size } ?: 0) else value
                 }
-                val labelName by produceState<String?>(null, top, last) {
+                // Leaving a screen ends what it had under way: reordering, a selection, a word about a label kept back.
+                LaunchedEffect(top) {
+                    if (top != Over.Labels) reordering = false
+                    if (top != Over.Trash) { trashState.close(); trashState.keptBack = emptyList(); trashState.shown = null }
+                }
+                val labelName by produceState<String?>(null, top, last, renamed) {
                     value = (top as? Over.Label)?.let { o -> app.readOrNull { d -> d.labelSummaries().firstOrNull { it.label.id == o.id }?.label?.name } }
                 }
                 Shell(
@@ -173,7 +182,7 @@ class MainActivity : ComponentActivity() {
                                     fill,
                                 ) { FolderSettingsHere(app, last) }
                                 Over.Labels -> LabelsScreen(last to made, labels, reordering, open = { open(Over.Label(it)) }, fill, undoLabel, onUndoGone = { undoLabel = null })
-                                is Over.Label -> LabelPage(top.id, last to made, labels, onDeleted = { id -> back(); undoLabel = id }, fill)
+                                is Over.Label -> LabelPage(top.id, last to made, labels, onDeleted = { id -> back(); undoLabel = id }, fill, onGone = ::back)
                                 Over.Trash -> TrashScreen(last to made, trashState, trash, fill)
                                 Over.About -> AboutScreen(packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), fill)
                                 else -> if (d == Destination.TODAY) {

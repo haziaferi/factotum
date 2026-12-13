@@ -84,12 +84,21 @@ internal class LabelRepository(
 
     suspend fun setSortOrder(id: String, order: Double) = change(id, ORDER) { mapOf("sort_order" to order) }
 
-    /** Moves [id] to just before [before] in the order, or last when null (SPEC:R254): only its own order changes. */
+    /**
+     * Moves [id] to just before [before] in the order, or last when null (SPEC:R254): only its own order changes, unless
+     * its neighbours share one (two devices each made a label last), when the labels are numbered again in order.
+     */
     suspend fun move(id: String, before: String?) {
-        val rest = labels().filter { it.id != id }
+        val all = labels()
+        val rest = all.filter { it.id != id }
         val at = before?.let { b -> rest.indexOfFirst { it.id == b } }?.takeIf { it >= 0 } ?: rest.size
         val prev = rest.getOrNull(at - 1)?.sortOrder
         val next = rest.getOrNull(at)?.sortOrder
+        if (prev != null && next != null && prev >= next) {
+            val moved = all.first { it.id == id }
+            (rest.take(at) + moved + rest.drop(at)).forEachIndexed { i, l -> if (l.sortOrder != i + 1.0) setSortOrder(l.id, i + 1.0) }
+            return
+        }
         setSortOrder(id, when {
             prev == null && next == null -> 1.0
             prev == null -> next!! - 1

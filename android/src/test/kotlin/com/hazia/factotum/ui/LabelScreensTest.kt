@@ -17,6 +17,11 @@ import com.hazia.factotum.data.LabelSummary
 import com.hazia.factotum.data.label.Carrier
 import com.hazia.factotum.data.label.CarrierKind
 import com.hazia.factotum.data.label.Label
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -108,6 +113,26 @@ class LabelScreensTest {
         compose.waitForIdle()
         compose.onNodeWithText(LabelWords.NAME_TAKEN).assertIsDisplayed()
         assertEquals(listOf("Home"), renames)
+    }
+
+    @Test
+    fun aNameTypedAndLeftWithoutDoneIsSaved() {
+        val renames = mutableListOf<String>()
+        var open by mutableStateOf(true)
+        val actions = LabelActions(load = { listOf(health) }, rename = { _, n -> renames += n; true }, background = CoroutineScope(Dispatchers.Unconfined))
+        compose.setContent { MaterialTheme { if (open) LabelPage("h", 0, actions, onDeleted = {}) } }
+        compose.onNodeWithTag("label:name").performTextReplacement("Wellbeing")
+        open = false
+        compose.waitForIdle()
+        assertEquals(listOf("Wellbeing"), renames)
+    }
+
+    @Test
+    fun aPageWhoseLabelWentElsewhereCloses() {
+        var gone = 0
+        compose.setContent { MaterialTheme { LabelPage("h", 0, LabelActions(load = { listOf(home) }), onDeleted = {}, onGone = { gone++ }) } }
+        compose.waitForIdle()
+        assertEquals(1, gone)
     }
 
     @Test
