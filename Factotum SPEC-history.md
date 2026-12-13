@@ -564,3 +564,5 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-13 · R254 · added · Settings › Labels and a label's page: what carries each, reordering, rename, Delete with Undo · builder
 - 2026-12-13 · R255 · added · M1's Hub sheet by the purpose map's groups, Settings behind ⚙ only, and the screens' stack · builder
 - 2026-12-13 · R254 · changed · labels sharing a place are numbered again when one moves between them; a name left without Done is saved · builder
+- 2026-12-13 · R208 · changed · Evidence: the ask follows the write that sets the first reminder, not the next pass; the 9 Pro's run · builder
+- 2026-12-13 · R206 · changed · Evidence: the notice on two phones after a force-stop · builder

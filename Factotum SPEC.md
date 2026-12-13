@@ -1369,7 +1369,7 @@ Not checked: a phone; `ApplicationStartInfo.wasForceStopped()` (Android 15), who
 - The same APK installed over it: the job pending, the alarm clock set.
 - A reboot: the job pending, the alarm clock gone, as every alarm is.
 
-The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 runs reported the same values. Built 2026-12-01: `SentinelJob` (job id 206) and `Readiness.forceStopped` (`android/src/main/kotlin/com/hazia/factotum/alarm/Readiness.kt`), read and set at each start of the process, with the value `force_stop_sentinel` (R120); the app says R61's notice inside the app. `AlarmsTest.theSentinelTellsAForceStopAndNothingElse` checks a first start, a plain start, a force-stop and another device's value on Robolectric. Not checked: a phone; API 33 to 35; a job that has run once stays pending (a periodic job should); "Clear data"; whether revoking `SCHEDULE_EXACT_ALARM` on Android 12 (R207) cancels the job too; other ends of a process (a swipe from Recents, a low-memory kill).
+The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 runs reported the same values. Built 2026-12-01: `SentinelJob` (job id 206) and `Readiness.forceStopped` (`android/src/main/kotlin/com/hazia/factotum/alarm/Readiness.kt`), read and set at each start of the process, with the value `force_stop_sentinel` (R120); the app says R61's notice inside the app. `AlarmsTest.theSentinelTellsAForceStopAndNothingElse` checks a first start, a plain start, a force-stop and another device's value on Robolectric. On two phones, 2026-12-13 (OnePlus 9 Pro on Android 14, OnePlus 6T on Android 11): a force-stop of an idle app, then the same APK installed over it, showed the notice at the next open. Not checked: an update over a plainly ended app on a phone; API 33 and 35; a job that has run once stays pending (a periodic job should); "Clear data"; whether revoking `SCHEDULE_EXACT_ALARM` on Android 12 (R207) cancels the job too; other ends of a process (a swipe from Recents, a low-memory kill).
 
 **Acceptance:** `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh`, finds the job gone after a force-stop of a running and of an idle app, and pending after a plain end, an update and a reboot. On a device, the app shows R61's notice after either force-stop, and not after a reboot, an update, a first start, "Clear data" or an import of a previous automatic backup or manual export of the app's settings and contents, from the device's memory files.
 
@@ -1379,7 +1379,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 - The alarm's PendingIntent: it outlives a force-stop on API 32 in most runs, not all.
 - A heartbeat alarm that writes when it fires: it tells only after a day, at a wake-up a day.
 
-**Since:** 2026-12-01 · owner · agreed rewording
+**Since:** 2026-12-13 · owner · Evidence from two phones added by the builder 2026-12-13; the Rule unchanged since 2026-12-01 (agreed rewording)
 
 ### D-R207 · The exact-alarm permission
 
@@ -1403,13 +1403,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** Without notifications, R60's NOTIFICATION reminders stay silent and an ALARM has nothing to show; without the full-screen intent, an alarm shows only as a heads-up notification, not over the lock screen.
 
-**Evidence:** Android's notification-permission page (`developer.android.com/develop/ui/views/notifications/notification-permission`) and its Android 14 behaviour changes (`developer.android.com/about/versions/14/behavior-changes-14`), read 2026-11-26: a denied notification permission blocks every channel; for apps targeting Android 14, the full-screen intent is limited to calling and alarm apps, and the user can turn it off. Built 2026-12-01: the manifest declares both; `AskForNotificationsWhenNeeded` asks on Android 13 and later once the firings, read after each pass, hold a reminder, and not before; `Readiness.missing` reads `areNotificationsEnabled()` and, on Android 14 and later, `canUseFullScreenIntent()` at each foreground start once a reminder exists, and the app says which is off (before one it says nothing, as it asks nothing). Not checked: whether Android 14 grants `USE_FULL_SCREEN_INTENT` to an app installed outside Play, since the page covers only Play's policy; any of this on a device.
+**Evidence:** Android's notification-permission page (`developer.android.com/develop/ui/views/notifications/notification-permission`) and its Android 14 behaviour changes (`developer.android.com/about/versions/14/behavior-changes-14`), read 2026-11-26: a denied notification permission blocks every channel; for apps targeting Android 14, the full-screen intent is limited to calling and alarm apps, and the user can turn it off. Built 2026-12-01: the manifest declares both; `AskForNotificationsWhenNeeded` asks on Android 13 and later once a reminder is set, and not before; `Readiness.missing` reads `areNotificationsEnabled()` and, on Android 14 and later, `canUseFullScreenIntent()` at each foreground start once a reminder exists, and the app says which is off (before one it says nothing, as it asks nothing). Whether a reminder is set is read once, by `FactotumApplication.readNotices`, at start, after each write and after each pass, and both the ask and the notices follow it. On the OnePlus 9 Pro (Android 14, installed outside Play), 2026-12-13: `USE_FULL_SCREEN_INTENT` was granted at install; with notifications not yet allowed, an ALARM fired on time and showed nothing, the app said notifications were off, and the ask appeared at the next start. The ask then waited for the next pass, since it read the reminders only after a pass, not after the write that set the first one: fixed the same day. Not checked: the ask after that write, on a device (the 9 Pro's ask was left for its owner to answer).
 
 **Acceptance:** On Android 13 or later, a fresh install asks for notifications when its first reminder is set, and not before; a fresh install that syncs a folder already holding reminders asks at the first open after the import. With notifications, or on Android 14 full-screen alarms, turned off in Settings, the next start says which is off.
 
 **Not:** Asking at first open: it asks before the person knows why.
 
-**Since:** 2026-12-01 · owner · agreed rewording
+**Since:** 2026-12-13 · owner · Evidence from the 9 Pro and the fix that follows the Rule added by the builder 2026-12-13; the Rule unchanged since 2026-12-01 (agreed rewording)
 
 ### D-R220 · A picture on a reminded item
 
