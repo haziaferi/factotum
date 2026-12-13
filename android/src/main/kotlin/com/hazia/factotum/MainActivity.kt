@@ -64,9 +64,9 @@ class MainActivity : ComponentActivity() {
             FactotumTheme {
                 val last by app.lastPass.collectAsState()
                 val notices by app.alarmNotices.collectAsState()
-                // SPEC:R208: notifications are asked for once there is a reminder to notify, read after each pass.
-                // A data layer that did not open is logged where it is awaited, and the screens stay up (no crash loop).
-                val hasReminders by produceState(false, last) { value = app.readOrNull { it.hasReminders() } ?: false }
+                // SPEC:R208: notifications are asked for once there is a reminder to notify: one set here, read
+                // after the write that set it, or one a pass brought.
+                val hasReminders by app.hasReminders.collectAsState()
                 AskForNotificationsWhenNeeded(hasReminders, onAnswer = app::refreshNotices)
                 var capturing by rememberSaveable { mutableStateOf(false) }
                 var made by remember { mutableIntStateOf(0) }

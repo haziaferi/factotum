@@ -39,12 +39,16 @@ class FactotumApplication : Application() {
     private val passes = MutableStateFlow<PassReport?>(null)
     private val notices = MutableStateFlow<Set<Notice>>(emptySet())
     private val forceStopped = MutableStateFlow(false)
+    private val reminders = MutableStateFlow(false)
 
     /** The last pass's report, for the screens to say what it found (an unreachable folder, a new id). */
     val lastPass: StateFlow<PassReport?> get() = passes
 
     /** What the app says about its alarms now (SPEC:R61, R207, R208). */
     val alarmNotices: StateFlow<Set<Notice>> get() = notices
+
+    /** Whether a reminder is set, read at start, after each write and after each pass (SPEC:R208). */
+    val hasReminders: StateFlow<Boolean> get() = reminders
 
     override fun onCreate() {
         super.onCreate()
@@ -82,6 +86,7 @@ class FactotumApplication : Application() {
             Log.e(TAG, "reading whether a reminder is set failed", e)
             false
         }
+        reminders.value = hasReminders
         notices.value = Readiness.missing(this, hasReminders) + if (forceStopped.value) setOf(Notice.FORCE_STOPPED) else emptySet()
     }
 

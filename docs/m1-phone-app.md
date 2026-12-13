@@ -272,3 +272,21 @@ Findings from M1 that also hold for the October designs. They are not applied to
 ## Done
 
 M1 is done when the owner has used the app on the 9 Pro for a day: items appear on Today, ticking works, an alarm rings on time, and a change made on the phone reaches the PC through the sync folder.
+
+### The builder's check before the day (2026-12-13)
+
+Run over USB on the 9 Pro (Android 14) and the 6T (Android 11), with `main` at step 5's merge. Each phone's data was copied off first (`build/phone-backup-2026-12-13*`, both empty).
+
+| Criterion | Result |
+|---|---|
+| Items appear on Today | Captured on both phones; on Today under Agenda at once |
+| Ticking works | On the 9 Pro: the row moved to "Done today · 1", with Undo |
+| An alarm rings on time | On the 6T, locked: set for 03:10, the ringing screen up at 03:10:00.5 over the lock screen; slide to dismiss closed it and its notification |
+| A change reaches the PC | The 9 Pro's sync pass wrote its log to a new folder of its own; that folder, copied to the PC, gave the Windows pass "1 row changed", the ticked item DONE in the PC's database |
+
+Found and fixed: on the 9 Pro an ALARM fired on time and showed nothing, since notifications had never been allowed and the app asked for them only after the next sync pass, not when the first reminder was set (R208). The 9 Pro now shows Android's ask; it was left for the owner to answer.
+
+Left for the owner's day:
+- Allow notifications on the 9 Pro when asked ("Don't allow" silences every alarm, and Android does not ask again).
+- Choose the sync folder: the builder's check used `Documents/FactotumDayCheck`, a folder no other device sees. A folder Syncthing shares with the PC, given to the Windows app (`factotum "<folder>"`), carries changes for real.
+- Delete the two "Day check" items, or keep them as the day's first rows.
