@@ -2093,6 +2093,21 @@ SLICES = {
         ("a purge the waiting lines take back reads nothing again", FOLDER, "                if (seen.containsAll(undone)) break\n", "                break\n",
          ":data:desktopTest", {"aPurgeTakenBackByALineThatWaitedForItsParentBringsBackTheRowsUnderIt_SPEC_R28"}),
     ],
+    # R256: Delete on an item's page; each mutant breaks one guard, and ItemPageTest names it.
+    "m1del": [
+        ("a Delete's Undo does nothing", TODAYSCREEN,
+         "Saved(ItemWords.DELETED) { actions.restoreItem(item.id) }", "Saved(ItemWords.DELETED) { }",
+         ":android:testDebugUnitTest", {"deleteMovesTheItemToTheTrashOnceAndUndoBringsItBack_SPEC_R256"}),
+        ("a failed Delete offers Undo", TODAYSCREEN,
+         "if (actions.deleteItem(item.id)) saved =", "actions.deleteItem(item.id); saved =",
+         ":android:testDebugUnitTest", {"aDeleteThatFailedOffersNoUndo_SPEC_R256"}),
+        ("a repeating item's Delete reads as one day's", TODAYSCREEN,
+         "Text(if (i.recurrence != null) ItemWords.DELETE_SERIES else ItemWords.DELETE)", "Text(ItemWords.DELETE)",
+         ":android:testDebugUnitTest", {"aRepeatingItemsDeleteSaysItTakesEveryRepeat_SPEC_R256"}),
+        ("the page stays open on the deleted item", TODAYSCREEN,
+         "                    open = null\n                    scope.launch {\n                        if (actions.deleteItem", "                    scope.launch {\n                        if (actions.deleteItem",
+         ":android:testDebugUnitTest", {"deleteMovesTheItemToTheTrashOnceAndUndoBringsItBack_SPEC_R256"}),
+    ],
 }
 
 
