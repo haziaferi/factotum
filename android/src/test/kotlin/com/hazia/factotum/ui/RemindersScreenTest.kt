@@ -57,8 +57,11 @@ class RemindersScreenTest {
             MaterialTheme {
                 RemindersScreen(
                     refresh = 0,
-                    actions = RemindersActions(load = { remindersList(rows, done) },skip = skip, unskip = unskip),
-                    items = TodayActions(load = { null }, tick = { false }, untick = { }, item = { id -> all.firstOrNull { it.itemId == id }?.let(::item) }),
+                    actions = RemindersActions(load = { remindersList(rows, done) }),
+                    items = TodayActions(
+                        load = { null }, tick = { false }, untick = { }, item = { id -> all.firstOrNull { it.itemId == id }?.let(::item) },
+                        skipToday = skip, unskip = unskip,
+                    ),
                 )
             }
         }
@@ -84,6 +87,8 @@ class RemindersScreenTest {
         listOf("Fri", "15 Dec").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertExists() }
         compose.onNodeWithContentDescription("Pay the fine, Fri, 09:00").assertExists()
         compose.onNodeWithContentDescription("Renew the passport, 15 Dec, 12:00").assertExists()
+        // A day widens every row's left column alike, so the titles line up.
+        assertEquals(1, listOf("bank", "vitamins", "fine", "passport").map { compose.onNodeWithTag("title:$it").getBoundsInRoot().left }.distinct().size)
     }
 
     @Test
@@ -146,7 +151,7 @@ class RemindersScreenTest {
         compose.onNodeWithTag("page:skip").performClick()
         compose.waitForIdle()
         assertEquals(listOf(stretch), skipped)
-        compose.onNodeWithText(ReminderListWords.SKIPPED).assertExists()
+        compose.onNodeWithText(ItemWords.SKIPPED).assertExists()
         compose.onNodeWithTag("toast:undo").performClick()
         compose.waitForIdle()
         assertEquals(listOf("edit-1"), unskipped)

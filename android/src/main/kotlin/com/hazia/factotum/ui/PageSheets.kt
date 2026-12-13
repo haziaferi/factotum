@@ -1,5 +1,11 @@
 package com.hazia.factotum.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -7,11 +13,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.hazia.factotum.core.schedule.When
 import com.hazia.factotum.core.schedule.schedule
 import com.hazia.factotum.data.item.Item
 import com.hazia.factotum.data.item.ItemKind
+import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.schedule
 import com.hazia.factotum.data.item.sentence
 import com.hazia.factotum.data.item.whenLimits
@@ -32,7 +43,7 @@ internal class PageSaved(val text: String, val undo: suspend () -> Unit)
 internal class PageReminding(val item: Item, val reminder: ItemReminder, val live: Int)
 
 /**
- * An item page's When and reminder sheets, its Delete and its Undo toast (M1 steps 2 and 3, SPEC:R249, R250, R256), for
+ * An item page's When and reminder sheets, its Delete, its Skip for today and its Undo toast (M1 steps 2 and 3, SPEC:R249, R250, R256), for
  * Today and the Reminders list (SPEC:R257). Every write goes through [actions]; [changed] reads the screen again after one.
  */
 internal class PageSheets(private val actions: TodayActions, private val scope: CoroutineScope, private val changed: () -> Unit) {
@@ -63,9 +74,12 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
         }
     }
 
-    /** Shows [text] in the toast, its Undo running [undo]. */
-    fun offer(text: String, undo: suspend () -> Unit) {
-        saved = PageSaved(text, undo)
+    /** "Skip for today" (SPEC:R257): skips [row]'s occurrence (SPEC:R71), offered back with Undo; none after a failed write. */
+    fun skip(row: TodayRow) {
+        scope.launch {
+            actions.skipToday(row)?.let { id -> saved = PageSaved(ItemWords.SKIPPED) { actions.unskip(id) } }
+            changed()
+        }
     }
 
     private fun newReminder(item: Item, live: Int) {
@@ -168,6 +182,18 @@ internal fun PageSheets.Sheets(day: LocalDate?) {
             onCancel = { reminding = null },
         )
     }
+}
+
+/** Whether a row's page offers "Skip for today": an open occurrence of a repeating item on [day] (SPEC:R257). */
+fun skipsToday(row: TodayRow, day: LocalDate): Boolean = row.occurrence != null && !row.done && row.day == day
+
+/** "Skip for today" under When (T2): primary text, 48 dp to touch. */
+@Composable
+internal fun SkipForToday(onSkip: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onSkip).testTag("page:skip"),
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(ItemWords.SKIP_TODAY, color = MaterialTheme.colorScheme.primary) }
 }
 
 /** The toast for the last change saved, with its Undo. */

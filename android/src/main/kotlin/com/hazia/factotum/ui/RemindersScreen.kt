@@ -1,12 +1,10 @@
 package com.hazia.factotum.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.hazia.factotum.data.item.RemindersList
@@ -45,9 +42,6 @@ object ReminderListWords {
     const val TOMORROW = "Tomorrow"
     const val THIS_WEEK = "This week"
     const val LATER = "Later"
-    const val SKIP_TODAY = "Skip for today"
-    /** Provisional: the toast after "Skip for today", with its Undo. */
-    const val SKIPPED = "Skipped for today"
 }
 
 /** The list's headings, in order (T2, SPEC:R257). */
@@ -73,17 +67,8 @@ fun dayLine(on: LocalDate, section: ReminderSection): String? = when (section) {
     ReminderSection.LATER -> "${on.day} ${on.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
 }
 
-/** Whether a row offers "Skip for today": a repeating item's occurrence under Today (SPEC:R257). */
-fun skipsToday(row: TodayRow, day: LocalDate): Boolean = row.occurrence != null && sectionOf(row.day, day) == ReminderSection.TODAY
-
-/** What the list reads and writes beyond an item's page, each through the data layer; a null read leaves the list as it was. */
-class RemindersActions(
-    val load: suspend () -> RemindersList?,
-    /** Skips a row's occurrence; the skip's id, for Undo, or null when the write failed. */
-    val skip: suspend (TodayRow) -> String? = { null },
-    /** Takes a skip away, for Undo. */
-    val unskip: suspend (String) -> Unit = { },
-)
+/** What the list reads beyond an item's page, through the data layer; a null read leaves the list as it was. */
+class RemindersActions(val load: suspend () -> RemindersList?)
 
 private fun TodayRow.listKey() = "$itemId:${occurrence ?: ""}"
 
@@ -116,13 +101,6 @@ fun RemindersScreen(refresh: Any?, actions: RemindersActions, items: TodayAction
         }
     }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    val skip: (TodayRow) -> Unit = { row ->
-        open = null
-        scope.launch {
-            actions.skip(row)?.let { id -> sheets.offer(ReminderListWords.SKIPPED) { actions.unskip(id) } }
-            version++
-        }
-    }
     val h = RowHandlers(
         tick = { row -> scope.launch { if (items.tick(row)) toast = toast + row; version++ } },
         untick = { row -> scope.launch { items.untick(row); version++ } },
@@ -138,7 +116,12 @@ fun RemindersScreen(refresh: Any?, actions: RemindersActions, items: TodayAction
                     open = null
                     sheets.delete(item)
                 },
-                underWhen = if (day != null && skipsToday(row, day)) ({ SkipForToday { skip(row) } }) else null,
+                underWhen = if (day != null && skipsToday(row, day)) ({
+                    SkipForToday {
+                        open = null
+                        sheets.skip(row)
+                    }
+                }) else null,
             )
         },
     )
@@ -154,17 +137,18 @@ fun RemindersScreen(refresh: Any?, actions: RemindersActions, items: TodayAction
             }
             if (l != null) {
                 val bySection = l.rows.groupBy { sectionOf(it.row.day, l.day) }
+                val days = bySection.flatMap { (s, rows) -> rows.mapNotNull { dayLine(it.row.day, s) } }.distinct()
                 for (s in ReminderSection.entries) {
                     val rows = bySection[s].orEmpty()
                     val done = if (s == ReminderSection.TODAY) l.doneToday else emptyList()
                     if (rows.isEmpty() && done.isEmpty()) continue
                     item(key = "heading:${s.name}") { Box(Modifier.testTag("heading:${s.name}")) { Heading(s.title) } }
-                    items(rows, key = { "row:${it.row.listKey()}" }) { RowView(it.row, h, dayLine(it.row.day, s)) }
+                    items(rows, key = { "row:${it.row.listKey()}" }) { RowView(it.row, h, dayLine(it.row.day, s), days) }
                     // "Done today" closes the Today section (T2).
                     if (done.isNotEmpty()) item(key = "done") {
                         Column {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Fold("${TodayWords.DONE_TODAY} · ${done.size}", "reminders:done") { Column { done.forEach { RowView(it, h) } } }
+                            Fold("${TodayWords.DONE_TODAY} · ${done.size}", "reminders:done") { Column { done.forEach { RowView(it, h, days = days) } } }
                         }
                     }
                 }
@@ -189,13 +173,4 @@ fun RemindersScreen(refresh: Any?, actions: RemindersActions, items: TodayAction
         }
     }
     sheets.Sheets(list?.day)
-}
-
-/** "Skip for today" under When (T2): primary text, 48 dp to touch. */
-@Composable
-private fun SkipForToday(onSkip: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onSkip).testTag("page:skip"),
-        contentAlignment = Alignment.CenterStart,
-    ) { Text(ReminderListWords.SKIP_TODAY, color = MaterialTheme.colorScheme.primary) }
 }

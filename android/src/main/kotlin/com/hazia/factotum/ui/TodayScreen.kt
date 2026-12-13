@@ -134,6 +134,10 @@ class TodayActions(
     val deleteItem: suspend (String) -> Boolean = { false },
     /** Brings a deleted item back, for Undo. */
     val restoreItem: suspend (String) -> Boolean = { false },
+    /** Skips a row's occurrence (SPEC:R257); the skip's id, for Undo, or null when the write failed. */
+    val skipToday: suspend (TodayRow) -> String? = { null },
+    /** Takes a skip away, for Undo. */
+    val unskip: suspend (String) -> Unit = { },
 )
 
 /** What a row does: tick, untick, and open its page in place under its title (M1 step 2). */
@@ -209,6 +213,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         isOpen = { it.key() == open },
         toggle = { open = if (open == it.key()) null else it.key() },
         page = { row ->
+            val day = today?.day
             ItemPage(
                 row, version, actions,
                 onWhen = sheets::onWhen,
@@ -217,6 +222,12 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                     open = null
                     sheets.delete(item)
                 },
+                underWhen = if (day != null && skipsToday(row, day)) ({
+                    SkipForToday {
+                        open = null
+                        sheets.skip(row)
+                    }
+                }) else null,
             )
         },
     )
@@ -374,6 +385,10 @@ object ItemWords {
     const val DELETE_SERIES = "Delete every repeat"
     /** Provisional: the toast after Delete, as "Label deleted" reads. */
     const val DELETED = "Moved to the Trash"
+    /** T2 (SPEC:R257): under When on a repeating item's page, today's occurrence open. */
+    const val SKIP_TODAY = "Skip for today"
+    /** Provisional: the toast after "Skip for today", with its Undo. */
+    const val SKIPPED = "Skipped for today"
 }
 
 private fun LazyListScope.todayZones(t: Today, h: RowHandlers) {
@@ -481,15 +496,16 @@ fun rowDescription(row: TodayRow, day: String? = null): String = buildList {
 
 /**
  * An item row (T1.2 D in Material 3): 56 dp, the left column, the title wrapping, the Done circle for a task. [day]
- * tops the left column on the Reminders list's later days (SPEC:R257).
+ * tops the left column on the Reminders list's later days (SPEC:R257); the column is as wide on every row of a list
+ * as the widest of [days], so the titles line up.
  */
 @Composable
-internal fun RowView(row: TodayRow, h: RowHandlers, day: String? = null) {
+internal fun RowView(row: TodayRow, h: RowHandlers, day: String? = null, days: List<String> = emptyList()) {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val small = MaterialTheme.typography.bodySmall
-    // The time column grows with the text: as wide as "00:00" at the current size, or the day if wider.
-    val column = with(LocalDensity.current) { listOfNotNull("00:00", day).maxOf { measurer.measure(it, small).size.width }.toDp() } + 12.dp
+    // The time column grows with the text: as wide as "00:00" at the current size, or the widest day if wider.
+    val column = with(LocalDensity.current) { (listOfNotNull("00:00", day) + days).maxOf { measurer.measure(it, small).size.width }.toDp() } + 12.dp
     val open = h.isOpen(row)
     Column {
     Row(

@@ -87,15 +87,11 @@ class MainActivity : ComponentActivity() {
                         restoreReminder = { id -> app.writeOrNull { it.restoreReminder(id) } != null },
                         deleteItem = { id -> app.writeOrNull { it.deleteItem(id) } != null },
                         restoreItem = { id -> app.writeOrNull { it.restoreItem(id) } != null },
-                    )
-                }
-                val reminders = remember {
-                    RemindersActions(
-                        load = { app.readOrNull { it.remindersList() } },
-                        skip = { row -> app.writeOrNull { it.skipToday(row) } },
+                        skipToday = { row -> app.writeOrNull { it.skipToday(row) } },
                         unskip = { id -> app.writeOrNull { it.unskip(id) } },
                     )
                 }
+                val reminders = remember { RemindersActions(load = { app.readOrNull { it.remindersList() } }) }
                 val habits = remember {
                     HabitActions(
                         load = { app.readOrNull { it.habitsDay() } },
