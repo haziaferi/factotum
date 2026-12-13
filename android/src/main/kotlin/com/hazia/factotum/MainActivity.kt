@@ -6,11 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeDrawingPadding
 import com.hazia.factotum.ui.FactotumTheme
-import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +40,19 @@ import com.hazia.factotum.ui.HubScreen
 import com.hazia.factotum.ui.Placeholder
 import com.hazia.factotum.ui.Shell
 import com.hazia.factotum.ui.ShellActions
+import com.hazia.factotum.ui.AboutScreen
+import com.hazia.factotum.ui.LabelActions
+import com.hazia.factotum.ui.LabelPage
+import com.hazia.factotum.ui.LabelsScreen
+import com.hazia.factotum.ui.Over
+import com.hazia.factotum.ui.SettingsScreen
+import com.hazia.factotum.ui.TrashActions
+import com.hazia.factotum.ui.TrashScreen
+import com.hazia.factotum.ui.TrashSelectionHeader
+import com.hazia.factotum.ui.TrashState
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import kotlin.time.Clock
 
 /** The app's one Activity: every screen is a destination of [Shell]. */
 class MainActivity : ComponentActivity() {
@@ -50,7 +62,6 @@ class MainActivity : ComponentActivity() {
         val app = application as FactotumApplication
         setContent {
             FactotumTheme {
-                var settings by rememberSaveable { mutableStateOf(false) }
                 val last by app.lastPass.collectAsState()
                 val notices by app.alarmNotices.collectAsState()
                 // SPEC:R208: notifications are asked for once there is a reminder to notify, read after each pass.
@@ -95,33 +106,90 @@ class MainActivity : ComponentActivity() {
                         delete = { id -> app.writeOrNull { it.deleteHabit(id) } },
                     )
                 }
-                // A Hub sheet's screen, open over the destination until a tab or Back closes it.
-                var hubScreen by rememberSaveable { mutableStateOf<HubScreen?>(null) }
-                BackHandler(hubScreen != null) { hubScreen = null }
-                // The header's Settings glyph and the Hub sheet's Settings both open the folder settings until the Settings screen.
+                // Counts renames, so the header reads a label's page's new name.
+                var renamed by remember { mutableIntStateOf(0) }
+                val labels = remember {
+                    LabelActions(
+                        load = { app.readOrNull { it.labelSummaries() } },
+                        rename = { id, name -> (app.writeOrNull { it.renameLabel(id, name) } == true).also { if (it) renamed++ } },
+                        recolor = { id, argb -> app.writeOrNull { it.recolorLabel(id, argb) } },
+                        move = { id, before -> app.writeOrNull { it.moveLabel(id, before) } },
+                        delete = { id -> app.writeOrNull { it.deleteLabel(id) } },
+                        restore = { id -> app.writeOrNull { it.restoreLabel(id) } == true },
+                        background = app.scope,
+                    )
+                }
+                val trash = remember {
+                    TrashActions(
+                        load = { app.readOrNull { it.trash() } },
+                        restore = { rows -> app.writeOrNull { it.restoreFromTrash(rows) }.orEmpty() },
+                        deleteForever = { rows -> app.writeOrNull { it.deleteForever(rows) } },
+                        empty = { rows -> app.writeOrNull { it.emptyTrash(rows) } },
+                        today = { Clock.System.todayIn(TimeZone.currentSystemDefault()) },
+                    )
+                }
+                val trashState = remember { TrashState() }
+                // SPEC:R255: the screens open over the destination, top last; Back closes the top one, a tab on the bar all.
+                var stack by rememberSaveable(stateSaver = Over.StackSaver) { mutableStateOf(emptyList<Over>()) }
+                val top = stack.lastOrNull()
+                fun open(o: Over) { stack = stack + o }
+                fun back() { stack = stack.dropLast(1) }
+                var reordering by remember { mutableStateOf(false) }
+                var undoLabel by remember { mutableStateOf<String?>(null) }
+                BackHandler(stack.isNotEmpty()) { if (trashState.selecting) trashState.close() else back() }
+                val counts by produceState(0 to 0, last, top, trashState.version) {
+                    value = if (top == Over.Settings) (app.readOrNull { it.labelSummaries().size } ?: 0) to (app.readOrNull { it.trash().size } ?: 0) else value
+                }
+                // Leaving a screen ends what it had under way: reordering, a selection, a word about a label kept back.
+                LaunchedEffect(top) {
+                    if (top != Over.Labels) reordering = false
+                    if (top != Over.Trash) { trashState.close(); trashState.keptBack = emptyList(); trashState.shown = null }
+                }
+                val labelName by produceState<String?>(null, top, last, renamed) {
+                    value = (top as? Over.Label)?.let { o -> app.readOrNull { d -> d.labelSummaries().firstOrNull { it.label.id == o.id }?.label?.name } }
+                }
                 Shell(
                     actions = ShellActions(
-                        settings = { settings = true },
+                        settings = { if (top != Over.Settings) open(Over.Settings) },
+                        edit = {
+                            when (top) {
+                                Over.Labels -> reordering = !reordering
+                                Over.Trash -> trashState.select()
+                                else -> Unit
+                            }
+                        },
                         open = {
                             when (it) {
-                                HubScreen.SETTINGS -> settings = true
-                                HubScreen.HABITS -> hubScreen = it
+                                HubScreen.HABITS -> stack = listOf(Over.Hub(it))
                                 HubScreen.REMINDERS -> Unit
                             }
                         },
                         capture = { capturing = true },
                     ),
-                    title = hubScreen?.label,
-                    onDestination = { hubScreen = null },
+                    title = top?.let { it.title ?: labelName.orEmpty() },
+                    onDestination = { stack = emptyList(); trashState.close() },
+                    onBack = if (top?.hasBack == true) ({ back() }) else null,
+                    header = if (top == Over.Trash && trashState.selecting) ({ TrashSelectionHeader(trashState, trash) }) else null,
                     content = { d, m ->
                         Column(m) {
                             AlarmNotices(notices)
-                            if (hubScreen == HubScreen.HABITS) {
-                                HabitsScreen(last to made, habits, Modifier.weight(1f).fillMaxWidth())
-                            } else if (d == Destination.TODAY) {
-                                TodayScreen(last to made, today, onCapture = { capturing = true }, Modifier.weight(1f).fillMaxWidth(), habits)
-                            } else {
-                                Placeholder(d, Modifier.weight(1f).fillMaxWidth())
+                            val fill = Modifier.weight(1f).fillMaxWidth()
+                            when (top) {
+                                Over.Hub(HubScreen.HABITS) -> HabitsScreen(last to made, habits, fill)
+                                Over.Settings -> SettingsScreen(
+                                    counts.first, counts.second,
+                                    openLabels = { open(Over.Labels) }, openTrash = { open(Over.Trash) }, openAbout = { open(Over.About) },
+                                    fill,
+                                ) { FolderSettingsHere(app, last) }
+                                Over.Labels -> LabelsScreen(last to made, labels, reordering, open = { open(Over.Label(it)) }, fill, undoLabel, onUndoGone = { undoLabel = null })
+                                is Over.Label -> LabelPage(top.id, last to made, labels, onDeleted = { id -> back(); undoLabel = id }, fill, onGone = ::back)
+                                Over.Trash -> TrashScreen(last to made, trashState, trash, fill)
+                                Over.About -> AboutScreen(packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), fill)
+                                else -> if (d == Destination.TODAY) {
+                                    TodayScreen(last to made, today, onCapture = { capturing = true }, fill, habits)
+                                } else {
+                                    Placeholder(d, fill)
+                                }
                             }
                         }
                     },
@@ -137,31 +205,30 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
-                if (settings) {
-                    BackHandler { settings = false }
-                    // Read again after each pass and each choice, which a pass follows.
-                    var refresh by remember { mutableIntStateOf(0) }
-                    val state by produceState(FolderState("", "", null), last, refresh) {
-                        value = app.readOrNull { FolderState(it.get(Settings.SYNC_FOLDER), it.get(Settings.BACKUP_FOLDER), last, it.hasBackupPassphrase()) }
-                            ?: FolderState("", "", last)
-                    }
-                    Surface(Modifier.fillMaxSize()) {
-                        FolderSettings(
-                            state,
-                            FolderActions(
-                                chooseSync = { app.data.await().chooseSyncFolder(it) },
-                                chooseBackup = { app.data.await().chooseBackupFolder(it) },
-                                setPassphrase = { app.data.await().setBackupPassphrase(it).also { refresh++ } },
-                                syncNow = app::syncNow,
-                                backUpNow = { app.data.await().backUpNow() },
-                                folders = { app.data.await().let { it.get(Settings.SYNC_FOLDER) to it.get(Settings.BACKUP_FOLDER) } },
-                                background = app.scope,
-                            ),
-                            Modifier.safeDrawingPadding(),
-                        )
-                    }
-                }
             }
         }
     }
+}
+
+/** The settings M1 has so far, its folders and passphrase, under Settings' screens (the full list comes later). */
+@Composable
+private fun FolderSettingsHere(app: FactotumApplication, last: Any?) {
+    // Read again after each pass and each choice, which a pass follows.
+    var refresh by remember { mutableIntStateOf(0) }
+    val state by produceState(FolderState("", "", null), last, refresh) {
+        value = app.readOrNull { FolderState(it.get(Settings.SYNC_FOLDER), it.get(Settings.BACKUP_FOLDER), app.lastPass.value, it.hasBackupPassphrase()) }
+            ?: FolderState("", "", app.lastPass.value)
+    }
+    FolderSettings(
+        state,
+        FolderActions(
+            chooseSync = { app.data.await().chooseSyncFolder(it) },
+            chooseBackup = { app.data.await().chooseBackupFolder(it) },
+            setPassphrase = { app.data.await().setBackupPassphrase(it).also { refresh++ } },
+            syncNow = app::syncNow,
+            backUpNow = { app.data.await().backUpNow() },
+            folders = { app.data.await().let { it.get(Settings.SYNC_FOLDER) to it.get(Settings.BACKUP_FOLDER) } },
+            background = app.scope,
+        ),
+    )
 }

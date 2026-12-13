@@ -49,6 +49,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R29 | One deletion vocabulary | 4. Sync |
 | D-R30 | What Delete and Restore take | 4. Sync |
 | D-R31 | Delete forever | 4. Sync |
+| D-R253 | The Trash | 4. Sync |
 | D-R32 | The device id | 4. Sync |
 | D-R33 | The composition root | 4. Sync |
 | D-R34 | Recovery re-reads its own files | 4. Sync |
@@ -162,6 +163,8 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R115 | No foreign key on a label | 11. Labels |
 | D-R116 | A label in the Trash | 11. Labels |
 | D-R117 | What a label counts | 11. Labels |
+| D-R252 | The guided label colours | 11. Labels |
+| D-R254 | Settings › Labels and a label's page | 11. Labels |
 | D-R118 | Settings by scope | 12. Settings |
 | D-R119 | A typed registry | 12. Settings |
 | D-R120 | Setting keys | 12. Settings |
@@ -245,6 +248,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R190 | Fixed words | 17. Screens |
 | D-R191 | Navigation | 17. Screens |
 | Q-R209 | The Hub's groups, its switch and the icons | 17. Screens |
+| D-R255 | M1's Hub sheet and the screens behind the Settings glyph | 17. Screens |
 | Q-R192 | Palette, type, shapes and density | 17. Screens |
 | D-R193 | Build order | 18. Phasing and validation |
 | D-R194 | Schema slices | 18. Phasing and validation |
@@ -819,6 +823,29 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 **Acceptance:** `VocabularyTest` checks that Delete forever of a live row of each kind is refused.
 
 **Since:** 2026-10-10 · owner · migrated
+
+### D-R253 · The Trash
+
+**Rule:** The Trash lists every deleted element that stands on its own, by kind and the latest deleted first (`TrashRepository`); a deleted part (a subtask, a database's property, a canvas card) stays in its whole's own trash. Empty Trash deletes forever the rows the Trash showed when it was held, each by the deletion it showed, never a deletion that came in after (one read by a sync, or a row restored and deleted again), and passes over a row that went already with its tracker or its parent page. Restoring a habit whose tracker is in the Trash restores the tracker first (R30), and a label whose name a live label has taken stays in the Trash, saying so (R116).
+
+**Why:** M1 step 5: the Trash of T1.8. R29's Empty Trash purges everything in the Trash, and listing every kind keeps it from purging a kind the person never saw; taking only what was shown keeps a sync from slipping a deletion in between the look and the hold. In M1 a habit's tracker is made with it and never shown on its own, so a habit waiting for a tracker the person cannot see would never come back.
+
+**Values:**
+
+| Choice | Value | Provisional |
+|---|---|---|
+| the groups | Items, Habits, Labels; then Trackers, Activities, Checklists, Pages, Charts | the last five: yes |
+| a row | its name, then "Deleted today", "Deleted yesterday", "Deleted 28 Nov", by the day it went here; the year when not this one | the year: yes |
+| Empty Trash | "Hold to empty Trash", top right of the list, held for 1 s | the time: yes |
+| selecting | press and hold a row, or the edit glyph; a header of the close glyph and "1 selected", Restore, and Delete forever held; under 360 dp the two on a second line | the width: yes |
+| the line | "Kept until you empty it. Restore or delete forever from a selection: press and hold a row, or" the edit glyph | no |
+| a label kept back, an empty Trash | "Errands kept in the Trash: another label has its name now", "Nothing in the Trash." | yes |
+
+**Evidence:** T1.8 and M1's Trash (`docs/m1-phone-app.md`, `docs/screens/m1/trash-m3-light-412.png`, `trash-select-m3-light-412.png`). Built 2026-12-13: `TrashRepository`, `TrashScreen`, `HoldButton`. Not checked: a phone; a Trash of thousands of rows.
+
+**Acceptance:** `TrashTest` lists every kind by group and the latest first, empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
+
+**Since:** 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
 
 ### D-R32 · The device id
 
@@ -2474,6 +2501,49 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Since:** 2026-11-24 · owner · agreed rewording
 
+### D-R252 · The guided label colours
+
+**Rule:** A label's colour is chosen from eight that stay apart for colour-blind eyes too, each shown with the labels wearing it and the label's own ringed; or a custom colour, which is never refused: under it a line names each label it would be close to, and for which eyes (`closeLabels`). Close means a CIEDE2000 difference under 10 between the two dots as either scheme draws them (R109's dot), seen with normal vision or with protan, deutan or tritan vision at full severity (Machado 2009), the same sums as `docs/screens/m1/colour_cvd.py`.
+
+**Why:** M1 step 5: the colour sheet of T1.7 D (owner, 2026-12-03): colour names what a label means at a glance only while no two labels look alike, and a person who is colour-blind sees pairs as one that others tell apart.
+
+**Values:**
+
+| Choice | Value | Provisional |
+|---|---|---|
+| the eight | Navy #212F82, Orange #FFA659, Sky #90C9D3, Brown #54301F, Lilac #B180FC, Grey #717171, Sage #8FA782, Rust #A14206 | no: T1.7 D |
+| close | ΔE2000 under 10 | no |
+| the close line | "Close to Home", "… for red-green colour blindness", "… for blue-yellow colour blindness" | the normal-vision one: yes |
+| a custom colour | a hue and a lightness, from the label's own colour and keeping its chroma | yes |
+| a new label's colour | Tendril's colour for its name (R109), not one of the eight | yes |
+
+**Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`.
+
+**Acceptance:** `LabelColoursTest` matches Sharma's CIEDE2000 pairs and `colour_cvd.py`'s simulated colours, names the eight, finds red-green closeness the other way missed, keeps Navy apart from Brown and Orange, and names a colour close only as the other scheme draws it. `LabelScreensTest` rings the label's own swatch, names the labels wearing each, picks one, and names a close custom colour without refusing it.
+
+**Since:** 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
+
+### D-R254 · Settings › Labels and a label's page
+
+**Rule:** Settings › Labels lists every live label in its order with its dot, its name and what carries it, by kind and how many (`LabelRepository.carriers`: what R117 counts, each with its kind and name). The edit glyph moves a label up or down, changing only its own order unless its new neighbours share one (two devices each made a label last), when the labels are numbered again. A label's page renames it in place, refused while another label has the name (R112), and a name typed and left without Done is still saved; opens the guided colours (R252); names three of what carries it and how many more; and Delete sends it to the Trash with Undo on the list.
+
+**Why:** M1 step 5: T1.7 D's legend, approved 2026-11-30 (`docs/m1-phone-app.md`).
+
+**Values:**
+
+| Choice | Value | Provisional |
+|---|---|---|
+| a row | "Items and habits · 6", "Items · 3", "Items and pages · 4" | no |
+| Carried by | "Dentist, Water, Stretch and 3 more" | no |
+| reordering | Move up and Move down on each row while the edit glyph is on | yes |
+| the other words | "Nothing yet", "No labels yet. A label is made where it is first put on something.", "Another label has this name.", "Label deleted" | yes |
+
+**Evidence:** `docs/screens/m1/labels-list-m3-light-412.png`, `label-page-m3-light-412.png`. Built 2026-12-13: `LabelsScreen`, `LabelPage`, `LabelRepository.carriers`, `move`, `nameFree`.
+
+**Acceptance:** `TrashTest` names a label's carriers by kind and counts them as `carrying` does, and moves a label before another, to the end, and between two sharing a place. `LabelScreensTest` says each row's carriers, opens a label's page, moves labels and not past the ends, names the colour and what carries it, refuses a taken name, saves a name left without Done, closes a page whose label went, closes the page on Delete, and restores with Undo.
+
+**Since:** 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
+
 ## 12. Settings
 
 ### D-R118 · Settings by scope
@@ -3496,6 +3566,26 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Since:** 2026-11-26 · builder
 
+### D-R255 · M1's Hub sheet and the screens behind the Settings glyph
+
+**Rule:** M1's Hub sheet is the capture line, then the purpose map's groups M1 has, each a card: What's next › Reminders and Daily basics › Habits (R209's default). Settings is behind the Settings glyph only; it lists Labels, Trash and About first, then the settings. Screens open over the bar's destination in a stack: the header's back arrow and Back close the top one, a tab on the bar closes them all, and the stack outlives the app being stopped in the background.
+
+**Why:** M1 step 5: the Hub sheet and Settings approved 2026-11-30 and 2026-12-03 (`docs/m1-phone-app.md`).
+
+**Values:**
+
+| Choice | Value | Provisional |
+|---|---|---|
+| Settings' first rows | "Labels · 3 labels, and what each colour means", "Trash · 2 items, kept until you empty it", "About · Version" | About's line: yes |
+| the settings under them | M1's folders, passphrase and backups; the full list of On every device and On this device later in M1 | yes |
+| About | the app's name and version; its licences later | yes |
+
+**Evidence:** `docs/screens/m1/hub-m3-light-412.png`, `settings-m3-light-412.png`. Built 2026-12-13: `HubSheet`, `Over`, `SettingsScreen`, `AboutScreen`.
+
+**Acceptance:** `ShellTest` puts Reminders and Habits in their groups' cards, leaves Settings out of the sheet, and goes back with the back arrow. `ScreensTest` saves and restores the stack and gives the back arrow only to the screens behind the Settings glyph. `LabelScreensTest` opens Labels, Trash and About from Settings.
+
+**Since:** 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
+
 ### Q-R192 · Palette, type, shapes and density
 
 **Rule:** What are the palette, type, shapes and density?
@@ -3712,6 +3802,7 @@ Not checked: a phone, and Android 11.
 - R29 · One deletion vocabulary: `VocabularyTest` walks every kind through Delete, its Trash, Restore, Delete again and Delete forever; a kind missing one does not compile or fails.
 - R30 · What Delete and Restore take: `VocabularyTest` restores each kind and checks that exactly what its deletion took comes back.
 - R31 · Delete forever: `VocabularyTest` checks that Delete forever of a live row of each kind is refused.
+- R253 · The Trash: `TrashTest` lists every kind by group and the latest first, empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
 - R32 · The device id: `SyncStorageTest.anUnreadableDeviceIdIsSetAsideAndReplaced` sets an unreadable id file aside and makes a new id; `AndroidBackupRulesTest` finds the file excluded from Auto Backup, cloud backup and device transfer.
 - R33 · The composition root: Every two-device test runs through `Factotum` (`World.Device` delegates to it).
 - R34 · Recovery re-reads its own files: `SettingsCasesTest.aDeviceWhoseDatabaseWasRecoveredGetsItsSettingsBackFromItsOwnFiles` recovers a device alone and finds its PERSONAL settings again, and `aRecoveredDeviceGetsItsRowsBackFromItsOwnFilesAndItsDeviceSettingsStartAtTheirDefaults` finds its rows again and its DEVICE settings at their defaults. `SyncPassTest.aRecoveredDatabaseGetsItsRowsBackAtTheFirstPassThatKnowsTheFolder` finds them at a later run, and `aFirstImportStoppedPartWayReadsItsOwnFilesAgain` after a first import stopped part way. `ResolutionTest.aDevicesOwnChangeReadBackDoesNotHideALaterClash` still asks about a peer's later change after the device reads its own back, and `aDevicesTwoOwnChangesReadBackAskNothing` asks nothing about the device's own two edits.
@@ -3824,6 +3915,8 @@ Not checked: a phone, and Android 11.
 - R115 · No foreign key on a label: `PageCasesTest` deletes a label carried by a trashed page, and the page stays trashed.
 - R116 · A label in the Trash: `LabelCasesTest.aRestoredLabelIsBackOnWhatItsDeletionTookItOffAndOneDeletedForeverReadsAsNone`, `deletingASurvivorClearsWhatCarriedTheLabelsMergedIntoItAndADeadLabelIsNotEdited` and `VocabularyTest` pass.
 - R117 · What a label counts: `VocabularyTest.aLabelCountsTheLiveElementsCarryingItEachOnce` counts each kind once, `LabelCasesTest` reads a merged label's elements, and `VocabularyTest.aTemplateCarryingALabelIsNotCounted_SPEC_R117` leaves a template out.
+- R252 · The guided label colours: `LabelColoursTest` matches Sharma's CIEDE2000 pairs and `colour_cvd.py`'s simulated colours, names the eight, finds red-green closeness the other way missed, keeps Navy apart from Brown and Orange, and names a colour close only as the other scheme draws it. `LabelScreensTest` rings the label's own swatch, names the labels wearing each, picks one, and names a close custom colour without refusing it.
+- R254 · Settings › Labels and a label's page: `TrashTest` names a label's carriers by kind and counts them as `carrying` does, and moves a label before another, to the end, and between two sharing a place. `LabelScreensTest` says each row's carriers, opens a label's page, moves labels and not past the ends, names the colour and what carries it, refuses a taken name, saves a name left without Done, closes a page whose label went, closes the page on Delete, and restores with Undo.
 - R118 · Settings by scope: The 9 cases of `decisions/cases/09-settings.jsonl` pass (`SettingsCasesTest`): A and B share a folder, and C is a phone restored from A's backup.
 - R119 · A typed registry: `SettingsCasesTest` reads an unreadable value as the default and clears a value set to its default.
 - R120 · Setting keys: `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` reads each key's scope and default in the table and syncs the PERSONAL ones to a second device.
@@ -3906,6 +3999,7 @@ Not checked: a phone, and Android 11.
 - R189 · Settings in two sections: Every PERSONAL setting appears under "On every device" and every DEVICE_PREF setting under "On this device".
 - R190 · Fixed words: The screens' wording uses each word only in its meaning.
 - R191 · Navigation: On a fresh install the bar reads Today · Calendar · Hub · Pages · Check-in, and Edit home pins the fifth slot to another screen. The Hub opens from the bar with the capture line and every group's screens above the bar, and no Pinned and recent until its switch is on. The Settings glyph's screens are one tap (Settings) or two from Today.
+- R255 · M1's Hub sheet and the screens behind the Settings glyph: `ShellTest` puts Reminders and Habits in their groups' cards, leaves Settings out of the sheet, and goes back with the back arrow. `ScreensTest` saves and restores the stack and gives the back arrow only to the screens behind the Settings glyph. `LabelScreensTest` opens Labels, Trash and About from Settings.
 - R193 · Build order: No `:ui` screen code exists before step 4 begins, and every slice of step 2 has its cases passing (R194).
 - R194 · Schema slices: Every case of every `decisions/cases/*.jsonl` file has a passing test, counted fresh from the JUnit XML (`tools/test_summary.py`).
 - R196 · Triggers on the Android driver: `tools/device/run.sh <serial>` passes `TriggersOnDeviceTest` on a device.

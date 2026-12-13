@@ -8,6 +8,7 @@ import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.checklist.CHECKLIST
 import com.hazia.factotum.data.item.ITEM
+import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.page.MADE
 import com.hazia.factotum.data.page.automatic
@@ -18,6 +19,12 @@ import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.tracker.TRACKER
 
 data class Label(val id: String, val name: String, val color: Long, val sortOrder: Double)
+
+/** What can carry a label, in the order a label's page names them (SPEC:R254). */
+enum class CarrierKind { ITEM, HABIT, ACTIVITY, TRACKER, CHECKLIST, PAGE }
+
+/** One element carrying a label: its kind, id and name. */
+data class Carrier(val kind: CarrierKind, val id: String, val title: String)
 
 /** Unicode composes one character in more than one way ("é" or "e" and an accent); names are kept, and compared, in one form. */
 internal expect fun nfc(text: String): String
@@ -76,6 +83,29 @@ internal class LabelRepository(
     suspend fun recolor(id: String, color: Long) = change(id, LOOK) { mapOf("color" to color) }
 
     suspend fun setSortOrder(id: String, order: Double) = change(id, ORDER) { mapOf("sort_order" to order) }
+
+    /**
+     * Moves [id] to just before [before] in the order, or last when null (SPEC:R254): only its own order changes, unless
+     * its neighbours share one (two devices each made a label last), when the labels are numbered again in order.
+     */
+    suspend fun move(id: String, before: String?) {
+        val all = labels()
+        val rest = all.filter { it.id != id }
+        val at = before?.let { b -> rest.indexOfFirst { it.id == b } }?.takeIf { it >= 0 } ?: rest.size
+        val prev = rest.getOrNull(at - 1)?.sortOrder
+        val next = rest.getOrNull(at)?.sortOrder
+        if (prev != null && next != null && prev >= next) {
+            val moved = all.first { it.id == id }
+            (rest.take(at) + moved + rest.drop(at)).forEachIndexed { i, l -> if (l.sortOrder != i + 1.0) setSortOrder(l.id, i + 1.0) }
+            return
+        }
+        setSortOrder(id, when {
+            prev == null && next == null -> 1.0
+            prev == null -> next!! - 1
+            next == null -> prev + 1
+            else -> (prev + next) / 2
+        })
+    }
 
     /**
      * Moves [id] to the Trash; what carried it, or a label merged into it, carries no label, in the
@@ -139,17 +169,34 @@ internal class LabelRepository(
      * pages (a template is none) and databases by their doorway, each once. A label adds up to
      * nothing else (owner, 2026-10-10); a deleted label is carried by none.
      */
-    suspend fun carrying(labelId: String): Int {
+    suspend fun carrying(labelId: String): Int = carriers(labelId).size
+
+    /**
+     * What [carrying] counts, each once, with its name and kind (SPEC:R254): the items (a habit and an activity by their
+     * own kind), trackers, checklists, then pages, each kind by name.
+     */
+    suspend fun carriers(labelId: String): List<Carrier> {
         val all = dao.allLabels()
         val r = resolver(all)
         val same = all.map { it.id }.filter { r(it) == labelId }
-        if (same.isEmpty()) return 0
+        if (same.isEmpty()) return emptyList()
         val onPages = readChunked(same) { pages.pagesLabelled(it) }.map { it.pageId } +
             databases.allDatabases().filter { it.labelId in same }.map { it.pageId }
-        val livePages = readChunked(onPages.distinct()) { pages.pages(it) }.filter { it.deletedAt == null && it.isTemplate != true }.map { it.id }
-        val members = readChunked(same) { dao.itemsLabelled(it) } + readChunked(same) { dao.trackersLabelled(it) } +
-            readChunked(same) { dao.checklistsLabelled(it) } + livePages
-        return members.distinct().size
+        val livePages = readChunked(onPages.distinct()) { pages.pages(it) }.filter { it.deletedAt == null && it.isTemplate != true }
+        val itemRows = readChunked(readChunked(same) { dao.itemsLabelled(it) }.distinct()) { items.items(it) }
+        val trackerRows = readChunked(readChunked(same) { dao.trackersLabelled(it) }.distinct()) { trackers.trackers(it) }
+        val checklistRows = readChunked(readChunked(same) { dao.checklistsLabelled(it) }.distinct()) { checklists.checklists(it) }
+        fun kindOf(kind: String) = when (kind) {
+            ItemKind.HABIT.name -> CarrierKind.HABIT
+            ItemKind.ACTIVITY.name -> CarrierKind.ACTIVITY
+            else -> CarrierKind.ITEM
+        }
+        return (
+            itemRows.map { Carrier(kindOf(it.kind), it.id, it.title) } +
+                trackerRows.map { Carrier(CarrierKind.TRACKER, it.id, it.name) } +
+                checklistRows.map { Carrier(CarrierKind.CHECKLIST, it.id, it.name) } +
+                livePages.map { Carrier(CarrierKind.PAGE, it.id, it.title) }
+            ).distinctBy { it.id }.sortedWith(compareBy({ it.kind.ordinal }, { it.title.lowercase() }, { it.id }))
     }
 
     /** The label the item [itemId] carries now: a merged one reads as the label it went into, a deleted or purged one as none. */
@@ -263,9 +310,14 @@ internal class LabelRepository(
     private suspend fun checkedName(name: String, except: String?): String {
         val clean = nfc(name.trim())
         require(clean.isNotEmpty()) { "a label needs a name" }
-        require(dao.liveLabels().none { it.id != except && labelKey(it.name) == labelKey(clean) }) { "there is already a label \"$clean\"" }
+        require(!taken(clean, except)) { "there is already a label \"$clean\"" }
         return clean
     }
+
+    private suspend fun taken(clean: String, except: String?) = dao.liveLabels().any { it.id != except && labelKey(it.name) == labelKey(clean) }
+
+    /** Whether [name] can name a label, as [rename] and [restore] check it: not blank, and no live label but [except] has it. */
+    suspend fun nameFree(name: String, except: String?): Boolean = nfc(name.trim()).let { it.isNotEmpty() && !taken(it, except) }
 }
 
 /**

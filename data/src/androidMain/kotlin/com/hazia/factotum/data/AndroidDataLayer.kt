@@ -19,6 +19,10 @@ import com.hazia.factotum.data.item.Leaving
 import com.hazia.factotum.data.item.StepsWouldLeave
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
+import com.hazia.factotum.data.label.Carrier
+import com.hazia.factotum.data.label.Label
+import com.hazia.factotum.data.trash.TrashKind
+import com.hazia.factotum.data.trash.Trashed
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.sync.Ulid
 import com.hazia.factotum.data.backup.BackupCipher
@@ -50,6 +54,9 @@ sealed interface NewHabitResult {
     data class Made(val id: String) : NewHabitResult
     class Asks(val leaving: List<Leaving>, val consent: LeaveConsent) : NewHabitResult
 }
+
+/** A label as Settings › Labels lists it: the label and what carries it (SPEC:R254). */
+data class LabelSummary(val label: Label, val carriers: List<Carrier>)
 
 /** The folder in the app's no-backup files that holds the SECRET store (SPEC:R118). */
 const val SECRETS_FOLDER = "secrets"
@@ -294,6 +301,45 @@ class AndroidDataLayer internal constructor(
 
     /** Deletes habit [id] to the Trash, as Undo of its making does. */
     suspend fun deleteHabit(id: String) = lock.withLock { app().items.delete(id) }
+
+    /** Settings › Labels (SPEC:R254): every live label in its order, with what carries it. */
+    suspend fun labelSummaries(): List<LabelSummary> = lock.withLock {
+        val a = app()
+        a.labels.labels().map { LabelSummary(it, a.labels.carriers(it.id)) }
+    }
+
+    /** Renames label [id]; false, and nothing changed, when [name] is blank or another label has it (R112). */
+    suspend fun renameLabel(id: String, name: String): Boolean = lock.withLock {
+        val a = app()
+        a.labels.nameFree(name, except = id).also { if (it) a.labels.rename(id, name) }
+    }
+
+    /** Gives label [id] the colour [argb] (SPEC:R252). */
+    suspend fun recolorLabel(id: String, argb: Long) = lock.withLock { app().labels.recolor(id, argb) }
+
+    /** Moves label [id] just before [before], or last (SPEC:R254). */
+    suspend fun moveLabel(id: String, before: String?) = lock.withLock { app().labels.move(id, before) }
+
+    /** Deletes label [id] to the Trash, off what carried it (R116). */
+    suspend fun deleteLabel(id: String) = lock.withLock { app().labels.delete(id) }
+
+    /** Undo of a label's deletion: back on what carried it; false when its name was taken since (R112). */
+    suspend fun restoreLabel(id: String): Boolean = lock.withLock {
+        val a = app()
+        a.trash.list().firstOrNull { it.kind == TrashKind.LABEL && it.id == id }?.let { a.trash.restore(it) } ?: false
+    }
+
+    /** The Trash, every kind (SPEC:R253). */
+    suspend fun trash(): List<Trashed> = lock.withLock { app().trash.list() }
+
+    /** Restores [entries]; returns those refused (a label whose name was taken since). */
+    suspend fun restoreFromTrash(entries: List<Trashed>): List<Trashed> = lock.withLock { entries.filterNot { app().trash.restore(it) } }
+
+    /** Deletes [entries] forever; how many went (one may already have gone with another). */
+    suspend fun deleteForever(entries: List<Trashed>): Int = lock.withLock { entries.count { app().trash.purge(it) } }
+
+    /** Empty Trash: deletes forever what the Trash showed, [shown] (SPEC:R253). */
+    suspend fun emptyTrash(shown: List<Trashed>): Int = lock.withLock { app().trash.empty(shown) }
 
     /** Snoozes the [firing] of [reminderId] that just rang until [until]; the snooze syncs (SPEC:R57). */
     suspend fun snooze(reminderId: String, firing: LocalDateTime, until: LocalDateTime) = lock.withLock {
