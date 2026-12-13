@@ -32,8 +32,8 @@ internal class PageSaved(val text: String, val undo: suspend () -> Unit)
 internal class PageReminding(val item: Item, val reminder: ItemReminder, val live: Int)
 
 /**
- * An item page's When and reminder sheets and its Undo toast, as Today's (M1 steps 2 and 3, SPEC:R249, R250), for the
- * Reminders list (SPEC:R257). Every write goes through [actions]; [changed] reads the screen again after one.
+ * An item page's When and reminder sheets, its Delete and its Undo toast (M1 steps 2 and 3, SPEC:R249, R250, R256), for
+ * Today and the Reminders list (SPEC:R257). Every write goes through [actions]; [changed] reads the screen again after one.
  */
 internal class PageSheets(private val actions: TodayActions, private val scope: CoroutineScope, private val changed: () -> Unit) {
     var editing by mutableStateOf<Item?>(null)
@@ -52,6 +52,14 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
             r != null -> reminding = PageReminding(item, r, live)
             item.start == null -> { remindAfter = true; editing = item }
             else -> newReminder(item, live)
+        }
+    }
+
+    /** Delete (SPEC:R256): the item to the Trash in one write, offered back with Undo; none after a failed write. */
+    fun delete(item: Item) {
+        scope.launch {
+            if (actions.deleteItem(item.id)) saved = PageSaved(ItemWords.DELETED) { actions.restoreItem(item.id) }
+            changed()
         }
     }
 

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -132,13 +133,11 @@ class TodayActions(
     val deleteReminder: suspend (String) -> Boolean = { false },
     /** Brings a removed reminder back, for Undo. */
     val restoreReminder: suspend (String) -> Boolean = { false },
+    /** Deletes an item to the Trash; false when the write failed (SPEC:R256). */
+    val deleteItem: suspend (String) -> Boolean = { false },
+    /** Brings a deleted item back, for Undo. */
+    val restoreItem: suspend (String) -> Boolean = { false },
 )
-
-/** The last change an item page saved, and how to take it back (autosave, owner 2026-11-30). */
-private class Saved(val text: String, val undo: suspend () -> Unit)
-
-/** The reminder sheet open: the item, the reminder edited (an empty id for a new one) and how many the item has live. */
-private class Reminding(val item: Item, val reminder: ItemReminder, val live: Int)
 
 /** What a row does: tick, untick, and open its page in place under its title (M1 step 2). */
 class RowHandlers(
@@ -206,24 +205,8 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         }
     }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<Item?>(null) }
-    var reminding by remember { mutableStateOf<Reminding?>(null) }
-    // "Add a reminder" on an item with no date opens When first, then the reminder (owner, 2026-12-12).
-    var remindAfter by remember { mutableStateOf(false) }
-    val newReminder: (Item, Int) -> Unit = { item, live ->
-        scope.launch {
-            val snooze = actions.snoozeLength()
-            reminding = Reminding(item, ItemReminder("", if (item.at != null) -10 else 0, null, AlertKind.NOTIFICATION, snooze), live)
-        }
-    }
-    // The last field saved on a page, for its Undo.
-    var saved by remember { mutableStateOf<Saved?>(null) }
-    LaunchedEffect(saved) {
-        if (saved != null) {
-            delay(TOAST_MILLIS)
-            saved = null
-        }
-    }
+    // The page's sheets and the last field saved on it, for its Undo (shared with the Reminders list).
+    val sheets = rememberPageSheets(actions) { version++ }
     val h = RowHandlers(
         tick, untick,
         isOpen = { it.key() == open },
@@ -231,13 +214,11 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         page = { row ->
             ItemPage(
                 row, version, actions,
-                onWhen = { remindAfter = false; editing = it },
-                onReminder = { item, r, live ->
-                    when {
-                        r != null -> reminding = Reminding(item, r, live)
-                        item.start == null -> { remindAfter = true; editing = item }
-                        else -> newReminder(item, live)
-                    }
+                onWhen = sheets::onWhen,
+                onReminder = sheets::onReminder,
+                onDelete = { item ->
+                    open = null
+                    sheets.delete(item)
                 },
             )
         },
@@ -279,91 +260,29 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                 onGone = { toast = emptyList() },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
-        } else saved?.let { s ->
-            UndoToast(
-                count = 1,
-                text = s.text,
-                onUndo = {
-                    saved = null
-                    scope.launch {
-                        s.undo()
-                        version++
-                    }
-                },
-                onGone = { saved = null },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+        } else {
+            sheets.Toast(Modifier.align(Alignment.BottomCenter))
         }
     }
-    editing?.let { item ->
-        val day = today?.day ?: return@let
-        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-        val initial = remember(item) { item.sentence() ?: When(false, item.start ?: day, limits = item.kind.whenLimits) }
-        WhenSheet(
-            initial = initial,
-            itemId = item.id,
-            now = now,
-            onDone = { chosen ->
-                editing = null
-                val was = item.schedule()
-                val next = chosen.schedule()
-                // SPEC:R249: a schedule changes only when a new sentence is chosen. Done on the sentence the sheet opened
-                // with writes nothing, so a rule the sentence cannot say is not replaced by the Once it opened on; an
-                // item with no date takes the one shown, as Done there is the choice.
-                val unchanged = item.start != null && chosen == initial.normalised()
-                val thenRemind = remindAfter
-                remindAfter = false
-                if (!unchanged && next != was) scope.launch {
-                    if (actions.setSchedule(item.id, next)) {
-                        saved = Saved(TodayWords.SAVED) { actions.setSchedule(item.id, was) }
-                        // The date is set: the reminder asked for opens on the item as it is now.
-                        if (thenRemind) actions.item(item.id)?.takeIf { it.start != null }?.let { newReminder(it, 0) }
-                    }
-                    version++
-                }
-            },
-            onCancel = { editing = null; remindAfter = false },
-        )
-    }
-    reminding?.let { open ->
-        val item = open.item
-        val was = open.reminder
-        val isNew = was.id.isEmpty()
-        // A standalone reminder's last reminder is not removed here: its item would go with it (SPEC:R59, R250).
-        val last = item.kind == ItemKind.REMINDER && open.live <= 1
-        ReminderSheet(
-            initial = was,
-            timed = item.at != null,
-            onDone = { chosen ->
-                reminding = null
-                scope.launch {
-                    when {
-                        isNew -> actions.addReminder(item.id, chosen)?.let { id -> saved = Saved(ReminderWords.ADDED) { actions.deleteReminder(id) } }
-                        chosen != was -> if (actions.updateReminder(chosen)) saved = Saved(TodayWords.SAVED) { actions.updateReminder(was) }
-                    }
-                    version++
-                }
-            },
-            onRemove = if (isNew || last) null else ({
-                reminding = null
-                scope.launch {
-                    if (actions.deleteReminder(was.id)) saved = Saved(ReminderWords.REMOVED) { actions.restoreReminder(was.id) }
-                    version++
-                }
-            }),
-            onCancel = { reminding = null },
-        )
-    }
+    sheets.Sheets(today?.day)
 }
 
 /**
  * An item's page in place (T2; M1's `item-page-m3-*.html`): its fields under its title, each listed, an unset one
  * read in primary. When opens the When sheet; Reminder lists the item's reminders, each opening the reminder
- * sheet, then "Add a reminder" (M1 step 3). Label and Notes have their editors in later M1 steps. [underWhen] is
- * the Reminders list's "Skip for today" (SPEC:R257).
+ * sheet, then "Add a reminder" (M1 step 3). Label and Notes have their editors in later M1 steps. Delete, last,
+ * moves the item to the Trash (SPEC:R256). [underWhen] is the Reminders list's "Skip for today" (SPEC:R257).
  */
 @Composable
-internal fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen: (Item) -> Unit, onReminder: (Item, ItemReminder?, Int) -> Unit, underWhen: (@Composable (Item) -> Unit)? = null) {
+internal fun ItemPage(
+    row: TodayRow,
+    version: Int,
+    actions: TodayActions,
+    onWhen: (Item) -> Unit,
+    onReminder: (Item, ItemReminder?, Int) -> Unit,
+    onDelete: (Item) -> Unit,
+    underWhen: (@Composable (Item) -> Unit)? = null,
+) {
     val item by produceState<Item?>(null, row.itemId, version) { value = actions.item(row.itemId) }
     val reminders by produceState<List<ItemReminder>?>(null, row.itemId, version) { value = actions.reminders(row.itemId) }
     val colors = MaterialTheme.colorScheme
@@ -416,6 +335,10 @@ internal fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen
             }
         }
         Field(ItemWords.NOTES, indent) { Text(ItemWords.ADD_NOTE, color = colors.primary, modifier = Modifier.padding(vertical = 14.dp)) }
+        // SPEC:R256: to the Trash, with Undo; a repeating item goes with its whole series, so the button says so.
+        OutlinedButton({ onDelete(i) }, Modifier.padding(top = 8.dp).testTag("page:delete")) {
+            Text(if (i.recurrence != null) ItemWords.DELETE_SERIES else ItemWords.DELETE)
+        }
     }
 }
 
@@ -448,6 +371,12 @@ object ItemWords {
     const val ADD_DATE = "Add a date"
     /** SPEC:R249: a schedule the sentence cannot say. */
     const val OWN_RULE = "Repeats by its own rule"
+    /** Provisional (SPEC:R256), as a label's page reads. */
+    const val DELETE = "Delete"
+    /** Provisional: a repeating item's Delete, which takes every day of it. */
+    const val DELETE_SERIES = "Delete every repeat"
+    /** Provisional: the toast after Delete, as "Label deleted" reads. */
+    const val DELETED = "Moved to the Trash"
 }
 
 private fun LazyListScope.todayZones(t: Today, h: RowHandlers) {

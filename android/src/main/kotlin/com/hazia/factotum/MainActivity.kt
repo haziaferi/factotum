@@ -85,6 +85,8 @@ class MainActivity : ComponentActivity() {
                         updateReminder = { r -> app.writeOrNull { it.updateReminder(r) } != null },
                         deleteReminder = { id -> app.writeOrNull { it.deleteReminder(id) } != null },
                         restoreReminder = { id -> app.writeOrNull { it.restoreReminder(id) } != null },
+                        deleteItem = { id -> app.writeOrNull { it.deleteItem(id) } != null },
+                        restoreItem = { id -> app.writeOrNull { it.restoreItem(id) } != null },
                     )
                 }
                 val reminders = remember {

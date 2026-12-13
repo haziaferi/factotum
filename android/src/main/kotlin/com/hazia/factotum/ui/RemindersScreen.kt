@@ -134,6 +134,10 @@ fun RemindersScreen(refresh: Any?, actions: RemindersActions, items: TodayAction
                 row, version, items,
                 onWhen = sheets::onWhen,
                 onReminder = sheets::onReminder,
+                onDelete = { item ->
+                    open = null
+                    sheets.delete(item)
+                },
                 underWhen = if (day != null && skipsToday(row, day)) ({ SkipForToday { skip(row) } }) else null,
             )
         },
