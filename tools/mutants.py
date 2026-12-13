@@ -320,6 +320,12 @@ SLICES = {
         ("Done today takes unreminded items", TODAY,
          ".filter { it.itemId in reminded }", "",
          ":data:desktopTest", {"aDeletedReminderAndADeletedItemAreLeftOut"}),
+        ("a one-off whose reminders fired is dropped", TODAY,
+         "        val rows = fired + soonest.mapNotNull { f ->", "        val rows = soonest.mapNotNull { f ->",
+         ":data:desktopTest", {"aOneOffWhoseRemindersAllFiredBeforeTheDayStaysListedFirstUntilDone"}),
+        ("a fired one-off stays once done", TODAY,
+         """(it.status == null || it.status == "PENDING")""", "true",
+         ":data:desktopTest", {"aOneOffWhoseRemindersAllFiredBeforeTheDayStaysListedFirstUntilDone"}),
     ],
     # SPEC:R59, R250: a standalone reminder keeps a reminder; ReminderCasesTest and FolderSyncTest name each.
     "r250": [

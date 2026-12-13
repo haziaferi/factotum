@@ -98,4 +98,19 @@ class RemindersListTest : TodayFixture() {
         assertEquals(emptyList(), l.rows)
         assertEquals(emptyList(), l.doneToday)
     }
+
+    @Test
+    fun aOneOffWhoseRemindersAllFiredBeforeTheDayStaysListedFirstUntilDone() {
+        go {
+            reminders.add(items.createTask("call the bank", day, LocalTime(8, 0)), 0)
+            reminders.add(items.createTask("renew passport", tomorrow, LocalTime(9, 0)), -3 * 24 * 60)
+            reminders.add(items.createTask("overdue bill", LocalDate(2026, 12, 7), LocalTime(9, 0)), 0)
+        }
+        val l = list()
+        // An overdue one is Today's earlier zone, not the list's.
+        assertEquals(listOf("renew passport", "call the bank"), l.rows.map { it.row.title })
+        assertEquals(tomorrow, l.row("renew passport").row.day)
+        go { today.tick(l.row("renew passport").row) }
+        assertEquals(listOf("call the bank"), list().rows.map { it.row.title })
+    }
 }
