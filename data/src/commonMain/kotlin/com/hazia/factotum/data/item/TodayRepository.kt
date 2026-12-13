@@ -12,6 +12,7 @@ import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.label.resolver
+import com.hazia.factotum.data.reminder.Firing
 import com.hazia.factotum.data.settings.SettingsRepository
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -24,6 +25,12 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+
+/** One row of the Reminders list (SPEC:R257): an item at the occurrence its soonest firing stands for, and when that fires. */
+data class ReminderRow(val row: TodayRow, val fires: LocalDateTime)
+
+/** The Reminders list on personal [day] (SPEC:R257): its rows, soonest firing first; the rows done today; when the day ends (R94). */
+data class RemindersList(val day: LocalDate, val rows: List<ReminderRow>, val doneToday: List<TodayRow>, val ends: LocalDateTime)
 
 /** A label as a row shows it: its dot's colour and, for the screen reader, its name. */
 data class RowLabel(val id: String, val name: String, val color: Long)
@@ -118,6 +125,36 @@ internal class TodayRepository(
             }
         }
         return Today(day, zone(earlier, byStart = true), zone(agenda, byStart = false), LocalDateTime(next, dayStart))
+    }
+
+    /**
+     * The Reminders list on [day] (SPEC:R257): each item with a live reminder once, at the occurrence its soonest
+     * firing from the day's start stands for, as [firings] gives them (soonest first, SPEC:R56); then the rows of
+     * reminded items done today. Reads only.
+     */
+    suspend fun reminders(day: LocalDate, firings: suspend (LocalDateTime) -> List<Firing>): RemindersList {
+        val dayStart = settings.dayStart()
+        // Firings come soonest first, so an item's first is its soonest.
+        val soonest = firings(LocalDateTime(day, dayStart)).filter { it.occurrence != null }.distinctBy { it.itemId }
+        val entities = dao.items(soonest.map { it.itemId }).filter { it.deletedAt == null }.associateBy { it.id }
+        val label = labelsOf(entities.values.toList())
+        val rows = soonest.mapNotNull { f ->
+            val item = entities[f.itemId] ?: return@mapNotNull null
+            // Firings are found without the series' title: an occurrence carries one only when an edit gave it its own.
+            val o = requireNotNull(f.occurrence).let { if (it.title.isEmpty()) it.copy(title = item.title) else it }
+            val row = if (item.repeat.kind != null) {
+                val on = if (item.startTime == null && o.at.time == LocalTime(0, 0)) o.at.date else dayOf(o.at, dayStart)
+                item.row(on, o, false, label, item.endOf(o))
+            } else {
+                val start = LocalDate.parse(item.startDate!!)
+                val time = item.startTime?.let(LocalTime::parse)
+                item.row(if (time != null) dayOf(LocalDateTime(start, time), dayStart) else start, null, false, label)
+            }
+            ReminderRow(row, f.at)
+        }
+        val reminded = db.reminderDao().allReminders().filter { it.deletedAt == null }.map { it.itemId }.toSet()
+        val done = today(day).agenda.done.filter { it.itemId in reminded }
+        return RemindersList(day, rows, done, LocalDateTime(day.plus(DatePeriod(days = 1)), dayStart))
     }
 
     /**

@@ -17,6 +17,7 @@ import com.hazia.factotum.data.item.Item
 import com.hazia.factotum.data.item.LeaveConsent
 import com.hazia.factotum.data.item.Leaving
 import com.hazia.factotum.data.item.StepsWouldLeave
+import com.hazia.factotum.data.item.RemindersList
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.label.Carrier
@@ -234,6 +235,21 @@ class AndroidDataLayer internal constructor(
         val today = app().today
         today.today(today.personalDay(localNow()))
     }
+
+    /**
+     * The Reminders list on the personal day it is now (SPEC:R257): each item with a live reminder at the occurrence its
+     * soonest firing from the day's start stands for, and today's done ones. Reading writes nothing (SPEC:R36).
+     */
+    suspend fun remindersList(): RemindersList = lock.withLock {
+        val app = app()
+        app.today.reminders(app.today.personalDay(localNow())) { app.reminders.firings(it) }
+    }
+
+    /** "Skip for today" (SPEC:R257): skips [row]'s occurrence (SPEC:R71); the skip's id, for Undo, or null for a one-off row. */
+    suspend fun skipToday(row: TodayRow): String? = lock.withLock { row.occurrence?.let { app().occurrences.skip(row.itemId, it) } }
+
+    /** Takes the skip [editId] away, as Undo does: the occurrence is due again. */
+    suspend fun unskip(editId: String) = lock.withLock { app().occurrences.undo(editId) }
 
     /** Ticks [row] done (SPEC:R248). */
     suspend fun tick(row: TodayRow): Boolean = lock.withLock { app().today.tick(row) }

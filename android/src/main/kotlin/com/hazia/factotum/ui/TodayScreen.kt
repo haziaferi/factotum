@@ -359,10 +359,11 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
 /**
  * An item's page in place (T2; M1's `item-page-m3-*.html`): its fields under its title, each listed, an unset one
  * read in primary. When opens the When sheet; Reminder lists the item's reminders, each opening the reminder
- * sheet, then "Add a reminder" (M1 step 3). Label and Notes have their editors in later M1 steps.
+ * sheet, then "Add a reminder" (M1 step 3). Label and Notes have their editors in later M1 steps. [underWhen] is
+ * the Reminders list's "Skip for today" (SPEC:R257).
  */
 @Composable
-private fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen: (Item) -> Unit, onReminder: (Item, ItemReminder?, Int) -> Unit) {
+internal fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen: (Item) -> Unit, onReminder: (Item, ItemReminder?, Int) -> Unit, underWhen: (@Composable (Item) -> Unit)? = null) {
     val item by produceState<Item?>(null, row.itemId, version) { value = actions.item(row.itemId) }
     val reminders by produceState<List<ItemReminder>?>(null, row.itemId, version) { value = actions.reminders(row.itemId) }
     val colors = MaterialTheme.colorScheme
@@ -383,6 +384,7 @@ private fun ItemPage(row: TodayRow, version: Int, actions: TodayActions, onWhen:
                 }
             }
         }
+        underWhen?.let { u -> Field("", indent) { u(i) } }
         Field(ItemWords.REMINDER, indent) {
             Column {
                 val listed = reminders.orEmpty()
@@ -547,14 +549,17 @@ fun rowDescription(row: TodayRow): String = buildList {
     row.label?.let { add("label ${it.name}") }
 }.joinToString(", ")
 
-/** An item row (T1.2 D in Material 3): 56 dp, the left column, the title wrapping, the Done circle for a task. */
+/**
+ * An item row (T1.2 D in Material 3): 56 dp, the left column, the title wrapping, the Done circle for a task. [day]
+ * tops the left column on the Reminders list's later days (SPEC:R257).
+ */
 @Composable
-private fun RowView(row: TodayRow, h: RowHandlers) {
+internal fun RowView(row: TodayRow, h: RowHandlers, day: String? = null) {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val small = MaterialTheme.typography.bodySmall
-    // The time column grows with the text: as wide as "00:00" at the current size.
-    val column = with(LocalDensity.current) { measurer.measure("00:00", small).size.width.toDp() } + 12.dp
+    // The time column grows with the text: as wide as "00:00" at the current size, or the day if wider.
+    val column = with(LocalDensity.current) { listOfNotNull("00:00", day).maxOf { measurer.measure(it, small).size.width }.toDp() } + 12.dp
     val open = h.isOpen(row)
     Column {
     Row(
@@ -563,7 +568,7 @@ private fun RowView(row: TodayRow, h: RowHandlers) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.width(column).clearAndSetSemantics { }, verticalArrangement = Arrangement.Center) {
-            leftColumn(row).forEach { Text(it, style = small, color = colors.onSurfaceVariant) }
+            (listOfNotNull(day) + leftColumn(row)).forEach { Text(it, style = small, color = colors.onSurfaceVariant) }
             row.label?.let { label ->
                 Spacer(Modifier.height(4.dp))
                 Box(Modifier.size(8.dp).background(dotColor(label.color, colors.surface, isSystemInDarkTheme()), CircleShape))

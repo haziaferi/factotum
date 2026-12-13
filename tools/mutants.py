@@ -111,6 +111,8 @@ REMTABLE = "data/src/commonMain/kotlin/com/hazia/factotum/data/reminder/Reminder
 TRASH = "data/src/commonMain/kotlin/com/hazia/factotum/data/trash/TrashRepository.kt"
 TRASHSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/TrashScreen.kt"
 LABELSCREENS = "android/src/main/kotlin/com/hazia/factotum/ui/LabelScreens.kt"
+REMINDERSSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/RemindersScreen.kt"
+PAGESHEETS = "android/src/main/kotlin/com/hazia/factotum/ui/PageSheets.kt"
 COLOURS = "core/src/commonMain/kotlin/com/hazia/factotum/core/label/LabelColours.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
@@ -221,7 +223,7 @@ SLICES = {
     # SPEC:R57: a snoozed firing names the firing it snoozed, so a further snooze holds.
     "r57": [
         ("a snoozed firing stands for itself", REMREPO,
-         "snoozed != null && (natural == null || snoozed <= natural) -> snoozed to snoozedFrom!!", "snoozed != null && (natural == null || snoozed <= natural) -> snoozed to snoozed",
+         "Triple(snoozed, snoozedFrom!!,", "Triple(snoozed, snoozed,",
          ":data:desktopTest", {"aSnoozedFiringSnoozedAgainMovesAgain"}),
     ],
     # SPEC:R226: a reminder's snooze length, in a group of its own that merges silently (M1 step 3).
@@ -294,6 +296,33 @@ SLICES = {
         ("a custom time ignores its unit", "android/src/main/kotlin/com/hazia/factotum/ui/ReminderSheet.kt",
          "onPick(-n.coerceAtMost(unit.third) * unit.second)", "onPick(-n.coerceAtMost(unit.third).toLong())",
          ":android:testDebugUnitTest", {"aCustomTimeAndSnoozeAreTakenAsTyped"}),
+    ],
+    # SPEC:R257: the Reminders list; RemindersListTest and RemindersScreenTest name each.
+    "r257": [
+        ("a skip's Undo does nothing", REMINDERSSCREEN,
+         "sheets.offer(ReminderListWords.SKIPPED) { actions.unskip(id) }", "sheets.offer(ReminderListWords.SKIPPED) { }",
+         ":android:testDebugUnitTest", {"skipForTodaySkipsThatOccurrenceAndUndoTakesTheSkipAway"}),
+        ("Skip for today offered on a one-off", REMINDERSSCREEN,
+         "row.occurrence != null && sectionOf(row.day, day) == ReminderSection.TODAY", "sectionOf(row.day, day) == ReminderSection.TODAY",
+         ":android:testDebugUnitTest", {"skipForTodayIsOfferedOnlyOnARepeatingRowUnderToday"}),
+        ("Skip for today offered on a later day", REMINDERSSCREEN,
+         "row.occurrence != null && sectionOf(row.day, day) == ReminderSection.TODAY", "row.occurrence != null",
+         ":android:testDebugUnitTest", {"skipForTodayIsOfferedOnlyOnARepeatingRowUnderToday"}),
+        ("the list's removal Undo does nothing", PAGESHEETS,
+         "PageSaved(ReminderWords.REMOVED) { actions.restoreReminder(was.id) }", "PageSaved(ReminderWords.REMOVED) { }",
+         ":android:testDebugUnitTest", {"aReminderRemovedFromAListRowsPageComesBackWithUndoButAStandalonesLastIsNotRemoved"}),
+        ("the list removes a standalone reminder's last", PAGESHEETS,
+         "val last = open.item.kind == ItemKind.REMINDER && open.live <= 1", "val last = false",
+         ":android:testDebugUnitTest", {"aReminderRemovedFromAListRowsPageComesBackWithUndoButAStandalonesLastIsNotRemoved"}),
+        ("a moved occurrence keyed where it went", TODAY,
+         "occurrence = o?.let { it.original ?: it.at },", "occurrence = o?.at,",
+         ":data:desktopTest", {"aMovedOccurrenceIsKeyedByWhereItWasSoTickingItFromTheListTakesItAway"}),
+        ("a snooze's occurrence lost", REMREPO,
+         "Triple(snoozed, snoozedFrom!!, first(secondBefore(snoozedFrom))?.second)", "Triple(snoozed, snoozedFrom!!, null)",
+         ":data:desktopTest", {"aSnoozedReminderStandsForTheOccurrenceItSnoozed"}),
+        ("Done today takes unreminded items", TODAY,
+         ".filter { it.itemId in reminded }", "",
+         ":data:desktopTest", {"aDeletedReminderAndADeletedItemAreLeftOut"}),
     ],
     # SPEC:R59, R250: a standalone reminder keeps a reminder; ReminderCasesTest and FolderSyncTest name each.
     "r250": [
@@ -469,7 +498,7 @@ SLICES = {
          ":data:desktopTest", {"aDeletedReminderNoLongerFires"}),
         ("the anchor is ignored", REMREPO, "private val anchor = s.anchorTime?.let(LocalTime::parse) ?: MIDNIGHT", "private val anchor = MIDNIGHT",
          ":data:desktopTest", {"tendrilAnchorDateOnly_theDayBeforeAtNine"}),
-        ("a snooze is ignored", REMREPO, "snoozed != null && (natural == null || snoozed <= natural) ->", "snoozed != null && snoozed.year < 0 ->",
+        ("a snooze is ignored", REMREPO, "snoozed != null && (natural == null || snoozed <= natural.first) ->", "snoozed != null && snoozed.year < 0 ->",
          ":data:desktopTest", {"aSnoozeMovesTheFiringAndLeavesTheItemsTimeAlone"}),
         ("a snooze outlives the firing it snoozed", REMREPO, "snoozedFrom != null && isDue(snoozedFrom)", "snoozedFrom != null",
          ":data:desktopTest", {"aSnoozeFromBeforeARescheduleNoLongerApplies", "aRescheduleThatDoesNotPassTheSnoozeStillMovesTheFiring", "aRetimedReminderDropsItsSnooze"}),
@@ -672,8 +701,8 @@ SLICES = {
          ":data:desktopTest", {"anNADayHabitRemindsAtTheStartOfEachOfItsBlocks", "aLoggedOccurrenceIsQuietAndABlocksOwnDayAndOrderAreFollowed"}),
         ("reminders ignore a block's weekday times", REMREPO, "?.on(o.at.dayOfWeek)?.let", "?.let",
          ":data:desktopTest", {"aLoggedOccurrenceIsQuietAndABlocksOwnDayAndOrderAreFollowed"}),
-        ("firings taken in occurrence order", REMREPO, ".filter { (after == null || it > after) && it != skip }\n                    .minOrNull()",
-         ".firstOrNull { (after == null || it > after) && it != skip }",
+        ("firings taken in occurrence order", REMREPO, ".filter { (at, _) -> (after == null || at > after) && at != skip }\n                    .minByOrNull { it.first }",
+         ".firstOrNull { (at, _) -> (after == null || at > after) && at != skip }",
          ":data:desktopTest", {"aLoggedOccurrenceIsQuietAndABlocksOwnDayAndOrderAreFollowed"}),
         ("the search starts at the last firing", REMREPO, "LocalDateTime(it.date.plus(-back, DateTimeUnit.DAY), MIDNIGHT)",
          "LocalDateTime(it.date.plus(-(s.offsetMin.floorDiv(MINUTES_PER_DAY) + 1), DateTimeUnit.DAY), it.time)",

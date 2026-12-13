@@ -48,6 +48,9 @@ sealed interface Over {
             else -> null
         }
 
+        /** The stack a card of the Hub's sheet opens: its screen alone, over the bar (SPEC:R255, R257). */
+        fun fromHub(screen: HubScreen): List<Over> = listOf(Hub(screen))
+
         /** Keeps the stack across a configuration change or process death as one string, a screen a line. */
         val StackSaver: Saver<List<Over>, String> = Saver(
             save = { stack -> stack.joinToString("\n") { it.code() } },

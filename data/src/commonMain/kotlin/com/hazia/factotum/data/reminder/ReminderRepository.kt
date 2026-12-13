@@ -210,7 +210,7 @@ internal class ReminderRepository(
             return null
         }
         val resolved = if (recurrence == null) emptySet() else items.completionsOf(s.itemId).map { LocalDateTime.parse(it.occurrence) }.toSet()
-        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks).next(after)?.let { (at, of) -> Firing(s.reminderId, s.itemId, at, of) }
+        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks).next(after)?.let { (at, of, o) -> Firing(s.reminderId, s.itemId, at, of, o) }
     }
 
     /** One reminder's firings, from its item's start, [recurrence] and occurrence [edits] (ADR 11), less the [resolved] occurrence dates. */
@@ -226,8 +226,8 @@ internal class ReminderRepository(
         private val order = blockOrder(blocks)
         private val anchor = s.anchorTime?.let(LocalTime::parse) ?: MIDNIGHT
 
-        /** The first firing after [after] (from the start when null) other than [skip], searched in widening windows. */
-        fun first(after: LocalDateTime?, skip: LocalDateTime? = null): LocalDateTime? {
+        /** The first firing after [after] (from the start when null) other than [skip], and its occurrence, searched in widening windows. */
+        fun first(after: LocalDateTime?, skip: LocalDateTime? = null): Pair<LocalDateTime, Occurrence>? {
             // An occurrence fires up to its offset after itself, and a whole-day one hours into its day:
             // search from the start of the day before, less the offset in whole days.
             val back = maxOf(0L, s.offsetMin).let { (it + MINUTES_PER_DAY - 1) / MINUTES_PER_DAY } + 1
@@ -237,31 +237,34 @@ internal class ReminderRepository(
                 habit.unlogged(recurrence.occurrencesWithEdits(s.itemId, dtstart, "", null, edits, from, to, habit.lastDone), ::timed)
                     .asSequence()
                     .filter { (it.original ?: it.at) !in resolved && !habit.paused(it, timed(it)) }
-                    .map(::fire)
+                    .map { fire(it) to it }
                     // The earliest, as firings need not follow the occurrences' order: an "n a day" habit's blocks need not.
-                    .filter { (after == null || it > after) && it != skip }
-                    .minOrNull()
+                    .filter { (at, _) -> (after == null || at > after) && at != skip }
+                    .minByOrNull { it.first }
                     ?.let { return it }
             }
             return null
         }
 
-        /** The next firing after [after], and the firing it stands for: a snooze stands for the firing it snoozed (SPEC:R57). */
-        fun next(after: LocalDateTime?): Pair<LocalDateTime, LocalDateTime>? {
+        /**
+         * The next firing after [after], the firing it stands for, and that firing's occurrence: a snooze stands for
+         * the firing it snoozed (SPEC:R57), and so for its occurrence.
+         */
+        fun next(after: LocalDateTime?): Triple<LocalDateTime, LocalDateTime, Occurrence?>? {
             val snoozedFrom = s.snoozedFrom?.let(LocalDateTime::parse)
             val snoozed = s.snoozedUntil?.let(LocalDateTime::parse)?.takeIf { until ->
                 (after == null || until > after) && snoozedFrom != null && isDue(snoozedFrom)
             }
             val natural = first(after, skip = snoozedFrom)
             return when {
-                snoozed != null && (natural == null || snoozed <= natural) -> snoozed to snoozedFrom!!
-                natural != null -> natural to natural
+                snoozed != null && (natural == null || snoozed <= natural.first) -> Triple(snoozed, snoozedFrom!!, first(secondBefore(snoozedFrom))?.second)
+                natural != null -> Triple(natural.first, natural.first, natural.second)
                 else -> null
             }
         }
 
         /** Whether [at] is still one of this reminder's firings: a reschedule or a retime makes an old snooze stale. */
-        private fun isDue(at: LocalDateTime): Boolean = first(after = secondBefore(at)) == at
+        private fun isDue(at: LocalDateTime): Boolean = first(after = secondBefore(at))?.first == at
 
         private fun timed(o: Occurrence) = recurrence.timed(o, edits, s.startTime != null)
 

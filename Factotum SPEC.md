@@ -93,6 +93,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | O-R225 | The upcoming notification | 6. Reminders |
 | O-R226 | A reminder's snooze length | 6. Reminders |
 | D-R250 | The Reminder field | 6. Reminders |
+| D-R257 | The Reminders list | 6. Reminders |
 | D-R62 | Recurrence kinds | 7. Recurrence |
 | D-R63 | Random forms | 7. Recurrence |
 | D-R64 | Seeded random draws | 7. Recurrence |
@@ -1504,6 +1505,31 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 **Acceptance:** `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; adds, retimes and removes a standalone reminder's reminders but offers no Remove on its last; gives an item with no date its date, then opens its reminder; takes a custom time and snooze as typed. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` and `ReminderCasesTest.aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250` pass.
 
 **Since:** 2026-12-12 · owner · the answers of 2026-12-12 to PR #40's questions; layout and words the builder's
+
+### D-R257 · The Reminders list
+
+**Rule:** The Reminders list opens from the Hub's Reminders card, over the bar (R255). It shows each live item with a live reminder once, at the occurrence its soonest firing from the start of the personal day (R94) stands for (R56; a snooze stands for the firing it snoozed, R57), under the heading of that occurrence's day: Today, Tomorrow, This week or Later, and within a heading soonest firing first. An occurrence done or skipped gives way to the item's next one; the rows done today fold into "Done today · n", which closes the Today section. A tap on a row opens its page in place, as on Today (R249, R250). Under When, a repeating item's row under Today offers "Skip for today", which skips that occurrence (R71) and is offered back with Undo, which takes the skip away. Reading the list writes nothing (R36).
+
+**Why:** The owner's M1 day check, 2026-12-13: an item dated for another day showed nowhere, since Agenda is a section of Today and Calendar comes later, and the Hub's Reminders card did nothing. T2 approved the list on 2026-11-30.
+
+**Values:**
+
+| Choice | Value | Provisional |
+|---|---|---|
+| the headings | Today · Tomorrow · This week · Later, each 32 dp below what is above it | no: T2, owner 2026-11-30 |
+| This week | the days after tomorrow up to Sunday, the week starting on Monday | yes |
+| a row's day | under This week the weekday ("Thu") over its time, under Later the date ("15 Dec") | This week: no (T2's mockup); Later: yes |
+| "Skip for today" | on a repeating item's row under Today only | yes: T2's mockup shows it on a one-off, whose only occurrence a skip would end |
+| the toast after a skip | "Skipped for today", Undo | yes |
+| Done | the Done circle on a task's row, as on Today (R248) | yes: a standalone reminder has none yet |
+| an item with several reminders | one row, at its soonest firing | yes |
+| the label filter row | not built, as on Today | yes |
+
+**Evidence:** T2 (`docs/m1-phone-app.md`, "The Reminders list"), `docs/screens/m1/reminders-m3-*.html`; the owner's day check of 2026-12-13. Built 2026-12-13: `RemindersScreen`, `TodayRepository.reminders`, a firing's `occurrence`, `AndroidDataLayer.remindersList` and `skipToday`. Not checked: a phone.
+
+**Acceptance:** `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row in place; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ScreensTest` opens the list from the Hub's card.
+
+**Since:** 2026-12-13 · builder · the T2 list built after the owner's day check, to be confirmed by the owner
 
 ## 7. Recurrence
 
@@ -3846,6 +3872,7 @@ Not checked: a phone, and Android 11.
 - R225 · The upcoming notification: On Robolectric, `AlarmsTest` posts a QUIET notice an hour before a repeating alarm made with the defaults, with "Skip for today", whose skip writes an occurrence skip so the alarm does not ring; posts a one-off's with "Open"; posts none for a NOTIFICATION reminder until its notice is turned on, then one at its own lead and loudness; posts one merged notice for two merged alarms, and two for alarms kept apart, where "Skip this alarm" silences one and the other rings; posts none for a firing set inside its lead or missed across a reboot; and takes a notice away when its firing rings and when its occurrence is Logged on a peer; "Later" takes the notice away and the alarm rings at its time plus the reminder's snooze length, its occurrence unmoved, while a merged alarm at the time the next day keeps its time. `ReminderCasesTest` asks about merging when a second reminder with its notice on is added, and carries the `upcoming` group to a peer, kept through a line written without it. On a phone, each loudness shows as its row says.
 - R226 · A reminder's snooze length: `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, and reads a line written without it as 10 minutes; `FolderSyncTest.aSnoozeLengthReachesThePeer_SPEC_R226` carries it to a peer; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
 - R250 · The Reminder field: `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; adds, retimes and removes a standalone reminder's reminders but offers no Remove on its last; gives an item with no date its date, then opens its reminder; takes a custom time and snooze as typed. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` and `ReminderCasesTest.aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250` pass.
+- R257 · The Reminders list: `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row in place; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ScreensTest` opens the list from the Hub's card.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
 - R63 · Random forms: `RandomKindsTest` and `WhenKindsTest` pass.
 - R64 · Seeded random draws: `RecurrenceCasesTest` compares the draws with the spike's own SplitMix64 in Python and in its Java, and checks the random kinds' properties.

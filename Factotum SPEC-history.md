@@ -566,3 +566,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-13 · R254 · changed · labels sharing a place are numbered again when one moves between them; a name left without Done is saved · builder
 - 2026-12-13 · R208 · changed · Evidence: the ask follows the write that sets the first reminder, not the next pass; the 9 Pro's run · builder
 - 2026-12-13 · R206 · changed · Evidence: the notice on two phones after a force-stop · builder
+- 2026-12-13 · R257 · added · the Reminders list: each reminded item once at its soonest firing, under Today, Tomorrow, This week and Later, opened in place, Skip for today with Undo · builder
