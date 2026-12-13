@@ -567,3 +567,7 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-13 · R208 · changed · Evidence: the ask follows the write that sets the first reminder, not the next pass; the 9 Pro's run · builder
 - 2026-12-13 · R206 · changed · Evidence: the notice on two phones after a force-stop · builder
 - 2026-12-13 · R256 · added · Delete on an item's page, to the Trash with Undo; a repeating item with its series · builder
+- 2026-12-13 · R257 · added · the Reminders list: each reminded item once at its soonest firing, under Today, Tomorrow, This week and Later, opened in place, Skip for today with Undo · builder
+- 2026-12-13 · R257 · changed · a pending one-off whose reminders all fired before the day stays listed under its own day until done; an overdue one is left to Today · builder
+- 2026-12-13 · R257 · changed · "Skip for today" also on Today's page, on a repeating item's occurrence open on the day · owner
+- 2026-12-13 · R256 · changed · Not: today's occurrence is taken away with "Skip for today" (R257) · owner

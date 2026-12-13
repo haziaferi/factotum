@@ -16,6 +16,12 @@ class ScreensTest {
     }
 
     @Test
+    fun eachHubCardOpensItsScreenOverTheBar_SPEC_R257() {
+        assertEquals(listOf(Over.Hub(HubScreen.REMINDERS)), Over.fromHub(HubScreen.REMINDERS))
+        assertEquals(listOf(Over.Hub(HubScreen.HABITS)), Over.fromHub(HubScreen.HABITS))
+    }
+
+    @Test
     fun onlyTheScreensBehindSettingsHaveBack() {
         assertEquals(false, Over.Hub(HubScreen.HABITS).hasBack)
         assertEquals(true, Over.Settings.hasBack)

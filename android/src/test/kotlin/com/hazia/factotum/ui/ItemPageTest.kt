@@ -123,6 +123,54 @@ class ItemPageTest {
     }
 
     @Test
+    fun skipForTodayIsOnTodaysPageOfARepeatingItemsOpenOccurrenceAndUndoTakesItAway_SPEC_R257() {
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        fun repeating(id: String, on: LocalDate, done: Boolean = false) =
+            TodayRow(id, ItemKind.TASK, id, on, LocalTime(7, 0), null, null, LocalDateTime(on, LocalTime(7, 0)), done, 0, null)
+        val stretch = repeating("stretch", dec1)
+        val walk = repeating("walk", LocalDate(2026, 11, 30))
+        val log = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                TodayScreen(
+                    refresh = 0,
+                    actions = TodayActions(
+                        load = { Today(dec1, TodayZone(listOf(walk), emptyList()), TodayZone(listOf(stretch, row), emptyList()), LocalDateTime(2026, 12, 2, 0, 0)) },
+                        tick = { false },
+                        untick = { },
+                        item = { id -> if (id == "bank") item else item.copy(id = id, title = id, start = LocalDate(2026, 11, 1), at = LocalTime(7, 0), recurrence = daily) },
+                        skipToday = { r -> log += "skip:${r.itemId}@${r.occurrence}"; "edit-1" },
+                        unskip = { id -> log += "unskip:$id" },
+                    ),
+                    onCapture = { },
+                )
+            }
+        }
+        // Not on a one-off, nor on an occurrence still open from an earlier day.
+        compose.onNodeWithText("${TodayWords.EARLIER} · 1").performClick()
+        compose.waitForIdle()
+        for (id in listOf("bank", "walk")) {
+            compose.onNodeWithTag("title:$id").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("page:$id").assertExists()
+            compose.onNodeWithTag("page:skip").assertDoesNotExist()
+            compose.onNodeWithTag("title:$id").performClick()
+            compose.waitForIdle()
+        }
+        assertEquals(false, skipsToday(stretch.copy(done = true), dec1))
+        compose.onNodeWithTag("title:stretch").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(ItemWords.SKIP_TODAY).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("skip:stretch@2026-12-01T07:00"), log)
+        compose.onNodeWithTag("page:stretch").assertDoesNotExist()
+        compose.onNodeWithText(ItemWords.SKIPPED).assertExists()
+        compose.onNodeWithText(TodayWords.UNDO).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("skip:stretch@2026-12-01T07:00", "unskip:edit-1"), log)
+    }
+
+    @Test
     fun whenOpensTheSheetAndDoneWithNoChangeWritesNothing_SPEC_R249() {
         val written = mutableListOf<Pair<String, Schedule?>>()
         showToday(written)

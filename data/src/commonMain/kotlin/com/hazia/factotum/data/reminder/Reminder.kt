@@ -1,5 +1,6 @@
 package com.hazia.factotum.data.reminder
 
+import com.hazia.factotum.core.recurrence.Occurrence
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 
@@ -38,6 +39,7 @@ data class Alert(
 
 /**
  * When one reminder next fires, and for which item. [of] is the firing this one stands for: [at] itself,
- * or for a snoozed firing the one it snoozed, which a further snooze must name (SPEC:R57).
+ * or for a snoozed firing the one it snoozed, which a further snooze must name (SPEC:R57). [occurrence]
+ * is the item's occurrence [of] fires for, which the Reminders list shows, ticks and skips (SPEC:R257).
  */
-data class Firing(val reminderId: String, val itemId: String, val at: LocalDateTime, val of: LocalDateTime = at)
+data class Firing(val reminderId: String, val itemId: String, val at: LocalDateTime, val of: LocalDateTime = at, val occurrence: Occurrence? = null)

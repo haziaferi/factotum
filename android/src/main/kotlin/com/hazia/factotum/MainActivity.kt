@@ -45,6 +45,8 @@ import com.hazia.factotum.ui.LabelActions
 import com.hazia.factotum.ui.LabelPage
 import com.hazia.factotum.ui.LabelsScreen
 import com.hazia.factotum.ui.Over
+import com.hazia.factotum.ui.RemindersActions
+import com.hazia.factotum.ui.RemindersScreen
 import com.hazia.factotum.ui.SettingsScreen
 import com.hazia.factotum.ui.TrashActions
 import com.hazia.factotum.ui.TrashScreen
@@ -85,8 +87,11 @@ class MainActivity : ComponentActivity() {
                         restoreReminder = { id -> app.writeOrNull { it.restoreReminder(id) } != null },
                         deleteItem = { id -> app.writeOrNull { it.deleteItem(id) } != null },
                         restoreItem = { id -> app.writeOrNull { it.restoreItem(id) } != null },
+                        skipToday = { row -> app.writeOrNull { it.skipToday(row) } },
+                        unskip = { id -> app.writeOrNull { it.unskip(id) } },
                     )
                 }
+                val reminders = remember { RemindersActions(load = { app.readOrNull { it.remindersList() } }) }
                 val habits = remember {
                     HabitActions(
                         load = { app.readOrNull { it.habitsDay() } },
@@ -160,12 +165,7 @@ class MainActivity : ComponentActivity() {
                                 else -> Unit
                             }
                         },
-                        open = {
-                            when (it) {
-                                HubScreen.HABITS -> stack = listOf(Over.Hub(it))
-                                HubScreen.REMINDERS -> Unit
-                            }
-                        },
+                        open = { stack = Over.fromHub(it) },
                         capture = { capturing = true },
                     ),
                     title = top?.let { it.title ?: labelName.orEmpty() },
@@ -178,6 +178,7 @@ class MainActivity : ComponentActivity() {
                             val fill = Modifier.weight(1f).fillMaxWidth()
                             when (top) {
                                 Over.Hub(HubScreen.HABITS) -> HabitsScreen(last to made, habits, fill)
+                                Over.Hub(HubScreen.REMINDERS) -> RemindersScreen(last to made, reminders, today, fill)
                                 Over.Settings -> SettingsScreen(
                                     counts.first, counts.second,
                                     openLabels = { open(Over.Labels) }, openTrash = { open(Over.Trash) }, openAbout = { open(Over.About) },
