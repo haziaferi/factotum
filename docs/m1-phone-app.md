@@ -288,7 +288,7 @@ Found and fixed: on the 9 Pro an ALARM fired on time and showed nothing, since n
 
 Left for the owner's day:
 - Allow notifications on the 9 Pro when asked ("Don't allow" silences every alarm, and Android does not ask again).
-- Choose the sync folder: the builder's check used `Documents/FactotumDayCheck`, a folder no other device sees. A folder Syncthing shares with the PC, given to the Windows app (`gradlew :windows:run --args="<folder>"`, R205), carries changes for real.
-- Delete the "Day check" items (two on the 9 Pro, one on the 6T), or keep them as the day's first rows.
+- Choose the sync folder: the builder's check used `Documents/FactotumDayCheck`, a folder no other device sees. A folder Syncthing shares with the PC carries changes for real. Done the same day: the 9 Pro syncs into Syncthing's "Factotum-test" share, and the Windows pass on the PC's end of it read the 9 Pro's log: "3 rows changed". The pass (R205) takes the folder's real path in two layers of quotes, as in `.\gradlew :windows:run "--args='D:\Sync\Factotum folder'"`: the double ones for PowerShell, the single ones for Gradle, which splits `--args` at spaces.
+- Delete the "Day check" items (two on the 9 Pro, one on the 6T), or keep them as the day's first rows. The app had no Delete for a task, an event or a reminder until R256 added one to the item's page.
 
-Not covered by the check, so the day is its test: an alarm after hours with the phone idle (Doze, and OnePlus's own background limits; the locked alarm above was set four minutes ahead), and a sync through Syncthing rather than a copied folder.
+Not covered by the check, so the day is its test: an alarm after hours with the phone idle (Doze, and OnePlus's own background limits; the locked alarm above was set four minutes ahead), and the PC's changes reaching the phone through Syncthing.

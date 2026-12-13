@@ -210,6 +210,12 @@ class AndroidDataLayer internal constructor(
     /** Brings back reminder [id], as Undo does. */
     suspend fun restoreReminder(id: String) = lock.withLock { app().reminders.restore(id) }
 
+    /** Deletes item [id] to the Trash from its page, a repeating one with its whole series (SPEC:R256). */
+    suspend fun deleteItem(id: String) = lock.withLock { app().items.delete(id) }
+
+    /** Brings item [id] back from the Trash with what went with it, as Undo does (SPEC:R256). */
+    suspend fun restoreItem(id: String) = lock.withLock { app().items.restore(id) }
+
     /**
      * The picture [itemId]'s reminders show now, as stored (a JPEG or PNG of at most 2048 px), or null:
      * none, hidden as done (Until done), or its bytes not yet arrived from the device that took it (SPEC:R220).
