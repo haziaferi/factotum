@@ -236,7 +236,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         LazyColumn(
             Modifier.fillMaxSize(),
             // While the toast shows, the list gets 64 dp at its foot, so the row under it can be scrolled clear.
-            contentPadding = PaddingValues(bottom = if (toast.isEmpty()) 16.dp else 64.dp),
+            contentPadding = PaddingValues(bottom = if (toast.isEmpty() && sheets.saved == null) 16.dp else 64.dp),
         ) {
             item { CaptureLine(onCapture) }
             if (t != null) todayZones(t, h)
