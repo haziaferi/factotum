@@ -95,6 +95,7 @@ internal class World(private val dir: File, seed: Int, private val segmentBytes:
         val templates = app.templates
         val checklists = app.checklists
         val charts = app.charts
+        val trash = app.trash
         val regulation = app.regulation
         val ledger = app.ledger
         val rowTasks = app.rowTasks

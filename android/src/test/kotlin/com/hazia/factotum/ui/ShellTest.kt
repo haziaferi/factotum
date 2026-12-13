@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -94,22 +95,44 @@ class ShellTest {
         compose.onNodeWithTag("screen:TODAY").assertExists()
     }
 
-    /** M1's Hub sheet (owner, 2026-11-30): the capture line, then Reminders, Habits and Settings; a choice opens it and closes the sheet. */
+    /**
+     * SPEC:R255: the Hub sheet is the capture line, then the purpose map's groups, What's next › Reminders and Daily basics ›
+     * Habits; Settings is behind ⚙ only. A choice opens it and closes the sheet.
+     */
     @Test
-    fun theHubOpensASheetWithCaptureRemindersHabitsAndSettings() {
+    fun theHubOpensASheetWithTheCaptureLineAndThePurposeMapsGroups() {
         val opened = mutableListOf<HubScreen>()
         show(actions = ShellActions(open = { opened += it }))
 
         compose.onNodeWithTag("bar:HUB").performClick()
         compose.waitForIdle()
-        listOf("hub:capture", "hub:REMINDERS", "hub:HABITS", "hub:SETTINGS").forEach { compose.onNodeWithTag(it).assertExists() }
+        listOf("hub:capture", "hub-group:What's next", "hub-group:Daily basics", "hub:REMINDERS", "hub:HABITS").forEach { compose.onNodeWithTag(it).assertExists() }
+        compose.onNodeWithText("Settings").assertDoesNotExist()
+        val next = compose.onNodeWithTag("hub-group:What's next").getBoundsInRoot()
+        val daily = compose.onNodeWithTag("hub-group:Daily basics").getBoundsInRoot()
+        val reminders = compose.onNodeWithTag("hub:REMINDERS").getBoundsInRoot()
+        val habits = compose.onNodeWithTag("hub:HABITS").getBoundsInRoot()
+        assert(reminders.top >= next.top && reminders.bottom <= next.bottom) { "Reminders is in What's next" }
+        assert(habits.top >= daily.top && habits.bottom <= daily.bottom) { "Habits is in Daily basics" }
         compose.onNodeWithTag("bar:TODAY").assertIsSelected()
 
-        compose.onNodeWithTag("hub:SETTINGS").performClick()
+        compose.onNodeWithTag("hub:HABITS").performClick()
         compose.waitForIdle()
 
-        assertEquals(listOf(HubScreen.SETTINGS), opened)
+        assertEquals(listOf(HubScreen.HABITS), opened)
         compose.onNodeWithTag("hub-sheet").assertDoesNotExist()
+    }
+
+    /** A screen behind ⚙ has ← before its title, which goes back. */
+    @Test
+    fun aScreenBehindSettingsHasABackArrowThatGoesBack() {
+        var backs = 0
+        compose.setContent { MaterialTheme { Shell(title = "Labels", onBack = { backs++ }) } }
+
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        assertEquals(1, backs)
+        compose.onNodeWithTag("header-title").assertTextEquals("Labels")
     }
 
     /** A Hub sheet's screen names the header while it is open, and a tab on the bar says it was chosen, which closes it. */

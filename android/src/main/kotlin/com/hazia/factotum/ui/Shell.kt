@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -27,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -105,11 +107,13 @@ fun barLabelSize(density: Density): TextUnit = cappedSize(ShellSizes.LABEL_SP, S
 /** The header title: `min(22 sp × fontScale, 28.6 sp)`, so it stays inside the 64 dp header. */
 fun headerTitleSize(density: Density): TextUnit = cappedSize(ShellSizes.TITLE_SP, ShellSizes.TITLE_MAX_SP, density)
 
-/** The screens M1's Hub sheet lists under its capture line (owner, 2026-11-30). */
-enum class HubScreen(val label: String) {
-    REMINDERS("Reminders"),
-    HABITS("Habits"),
-    SETTINGS("Settings"),
+/**
+ * The screens M1's Hub sheet lists under its capture line, each under its purpose-map [group] (owner, 2026-12-03;
+ * `docs/screens/purpose-map.md`). Settings is behind ⚙ only (T1.4 A0, R191).
+ */
+enum class HubScreen(val label: String, val group: String) {
+    REMINDERS("Reminders", "What's next"),
+    HABITS("Habits", "Daily basics"),
 }
 
 /** The destinations M1 does not build: each shows an empty state (owner, 2026-11-30). */
@@ -141,12 +145,16 @@ fun Shell(
     /** A Hub sheet's screen open over the destination names the header; a tab on the bar closes it. */
     title: String? = null,
     onDestination: (Destination) -> Unit = {},
+    /** A screen behind another (Settings, its Labels, Trash) has ← before its title, going back. */
+    onBack: (() -> Unit)? = null,
+    /** A header of the screen's own in place of the usual one, as a selection's "✕ n selected" (T1.8). */
+    header: (@Composable () -> Unit)? = null,
     content: @Composable (Destination, Modifier) -> Unit = { d, m -> Placeholder(d, m) },
 ) {
     var current by rememberSaveable { mutableStateOf(Destination.TODAY) }
     var hub by rememberSaveable { mutableStateOf(false) }
     Scaffold(
-        topBar = { Header(title ?: current.label, actions) },
+        topBar = { header?.invoke() ?: Header(title ?: current.label, actions, onBack) },
         bottomBar = { Bar(bar, current, onSelect = { current = it; onDestination(it) }, onHub = { hub = true }, actions) },
     ) { padding ->
         content(current, Modifier.padding(padding).fillMaxSize())
@@ -154,20 +162,32 @@ fun Shell(
     if (hub) HubSheet(onDismiss = { hub = false }, actions)
 }
 
-/** SPEC:R191: the Hub's sheet, in M1 the capture line and then M1's screens. Placeholders: track B draws it. */
+/**
+ * SPEC:R191, R255: the Hub's sheet: the capture line, then M1's screens in the purpose map's groups, each group a card
+ * (owner, 2026-12-03).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HubSheet(onDismiss: () -> Unit, actions: ShellActions) {
+    val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("hub-sheet")) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            SheetRow("Capture", "hub:capture") {
-                onDismiss()
-                actions.capture()
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.surfaceContainerHighest, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                    .clickable(role = Role.Button) { onDismiss(); actions.capture() }.padding(horizontal = 12.dp).testTag("hub:capture"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(TodayWords.PLACEHOLDER, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
             }
-            HubScreen.entries.forEach { s ->
-                SheetRow(s.label, "hub:${s.name}") {
-                    onDismiss()
-                    actions.open(s)
+            HubScreen.entries.groupBy { it.group }.forEach { (group, screens) ->
+                OutlinedCard(Modifier.fillMaxWidth().testTag("hub-group:$group")) {
+                    Text(group, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 16.dp))
+                    screens.forEach { s ->
+                        SheetRow(s.label, "hub:${s.name}") {
+                            onDismiss()
+                            actions.open(s)
+                        }
+                    }
                 }
             }
         }
@@ -177,7 +197,7 @@ private fun HubSheet(onDismiss: () -> Unit, actions: ShellActions) {
 @Composable
 private fun SheetRow(text: String, tag: String, onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 24.dp).testTag(tag),
+        Modifier.fillMaxWidth().height(56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp).testTag(tag),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
@@ -185,12 +205,13 @@ private fun SheetRow(text: String, tag: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Header(title: String, actions: ShellActions) {
+private fun Header(title: String, actions: ShellActions, onBack: (() -> Unit)?) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
-            Modifier.statusBarsPadding().fillMaxWidth().height(ShellSizes.header).padding(start = 16.dp, end = 4.dp).testTag("header"),
+            Modifier.statusBarsPadding().fillMaxWidth().height(ShellSizes.header).padding(start = if (onBack == null) 16.dp else 4.dp, end = 4.dp).testTag("header"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            onBack?.let { HeaderButton("Back", "←", it) }
             Text(
                 title,
                 style = MaterialTheme.typography.titleLarge,

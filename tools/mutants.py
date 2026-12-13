@@ -108,6 +108,10 @@ WHENWORDS = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/WhenWor
 TODAYSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/TodayScreen.kt"
 HABITSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/HabitsScreen.kt"
 REMTABLE = "data/src/commonMain/kotlin/com/hazia/factotum/data/reminder/ReminderTable.kt"
+TRASH = "data/src/commonMain/kotlin/com/hazia/factotum/data/trash/TrashRepository.kt"
+TRASHSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/TrashScreen.kt"
+LABELSCREENS = "android/src/main/kotlin/com/hazia/factotum/ui/LabelScreens.kt"
+COLOURS = "core/src/commonMain/kotlin/com/hazia/factotum/core/label/LabelColours.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
 SLICES = {
@@ -741,7 +745,7 @@ SLICES = {
          ":data:desktopTest", {"aNameStoredInAnotherUnicodeFormStillCountsAsTheSameName"}),
         ("a new label's colour is not its name's", LABELS, "(color ?: colorForName(clean))", "(color ?: 0L)",
          ":data:desktopTest", {"namesAreUniqueIgnoringCaseAndANewLabelTakesItsColourFromItsName"}),
-        ("names need not be unique", LABELS, 'require(dao.liveLabels().none { it.id != except && labelKey(it.name) == labelKey(clean) }) { "there is already a label \\"$clean\\"" }', "Unit",
+        ("names need not be unique", LABELS, 'require(!taken(clean, except)) { "there is already a label \\"$clean\\"" }', "Unit",
          ":data:desktopTest", {"namesAreUniqueIgnoringCaseAndANewLabelTakesItsColourFromItsName"}),
         ("a dead label is edited", LABELS, "        live(id)\n        check()\n", "        check()\n",
          ":data:desktopTest", {"deletingASurvivorClearsWhatCarriedTheLabelsMergedIntoItAndADeadLabelIsNotEdited"}),
@@ -1269,8 +1273,8 @@ SLICES = {
     "gapC": [
         ("a standalone reminder takes no label", TRIGGERS, " OR NEW.kind IS 'EVENT' OR NEW.kind IS 'REMINDER')", " OR NEW.kind IS 'EVENT')",
          ":data:desktopTest", {"aStandaloneReminderCarriesOneLabelAndASecondReplacesTheFirst_SPEC_R111"}),
-        ("a template carrying a label is counted", LABELS, ".filter { it.deletedAt == null && it.isTemplate != true }.map { it.id }\n        val members",
-         ".filter { it.deletedAt == null }.map { it.id }\n        val members", ":data:desktopTest", {"aTemplateCarryingALabelIsNotCounted_SPEC_R117"}),
+        ("a template carrying a label is counted", LABELS, ".filter { it.deletedAt == null && it.isTemplate != true }\n        val itemRows",
+         ".filter { it.deletedAt == null }\n        val itemRows", ":data:desktopTest", {"aTemplateCarryingALabelIsNotCounted_SPEC_R117"}),
         ("a block's attributes take its type's stamp", PAGE_KT, "ATTRS to stamped(attrsHlc, attrsDevice, mapOf(", "ATTRS to stamped(typeHlc, typeDevice, mapOf(",
          ":data:desktopTest", {"twoGroupsOfOneBlockEditedOnTwoDevicesBothStand_SPEC_R141"}),
         ("a winning local text looks agreed, on the database", MERGE, "clash.\n                store.putBase(local.id, name, theirs.stamp)", "clash.\n                store.putBase(local.id, name, winner.stamp)",
@@ -1935,6 +1939,36 @@ SLICES = {
          ":android:testDebugUnitTest", {"aSecondTapOnAddWhileTheFirstSavesMakesNoSecondHabit"}),
         ("an Add that did not save closes the sheet", HABITSCREEN, "                null -> Unit", "                null -> onDone(null)",
          ":android:testDebugUnitTest", {"anAddThatDidNotSaveKeepsTheSheetAsWritten"}),
+    ],
+    # R252, R253, R254: the Trash deletes forever only what it showed, the labels' carriers and order, and the close-to line.
+    "trash": [
+        ("Empty Trash takes what came in since", TRASH, "Int = shown.count { purge(it) }", "Int = list().count { purge(it) }",
+         ":data:desktopTest", {"emptyTrashDeletesForeverOnlyWhatTheTrashShowed"}),
+        ("a deletion restored and made again is taken", TRASH, "    } == t.deletedAt\n}", "    } != null\n}",
+         ":data:desktopTest", {"anEntryRestoredAndDeletedAgainSinceItWasShownStays"}),
+        ("an entry gone with another is purged again", TRASH, "        if (!stillTrashed(t)) return false\n", "",
+         ":data:desktopTest", {"anEntryAnotherPurgeTookIsNotDeletedTwice", "anEntryRestoredAndDeletedAgainSinceItWasShownStays"}),
+        ("a habit waits for a tracker no one sees", TRASH, "if (tracker?.deletedAt != null) trackers.restore(tracker.id)", "Unit",
+         ":data:desktopTest", {"restoringAHabitWhoseTrackerWentAfterItBringsTheTrackerBack"}),
+        ("a label whose name was taken is restored", TRASH,
+         "        if (t.kind == TrashKind.LABEL && !labels.nameFree(t.title, except = t.id)) return false\n", "",
+         ":data:desktopTest", {"aLabelWhoseNameWasTakenSinceStaysInTheTrash"}),
+        ("a habit carries a label as an item", LABELS, "ItemKind.HABIT.name -> CarrierKind.HABIT", "ItemKind.HABIT.name -> CarrierKind.ITEM",
+         ":data:desktopTest", {"aLabelsCarriersAreNamedByKindAndCountedAsCarryingCountsThem"}),
+        ("a label moved first goes after", LABELS, "prev == null -> next!! - 1", "prev == null -> next!! + 1",
+         ":data:desktopTest", {"aLabelMovesBeforeAnotherOrToTheEnd"}),
+        ("a label moved between takes the next one's place", LABELS, "else -> (prev + next) / 2", "else -> next",
+         ":data:desktopTest", {"aLabelMovesBeforeAnotherOrToTheEnd"}),
+        ("the screen empties the Trash as it is now", TRASHSCREEN, "scope.launch { actions.empty(shown);", "scope.launch { actions.empty(actions.load().orEmpty());",
+         ":android:testDebugUnitTest", {"holdingEmptyTrashDeletesForeverWhatItShowedAndATapDoesNothing"}),
+        ("a tap is a hold", TRASHSCREEN, "                    val filling: Job = scope.launch {", "                    onHeld()\n                    val filling: Job = scope.launch {",
+         ":android:testDebugUnitTest", {"holdingEmptyTrashDeletesForeverWhatItShowedAndATapDoesNothing", "deleteForeverIsHeldAndTakesTheSelection"}),
+        ("a taken name is not said", LABELSCREENS, "taken = !actions.rename(id, name)", "taken = false.also { actions.rename(id, name) }",
+         ":android:testDebugUnitTest", {"aLabelsPageNamesItsColourAndWhatCarriesItAndRenamesInPlace"}),
+        ("close only for normal eyes", COLOURS, "Vision.entries.filter { v ->", "listOf(Vision.NORMAL).filter { v ->",
+         ":core:desktopTest", {"aColourCloseOnlyForColourBlindEyesNamesTheLabelAndTheVision"}),
+        ("close only as this mode draws it", COLOURS, "drawn.flatMap { d ->", "drawn.take(1).flatMap { d ->",
+         ":core:desktopTest", {"aColourCloseOnlyAsOneModeDrawsItIsStillNamed"}),
     ],
     # R221, R223, R232, R242, R243, R244, R246 (owner, 2026-12-06): routines are windows a habit can be a step of several of; a step they would lose asks.
     "window": [

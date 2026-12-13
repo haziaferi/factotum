@@ -559,3 +559,7 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-12 · R251 · added · the Habits screen and the New habit sheet: rows by time block, Log and its taking back, Today's Routines zone · builder
 - 2026-12-12 · R248 · changed · the Routines zone lists the day's open habits (R251) · builder
 - 2026-12-12 · R251 · changed · a moved occurrence is taken back by a Log naming the time it was moved to; the sheet saves one Add at a time and stays open when an Add did not save · builder
+- 2026-12-13 · R252 · added · the guided label colours: eight that stay apart for colour-blind eyes, and a custom colour naming the labels it is close to · builder
+- 2026-12-13 · R253 · added · the Trash: every kind by group, Empty Trash takes only what it showed, a habit's tracker restored with it · builder
+- 2026-12-13 · R254 · added · Settings › Labels and a label's page: what carries each, reordering, rename, Delete with Undo · builder
+- 2026-12-13 · R255 · added · M1's Hub sheet by the purpose map's groups, Settings behind ⚙ only, and the screens' stack · builder

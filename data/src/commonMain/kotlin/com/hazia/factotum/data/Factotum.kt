@@ -33,6 +33,7 @@ import com.hazia.factotum.data.sync.SyncFolder
 import com.hazia.factotum.data.time.ActivityRepository
 import com.hazia.factotum.data.time.TimeRepository
 import com.hazia.factotum.data.tracker.TrackerRepository
+import com.hazia.factotum.data.trash.TrashRepository
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -89,6 +90,7 @@ internal class Factotum(
     val templates = TemplateRepository(db, writes, newId)
     val checklists = ChecklistRepository(db, writes, newId)
     val charts = ChartRepository(db, writes, newId, settings)
+    val trash = TrashRepository(db, items, labels, trackers, activities, checklists, pages, charts)
     val regulation = RegulationRepository(db, writes, newId, settings)
     val ledger = LedgerRepository(db, writes, newId, settings)
     val rowTasks = RowTaskRepository(db, writes, items, occurrences, databases, settings, now)
