@@ -20,6 +20,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The process's one data layer (SPEC:R33), opened once, off the main thread, as the process starts:
@@ -40,6 +42,7 @@ class FactotumApplication : Application() {
     private val notices = MutableStateFlow<Set<Notice>>(emptySet())
     private val forceStopped = MutableStateFlow(false)
     private val reminders = MutableStateFlow(false)
+    private val reading = Mutex()
 
     /** The last pass's report, for the screens to say what it found (an unreachable folder, a new id). */
     val lastPass: StateFlow<PassReport?> get() = passes
@@ -77,7 +80,11 @@ class FactotumApplication : Application() {
         null
     }
 
-    private suspend fun readNotices(layer: AndroidDataLayer?) {
+    /**
+     * Reads and sets [hasReminders] and [alarmNotices] as one step: the start, a write and a pass each
+     * launch one, and without [reading] an older read setting its values last would undo a newer one's.
+     */
+    private suspend fun readNotices(layer: AndroidDataLayer?) = reading.withLock {
         val hasReminders = try {
             layer?.hasReminders() ?: false
         } catch (e: CancellationException) {
