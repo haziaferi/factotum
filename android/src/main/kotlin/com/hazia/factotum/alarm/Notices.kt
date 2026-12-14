@@ -1,7 +1,6 @@
 package com.hazia.factotum.alarm
 
 import com.hazia.factotum.data.Ring
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
@@ -57,23 +56,6 @@ object Notices {
      */
     fun toSet(notices: List<UpcomingNotice>, now: Instant, zone: TimeZone, posted: Set<String>): List<UpcomingNotice> =
         notices.filter { n -> n.moment(zone) > now && n.first.at == n.first.of && n.members.none { it in posted } }
-
-    /** A notice's alarm is set for its moment once the moment is this close. */
-    val CLOSE: Duration = 2.minutes
-
-    /** How long before its moment a step goes off at the latest. */
-    private val MARGIN: Duration = 1.minutes
-
-    /**
-     * When a refresh at [now] sets the alarm for a notice due at [moment] (SPEC:R225). Some phones hold an exact
-     * alarm back by up to three quarters of the time still to go (OxygenOS, at most an hour), so a far moment gets
-     * a step instead: early enough that, held back that much, it still goes off [MARGIN] before the moment. The
-     * refresh a step wakes sets the next one, and the last is asked for at most [CLOSE] ahead.
-     */
-    fun wakeAt(moment: Instant, now: Instant): Instant {
-        val left = moment - now
-        return if (left <= CLOSE) moment else now + (left - MARGIN) / 1.75
-    }
 
     /** The notice's text: each firing's time, a later day's with its date (SPEC:R225). Provisional wording (R07). */
     fun times(notice: UpcomingNotice): String = notice.rings.joinToString(", ") { r -> clock(r.at, notice.first.at) }

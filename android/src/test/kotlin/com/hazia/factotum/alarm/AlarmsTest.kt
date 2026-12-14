@@ -24,6 +24,7 @@ import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.reminder.Loudness
 import com.hazia.factotum.data.reminder.Upcoming
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -206,7 +207,7 @@ class AlarmsTest {
 
         val set = shadowOf(manager).scheduledAlarms
         assertEquals(2, set.size)
-        assertEquals(listOf(true, false), set.sortedBy { it.triggerAtMs }.map { it.alarmClockInfo != null }, "the ALARM is an alarm clock, the NOTIFICATION is not")
+        assertEquals<Map<String?, Boolean>>(mapOf("alarm" to true, "note" to false), set.associate { shadowOf(it.operation).savedIntent.getStringExtra("reminder") to (it.alarmClockInfo != null) }, "the ALARM is an alarm clock, the NOTIFICATION is not")
     }
 
     /** SPEC:R207: without the exact-alarm permission (Android 12, turned off) an alarm is still set, to ring late rather than never, and the app says so. */
@@ -377,7 +378,7 @@ class AlarmsTest {
     private fun actions(n: Notification) = n.actions.map { it.title.toString() }
 
     /** When a refresh at [now] sets the alarms for notices due at [moments]: the first step toward each. */
-    private fun setFor(now: Instant, vararg moments: Instant): List<Long> = moments.map { Notices.wakeAt(it, now).toEpochMilliseconds() }
+    private fun setFor(now: Instant, vararg moments: Instant): List<Long> = moments.map { Steps.wakeAt(it, now).toEpochMilliseconds() }
 
     /**
      * Posts the notice whose alarm is set first, as its alarm does: each step goes off [late] after it was set
@@ -457,7 +458,7 @@ class AlarmsTest {
 
         assertTrue(posted >= moment, "posted at $posted, before its moment $moment")
         assertTrue(posted - moment <= 90.seconds, "posted ${posted - moment} after its moment")
-        assertEquals(moment, Notices.wakeAt(moment, moment - Notices.CLOSE), "the last step is not set for the moment itself")
+        assertEquals(moment, Steps.wakeAt(moment, moment - Steps.CLOSE), "the last step is not set for the moment itself")
     }
 
     /**
@@ -472,6 +473,48 @@ class AlarmsTest {
         val moment = at(monday.plus(1, DateTimeUnit.DAY), 7)
         assertEquals(listOf(moment.toEpochMilliseconds()), noticeAlarms().map { it.second }, "a step was set where alarms while idle are spaced")
         assertEquals(moment, postFirstNoticeAt(data, at(monday, 7)).second)
+    }
+
+    /** The firing alarm set for [reminder]: when it goes off, and the firing it carries. */
+    private fun fireAlarm(reminder: String): Pair<Long, android.content.Intent> = shadowOf(manager).scheduledAlarms
+        .map { it.triggerAtMs to shadowOf(it.operation).savedIntent }
+        .single { (_, intent) -> intent.action == AlarmReceiver.FIRE && intent.getStringExtra("reminder") == reminder }
+
+    private fun reminderNotifications(): List<Notification> = notifications.allNotifications.filterNot { it.channelId.startsWith("upcoming") }
+
+    /**
+     * SPEC:R60: on a phone that holds each exact alarm back by three quarters of the time it was set ahead (OxygenOS,
+     * found on a OnePlus 9 Pro, 2026-12-14), a NOTIFICATION set a day ahead still rings at most 90 seconds after its
+     * time, never before it, and no step on the way posts it.
+     */
+    @Test
+    fun aNotificationHeldBackByThePhoneStillRingsNearItsTime_SPEC_R60() = withData { data ->
+        val (_, reminder) = data.bins(start = monday.plus(1, DateTimeUnit.DAY), recurrence = null, kind = AlertKind.NOTIFICATION)
+        var now = at(monday, 8)
+        Alarms.refresh(context, data, now = now, zone = zone)
+        val time = at(monday.plus(1, DateTimeUnit.DAY), 8)
+        assertEquals(Steps.wakeAt(time, now).toEpochMilliseconds(), fireAlarm(reminder).first, "the firing is not set toward its time")
+
+        var steps = 0
+        while (reminderNotifications().isEmpty() && steps < 40) {
+            val (ms, intent) = fireAlarm(reminder)
+            now = Instant.fromEpochMilliseconds(ms + (ms - now.toEpochMilliseconds()) * 3 / 4)
+            AlarmReceiver.handle(context, intent.action, AlarmReceiver.ringOf(intent)!!, CompletableDeferred(data), now = now, zone = zone)
+            steps++
+        }
+
+        assertTrue(steps > 1, "no step was set on the way")
+        assertTrue(now >= time, "rang at $now, before its time $time")
+        assertTrue(now - time <= 90.seconds, "rang ${now - time} after its time")
+    }
+
+    /** SPEC:R60: before Android 12, where alarms that go off while idle are spaced, a NOTIFICATION is set for its time, with no steps. */
+    @Test
+    @Config(sdk = [30], application = Application::class)
+    fun beforeAndroid12ANotificationIsSetForItsTimeWithoutSteps_SPEC_R60() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        Alarms.apply(context, listOf(ring("note", "2030-01-01T08:00")), now = LocalDateTime.parse("2029-12-31T08:00").toInstant(zone))
+        assertEquals(LocalDateTime.parse("2030-01-01T08:00").toInstant(zone).toEpochMilliseconds(), fireAlarm("note").first)
     }
 
     /** SPEC:R225: a NOTIFICATION reminder gets no notice until its notice is turned on; then one at its own lead and loudness. */

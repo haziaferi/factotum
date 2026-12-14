@@ -70,7 +70,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
     companion object {
         /**
-         * A notice's alarm (SPEC:R225): a step toward its moment only sets the next (Notices.wakeAt); the moment posts
+         * A notice's alarm (SPEC:R225): a step toward its moment only sets the next (Steps); the moment posts
          * it, if its firings are still to come. An action does what it says.
          */
         suspend fun handleNotice(
@@ -99,14 +99,27 @@ class AlarmReceiver : BroadcastReceiver() {
         /**
          * What a firing or a snooze does once received: a firing posts its notification with the item's
          * picture (SPEC:R220), waiting [ReminderPictures.WAIT_MS] at most for the data layer, so it rings
-         * without the picture rather than late or not at all; then the next firings are set.
+         * without the picture rather than late or not at all; then the next firings are set. A firing's alarm
+         * that goes off before its time is a step toward it (Alarms.apply): it only sets the next.
          */
-        suspend fun handle(context: Context, action: String?, ring: Ring, data: Deferred<AndroidDataLayer>, until: LocalDateTime? = null) {
+        suspend fun handle(
+            context: Context,
+            action: String?,
+            ring: Ring,
+            data: Deferred<AndroidDataLayer>,
+            until: LocalDateTime? = null,
+            now: Instant = Clock.System.now(),
+            zone: TimeZone = TimeZone.currentSystemDefault(),
+        ) {
+            if (action == FIRE && ring.at.toInstant(zone) > now) {
+                Alarms.refresh(context, data.await(), now = now, zone = zone)
+                return
+            }
             if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
             if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)
             val layer = data.await()
             if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring, until ?: snoozeUntil(ring.snoozeMin)) }
-            Alarms.refresh(context, layer, handled = ring)
+            Alarms.refresh(context, layer, handled = ring, now = now, zone = zone)
         }
 
         /**

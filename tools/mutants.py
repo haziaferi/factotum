@@ -115,6 +115,7 @@ REMINDERSSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/RemindersScreen
 PAGESHEETS = "android/src/main/kotlin/com/hazia/factotum/ui/PageSheets.kt"
 ALARMS = "android/src/main/kotlin/com/hazia/factotum/alarm/Alarms.kt"
 NOTICES = "android/src/main/kotlin/com/hazia/factotum/alarm/Notices.kt"
+STEPS = "android/src/main/kotlin/com/hazia/factotum/alarm/Steps.kt"
 REMINDER = "data/src/commonMain/kotlin/com/hazia/factotum/data/reminder/Reminder.kt"
 COLOURS = "core/src/commonMain/kotlin/com/hazia/factotum/core/label/LabelColours.kt"
 
@@ -187,6 +188,13 @@ SLICES = {
         ("work past the budget not given to late", ALARMRECV,
          "if (withTimeoutOrNull(budget) { job.join() } == null) late(job)", "withTimeoutOrNull(budget) { job.join() }",
          ":android:testDebugUnitTest", {"aReceiverLetsItsBroadcastGoWithinItsBudgetAndItsWorkGoesOn", "aSnoozeNotWrittenInTimeGoesToAJobWithTheSameMoment"}),
+        # SPEC:R60: a NOTIFICATION's exact alarm set in steps, which the receiver tells from its firing by its time.
+        ("no steps for a firing", ALARMS,
+         "Steps.at(time, now).toEpochMilliseconds()", "at",
+         ":android:testDebugUnitTest", {"aNotificationHeldBackByThePhoneStillRingsNearItsTime_SPEC_R60"}),
+        ("a step rings its firing early", ALARMRECV,
+         "if (action == FIRE && ring.at.toInstant(zone) > now) {", "if (false) {",
+         ":android:testDebugUnitTest", {"aNotificationHeldBackByThePhoneStillRingsNearItsTime_SPEC_R60"}),
         ("a reminder read as set with none", REMREPO,
          "suspend fun anySet(): Boolean = dao.firingSources().isNotEmpty()", "suspend fun anySet(): Boolean = true",
          ":data:desktopTest", {"aReminderIsSetWhileItsItemIsPendingAndNotWhenDone"}),
@@ -378,18 +386,21 @@ SLICES = {
          "n.moment(zone) <= now && ", "",
          ":android:testDebugUnitTest", {"aQuietNoticeComesAnHourBeforeARepeatingAlarmAndItsSkipKeepsItFromRinging_SPEC_R225",
                                          "aNoticeHeldBackByThePhoneStillComesNearItsMoment_SPEC_R225"}),
-        ("a far notice set for its moment at once", NOTICES,
+        ("a far alarm set for its moment at once", STEPS,
          "if (left <= CLOSE) moment else now + (left - MARGIN) / 1.75", "moment",
+         ":android:testDebugUnitTest", {"aNoticeHeldBackByThePhoneStillComesNearItsMoment_SPEC_R225",
+                                         "aNotificationHeldBackByThePhoneStillRingsNearItsTime_SPEC_R60"}),
+        ("steps where alarms while idle are spaced", STEPS,
+         "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wakeAt(moment, now) else moment", "wakeAt(moment, now)",
+         ":android:testDebugUnitTest", {"beforeAndroid12ANoticeIsSetForItsMomentWithoutSteps_SPEC_R225",
+                                         "beforeAndroid12ANotificationIsSetForItsTimeWithoutSteps_SPEC_R60"}),
+        ("no steps for a notice", ALARMS,
+         "Steps.at(n.moment(zone), now)", "n.moment(zone)",
          ":android:testDebugUnitTest", {"aNoticeHeldBackByThePhoneStillComesNearItsMoment_SPEC_R225"}),
-        ("steps where alarms while idle are spaced", ALARMS,
-         "val stepped = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S", "val stepped = true",
-         ":android:testDebugUnitTest", {"beforeAndroid12ANoticeIsSetForItsMomentWithoutSteps_SPEC_R225"}),
-        ("no steps where exact alarms are held back", ALARMS,
-         "(if (stepped) Notices.wakeAt(n.moment(zone), now) else n.moment(zone))", "n.moment(zone)",
-         ":android:testDebugUnitTest", {"aNoticeHeldBackByThePhoneStillComesNearItsMoment_SPEC_R225"}),
-        ("a step held back past the moment", NOTICES,
+        ("a step held back past the moment", STEPS,
          "now + (left - MARGIN) / 1.75", "now + (left - MARGIN) / 1.25",
-         ":android:testDebugUnitTest", {"aNoticeHeldBackByThePhoneStillComesNearItsMoment_SPEC_R225"}),
+         ":android:testDebugUnitTest", {"aNoticeHeldBackByThePhoneStillComesNearItsMoment_SPEC_R225",
+                                         "aNotificationHeldBackByThePhoneStillRingsNearItsTime_SPEC_R60"}),
         ("a notice stays once its firing goes", ALARMS,
          "if (key.split(\",\").any { it !in live }) {", "if (false) {",
          ":android:testDebugUnitTest", {"aNoticeGoesWhenItsFiringRingsAndWhenItsOccurrenceIsDoneElsewhere_SPEC_R225"}),
