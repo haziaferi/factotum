@@ -234,6 +234,8 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
         NEW.alert_kind IN ('NOTIFICATION', 'ALARM') AND NEW.mode IN ('EASE', 'SCHEDULE', 'ALERT')
         AND NEW.nag_repeats >= 0 AND (NEW.nag_minutes IS NULL OR NEW.nag_minutes > 0)
         AND (NEW.snooze_min IS NULL OR NEW.snooze_min BETWEEN 1 AND 120)
+        AND (NEW.upcoming_lead_min IS NULL OR NEW.upcoming_lead_min BETWEEN 5 AND 1440)
+        AND (NEW.upcoming_loudness IS NULL OR NEW.upcoming_loudness IN ('QUIET', 'SOUND', 'POP_UP'))
     """.trimIndent()
 
     private val rules = mapOf(

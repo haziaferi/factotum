@@ -6,10 +6,12 @@ import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.item.EntityTable
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.STATUS
+import kotlinx.datetime.LocalDateTime
 
 internal const val REMINDER = "reminder"
 internal const val ALERT = "alert"
 internal const val SNOOZE = "snooze"
+internal const val UPCOMING = "upcoming"
 
 internal fun reminderTable(dao: ReminderDao) =
     EntityTable(dao::reminders, dao::allReminders, dao::putReminders, dao::deleteReminders, ReminderEntity::toRow, Row::toReminderEntity) {
@@ -23,7 +25,15 @@ internal fun ReminderEntity.toRow() = Row(REMINDER, id, mapOf(
         "mode" to mode, "skin" to skin, "exact" to exact, "deleted_at" to deletedAt,
     )),
     STATUS to Group(Stamp(statusHlc, statusDevice), mapOf("snoozed_until" to snoozedUntil, "snoozed_from" to snoozedFrom)),
-) + listOfNotNull(snoozeHlc?.let { SNOOZE to Group(Stamp(it, requireNotNull(snoozeDevice)), mapOf("snooze_min" to snoozeMin)) }))
+) + listOfNotNull(
+    snoozeHlc?.let { SNOOZE to Group(Stamp(it, requireNotNull(snoozeDevice)), mapOf("snooze_min" to snoozeMin)) },
+    upcomingHlc?.let {
+        UPCOMING to Group(Stamp(it, requireNotNull(upcomingDevice)), mapOf(
+            "upcoming_on" to upcomingOn, "upcoming_lead_min" to upcomingLeadMin, "upcoming_loudness" to upcomingLoudness,
+            "upcoming_merge" to upcomingMerge, "upcoming_silenced" to upcomingSilenced,
+        ))
+    },
+))
 
 /** Throws when [this] lacks a reminder's groups or holds a value of the wrong type. */
 internal fun Row.toReminderEntity(): ReminderEntity {
@@ -33,6 +43,15 @@ internal fun Row.toReminderEntity(): ReminderEntity {
     val z = groups[SNOOZE]
     val snoozeMin = z?.values?.get("snooze_min") as Long?
     require(z == null || snoozeMin in SNOOZE_MINUTES) { "not a snooze length: $snoozeMin" }
+    // A line from before upcoming notices has no such group (SPEC:R225, R41), and reads Upcoming.before.
+    val u = groups[UPCOMING]
+    val lead = u?.values?.get("upcoming_lead_min") as Long?
+    val loudness = u?.values?.get("upcoming_loudness") as String?
+    val silenced = u?.values?.get("upcoming_silenced") as String?
+    require(u == null || u.values["upcoming_on"] is Boolean && u.values["upcoming_merge"] is Boolean) { "an upcoming group without its choices" }
+    require(u == null || lead in UPCOMING_LEAD_MINUTES) { "not an upcoming lead: $lead" }
+    require(u == null || Loudness.entries.any { it.name == loudness }) { "not a loudness: $loudness" }
+    require(silenced == null || runCatching { LocalDateTime.parse(silenced) }.isSuccess) { "not a firing: $silenced" }
     return ReminderEntity(
         id = id,
         itemId = a.values["item_id"] as String,
@@ -56,5 +75,12 @@ internal fun Row.toReminderEntity(): ReminderEntity {
         snoozeMin = snoozeMin,
         snoozeHlc = z?.stamp?.hlc,
         snoozeDevice = z?.stamp?.device,
+        upcomingOn = u?.values?.get("upcoming_on") as Boolean?,
+        upcomingLeadMin = lead,
+        upcomingLoudness = loudness,
+        upcomingMerge = u?.values?.get("upcoming_merge") as Boolean?,
+        upcomingSilenced = silenced,
+        upcomingHlc = u?.stamp?.hlc,
+        upcomingDevice = u?.stamp?.device,
     )
 }

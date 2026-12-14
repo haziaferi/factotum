@@ -12,10 +12,20 @@ import com.hazia.factotum.data.item.ItemRepository
 import com.hazia.factotum.data.item.TaskStatus
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.sync.loadClock
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.data.sync.FolderLayout
+import com.hazia.factotum.data.sync.RecordCodec
+import com.hazia.factotum.data.sync.RowRecord
+import com.hazia.factotum.data.sync.World
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.plus
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -418,6 +428,162 @@ class ReminderCasesTest {
         val pills = runBlocking { reminders.createStandalone("take pills", MONDAY, LocalTime(8, 0)) }
 
         refused("UPDATE item SET start_time = NULL WHERE id = '$pills'")
+    }
+
+    /** SPEC:R225: a new ALARM's notice is on and a NOTIFICATION's off, at the PERSONAL settings' lead and loudness, kept apart. */
+    @Test
+    fun aNewRemindersNoticeIsOnForAnAlarmAtTheSettingsLeadAndLoudness_SPEC_R225() {
+        var n = 0
+        val writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 1_000 } })
+        val loud = ReminderRepository(db, writes, { "loud-${n++}" }, FixedSettings(lead = 30, loudness = Loudness.SOUND))
+        val task = runBlocking { items.createTask("bins", MONDAY, LocalTime(7, 0)) }
+        val alarm = runBlocking { loud.add(task, 0, alert = Alert(AlertKind.ALARM)) }
+        val note = runBlocking { loud.add(task, -60) }
+        val pills = runBlocking { loud.remindersOf(loud.createStandalone("pills", MONDAY, LocalTime(8, 0), Alert(AlertKind.ALARM))) }.single()
+        val plain = runBlocking { reminders.add(task, -5, alert = Alert(AlertKind.ALARM)) }
+
+        assertEquals(Upcoming(on = true, leadMin = 30, loudness = Loudness.SOUND, merge = false), runBlocking { reminders.upcomingOf(alarm) })
+        assertEquals(Upcoming(on = false, leadMin = 30, loudness = Loudness.SOUND, merge = false), runBlocking { reminders.upcomingOf(note) })
+        assertEquals(Upcoming(on = true, leadMin = 30, loudness = Loudness.SOUND), runBlocking { reminders.upcomingOf(pills) })
+        assertEquals(Upcoming(on = true), runBlocking { reminders.upcomingOf(plain) }, "the defaults: an hour ahead, quiet")
+
+        runBlocking { reminders.setUpcoming(note, Upcoming(on = true, leadMin = 1440, loudness = Loudness.POP_UP)) }
+        assertEquals(Upcoming(on = true, leadMin = 1440, loudness = Loudness.POP_UP), runBlocking { reminders.upcomingOf(note) })
+    }
+
+    /** SPEC:R225, R41: a reminder from before the group reads on for an ALARM and off for a NOTIFICATION, 60 minutes, quiet, apart; and gains the group when set. */
+    @Test
+    fun aReminderFromBeforeTheUpcomingGroupReadsItsKindsNotice_SPEC_R225() {
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        val alarm = runBlocking { reminders.add(task, -5, alert = Alert(AlertKind.ALARM)) }
+        val note = runBlocking { reminders.add(task, -10) }
+        runBlocking {
+            db.useWriterConnection {
+                it.execSQL(
+                    "UPDATE reminder SET upcoming_on = NULL, upcoming_lead_min = NULL, upcoming_loudness = NULL, upcoming_merge = NULL, " +
+                        "upcoming_silenced = NULL, upcoming_hlc = NULL, upcoming_device = NULL",
+                )
+            }
+        }
+
+        val old = runBlocking { db.reminderDao().reminders(listOf(alarm)) }.single()
+        assertEquals(null, old.toRow().groups[UPCOMING], "a line from before the group gained it on reading")
+        assertEquals(old, old.toRow().toReminderEntity())
+        assertEquals(Upcoming(on = true, leadMin = 60, loudness = Loudness.QUIET, merge = false), runBlocking { reminders.upcomingOf(alarm) })
+        assertEquals(Upcoming(on = false), runBlocking { reminders.upcomingOf(note) })
+
+        runBlocking { reminders.setUpcoming(note, Upcoming(on = true, leadMin = 15)) }
+        assertEquals(Upcoming(on = true, leadMin = 15), runBlocking { reminders.upcomingOf(note) })
+        runBlocking { reminders.silence(alarm, LocalDateTime(MONDAY, LocalTime(13, 55))) }
+        assertEquals(Upcoming(on = true), runBlocking { reminders.upcomingOf(alarm) }, "silencing a firing changed the notice of a reminder from before the group")
+    }
+
+    /** SPEC:R225: a lead outside 5 minutes to 24 hours, or an unknown loudness, is refused by the database and in a synced line. */
+    @Test
+    fun anUpcomingLeadOrLoudnessOutsideItsValuesIsRefusedEverywhere_SPEC_R225() {
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        val reminder = runBlocking { reminders.add(task, -5, alert = Alert(AlertKind.ALARM)) }
+        for (bad in listOf(4L, 1441L)) {
+            val e = runCatching { runBlocking { db.useWriterConnection { it.execSQL("UPDATE reminder SET upcoming_lead_min = $bad") } } }.exceptionOrNull()
+            assertTrue(e != null && isConstraintViolation(e), "the database took a $bad-minute lead")
+            assertFailsWith<IllegalArgumentException> { runBlocking { reminders.setUpcoming(reminder, Upcoming(on = true, leadMin = bad)) } }
+        }
+        refused("UPDATE reminder SET upcoming_loudness = 'SIREN'")
+        assertEquals(Upcoming(on = true), runBlocking { reminders.upcomingOf(reminder) })
+        val row = runBlocking { db.reminderDao().reminders(listOf(reminder)) }.single().toRow()
+        fun with(field: String, value: Any?) = row.copy(groups = row.groups + (UPCOMING to row.groups.getValue(UPCOMING).let { it.copy(values = it.values + (field to value)) }))
+        assertFailsWith<IllegalArgumentException> { with("upcoming_lead_min", 2000L).toReminderEntity() }
+        assertFailsWith<IllegalArgumentException> { with("upcoming_loudness", "SIREN").toReminderEntity() }
+        assertFailsWith<IllegalArgumentException> { with("upcoming_on", null).toReminderEntity() }
+        assertFailsWith<IllegalArgumentException> { with("upcoming_silenced", "tomorrow").toReminderEntity() }
+    }
+
+    /**
+     * SPEC:R225: the app asks "Merge their upcoming notices?" once an add leaves an item two reminders with their notice
+     * on; the answer is written to each of them, in one change, and a reminder with its notice off is left as it was.
+     */
+    @Test
+    fun theAppAsksAboutMergingWhenASecondReminderWithItsNoticeOnIsAdded_SPEC_R225() {
+        val task = runBlocking { items.createTask("bins", MONDAY, LocalTime(7, 0)) }
+        val evening = runBlocking { reminders.add(task, -660, alert = Alert(AlertKind.ALARM)) }
+        assertEquals(false, runBlocking { reminders.asksMerge(task) }, "one reminder with its notice on")
+        val note = runBlocking { reminders.add(task, -30) }
+        assertEquals(false, runBlocking { reminders.asksMerge(task) }, "a NOTIFICATION's notice is off")
+        val morning = runBlocking { reminders.add(task, 0, alert = Alert(AlertKind.ALARM)) }
+        assertEquals(true, runBlocking { reminders.asksMerge(task) })
+
+        runBlocking { reminders.setMerge(task, true) }
+
+        assertEquals(listOf(true, true), listOf(evening, morning).map { runBlocking { reminders.upcomingOf(it) }!!.merge })
+        assertEquals(false, runBlocking { reminders.upcomingOf(note) }!!.merge)
+        val stamps = runBlocking { db.reminderDao().reminders(listOf(evening, morning)) }.map { it.upcomingHlc }
+        assertEquals(1, stamps.toSet().size, "the answer was not one change")
+        runBlocking { reminders.setMerge(task, false) }
+        assertEquals(false, runBlocking { reminders.upcomingOf(morning) }!!.merge, "the answer cannot be changed later")
+    }
+
+    /**
+     * SPEC:R225: "Skip this alarm" silences only its own firing: the reminder's next firing, and the item's other
+     * reminders, ring as set, and the occurrence stays due. A snooze of the silenced firing does not ring either.
+     */
+    @Test
+    fun skipThisAlarmSilencesOnlyItsOwnFiring_SPEC_R225() {
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        val bins = runBlocking { items.createTask("bins", MONDAY, LocalTime(7, 0), recurrence = daily) }
+        val dayBefore = runBlocking { reminders.add(bins, -1440, alert = Alert(AlertKind.ALARM)) }
+        val atTheTime = runBlocking { reminders.add(bins, 0, alert = Alert(AlertKind.ALARM)) }
+        val tuesday = LocalDateTime(MONDAY.plus(1, DateTimeUnit.DAY), LocalTime(7, 0))
+        val after = LocalDateTime(MONDAY, LocalTime(7, 30))
+        fun next(id: String) = runBlocking { reminders.firings(after) }.single { it.reminderId == id }.at
+
+        assertEquals(tuesday, next(dayBefore))
+        runBlocking { reminders.silence(dayBefore, tuesday) }
+
+        assertEquals(LocalDateTime(tuesday.date.plus(1, DateTimeUnit.DAY), tuesday.time), next(dayBefore), "the silenced firing still rings")
+        assertEquals(tuesday, next(atTheTime), "another reminder's firing was silenced")
+        assertEquals(emptyList(), runBlocking { db.itemDao().completionsOf(bins) }, "the occurrence was resolved")
+
+        runBlocking { reminders.snooze(dayBefore, tuesday, LocalDateTime(tuesday.date, LocalTime(7, 10))) }
+        assertEquals(LocalDateTime(tuesday.date.plus(1, DateTimeUnit.DAY), tuesday.time), next(dayBefore), "a snooze of the silenced firing rang")
+    }
+
+    /**
+     * SPEC:R225, R54, R41: the `upcoming` group reaches the peer and merges with an alert change there with no
+     * question; a line an older version wrote without the group, its alert newer, leaves the group as it was.
+     */
+    @Test
+    fun theUpcomingGroupReachesThePeerAndALineWithoutItKeepsIt_SPEC_R225() {
+        val w = World(tmp.newFolder("world"), 1)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            runBlocking { a.settings.set(Settings.UPCOMING_LEAD, 30L) }
+            w.settle(listOf(a, b))
+            val task = runBlocking { b.items.createTask("pills", MONDAY, LocalTime(8, 0)) }
+            val reminder = runBlocking { b.reminders.add(task, 0, alert = Alert(AlertKind.ALARM)) }
+            w.settle(listOf(a, b))
+            assertEquals(Upcoming(on = true, leadMin = 30), runBlocking { a.reminders.upcomingOf(reminder) }, "B's new reminder took the lead A set")
+
+            val chosen = Upcoming(on = true, leadMin = 120, loudness = Loudness.POP_UP, merge = true)
+            runBlocking { a.reminders.setUpcoming(reminder, chosen) }
+            runBlocking { b.reminders.setAlert(reminder, Alert(AlertKind.ALARM, sound = "")) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) {
+                assertEquals(chosen, runBlocking { d.reminders.upcomingOf(reminder) }, d.name)
+                assertEquals("", runBlocking { d.reminders.alertOf(reminder) }?.sound, d.name)
+                assertEquals(emptyList(), runBlocking { d.items.questions() }, d.name)
+            }
+
+            val row = runBlocking { a.db.reminderDao().reminders(listOf(reminder)) }.single().toRow()
+            val alert = row.groups.getValue(ALERT)
+            val older = row.copy(groups = row.groups - UPCOMING + (ALERT to alert.copy(stamp = Stamp(row.newest.hlc + 60_000, "C"), values = alert.values + ("nag_repeats" to 2L))))
+            w.syncthing.folder("A").replace(FolderLayout.segment("C", 0), "${RecordCodec.encode(RowRecord(older))}\n".encodeToByteArray())
+            a.import()
+            assertEquals(2L, runBlocking { a.reminders.alertOf(reminder) }?.nagRepeats, "the older line was not read")
+            assertEquals(chosen, runBlocking { a.reminders.upcomingOf(reminder) }, "a line without the group took it away")
+        } finally {
+            w.close()
+        }
     }
 
     private fun refused(sql: String) {

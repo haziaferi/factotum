@@ -23,6 +23,8 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * A reminder's alarm going off (SPEC:R60): posts its notification, then sets the next firings. Also
@@ -31,6 +33,7 @@ import kotlinx.datetime.toLocalDateTime
 class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action in NOTICE_ACTIONS) return onNotice(context, intent)
         val ring = ringOf(intent) ?: return
         val app = context.applicationContext as FactotumApplication
         val done = goAsync()
@@ -48,7 +51,48 @@ class AlarmReceiver : BroadcastReceiver() {
         }
     }
 
+    /** An upcoming notice's moment, or one of its actions (SPEC:R225). */
+    private fun onNotice(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        val key = intent.getStringExtra(KEY) ?: return
+        val app = context.applicationContext as FactotumApplication
+        val done = goAsync()
+        finishWithin(app.scope, RECEIVER_BUDGET_MS, done::finish) {
+            try {
+                handleNotice(context, action, key, app.data.await())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("Factotum", "upcoming notice failed", e)
+            }
+        }
+    }
+
     companion object {
+        /** A notice's moment posts it, if its firings are still to come; an action does what it says (SPEC:R225). */
+        suspend fun handleNotice(
+            context: Context,
+            action: String,
+            key: String,
+            data: AndroidDataLayer,
+            now: Instant = Clock.System.now(),
+            zone: TimeZone = TimeZone.currentSystemDefault(),
+        ) {
+            if (action == NOTICE) Alarms.refresh(context, data, now = now, zone = zone, noticeDue = key)
+            else Alarms.act(context, data, action, key, now, zone)
+        }
+
+        const val NOTICE = "com.hazia.factotum.NOTICE"
+        const val NOTICE_SKIP_TODAY = "com.hazia.factotum.NOTICE_SKIP_TODAY"
+        const val NOTICE_SKIP_THIS = "com.hazia.factotum.NOTICE_SKIP_THIS"
+        const val NOTICE_LATER = "com.hazia.factotum.NOTICE_LATER"
+        private val NOTICE_ACTIONS = setOf(NOTICE, NOTICE_SKIP_TODAY, NOTICE_SKIP_THIS, NOTICE_LATER)
+        private const val KEY = "notice"
+
+        /** A notice's moment or action, for the notice [key]; each action and each notice its own PendingIntent. */
+        fun noticeIntent(context: Context, action: String, key: String): Intent =
+            Intent(context, AlarmReceiver::class.java).setAction(action).setData(android.net.Uri.parse("factotum://notice/${android.net.Uri.encode(key)}")).putExtra(KEY, key)
+
         /**
          * What a firing or a snooze does once received: a firing posts its notification with the item's
          * picture (SPEC:R220), waiting [ReminderPictures.WAIT_MS] at most for the data layer, so it rings

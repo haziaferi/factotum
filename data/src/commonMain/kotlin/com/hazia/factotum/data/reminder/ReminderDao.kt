@@ -17,7 +17,8 @@ import com.hazia.factotum.data.item.ItemEntity
  * REMINDER. Two groups: `alert` (when, relative to the item, and how) and `status`, which holds
  * only the snooze and the firing it snoozed, so a snooze on one device and an alert change on
  * another both stay. A third, `snooze`, holds how long a snooze lasts (SPEC:R226); a reminder from
- * before it has none and snoozes [DEFAULT_SNOOZE_MINUTES].
+ * before it has none and snoozes [DEFAULT_SNOOZE_MINUTES]. A fourth, `upcoming`, holds its upcoming
+ * notice and the one firing "Skip this alarm" silenced (SPEC:R225); one from before it reads [Upcoming.before].
  */
 @Entity(
     tableName = "reminder",
@@ -47,6 +48,13 @@ internal data class ReminderEntity(
     @ColumnInfo(name = "snooze_min") val snoozeMin: Long? = null,
     @ColumnInfo(name = "snooze_hlc") val snoozeHlc: Long? = null,
     @ColumnInfo(name = "snooze_device") val snoozeDevice: String? = null,
+    @ColumnInfo(name = "upcoming_on") val upcomingOn: Boolean? = null,
+    @ColumnInfo(name = "upcoming_lead_min") val upcomingLeadMin: Long? = null,
+    @ColumnInfo(name = "upcoming_loudness") val upcomingLoudness: String? = null,
+    @ColumnInfo(name = "upcoming_merge") val upcomingMerge: Boolean? = null,
+    @ColumnInfo(name = "upcoming_silenced") val upcomingSilenced: String? = null,
+    @ColumnInfo(name = "upcoming_hlc") val upcomingHlc: Long? = null,
+    @ColumnInfo(name = "upcoming_device") val upcomingDevice: String? = null,
 )
 
 /** What a firing is computed from: a live reminder on a live, pending item with a start date. */
@@ -59,6 +67,7 @@ internal data class FiringSource(
     val anchorTime: String?,
     val snoozedUntil: String?,
     val snoozedFrom: String?,
+    val silenced: String?,
     @Embedded val repeat: RecurrenceColumns,
     val trackerId: String?,
     val blockId: String?,
@@ -96,7 +105,7 @@ internal interface ReminderDao {
 
     @Query(
         "SELECT r.id AS reminderId, i.id AS itemId, i.start_date AS startDate, i.start_time AS startTime, " +
-            "r.offset_min AS offsetMin, r.anchor_time AS anchorTime, r.snoozed_until AS snoozedUntil, r.snoozed_from AS snoozedFrom, " +
+            "r.offset_min AS offsetMin, r.anchor_time AS anchorTime, r.snoozed_until AS snoozedUntil, r.snoozed_from AS snoozedFrom, r.upcoming_silenced AS silenced, " +
             "i.recurrence_kind, i.rrule, i.rand_min_days, i.rand_max_days, i.window_days, i.window_start, i.window_end, " +
             "i.roll_every, i.roll_unit, i.plan_n, i.plan_per, i.plan_days, i.plan_blocks, i.window_count, i.rand_unit, i.rec_until, i.rec_count, " +
             "i.tracker_id AS trackerId, i.block_id AS blockId, i.pause_from AS pauseFrom, i.pause_until AS pauseUntil " +

@@ -571,3 +571,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-13 · R257 · changed · a pending one-off whose reminders all fired before the day stays listed under its own day until done; an overdue one is left to Today · builder
 - 2026-12-13 · R257 · changed · "Skip for today" also on Today's page, on a repeating item's occurrence open on the day · owner
 - 2026-12-13 · R256 · changed · Not: today's occurrence is taken away with "Skip for today" (R257) · owner
+- 2026-12-13 · R225 · changed · Evidence: built on Android; the reminder sheet's choices and the merge question on screen not yet · builder
+- 2026-12-13 · R54 · changed · a fourth group, `upcoming` (R225) · builder
+- 2026-12-13 · R120 · changed · keys `upcoming_lead` and `upcoming_loudness` (R225) · builder

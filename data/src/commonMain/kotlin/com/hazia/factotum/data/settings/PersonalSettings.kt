@@ -1,5 +1,6 @@
 package com.hazia.factotum.data.settings
 
+import com.hazia.factotum.data.reminder.Loudness
 import kotlinx.datetime.LocalTime
 import kotlin.time.Duration
 
@@ -17,4 +18,10 @@ interface PersonalSettings {
 
     /** How long a new reminder snoozes, in minutes (SPEC:R226). */
     suspend fun snoozeLength(): Long
+
+    /** How long before its firings a new reminder's upcoming notice comes, in minutes (SPEC:R225). */
+    suspend fun upcomingLead(): Long
+
+    /** How loud a new reminder's upcoming notice is (SPEC:R225). */
+    suspend fun upcomingLoudness(): Loudness
 }
