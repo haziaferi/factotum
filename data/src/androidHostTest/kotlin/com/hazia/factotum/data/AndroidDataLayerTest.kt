@@ -3,7 +3,12 @@ package com.hazia.factotum.data
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.core.sync.Ulid
+import com.hazia.factotum.data.backup.BackupOutcome
+import com.hazia.factotum.data.backup.PassphraseCipher
+import com.hazia.factotum.data.backup.RestoreOutcome
 import com.hazia.factotum.data.settings.SETTING
+import com.hazia.factotum.data.sync.DirectorySyncFolder
+import kotlin.test.assertIs
 import kotlinx.datetime.LocalTime
 import com.hazia.factotum.data.image.AndroidImageScaler
 import com.hazia.factotum.data.settings.KeystoreSecretStore
@@ -140,6 +145,33 @@ class AndroidDataLayerTest {
         val files = listOf(db, File(db.path + "-wal"), File(db.path + "-shm")).filter { it.exists() }
         assertTrue(files.size > 1, "no write-ahead log beside ${db.name}: ${files.map { it.name }}")
         for (f in files) assertFalse("correct horse" in f.readBytes().decodeToString(), "the secret is in ${f.name}")
+    }
+
+    /**
+     * SPEC:R219, R218: the layer restores a backup from its backup folder, opened with this device's passphrase, or,
+     * when that does not open it, with the one given, which it does not keep.
+     */
+    @Test
+    fun aBackupRestoresThroughTheLayerWithThisDevicesPassphraseOrTheOneGiven() = runBlocking {
+        val folder = File(context.cacheDir, "backups").apply { deleteRecursively(); mkdirs() }
+        val layer = AndroidDataLayer(
+            androidDeviceFiles(context), openFactotumDatabase(context),
+            KeystoreSecretStore(File(context.noBackupFilesDir, SECRETS_FOLDER), MemorySeal()),
+            AndroidImageScaler(), openFolder = { DirectorySyncFolder(File(it)) }, newCipher = { PassphraseCipher(iterations = 1_000) },
+        ).also { opened += it }
+        layer.chooseBackupFolder(folder.path)
+        layer.setBackupPassphrase("correct horse")
+        layer.set(Settings.DAY_START, LocalTime(5, 0))
+        val path = File(assertIs<BackupOutcome.Made>(layer.backUpNow()).path).name
+
+        assertIs<RestoreOutcome.Restored>(layer.restoreBackup(path))
+        // This device's passphrase gone, as after a cleared Keystore: the file opens only with the one given.
+        layer.set(Settings.BACKUP_PASSPHRASE, "")
+        assertEquals(RestoreOutcome.NeedsPassphrase, layer.restoreBackup(path))
+        assertEquals(RestoreOutcome.NeedsPassphrase, layer.restoreBackup(path, "wrong horse"))
+        assertIs<RestoreOutcome.Restored>(layer.restoreBackup(path, "correct horse"))
+        assertFalse(layer.hasBackupPassphrase())
+        assertEquals(RestoreOutcome.NotABackup, layer.restoreBackup("no-such-file.fbak"))
     }
 
     @Test

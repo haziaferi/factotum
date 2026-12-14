@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import com.hazia.factotum.data.FolderUnavailable
 import com.hazia.factotum.data.PassReport
 import com.hazia.factotum.data.backup.BackupOutcome
+import com.hazia.factotum.data.backup.RestoreOutcome
+import androidx.compose.ui.test.performTextInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -122,6 +124,166 @@ class FolderSettingsTest {
         val grants = Grants()
         assertFailsWith<CancellationException> { chooseFolder("new", grants, { "old" to "" }) { throw CancellationException("left") } }
         assertEquals(emptyList(), grants.givenBack)
+    }
+
+    private val backupTree = "content://com.android.externalstorage.documents/tree/primary%3ABackups%2FFactotum"
+    private val backupName = "factotum-export-D1-20261214T101500000Z.fbak"
+    private val picked = "content://com.android.externalstorage.documents/document/primary%3ABackups%2FFactotum%2F$backupName"
+
+    /** A restore as the data layer would answer it: each call, and how many times the pass after a merge ran. */
+    private class Restores(vararg outcomes: RestoreOutcome) {
+        private val answers = ArrayDeque(outcomes.toList())
+        val calls = mutableListOf<Pair<String, String?>>()
+        var passes = 0
+        val flow = RestoreFlow({ path, passphrase -> calls += path to passphrase; answers.removeFirst() }, { passes++ })
+    }
+
+    private val restored = RestoreOutcome.Restored(changed = 12, pictures = 2, leftOut = emptyMap(), picturesMissing = 0)
+
+    /**
+     * SPEC:R218, R219: a picked backup is restored with this device's passphrase first, asking nothing; once it merged,
+     * the pass that sends the rows on and sets the alarms again runs, once.
+     */
+    @Test
+    fun aRestoreTriesThisDevicesPassphraseFirstAndRunsThePassOnceItMerged() = runBlocking {
+        val r = Restores(restored)
+        r.flow.picked(backupTree, picked)
+
+        assertEquals(listOf<Pair<String, String?>>(backupName to null), r.calls)
+        assertNull(r.flow.asking)
+        assertEquals(1, r.passes)
+        assertEquals("Restored: 12 changes merged. 2 pictures brought back.", r.flow.message)
+    }
+
+    /** SPEC:R218: only when this device's passphrase does not open the file is one asked for, and the one typed restores it. */
+    @Test
+    fun aPassphraseIsAskedOnlyWhenThisDevicesDoesNotOpenTheBackup() = runBlocking {
+        val r = Restores(RestoreOutcome.NeedsPassphrase, restored)
+        r.flow.picked(backupTree, picked)
+
+        assertEquals(backupName, r.flow.asking)
+        assertEquals(RestoreWords.ASK, r.flow.message)
+        assertEquals(0, r.passes)
+
+        r.flow.withPassphrase(backupTree, "correct horse")
+        assertEquals(listOf<Pair<String, String?>>(backupName to null, backupName to "correct horse"), r.calls)
+        assertNull(r.flow.asking)
+        assertEquals(1, r.passes)
+    }
+
+    /** SPEC:R218: a wrong passphrase is said, nothing is merged, and the prompt stays to try again. */
+    @Test
+    fun aWrongPassphraseIsSaidAndThePromptStaysToTryAgain() = runBlocking {
+        val r = Restores(RestoreOutcome.NeedsPassphrase, RestoreOutcome.NeedsPassphrase, restored)
+        r.flow.picked(backupTree, picked)
+        r.flow.withPassphrase(backupTree, "wrong horse")
+
+        assertEquals(backupName, r.flow.asking)
+        assertEquals(RestoreWords.WRONG, r.flow.message)
+        assertEquals(0, r.passes)
+
+        r.flow.withPassphrase(backupTree, "correct horse")
+        assertEquals(1, r.passes)
+    }
+
+    /** SPEC:R219: a file that is no backup is said, never asked a passphrase for, and runs no pass. */
+    @Test
+    fun anUnreadableFileIsSaidAndAsksNothing() = runBlocking {
+        val r = Restores(RestoreOutcome.NotABackup)
+        r.flow.picked(backupTree, picked)
+
+        assertNull(r.flow.asking)
+        assertEquals(RestoreWords.NOT_A_BACKUP, r.flow.message)
+        assertEquals(0, r.passes)
+    }
+
+    /** A folder that cannot be read is said by its name, never its link; nothing is asked. */
+    @Test
+    fun anUnreachableBackupFolderIsSaidByName() = runBlocking {
+        val flow = RestoreFlow({ _, _ -> throw java.io.FileNotFoundException("gone: $backupTree") }, { error("no pass") })
+        flow.picked(backupTree, picked)
+
+        assertEquals("The backup folder Factotum could not be read. The restore stopped.", flow.message)
+        assertNull(flow.asking)
+    }
+
+    /** Backing out of the picker or the prompt restores nothing and says nothing. */
+    @Test
+    fun aCancelledPickOrPromptRestoresNothing() = runBlocking {
+        val r = Restores(RestoreOutcome.NeedsPassphrase)
+        r.flow.picked(backupTree, null)
+        assertEquals(emptyList(), r.calls)
+        assertNull(r.flow.message)
+
+        r.flow.picked(backupTree, picked)
+        r.flow.cancel()
+        r.flow.withPassphrase(backupTree, "typed after the prompt closed")
+
+        assertEquals(listOf<Pair<String, String?>>(backupName to null), r.calls)
+        assertNull(r.flow.asking)
+        assertNull(r.flow.message)
+        assertEquals(0, r.passes)
+    }
+
+    /** SPEC:R219: `Backups.restore` reads only the backup folder, so a file picked outside it is refused unread. */
+    @Test
+    fun aFilePickedOutsideTheBackupFolderIsRefusedUnread() = runBlocking {
+        assertEquals(backupName, backupPath(backupTree, picked))
+        assertEquals("old/$backupName", backupPath(backupTree, picked.replace("%2F$backupName", "%2Fold%2F$backupName")))
+        assertEquals(backupName, backupPath("content://com.android.externalstorage.documents/tree/primary%3A", "content://com.android.externalstorage.documents/document/primary%3A$backupName"))
+        // A sibling folder whose name starts as the backup folder's, the folder itself, and another provider's file.
+        assertNull(backupPath(backupTree, picked.replace("%2FFactotum%2F", "%2FFactotum2%2F")))
+        assertNull(backupPath(backupTree, "content://com.android.externalstorage.documents/document/primary%3ABackups%2FFactotum"))
+        assertNull(backupPath(backupTree, picked.replace("com.android.externalstorage.documents", "com.android.providers.downloads.documents")))
+
+        val r = Restores()
+        r.flow.picked(backupTree, "content://com.android.providers.downloads.documents/document/msf%3A42")
+        assertEquals(emptyList(), r.calls)
+        assertEquals("Choose a backup in the backup folder, Factotum.", r.flow.message)
+    }
+
+    /** SPEC:R219: what a merge brought, the rows of tables this version lacks, which it says it left out, and pictures not found. */
+    @Test
+    fun aRestoreSaysWhatItMergedLeftOutAndCouldNotFind() {
+        assertEquals("Restored. This device already held everything in it.", restoredMessage(RestoreOutcome.Restored(0, 0, emptyMap(), 0)))
+        assertEquals(
+            "Restored: 1 change merged. 1 picture brought back. 3 rows left out: this version of Factotum can't hold them. 2 pictures the backup names weren't in its folder.",
+            restoredMessage(RestoreOutcome.Restored(1, 1, mapOf("tracker" to 2, "canvas" to 1), 2)),
+        )
+    }
+
+    /** The row is last, never greyed out, and with no backup folder says what is missing (owner, 2026-11-30). */
+    @Test
+    fun restoreIsNeverGreyedOutAndSaysWhatIsMissing() {
+        var asked = false
+        val actions = FolderActions({}, {}, {}, {}, restore = { _, _ -> asked = true; restored })
+        compose.setContent { MaterialTheme { FolderSettings(FolderState("", "", null), actions) } }
+
+        compose.onNodeWithTag("restore").performScrollTo().assertIsEnabled().performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("restore-message").performScrollTo().assertTextEquals(RestoreWords.NO_FOLDER)
+        assertFalse(asked)
+    }
+
+    /** SPEC:R218: the prompt restores with what is typed, and its Cancel closes it with nothing restored. */
+    @Test
+    fun thePromptRestoresWithWhatIsTypedAndCancelClosesIt() {
+        val r = Restores(RestoreOutcome.NeedsPassphrase, RestoreOutcome.NeedsPassphrase, restored)
+        runBlocking { r.flow.picked(backupTree, picked) }
+        compose.setContent { MaterialTheme { FolderSettings(FolderState("", backupTree, null), FolderActions({}, {}, {}, {}), restoring = r.flow) } }
+
+        compose.onNodeWithTag("restore-asks").assertTextEquals(RestoreWords.ASK)
+        compose.onNodeWithTag("restore-passphrase").performTextInput("wrong horse")
+        compose.onNodeWithTag("restore-confirm").performClick()
+        compose.waitUntil(5_000) { r.calls.size == 2 && !r.flow.running }
+        compose.onNodeWithTag("restore-asks").assertTextEquals(RestoreWords.WRONG)
+
+        compose.onNodeWithTag("restore-cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("restore-passphrase").assertDoesNotExist()
+        assertEquals(0, r.passes)
+        assertEquals(listOf<Pair<String, String?>>(backupName to null, backupName to "wrong horse"), r.calls)
     }
 
     @Test

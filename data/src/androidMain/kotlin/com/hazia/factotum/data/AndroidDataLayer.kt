@@ -30,6 +30,7 @@ import com.hazia.factotum.data.backup.BackupCipher
 import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.Backups
 import com.hazia.factotum.data.backup.PassphraseCipher
+import com.hazia.factotum.data.backup.RestoreOutcome
 import com.hazia.factotum.data.image.AndroidImageScaler
 import com.hazia.factotum.data.reminder.Alert
 import com.hazia.factotum.data.reminder.AlertKind
@@ -172,6 +173,14 @@ class AndroidDataLayer internal constructor(
 
     /** A manual export now (SPEC:R216): made, or what it is missing (a folder, a passphrase). */
     suspend fun backUpNow(): BackupOutcome = lock.withLock { backups().export() }
+
+    /**
+     * Restores the backup or manual export at [path] in the backup folder (SPEC:R219): its rows merge as an
+     * import's do, opened with this device's passphrase, or else [passphrase] (SPEC:R218), which is not kept.
+     * Under the lock, so no pass runs while it merges; the shell then runs a pass, which sends the merged rows
+     * on and sets the alarms again.
+     */
+    suspend fun restoreBackup(path: String, passphrase: String? = null): RestoreOutcome = lock.withLock { backups().restore(path, passphrase) }
 
     private suspend fun backups() = Backups(app(), device, openFolder, newCipher, wallMillis)
 

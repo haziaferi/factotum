@@ -232,6 +232,12 @@ private fun FolderSettingsHere(app: FactotumApplication, last: Any?) {
             backUpNow = { app.data.await().backUpNow() },
             folders = { app.data.await().let { it.get(Settings.SYNC_FOLDER) to it.get(Settings.BACKUP_FOLDER) } },
             background = app.scope,
+            restore = { path, passphrase -> app.data.await().restoreBackup(path, passphrase) },
+            // SPEC:R219, R60: a pass sends the merged rows on and sets the alarms again; the settings shown are read again.
+            afterRestore = {
+                app.syncNow()
+                refresh++
+            },
         ),
     )
 }

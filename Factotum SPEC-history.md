@@ -574,3 +574,5 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-13 · R225 · changed · Evidence: built on Android; the reminder sheet's choices and the merge question on screen not yet · builder
 - 2026-12-13 · R54 · changed · a fourth group, `upcoming` (R225) · builder
 - 2026-12-13 · R120 · changed · keys `upcoming_lead` and `upcoming_loudness` (R225) · builder
+- 2026-12-14 · R219 · changed · Evidence: built on Android as Settings' "Restore from a backup", from the backup folder only · builder
+- 2026-12-14 · R218 · changed · Evidence: the phone's restore asks for a passphrase only after this device's did not open the file · builder
