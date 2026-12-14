@@ -69,7 +69,10 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        /** A notice's moment posts it, if its firings are still to come; an action does what it says (SPEC:R225). */
+        /**
+         * A notice's alarm (SPEC:R225): a step toward its moment only sets the next (Notices.wakeAt); the moment posts
+         * it, if its firings are still to come. An action does what it says.
+         */
         suspend fun handleNotice(
             context: Context,
             action: String,

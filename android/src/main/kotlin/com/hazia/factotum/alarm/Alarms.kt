@@ -69,9 +69,10 @@ object Alarms {
     /**
      * The upcoming notices (SPEC:R225), at each refresh: a notice showing goes once one of its firings is no
      * longer to come (it rang, or its occurrence was skipped, done, Logged or rescheduled, or the firing
-     * silenced); the one [due] now is posted; and an exact alarm is set for each notice's moment still to come,
-     * beside its firings' own, each set before taken back when its notice is no longer planned. Nothing is ever
-     * posted late: a notice comes only from its own alarm, at its moment.
+     * silenced); the one [due] now is posted once its moment has come; and an exact alarm is set toward each
+     * notice's moment still to come (in steps, [Notices.wakeAt]), beside its firings' own, each set before taken
+     * back when its notice is no longer planned. Nothing is posted at a refresh for a moment missed: a notice
+     * comes only from its own alarm, at its moment.
      */
     fun notices(context: Context, upcoming: List<Ring>, now: Instant, zone: TimeZone, due: String? = null) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -87,7 +88,8 @@ object Alarms {
                 shown -= key
             }
         }
-        all.firstOrNull { it.key == due }?.takeIf { n -> n.first.at.toInstant(zone) > now && n.members.none { it in posted } }?.let { n ->
+        // A step toward the moment wakes the same alarm (Notices.wakeAt): only the moment itself posts.
+        all.firstOrNull { it.key == due }?.takeIf { n -> n.moment(zone) <= now && n.first.at.toInstant(zone) > now && n.members.none { it in posted } }?.let { n ->
             Notifier.postNotice(context, n)
             posted += n.members
             shown += n.key
@@ -96,8 +98,11 @@ object Alarms {
         val set = Notices.toSet(all, now, zone, posted)
         for (gone in prefs.getStringSet(NOTICES_SET, emptySet()).orEmpty() - set.map { it.key }.toSet()) manager.cancel(noticePending(context, gone))
         val exact = canExact(manager)
+        // Before Android 12 an app's alarms that go off while idle are spaced (12 minutes on a OnePlus 6T in deep
+        // Doze), which steps a minute apart would run into: there the moment is asked for at once (the 6T kept it exact).
+        val stepped = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         for (n in set) {
-            val at = n.moment(zone).toEpochMilliseconds()
+            val at = (if (stepped) Notices.wakeAt(n.moment(zone), now) else n.moment(zone)).toEpochMilliseconds()
             if (exact) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, noticePending(context, n.key))
             else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, noticePending(context, n.key))
         }
