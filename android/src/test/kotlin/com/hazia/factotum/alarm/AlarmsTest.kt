@@ -460,6 +460,20 @@ class AlarmsTest {
         assertEquals(moment, Notices.wakeAt(moment, moment - Notices.CLOSE), "the last step is not set for the moment itself")
     }
 
+    /**
+     * SPEC:R225: before Android 12, which spaces an app's alarms that go off while idle (12 minutes on a OnePlus 6T
+     * in deep Doze), a notice's alarm is set for its moment at once, with no steps to be held back by that spacing.
+     */
+    @Test
+    @Config(sdk = [30], application = Application::class)
+    fun beforeAndroid12ANoticeIsSetForItsMomentWithoutSteps_SPEC_R225() = withData { data ->
+        data.bins(start = monday.plus(1, DateTimeUnit.DAY), recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 7), zone = zone)
+        val moment = at(monday.plus(1, DateTimeUnit.DAY), 7)
+        assertEquals(listOf(moment.toEpochMilliseconds()), noticeAlarms().map { it.second }, "a step was set where alarms while idle are spaced")
+        assertEquals(moment, postFirstNoticeAt(data, at(monday, 7)).second)
+    }
+
     /** SPEC:R225: a NOTIFICATION reminder gets no notice until its notice is turned on; then one at its own lead and loudness. */
     @Test
     fun aNotificationGetsANoticeOnlyOnceTurnedOnAtItsOwnLeadAndLoudness_SPEC_R225() = withData { data ->

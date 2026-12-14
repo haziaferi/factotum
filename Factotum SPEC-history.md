@@ -574,4 +574,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-13 · R225 · changed · Evidence: built on Android; the reminder sheet's choices and the merge question on screen not yet · builder
 - 2026-12-13 · R54 · changed · a fourth group, `upcoming` (R225) · builder
 - 2026-12-13 · R120 · changed · keys `upcoming_lead` and `upcoming_loudness` (R225) · builder
-- 2026-12-14 · R225 · changed · a notice's alarm set in steps, so a phone holding exact alarms back (OxygenOS) posts it at most about 90 s late; checked on two phones · builder
+- 2026-12-14 · R225 · changed · a notice's alarm set in steps, so a phone holding exact alarms back (OxygenOS) posts it at most about 90 s late; from Android 12 on (before it alarms while idle are spaced); checked on two phones · builder

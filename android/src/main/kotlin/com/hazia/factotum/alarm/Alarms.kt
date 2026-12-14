@@ -98,8 +98,11 @@ object Alarms {
         val set = Notices.toSet(all, now, zone, posted)
         for (gone in prefs.getStringSet(NOTICES_SET, emptySet()).orEmpty() - set.map { it.key }.toSet()) manager.cancel(noticePending(context, gone))
         val exact = canExact(manager)
+        // Before Android 12 an app's alarms that go off while idle are spaced (12 minutes on a OnePlus 6T in deep
+        // Doze), which steps a minute apart would run into: there the moment is asked for at once (the 6T kept it exact).
+        val stepped = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         for (n in set) {
-            val at = Notices.wakeAt(n.moment(zone), now).toEpochMilliseconds()
+            val at = (if (stepped) Notices.wakeAt(n.moment(zone), now) else n.moment(zone)).toEpochMilliseconds()
             if (exact) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, noticePending(context, n.key))
             else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, noticePending(context, n.key))
         }
