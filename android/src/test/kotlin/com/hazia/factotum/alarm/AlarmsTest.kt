@@ -45,6 +45,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -487,6 +488,28 @@ class AlarmsTest {
         assertEquals(LocalDateTime(tuesday, LocalTime(8, 0)), next(data, atTheTime, after), "the other alarm was silenced too")
         assertEquals(listOf(at(tuesday, 7).toEpochMilliseconds()), noticeAlarms().map { it.second }, "the other alarm's notice went")
         assertEquals(emptyList(), shownNotices())
+
+        // Its firing now the item's only one to come, the other is still kept apart: it skips only itself.
+        postFirstNotice(data)
+        assertEquals(listOf("Skip this alarm", "Later"), actions(shownNotices().single()))
+    }
+
+    /** SPEC:R225, as R57: a notice whose action cannot be written is put back up, not left silently gone. */
+    @Test
+    fun aNoticeWhoseActionFailsIsPutBackUp_SPEC_R225() = runBlocking {
+        Notifier.createChannels(context)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val data = AndroidDataLayer.open(context)
+        data.bins()
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        val key = postFirstNotice(data)
+        val active = context.getSystemService(android.app.NotificationManager::class.java).activeNotifications
+        assertEquals(listOf(Notifier.noticeId(key)), active.map { it.id }.filter { it == Notifier.noticeId(key) }, "the notice is not among the active ones: ${active.map { it.id }}")
+        data.close()
+
+        val failed = assertFails { AlarmReceiver.handleNotice(context, AlarmReceiver.NOTICE_LATER, key, data, at(monday, 7, 2), zone) }
+
+        assertEquals(listOf(listOf("Skip for today", "Later")), shownNotices().map(::actions), "a failed Later (${failed::class.simpleName}) left the notice silently gone")
     }
 
     /** SPEC:R225: a firing set inside its lead gets no notice, nor one whose moment passed with the phone off; the firing still rings. */

@@ -184,15 +184,19 @@ class AndroidDataLayer internal constructor(
      */
     suspend fun firings(after: LocalDateTime?): List<Ring> = lock.withLock {
         val app = app()
+        // Whether an item has two or more reminders with their notice on: then one that does not merge is kept apart (SPEC:R225).
+        val several = mutableMapOf<String, Boolean>()
         app.reminders.firings(after).map { f ->
             val item = app.items.item(f.itemId)
             val kind = app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION
+            val upcoming = app.reminders.upcomingOf(f.reminderId) ?: Upcoming.before(kind)
             Ring(
                 f.reminderId, f.itemId, f.at, item?.title.orEmpty(), kind, f.of,
                 app.reminders.snoozeOf(f.reminderId),
-                upcoming = app.reminders.upcomingOf(f.reminderId) ?: Upcoming.before(kind),
+                upcoming = upcoming,
                 occurrence = f.occurrence?.takeIf { item?.recurrence != null }?.let { it.original ?: it.at },
                 repeats = item?.recurrence != null,
+                keptApart = upcoming.on && !upcoming.merge && several.getOrPut(f.itemId) { app.reminders.asksMerge(f.itemId) },
             )
         }
     }

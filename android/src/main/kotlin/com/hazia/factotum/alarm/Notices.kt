@@ -32,18 +32,21 @@ fun member(ring: Ring): String = "${ring.reminderId}@${ring.of}"
 
 object Notices {
     /**
-     * The notices [upcoming] firings carry (SPEC:R225). A reminder whose notice is off has none. On an item with
-     * one reminder whose notice is on, that notice is lone. Reminders that merge share one notice per occurrence;
-     * a reminder kept apart, on an item with another reminder whose notice is on, gets its own with "Skip this
-     * alarm". A lone or merged notice offers "Skip for today" on a repeating item and "Open" on a one-off.
+     * The notices [upcoming] firings carry (SPEC:R225). A reminder whose notice is off has none. A reminder kept
+     * apart, on an item with another reminder whose notice is on, gets its own with "Skip this alarm", whether or
+     * not the other's firing is among these. The rest of an item's, the one reminder with its notice on or those
+     * that merge, share one notice per occurrence, which offers "Skip for today" on a repeating item and "Open" on
+     * a one-off.
      */
-    fun of(upcoming: List<Ring>): List<UpcomingNotice> = upcoming.filter { it.upcoming.on }.groupBy { it.itemId }.values.flatMap { item ->
-        val repeating = if (item.first().repeats) NoticeAction.SKIP_TODAY else NoticeAction.OPEN
-        if (item.size == 1) return@flatMap listOf(UpcomingNotice(item, repeating))
-        val (merged, apart) = item.partition { it.upcoming.merge }
-        apart.map { UpcomingNotice(listOf(it), NoticeAction.SKIP_THIS) } +
-            merged.groupBy { it.occurrence }.values.map { UpcomingNotice(it.sortedWith(compareBy({ r -> r.at }, { r -> r.reminderId })), repeating) }
-    }.sortedWith(compareBy({ it.first.at }, { it.key }))
+    fun of(upcoming: List<Ring>): List<UpcomingNotice> {
+        val (apart, shared) = upcoming.filter { it.upcoming.on }.partition { it.keptApart }
+        return (
+            apart.map { UpcomingNotice(listOf(it), NoticeAction.SKIP_THIS) } +
+                shared.groupBy { it.itemId to it.occurrence }.values.map { rings ->
+                    UpcomingNotice(rings.sortedWith(compareBy({ r -> r.at }, { r -> r.reminderId })), if (rings.first().repeats) NoticeAction.SKIP_TODAY else NoticeAction.OPEN)
+                }
+            ).sortedWith(compareBy({ it.first.at }, { it.key }))
+    }
 
     /**
      * The notices whose alarm a refresh at [now] sets: those whose moment is still to come, so a firing set or

@@ -12,7 +12,8 @@ import kotlinx.datetime.LocalDateTime
  *
  * [upcoming] is its reminder's upcoming notice (SPEC:R225); [occurrence] the item's occurrence it fires
  * for, as a skip names it (SPEC:R71), null for a one-off; [repeats] whether the item repeats, so its
- * notice offers "Skip for today" rather than "Open".
+ * notice offers "Skip for today" rather than "Open"; [keptApart] whether its notice is kept apart from those
+ * of its item's other reminders with their notice on, so it offers "Skip this alarm".
  */
 data class Ring(
     val reminderId: String,
@@ -25,4 +26,5 @@ data class Ring(
     val upcoming: Upcoming = Upcoming(on = false),
     val occurrence: LocalDateTime? = null,
     val repeats: Boolean = false,
+    val keptApart: Boolean = false,
 )

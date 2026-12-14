@@ -1,6 +1,7 @@
 package com.hazia.factotum.alarm
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -108,6 +109,7 @@ object Alarms {
      * device (SPEC:R71), "Skip this alarm" silences its one firing on every device, and "Later" snoozes the first
      * firing it names from its own time by its reminder's snooze length, as a snooze does (SPEC:R57, R226); the
      * occurrence never moves. The notice is read again from the data, so one whose firings have gone does nothing.
+     * One whose read or write fails is put back up, so it is still there to act on rather than silently gone (as R57).
      */
     suspend fun act(
         context: Context,
@@ -117,19 +119,27 @@ object Alarms {
         now: Instant = Clock.System.now(),
         zone: TimeZone = TimeZone.currentSystemDefault(),
     ) {
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        val shown = notifications.activeNotifications.firstOrNull { it.id == Notifier.noticeId(key) }?.notification
         Notifier.cancelNotice(context, key)
+        try {
+            val upcoming = AlarmPlan.of(emptyList(), data.firings(after = AlarmPlan.readFrom(now, zone)), now, zone).upcoming
+            val notice = Notices.of(upcoming).firstOrNull { it.key == key }
+            if (notice != null) {
+                val first = notice.first
+                when (action) {
+                    AlarmReceiver.NOTICE_SKIP_TODAY -> first.occurrence?.let { data.skipOccurrence(first.itemId, it) }
+                    AlarmReceiver.NOTICE_SKIP_THIS -> data.silence(first.reminderId, first.of)
+                    AlarmReceiver.NOTICE_LATER -> data.snooze(first.reminderId, first.of, (first.at.toInstant(zone) + first.snoozeMin.minutes).toLocalDateTime(zone))
+                }
+            }
+        } catch (e: Throwable) {
+            // A cancellation too, unlike a snooze's (R57): no job takes a notice's action over, and a closed database cancels.
+            shown?.let { notifications.notify(Notifier.noticeId(key), it) }
+            throw e
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit().putStringSet(SHOWN, prefs.getStringSet(SHOWN, emptySet()).orEmpty() - key).apply()
-        val upcoming = AlarmPlan.of(emptyList(), data.firings(after = AlarmPlan.readFrom(now, zone)), now, zone).upcoming
-        val notice = Notices.of(upcoming).firstOrNull { it.key == key }
-        if (notice != null) {
-            val first = notice.first
-            when (action) {
-                AlarmReceiver.NOTICE_SKIP_TODAY -> first.occurrence?.let { data.skipOccurrence(first.itemId, it) }
-                AlarmReceiver.NOTICE_SKIP_THIS -> data.silence(first.reminderId, first.of)
-                AlarmReceiver.NOTICE_LATER -> data.snooze(first.reminderId, first.of, (first.at.toInstant(zone) + first.snoozeMin.minutes).toLocalDateTime(zone))
-            }
-        }
         refresh(context, data, now = now, zone = zone)
     }
 
