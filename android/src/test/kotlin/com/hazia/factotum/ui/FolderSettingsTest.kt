@@ -160,7 +160,8 @@ class FolderSettingsTest {
 
     /**
      * SPEC:R218, R219: a picked backup is restored with this device's passphrase first, asking nothing; once it merged,
-     * the pass that sends the rows on and sets the alarms again runs, once.
+     * the pass that sends the rows on and sets the alarms again runs, once. What that pass reads after a restore that took
+     * back a purge is `AndroidDataLayerTest`'s (SPEC:R28).
      */
     @Test
     fun aRestoreTriesThisDevicesPassphraseFirstAndRunsThePassOnceItMerged() = runBlocking {

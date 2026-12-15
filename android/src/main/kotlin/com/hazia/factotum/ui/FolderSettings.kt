@@ -184,7 +184,7 @@ fun sameProvider(tree: String, document: String): Boolean {
 class RestoreFlow(
     /** Restores the backup at a path in the backup folder, with this device's passphrase or else the one given. */
     private val restore: suspend (path: String, passphrase: String?) -> RestoreOutcome,
-    /** A pass, which sends the merged rows on and sets the alarms again (SPEC:R60). */
+    /** A pass, which sends the merged rows on, sets the alarms again (SPEC:R60) and reads every file again if the restore took back a purge (SPEC:R28). */
     private val afterRestore: () -> Unit,
     /** The path in the backup folder `tree` of the picked `document`, found by walking the folder, or null. */
     private val locate: suspend (tree: String, document: String) -> String? = { _, _ -> null },

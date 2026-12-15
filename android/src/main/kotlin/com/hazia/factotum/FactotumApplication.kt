@@ -63,6 +63,7 @@ class FactotumApplication : Application() {
         RestoreFlow(
             restore = { path, passphrase -> data.await().restoreBackup(path, passphrase) },
             // SPEC:R219, R60: a pass sends the merged rows on and sets the alarms again.
+            // A restore that took back a purge owes that pass a read of every file, this device's own too (SPEC:R28).
             afterRestore = ::syncNow,
             // SPEC:R219: a provider whose ids are not paths: the picked file is found in the backup folder by its id.
             locate = { tree, document ->

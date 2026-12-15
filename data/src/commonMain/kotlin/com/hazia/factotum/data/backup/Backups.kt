@@ -161,7 +161,8 @@ internal class Backups(
      * Restores the backup or manual export at [path] in the backup folder (SPEC:R219), opened with
      * this device's passphrase, or else [passphrase] (SPEC:R218). Its rows merge as an import's do;
      * its settings part restores as R123 rules, so only known settings with values they take, and
-     * app lock never on; its pictures come back when this device lacks them.
+     * app lock never on; its pictures come back when this device lacks them. A row that takes back a
+     * purge owes the next import a read of every file, kept in the database (SPEC:R28).
      */
     suspend fun restore(path: String, passphrase: String? = null): RestoreOutcome {
         val dir = folder(settings.get(Settings.BACKUP_FOLDER).ifEmpty { return RestoreOutcome.NotABackup })

@@ -214,6 +214,10 @@ internal interface SyncDao {
     @Upsert
     suspend fun saveKnownTables(tables: KnownTablesEntity)
 
+    /** Owes the next import a read of every file, this device's own too, as a first import reads them (SPEC:R28, R34). */
+    @Query("DELETE FROM sync_tables")
+    suspend fun forgetKnownTables()
+
     @Query("SELECT * FROM sync_outbox ORDER BY n")
     suspend fun outbox(): List<OutboxEntity>
 

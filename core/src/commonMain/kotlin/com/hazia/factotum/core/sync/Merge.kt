@@ -8,7 +8,8 @@ interface SyncStore {
 
     /**
      * The purge registry (ADR 01): the stamp of [id]'s purge, if it was purged. It does not expire;
-     * only an edit later than the purge, bringing the row back, removes it (SPEC:R28).
+     * only an edit later than the purge, bringing the row back, removes it (SPEC:R28); the store that
+     * removes one owes a read of every folder file again, its own too, kept until that read is done.
      */
     fun purge(id: String): Stamp?
     fun putPurge(id: String, stamp: Stamp)
