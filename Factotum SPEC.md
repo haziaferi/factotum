@@ -397,11 +397,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Regulation | Equipoise | `sensory_log`, `masking_entry`, `regulation_event`, `pending_outcome` | R135 to R139 |
 | Time blocks, calendar links | Tendril | `habit_block`, `calendar_link` (device-local) | R89 |
 
-**Evidence:** `docs/sole-owner-probe-2026-10-01.md`; `decisions/14-sole-owner-modules.md`; `decisions/15-screens.md:73` (features that move across, in the owner's words, 2026-10-05). Not checked: widgets, the LLM, the quick-add and natural-language input have no code (they come with the shells and screens).
+**Evidence:** `docs/sole-owner-probe-2026-10-01.md`; `decisions/14-sole-owner-modules.md`; `decisions/15-screens.md:73` (features that move across, in the owner's words, 2026-10-05). The capture line reads shorthands on the phone (R247). Not checked: widgets, the LLM and the Windows quick-add have no code yet.
 
 **Acceptance:** Each module in the table has its rules built and their tests passing; the features in the second sentence each have a screen or entry point once their tier is settled.
 
-**Since:** 2026-10-05 · owner · migrated
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-10-05 (migrated)
 
 ### D-R07 · Visible choices are the owner's
 
@@ -541,11 +541,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** The four source apps are the owner's own. Of Equipoise's vendored `third_party/llama.cpp`, only the MIT-licensed `llama` and `ggml` are built, with `common` and `tools` off, on Android and on Windows. Factotum shows llama.cpp's MIT notice in the app.
 
-**Evidence:** Spike 6 (`docs/spikes-2026-10-01.md`): the vendored extras aren't linked. Not checked: no `:llm` build and no About screen exist yet.
+**Evidence:** Spike 6 (`docs/spikes-2026-10-01.md`): the vendored extras aren't linked. The phone's About (R255) shows the app's version and no licence notice yet. Not checked: no `:llm` build exists yet.
 
 **Acceptance:** The `:llm` build links only `llama` and `ggml` on both platforms, and the About screen shows llama.cpp's MIT notice.
 
-**Since:** 2026-10-01 · builder · migrated
+**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-10-01 (migrated)
 
 ### D-R204 · Where each device keeps its files
 
@@ -587,7 +587,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | another program holds the lock file open (a virus scanner, a backup) | refuses, touches nothing, and exits with 1 | "Another program holds <lock file> open." |
 | a new id owed at start or after the import | before the import, writes a new id and builds the data layer again, so the import reads the old id's files as a peer's; after it, the same; then exports a snapshot under the new id | " This device took a new id." after the sync line |
 | the database was recovered, losing `sync_folder` | its first pass given the folder again reads the device's own files too (R34) | the sync line |
-| a secret to be saved | refused: the shells' store holds none until the first feature that needs a secret brings the DPAPI and Keystore stores | none |
+| a secret to be saved | refused: the Windows shell's store holds none until the first feature that needs a secret there brings the DPAPI store | none |
 
 **Evidence:** `syncPass` (`data/src/jvmCommon/kotlin/com/hazia/factotum/data/SyncPass.kt`) and `windows/src/main/kotlin/com/hazia/factotum/windows/Main.kt`; it runs with `gradlew :windows:run --args="<sync folder>"`. Owner's answers 2026-11-26. `aSecondPassWhileOneRunsIsRefused` holds the lock in the same process; a lock held by another process refused a real pass the same way on Windows, and every row above was run in the installed app, on 2026-11-26.
 
@@ -595,7 +595,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Not:** A process that keeps running and syncs: until the screens nothing writes locally, so it would only import.
 
-**Since:** 2026-11-26 · owner · agreed rewording
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-26 · owner · agreed rewording
 
 ### D-R212 · Where Android keeps pictures
 
@@ -641,13 +641,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Pages | `page`, `block`, `page_database`, `property`, `property_option`, `property_value`, `value_pick`, `page_view`, `page_canvas`, `canvas_node`, `canvas_edge`, `page_relation`, `relation_link` | R140, R150, R172, R178, R179 |
 | Labels | `label`, `page_label` | R109 |
 | Page notices | `page_notice` | R144 |
-| Other | `checklist`, `checklist_item`, `habit_block`, `setting` (PERSONAL keys only), `purge_registry` | R183, R89, R121, R27 |
+| Other | `checklist`, `checklist_item`, `habit_block`, `habit_if`, `routine_step`, `setting` (PERSONAL keys only), `purge_registry` | R183, R89, R221, R121, R27 |
 
 **Evidence:** `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` kills mutant `a synced table with no export trigger` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The test makes its `tracker_choice` row with `TrackerRepository.addChoice` (R203), and its `time_amount` row with `TimeRepository.addAmount` (R102, Schema 28).
 
-**Acceptance:** `FactotumDatabase.kt:225` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
+**Acceptance:** `FactotumDatabase.kt:235` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
 
-**Since:** 2026-11-29 · builder · migrated
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-29 · builder · migrated
 
 ### D-R19 · Local stores, never synced
 
@@ -663,13 +663,15 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | `search_fts`, `search_key` | the search index | R124 |
 | `sync_waiting` | imported lines whose parent has not arrived | R42 |
 | `clock` | the HLC's high-water mark | R25 |
+| `sync_id_owed`, `sync_base`, `sync_ask`, `sync_read`, `sync_written`, `sync_outbox`, `sync_tables` | the sync's own bookkeeping: a new id owed, merge bases, open questions, what was read, written and is queued | R23, R37, R38 |
+| `blob_seen` | when this device last saw a picture that nothing names, which its 30 days count from | R171 |
 | `device_setting` | DEVICE_PREF and DEVICE_STATE keys | R121 |
 | the secret store | SECRET keys, in the Keystore or DPAPI | R121 |
 | the device id file | this device's identity | R32 |
 
 **Acceptance:** No export trigger names a store in this table, and a peer that imports a device's folder never receives one of them.
 
-**Since:** 2026-10-04 · builder · migrated
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-04 · builder · migrated
 
 ## 4. Sync
 
@@ -777,7 +779,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R29 · One deletion vocabulary
 
-**Rule:** Every kind that can be deleted has the same verbs: Delete moves it to the Trash, Restore brings it back, Delete forever purges it from the Trash only, and Empty Trash purges everything in the Trash. The Trash keeps everything until Delete forever.
+**Rule:** Every kind that can be deleted has the same verbs: Delete moves it to the Trash, Restore brings it back, Delete forever purges it from the Trash only, and Empty Trash purges what the Trash showed when it was held (R253). The Trash keeps everything until Delete forever.
 
 **Values:**
 
@@ -797,11 +799,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Not:** Archive: dropped, since the Trash keeps everything until Delete forever.
 
-**Since:** 2026-10-09 · owner · migrated
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-09 · owner · migrated
 
 ### D-R30 · What Delete and Restore take
 
-**Rule:** Delete sets `deleted_at` in the existence group, and what the deletion takes with it shares its one stamp. Restore is an edit with a new stamp: it brings back what that one stamp took, and nothing deleted by hand before. A part waits for its whole: a subtask for its parent, a habit for its tracker.
+**Rule:** Delete sets `deleted_at` in the existence group, and what the deletion takes with it shares its one stamp. Restore is an edit with a new stamp: it brings back what that one stamp took, and nothing deleted by hand before. A part waits for its whole: a subtask for its parent, a habit for its tracker, except that restoring the habit from the Trash restores the tracker first (R253).
 
 **Values:**
 
@@ -816,7 +818,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** `VocabularyTest` restores each kind and checks that exactly what its deletion took comes back.
 
-**Since:** 2026-10-09 · owner · migrated
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-09 · owner · migrated
 
 ### D-R31 · Delete forever
 
@@ -828,7 +830,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R253 · The Trash
 
-**Rule:** The Trash lists every deleted element that stands on its own, by kind and the latest deleted first (`TrashRepository`); a deleted part (a subtask, a database's property, a canvas card) stays in its whole's own trash. Empty Trash deletes forever the rows the Trash showed when it was held, each by the deletion it showed, never a deletion that came in after (one read by a sync, or a row restored and deleted again), and passes over a row that went already with its tracker or its parent page. Restoring a habit whose tracker is in the Trash restores the tracker first (R30), and a label whose name a live label has taken stays in the Trash, saying so (R116).
+**Rule:** The Trash lists every deleted element that stands on its own, by kind and the latest deleted first (`TrashRepository`); a deleted part (a subtask deleted with its parent, a database's property, a canvas card) stays in its whole's own trash, and a subtask deleted by hand is a row of its own. Empty Trash deletes forever the rows the Trash showed when it was held, each by the deletion it showed, never a deletion that came in after (one read by a sync, or a row restored and deleted again), and passes over a row that went already with its tracker or its parent page. Restoring a habit whose tracker is in the Trash restores the tracker first (R30), and a label whose name a live label has taken stays in the Trash, saying so (R116).
 
 **Why:** M1 step 5: the Trash of T1.8. R29's Empty Trash purges everything in the Trash, and listing every kind keeps it from purging a kind the person never saw; taking only what was shown keeps a sync from slipping a deletion in between the look and the hold. In M1 a habit's tracker is made with it and never shown on its own, so a habit waiting for a tracker the person cannot see would never come back.
 
@@ -843,11 +845,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | the line | "Kept until you empty it. Restore or delete forever from a selection: press and hold a row, or" the edit glyph | no |
 | a label kept back, an empty Trash | "Errands kept in the Trash: another label has its name now", "Nothing in the Trash." | yes |
 
-**Evidence:** T1.8 and M1's Trash (`docs/m1-phone-app.md`, `docs/screens/m1/trash-m3-light-412.png`, `trash-select-m3-light-412.png`). Built 2026-12-13: `TrashRepository`, `TrashScreen`, `HoldButton`. Not checked: a phone; a Trash of thousands of rows.
+**Evidence:** T1.8 and M1's Trash (`docs/m1-phone-app.md`, `docs/screens/m1/trash-m3-light-412.png`, `trash-select-m3-light-412.png`). Built 2026-12-13: `TrashRepository`, `TrashScreen`, `HoldButton`. Not checked: a phone; a Trash of thousands of rows; restoring a subtask whose parent is in the Trash, which R30 refuses and which stops a selection's restore at that row (no screen makes a subtask yet).
 
 **Acceptance:** `TrashTest` lists every kind by group and the latest first, empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
 
-**Since:** 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
 
 ### D-R32 · The device id
 
@@ -868,15 +870,17 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Order | After-import rule |
 |---|---|
 | 1 | labels merge (R113) |
-| 2 | finished timers end (R105) |
-| 3 | row-task clashes settle (R164) |
-| 4 | pages keep their replaced text and revive (R143, R145) |
-| 5 | options and cards settle (R154, R174) |
-| 6 | rows' tasks follow (R163) |
+| 2 | a tracker's choices come back or merge into the first (R203) |
+| 3 | finished timers end (R105) |
+| 4 | row-task clashes settle (R164) |
+| 5 | pages keep their replaced text and revive (R143, R145) |
+| 6 | options and cards settle (R154, R174) |
+| 7 | rows' tasks follow (R163) |
+| 8 | standalone reminders settle (R59) |
 
 **Acceptance:** Every two-device test runs through `Factotum` (`World.Device` delegates to it).
 
-**Since:** 2026-10-04 · builder · migrated
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-04 · builder · migrated
 
 ### D-R34 · Recovery re-reads its own files
 
@@ -943,18 +947,18 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Step | Where |
 |---|---|
 | The debt, one local row of the device id given up | `sync_id_owed` (`IdOwedEntity`, Schema 26) |
-| Held before any copy in its own folder is deleted | `FolderSync.kt:99` |
-| Asked by the shell at start and after each import | `Factotum.newIdOwed` (`FolderSync.kt:84`): owed only while the row names this device's id |
-| A new id, moved over the old file in one step | `renewDeviceId` (`DeviceId.kt:39`) |
-| The first export under another id: a snapshot of everything, then the debt cleared | `FolderSync.kt:256`, `publishAllUnderNewId` |
+| Held before any copy in its own folder is deleted | `FolderSync.kt:132` |
+| Asked by the shell at start and after each import | `Factotum.newIdOwed` (`FolderSync.kt:106`): owed only while the row names this device's id |
+| A new id, moved over the old file in one step | `renewDeviceId` (`DeviceId.kt:47`) |
+| The first export under another id: a snapshot of everything, then the debt cleared | `FolderSync.kt:319`, `publishAllUnderNewId` |
 
-**Evidence:** The data layer is built as in Values (2026-11-25). The Windows sync pass asks `newIdOwed` at start and after its import and, while owed, renews and builds again (`SyncPassTest`, R205, 2026-11-26). Not checked: the Android shell does not build the data layer yet.
+**Evidence:** The data layer is built as in Values (2026-11-25). The Windows sync pass asks `newIdOwed` at start and after its import and, while owed, renews and builds again (`SyncPassTest`, R205, 2026-11-26). The phone's pass renews its id the same way, at start and after the import (`devicePass`, R45).
 
 **Acceptance:** `FolderSyncTest.aClonedDeviceIdsClashIsMergedAndTheCopyRemoved` merges and deletes a conflict copy. `FolderSyncTest.aClonedIdIsOwedANewOneUntilTheDeviceRunsUnderAnother`: after one in its own folder the device owes a new id across imports; built again under a new id it owes none, its folder starts with a snapshot, and the clone and a third device hold every row with no further clash. `FolderSyncTest.aClonedIdIsOwedBeforeItsConflictCopyIsDeleted`: an import stopped at the copy's delete leaves the debt held. `SyncStorageTest.anOwedIdOutlivesAReopen` and `SyncStorageTest.aRenewedDeviceIdReplacesTheOldOneForGood` cover the debt and the id file. Each shell asks `newIdOwed` at start and after each import and, while owed, renews and builds again.
 
 **Not:** Factotum swapping its own id, clock and sync in place: every repository's writer would need a replaceable clock. Only reporting the clash: a stop before the new id would forget it until the next clash.
 
-**Since:** 2026-11-26 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-26 (agreed rewording)
 
 ### D-R38 · A local outbox decides what to export
 
@@ -1030,7 +1034,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** The folder is `DirectorySyncFolder` on Windows and in app storage, and `SafSyncFolder` on Android's shared storage, over a tree the system folder picker granted, whose read and write grant the app keeps across restarts. SAF cannot rename onto a name in use, so every file is written whole under a temporary name first; a file that exists is then set aside under an old name, the new one renamed into place and the old one deleted, and a swap a stop left part way is finished or undone the next time the directory is read, so a reader meets one whole version or the other, never a file cut short. The Android app syncs at each start and each return to the foreground, and only once a folder is chosen.
 
-**Evidence:** Built 2026-11-30: `SafSyncFolder` (`data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt`) over `Documents`, which `ContractDocuments` gives through `DocumentsContract` with the write mode `wt`; `AndroidDataLayer.syncPass` runs `devicePass` from `FactotumApplication` each time the app comes to the foreground, the first start included (`ProcessLifecycleOwner`). Android's external storage provider renames onto a name in use by taking a new one, `name (1)`; `SafSyncFolderTest` runs over `SafDocuments`, a model of that whose renamed documents take new ids, as path-named ones do, and whose writes can be stopped part way; `aReplaceStoppedAtAnyPointLeavesTheOldFileOrTheNewOneWhole` stops a replace at each of its changes and kills mutants `an existing file written in place` and `a swap stopped part way is not healed`, and the others kill `an existing file renamed over`, `the old copy deleted by its id before the rename` and `a temporary file left behind is doubled`; `DevicePassTest.aTaskWrittenOnOnePhoneReachesAnotherThroughTheFolder` kills `the phone's pass never exports`, and `anUnreachableSyncFolderIsReportedAndTheBackupStillRuns` kills `an unreachable sync folder stops the pass` (`tools/mutants.py`, slice `r45`). The pass takes a new id as R37 rules, at start and after the import (`aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne` kills `a clone the import finds keeps its id`); the backup folder is chosen with the same picker (R215) and saved through `AndroidDataLayer.chooseBackupFolder`, which is `Backups.chooseFolder`. On the OnePlus 9 Pro (Android 14), 2026-12-01: a folder made and chosen in the system folder picker was kept across a force-stop and a restart; a PC device's log pushed into it was imported (1 row changed), and the phone wrote its own log through SAF, then, after the swap replaced the write in place (2026-12-01), swapped it for one with a second row through the real provider's renames: two whole lines, and no `.old-`, `.tmp-` or `name (1)` file left; the PC read the phone's log back; the folder deleted, the next pass said it could not be reached, made nothing and went on. Not checked: a grant revoked in Settings; a change written on the phone itself, which waits for the screens.
+**Evidence:** Built 2026-11-30: `SafSyncFolder` (`data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt`) over `Documents`, which `ContractDocuments` gives through `DocumentsContract` with the write mode `wt`; `AndroidDataLayer.syncPass` runs `devicePass` from `FactotumApplication` each time the app comes to the foreground, the first start included (`ProcessLifecycleOwner`). Android's external storage provider renames onto a name in use by taking a new one, `name (1)`; `SafSyncFolderTest` runs over `SafDocuments`, a model of that whose renamed documents take new ids, as path-named ones do, and whose writes can be stopped part way; `aReplaceStoppedAtAnyPointLeavesTheOldFileOrTheNewOneWhole` stops a replace at each of its changes and kills mutants `an existing file written in place` and `a swap stopped part way is not healed`, and the others kill `an existing file renamed over`, `the old copy deleted by its id before the rename` and `a temporary file left behind is doubled`; `DevicePassTest.aTaskWrittenOnOnePhoneReachesAnotherThroughTheFolder` kills `the phone's pass never exports`, and `anUnreachableSyncFolderIsReportedAndTheBackupStillRuns` kills `an unreachable sync folder stops the pass` (`tools/mutants.py`, slice `r45`). The pass takes a new id as R37 rules, at start and after the import (`aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne` kills `a clone the import finds keeps its id`); the backup folder is chosen with the same picker (R215) and saved through `AndroidDataLayer.chooseBackupFolder`, which is `Backups.chooseFolder`. On the OnePlus 9 Pro (Android 14), 2026-12-01: a folder made and chosen in the system folder picker was kept across a force-stop and a restart; a PC device's log pushed into it was imported (1 row changed), and the phone wrote its own log through SAF, then, after the swap replaced the write in place (2026-12-01), swapped it for one with a second row through the real provider's renames: two whole lines, and no `.old-`, `.tmp-` or `name (1)` file left; the PC read the phone's log back; the folder deleted, the next pass said it could not be reached, made nothing and went on. A task captured and ticked on the 9 Pro reached the PC's database through its log on 2026-12-13 (`docs/m1-phone-app.md`, the builder's check). Not checked: a grant revoked in Settings.
 
 **Acceptance:** `DirectorySyncFolderTest`, `SafSyncFolderTest` and `DevicePassTest` pass; on the phone, a folder chosen with the system folder picker carries a change to the PC at the next pass.
 
@@ -1038,7 +1042,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 - Writing a file that exists in place: a write stopped part way leaves it cut short, the next export builds on what is left, the lines cut off reach no peer until a snapshot, and a peer that had read past the cut resumes mid-line (review, 2026-12-01).
 - Deleting the old file before renaming the new one in: a stop between the two would leave neither under its name. The swap sets the old one aside first, so the next read can put back whichever is whole. Between its first two renames the file is missing for a moment, which Syncthing may carry to peers as a deletion followed by the file again.
 
-**Since:** 2026-12-01 · builder · migrated
+**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-01 (migrated)
 
 ## 5. Items
 
@@ -1064,7 +1068,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R48 · Item field groups
 
-**Rule:** An item's columns merge in the four groups below, and only the schedule group asks a person on a clash (R23). Every other group merges silently, the later write standing.
+**Rule:** An item's columns merge in the seven groups below, and only the schedule group asks a person on a clash (R23). Every other group merges silently, the later write standing.
 
 **Values:**
 
@@ -1074,14 +1078,17 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | status | `status`, `importance`, `capacity_rank` | merges silently | R52 |
 | details | `kind`, `title`, `parent_id`, `tracker_id`, `block_id`, `icon`, `color`, `sort_order` | merges silently | R85, R97 |
 | labelled | `label_id` | merges silently | R111 |
+| picture | `picture`, `picture_width`, `picture_height`, `picture_keep`, `picture_day` | merges silently | R220 |
+| if | `if_id`, read only from a peer older than Schema 32 | merges silently | R221 |
+| energy | `energy` | merges silently | R222 |
 
-**Evidence:** ADR 02 names schedule and status; the details group was the builder's, confirmed by the owner on 2026-11-24. Columns checked against `ItemTables.kt:48` on 2026-11-24. `FolderSyncTest.theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` kills mutant `details and status ask` (`tools/mutants.py`, slice `gapA`), 2026-11-21.
+**Evidence:** ADR 02 names schedule and status; the details group was the builder's, confirmed by the owner on 2026-11-24. Columns checked against `ItemTables.kt:52` on 2026-11-24. `FolderSyncTest.theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` kills mutant `details and status ask` (`tools/mutants.py`, slice `gapA`), 2026-11-21.
 
 **Acceptance:** `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` asks for a schedule clash, and `theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` merges the details and status groups changed on two devices with no question, the later write standing.
 
 **Not:** Keeping a replaced item title in History with a notice, as a page title is kept (R143): the owner chose the silent merge on 2026-11-24. Asking a person on a title clash: a question for a rare, small clash.
 
-**Since:** 2026-11-24 · owner · agreed rewording
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-24 · owner · agreed rewording
 
 ### D-R49 · Kind rules are triggers
 
@@ -1097,13 +1104,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** Resolving an occurrence writes a `completion` row, DONE or SKIPPED, naming the occurrence by its date-time (the series' own, or an added one's), so two occurrences on one day are resolved apart. Two devices resolving one occurrence leave two rows, and reads take the later stamp per occurrence.
 
-**Evidence:** Reads take the later stamp in `ItemRepository.kt:216`; `FolderSyncTest.oneOccurrenceResolvedOnTwoDevicesReadsOneResultTheLater` kills mutant `the earlier completion read` (`tools/mutants.py`, slice `gapA`), 2026-11-21.
+**Evidence:** Reads take the later stamp in `ItemRepository.kt:273`; `FolderSyncTest.oneOccurrenceResolvedOnTwoDevicesReadsOneResultTheLater` kills mutant `the earlier completion read` (`tools/mutants.py`, slice `gapA`), 2026-11-21.
 
 **Acceptance:** `FolderSyncTest.oneOccurrenceResolvedOnTwoDevicesReadsOneResultTheLater` resolves one occurrence on two devices, keeps two log rows and reads one result, the later.
 
 **Not:** A unique key per occurrence: the second device's row would fail to import.
 
-**Since:** 2026-11-24 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-24 (agreed rewording)
 
 ### D-R51 · Subtasks go with their parent
 
@@ -1188,13 +1195,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Why:** An important task should not sink below small ones, and a task past its date must not rise into the day, which decision 15 keeps apart.
 
-**Evidence:** do-the-thing's urgency and importance (P17); the review of 2026-12-05 found the clash with decision 15's zone; owner, 2026-12-05: yes. Not built.
+**Evidence:** do-the-thing's urgency and importance (P17); the review of 2026-12-05 found the clash with decision 15's zone; owner, 2026-12-05: yes. Built 2026-12-11 with Today (`TodayRepository.zone`, R248; `TodayOrderTest`). No screen sets an importance yet. In "Still open from earlier days" the code orders every task, a timed one too, by importance and then by its day; by what a timed one from an earlier day should sort is put to the owner (`docs/fresh-eyes-2026-12-15.md`).
 
 **Acceptance:** `TodayOrderTest` orders a zone's open untimed tasks by importance, then by the zone's order, keeps a 09:00 task above an important 17:00 one, and leaves a task with a high importance from an earlier day in its own zone.
 
 **Not:** A score of urgency and importance that lifts past tasks into the day: it undoes decision 15's neutral zone.
 
-**Since:** 2026-12-05 · owner · yes of 2026-12-05 to P17, wording the builder's, confirmed by the owner 2026-12-05
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-05 (yes of 2026-12-05 to P17, wording the builder's, confirmed by the owner 2026-12-05)
 
 ### D-R247 · The capture line
 
@@ -1225,7 +1232,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R248 · Today in M1
 
-**Rule:** Today shows decision 15's zones under the capture line, as the values say, each ending in its own "Done today · n" that done and skipped rows fold into. Ticking a task's Done marks a one-off done, or records a completion for its occurrence (R50), and an event has no Done (decision 02). Undo, or tapping a done row's Done, puts it back: a one-off to pending, an occurrence by deleting every live completion of it, so the deletion syncs.
+**Rule:** Today shows decision 15's zones under the capture line, as the values say, each ending in its own "Done today · n" that rows done or resolved as skipped fold into; an occurrence taken away with "Skip for today" leaves Today (R257). Ticking a task's Done marks a one-off done, or records a completion for its occurrence (R50), and an event has no Done (decision 02). Undo, or tapping a done row's Done, puts it back: a one-off to pending, an occurrence by deleting every live completion of it, so the deletion syncs.
 
 **Why:** The approved Today (owner, 2026-11-30) is decision 15's zones. A completion can be written on two devices, so putting an occurrence back must take both, or the other device's would keep it done.
 
@@ -1241,7 +1248,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** `TodayTest` keeps a task from yesterday in the earlier zone until ticked; folds a ticked task into "Done today" and puts it back; resolves only today's occurrence of a daily task; deletes every completion of an occurrence and none of another's; shows a three-day event on its middle day, with no Done, and a weekly one's occurrence on each day it spans, a timed one ending at midnight on its own day alone; places a 01:00 task, and an event ending at 02:00, by the day start; writes nothing for a second tap on a done row; shows a standalone reminder only with the setting; and leaves subtasks and deleted items out. `HabitsScreenTest.todaysRoutinesZoneListsTheDaysOpenHabitsFlatAndLogsThem` passes.
 
-**Since:** 2026-12-12 · builder · the Routines zone (R251); M1 step 1, to be confirmed by the owner
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-12 · builder · the Routines zone (R251); M1 step 1, to be confirmed by the owner
 
 ## 6. Reminders
 
@@ -1249,11 +1256,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** Reminder rows hang off any item, and a standalone reminder is an item of kind REMINDER. A reminder row carries `alert_kind` (NOTIFICATION or ALARM), nag count and duration, sound, vibration, mode, skin and `exact`.
 
-**Evidence:** ADR 03 (`decisions/03-reminder.md`); `com.hazia.factotum.data.reminder`.
+**Evidence:** ADR 03 (`decisions/03-reminder.md`); `com.hazia.factotum.data.reminder`. Not built: the phone reads `alert_kind` only; nag, sound, vibration, mode and skin are stored and synced, and nothing sets or reads them yet.
 
 **Acceptance:** The 11 cases of `decisions/cases/03-reminder.jsonl` pass: ten in `ReminderCasesTest`, and `chronicle-standalone-repeats` in `RecurringItemTest`, where `shared-one-recurrence-home` is also checked across every synced table.
 
-**Since:** 2026-10-01 · owner · migrated
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-10-01 (migrated)
 
 ### D-R54 · Reminder field groups
 
@@ -1286,11 +1293,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | an "n a day" habit | R96 |
 | an edited occurrence | R77 |
 
-**Evidence:** Not checked: the record of rung firings is not built; it comes with the Android and Windows shells.
+**Evidence:** The record of rung firings is built on Android: up to when they were read, in the `alarms` preferences (`Alarms`, R60). Not built: the Windows shell's.
 
 **Acceptance:** `ReminderCasesTest` computes fire times across a DST change and after an item is done, skipped and deleted, and a firing writes no synced row.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-10-02 (migrated)
 
 ### D-R57 · Snooze syncs
 
@@ -1331,11 +1338,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Android | held by the OS through `setAlarmClock`; rings even while the app is dead; set again at boot, which clears every alarm | fires at its time | an ALARM rings; a NOTIFICATION fires once, late, at boot or the next start, then continues |
 | Windows | the app lives in the tray; a toast keeps ringing, as its nag settings say, until dismissed | not ruled on | an ALARM missed while the app was not running is shown once at the next start, since nothing holds an alarm then |
 
-**Evidence:** ADR 04 (`decisions/04-recurrence.md`: a missed fire is delivered once, late, when the phone boots or the app next starts; a missed ALARM rings as soon as the phone boots); owner's answer 2026-10-04 for Windows, as Tendril's desktop does. On the API 32 and API 36 emulators a reboot cleared an alarm clock (`ForceStopTraceOnDeviceTest`, 2026-11-27). Built on Android 2026-12-01 (`android/src/main/kotlin/com/hazia/factotum/alarm/`): `Alarms.refresh` sets each reminder's next firing, an ALARM through `setAlarmClock` and a NOTIFICATION through an exact alarm, at each start, after each sync pass and each firing, and after a reboot, an update and a change of time or zone (`RescheduleReceiver`); it rings once, late, each reminder's firing missed since the last refresh, leaving out only the firing an alarm has just rung, and nothing at a device's first refresh; each firing has a ringing-screen intent of its own, so setting the next never changes one already shown. An ALARM's notification is on an alarm channel with the alarm sound, insistent, with the ringing screen as its full-screen intent; shown as a heads-up it offers "Snooze 10 min" and "Open" and no Dismiss, and the ringing screen dismisses by a slide (owner, 2026-11-30). `AlarmsTest` checks each of these on Robolectric. On phones, 2026-12-14 (R225's check): an alarm clock rang on time on a OnePlus 9 Pro (Android 14) and a snoozed one on a OnePlus 6T (Android 11). The 9 Pro's OxygenOS gives any app's exact alarm, the alarm clocks aside, up to three quarters of the time it was set ahead, at most an hour, and a NOTIFICATION's alarm there had an hour's leeway. So from Android 12 on a NOTIFICATION's exact alarm is set in steps, as R225's notices are (`Steps`): each early enough that, held back that much, it still goes off a minute before the firing; the refresh a step wakes sets the next, and the last is set at most two minutes ahead, so it fires at most about 90 seconds late on such a phone and on time elsewhere. The receiver tells a step from the firing by the firing's time, and a step rings nothing. A refresh between a firing's time and its held-back alarm rings it late, as a missed one; each notification names the firing it is up for, so that alarm, arriving after, posts nothing and the reminder does not sound twice (`aFiringRungLateIsNotPostedAgainByItsOwnAlarmArrivingAfter_SPEC_R60`). Before Android 12, whose alarms going off while idle are spaced (12 minutes on the 6T in deep Doze), it is set for its time at once. `AlarmsTest.aNotificationHeldBackByThePhoneStillRingsNearItsTime_SPEC_R60` and `beforeAndroid12ANotificationIsSetForItsTimeWithoutSteps_SPEC_R60` check these. Not checked: the Windows app's alarms, which wait for its screens; a NOTIFICATION's steps on a phone.
+**Evidence:** ADR 04 (`decisions/04-recurrence.md`: a missed fire is delivered once, late, when the phone boots or the app next starts; a missed ALARM rings as soon as the phone boots); owner's answer 2026-10-04 for Windows, as Tendril's desktop does. On the API 32 and API 36 emulators a reboot cleared an alarm clock (`ForceStopTraceOnDeviceTest`, 2026-11-27). Built on Android 2026-12-01 (`android/src/main/kotlin/com/hazia/factotum/alarm/`): `Alarms.refresh` sets each reminder's next firing, an ALARM through `setAlarmClock` and a NOTIFICATION through an exact alarm, at each start, after each sync pass and each firing, and after a reboot, an update and a change of time or zone (`RescheduleReceiver`); it rings once, late, each reminder's firing missed since the last refresh, leaving out only the firing an alarm has just rung, and nothing at a device's first refresh; each firing has a ringing-screen intent of its own, so setting the next never changes one already shown. An ALARM's notification is on an alarm channel with the alarm sound, insistent, with the ringing screen as its full-screen intent; shown as a heads-up it offers "Snooze n min", the reminder's length (R226), and "Open" and no Dismiss, and the ringing screen dismisses by a slide (owner, 2026-11-30). `AlarmsTest` checks each of these on Robolectric. On phones, 2026-12-14 (R225's check): an alarm clock rang on time on a OnePlus 9 Pro (Android 14) and a snoozed one on a OnePlus 6T (Android 11). The 9 Pro's OxygenOS gives any app's exact alarm, the alarm clocks aside, up to three quarters of the time it was set ahead, at most an hour, and a NOTIFICATION's alarm there had an hour's leeway. So from Android 12 on a NOTIFICATION's exact alarm is set in steps, as R225's notices are (`Steps`): each early enough that, held back that much, it still goes off a minute before the firing; the refresh a step wakes sets the next, and the last is set at most two minutes ahead, so it fires at most about 90 seconds late on such a phone and on time elsewhere. The receiver tells a step from the firing by the firing's time, and a step rings nothing. A refresh between a firing's time and its held-back alarm rings it late, as a missed one; each notification names the firing it is up for, so that alarm, arriving after, posts nothing and the reminder does not sound twice (`aFiringRungLateIsNotPostedAgainByItsOwnAlarmArrivingAfter_SPEC_R60`). Before Android 12, whose alarms going off while idle are spaced (12 minutes on the 6T in deep Doze), it is set for its time at once. `AlarmsTest.aNotificationHeldBackByThePhoneStillRingsNearItsTime_SPEC_R60` and `beforeAndroid12ANotificationIsSetForItsTimeWithoutSteps_SPEC_R60` check these. Not checked: the Windows app's alarms, which wait for its screens; a NOTIFICATION's steps on a phone.
 
 **Acceptance:** On each platform an alarm set before the app is closed rings (Android) or is shown at the next start (Windows), and a missed NOTIFICATION fires once. On Android an alarm set before a reboot rings after it.
 
-**Since:** 2026-12-01 · owner · migrated
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-01 (migrated)
 
 ### D-R61 · A force-stopped app says so
 
@@ -1352,17 +1359,17 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 - The reason code cannot tell a force-stop either; only the description can, and that text is undocumented. On API 36 every description starts "[FORCE STOP]", a plain end's included.
 - So on API 32 a force-stop of an app that is not running leaves no trace in the exit history; R206 holds how R61 is met.
 
-Not checked: a phone; `ApplicationStartInfo.wasForceStopped()` (Android 15), whose history held no entry for a test run's start on API 36; the notice and the alarms set again, which wait for reminders on Android; other ends of a process (a swipe from Recents, a low-memory kill).
+The notice and the alarms set again are built and were seen on two phones (R206). Not checked: `ApplicationStartInfo.wasForceStopped()` (Android 15), whose history held no entry for a test run's start on API 36; other ends of a process (a swipe from Recents, a low-memory kill).
 
 **Acceptance:** On a device, force-stopping the app and opening it again shows the notice, and the alarms are set again.
 
-**Since:** 2026-11-27 · owner · migrated
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-27 (migrated)
 
 ### D-R206 · How a force-stop is told
 
 **Rule:** The Android app keeps a sentinel: a periodic daily job, persisted across a reboot, under an id no other job of the app uses, that does nothing. At each start, when a DEVICE_STATE value (R118) names this device's id (R32) as the one that set the sentinel and the job is not pending, the app shows R61's notice; every start sets the sentinel, that value and every alarm. The manifest declares the job's service and `RECEIVE_BOOT_COMPLETED`, which a persisted job needs.
 
-**Why:** Android cancels the job on a force-stop, whether the app was running or not, and keeps it on a plain end, an update and a reboot, so it tells R61's case on every version tested, at one idle job a day. The value names the device so that a database reaching another device whole, where no job is pending, is not read as a force-stop. Android's own backup no longer carries one (R214), and the app's own carries no DEVICE_STATE under R217's proposed default, so this guards only a database copied by hand. The cost: after an unreadable id file (R32), the first start reads the value as another device's and tells nothing. "Clear data" cancels the job and clears the value, so it reads as a first start. A reboot clears the alarms but not the job; the alarms come back at boot (R60).
+**Why:** Android cancels the job on a force-stop, whether the app was running or not, and keeps it on a plain end, an update and a reboot, so it tells R61's case on every version tested, at one idle job a day. The value names the device so that a database reaching another device whole, where no job is pending, is not read as a force-stop. Android's own backup no longer carries one (R214), and the app's own carries no DEVICE_STATE under R217, so this guards only a database copied by hand. The cost: after an unreadable id file (R32), the first start reads the value as another device's and tells nothing. "Clear data" cancels the job and clears the value, so it reads as a first start. A reboot clears the alarms but not the job; the alarms come back at boot (R60).
 
 **Evidence:** `ForceStopTraceOnDeviceTest`, run by `tools/device/run.sh` on the API 32 emulator (five runs; the job periodic and persisted from the third, the update case in the fifth) and the API 36 emulator (two runs; the update case in the second), 2026-11-27. Every run that held a case gave the same:
 - A plain end (the control): the sentinel job pending, the alarm clock (`setAlarmClock`) set.
@@ -1381,7 +1388,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 - The alarm's PendingIntent: it outlives a force-stop on API 32 in most runs, not all.
 - A heartbeat alarm that writes when it fires: it tells only after a day, at a wake-up a day.
 
-**Since:** 2026-12-13 · owner · Evidence from two phones added by the builder 2026-12-13; the Rule unchanged since 2026-12-01 (agreed rewording)
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-13 (Evidence from two phones added by the builder 2026-12-13; the Rule unchanged since 2026-12-01 (agreed rewording))
 
 ### D-R207 · The exact-alarm permission
 
@@ -1474,13 +1481,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** The owner set the snooze length in the reminder (T2): a pill wants 5 minutes, the bins 30.
 
-**Evidence:** Owner, `decisions/18-screens-t2.md` ("One Snooze, whose length is set in the reminder"); no reminder field held it (found 2026-12-05, `docs/proposals-2026-12-05-borrowed.md`); owner, 2026-12-05: yes. Built 2026-12-12: R120's `snooze_length` (PERSONAL, 10 minutes), R54's `snooze` group, and the heads-up's and ringing screen's "Snooze n min" (R60) naming the reminder's length; Later on an upcoming notice comes with R225, not yet built.
+**Evidence:** Owner, `decisions/18-screens-t2.md` ("One Snooze, whose length is set in the reminder"); no reminder field held it (found 2026-12-05, `docs/proposals-2026-12-05-borrowed.md`); owner, 2026-12-05: yes. Built 2026-12-12: R120's `snooze_length` (PERSONAL, 10 minutes), R54's `snooze` group, and the heads-up's and ringing screen's "Snooze n min" (R60) naming the reminder's length; Later on an upcoming notice was built with R225, 2026-12-13.
 
 **Acceptance:** `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, and reads a line written without it as 10 minutes; `FolderSyncTest.aSnoozeLengthReachesThePeer_SPEC_R226` carries it to a peer; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
 
 **Not:** One length for every reminder: T2 set it per reminder.
 
-**Since:** 2026-12-12 · owner · Evidence and Acceptance brought up to what was built, approved by the owner 2026-12-12; the Rule unchanged since 2026-12-05
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-12 (Evidence and Acceptance brought up to what was built, approved by the owner 2026-12-12; the Rule unchanged since 2026-12-05)
 
 ### D-R250 · The Reminder field
 
@@ -1519,7 +1526,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 |---|---|---|
 | where | the last row of the page, under Notes, an outlined button | yes |
 | the words | "Delete"; a repeating item's "Delete every repeat"; the toast "Moved to the Trash", with Undo for 7 s | yes |
-| a repeating item | the whole series; skipping one day is not offered in M1 | yes |
+| a repeating item | the whole series; only today's occurrence can be skipped, with "Skip for today" (R257) | yes |
 | a confirmation | none: Undo and the Trash take it back | yes |
 
 **Evidence:** The 9 Pro and the 6T on 2026-12-13: the "Day check" items could not be deleted. Built 2026-12-13: `ItemPage`'s Delete, `AndroidDataLayer.deleteItem`, `restoreItem`. Not checked: a phone.
@@ -1528,7 +1535,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Deleting one occurrence of a repeating item: today's is taken away with "Skip for today" on its page (R257), and M1 has no way to take away another day's.
 
-**Since:** 2026-12-13 · builder · asked for by the owner 2026-12-13, to be confirmed by the owner
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-13 · builder · asked for by the owner 2026-12-13, to be confirmed by the owner
 
 ### D-R257 · The Reminders list
 
@@ -1828,11 +1835,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a unit only on a number tracker | trigger |
 | a CHOICE tracker has no default | trigger |
 
-**Evidence:** `TrackerRepository.kt:25` (`TrackerType`: NUMBER, BOOLEAN, RATING, CHOICE); `com.hazia.factotum.data.tracker`; the triggers are in `SchemaTriggers.kt`. The units are Chronicle's without HOURS (`TRACKER_UNITS`, R102).
+**Evidence:** `TrackerRepository.kt:30` (`TrackerType`: NUMBER, BOOLEAN, RATING, CHOICE); `com.hazia.factotum.data.tracker`; the triggers are in `SchemaTriggers.kt`. The units are Chronicle's without HOURS (`TRACKER_UNITS`, R102).
 
 **Acceptance:** `HabitCasesTest.trackerAndReadingRulesHold` refuses a row breaking each rule: a reading with two values or none, a rating of 0 or 6 on a reading or a default, a unit on a yes/no or rating tracker, and a default of any kind on a CHOICE tracker.
 
-**Since:** 2026-11-29 · builder · migrated
+**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-29 (migrated)
 
 ### D-R203 · A choice tracker's choices
 
@@ -1903,13 +1910,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R84 · Deleting a tracker
 
-**Rule:** Deleting a tracker deletes its habits and goals; a purge takes its goals too, which name it without a foreign key. A habit another device made on it meanwhile reads as deleted. Undo takes the Log made last.
+**Rule:** Deleting a tracker deletes its habits and goals; a purge takes its goals too, which name it without a foreign key. A habit another device made on it meanwhile reads as deleted. Undo on a tracker or a number habit takes back the day's Log made last; any other habit's is R251's.
 
 **Evidence:** Owner's answer 2026-10-02 (a habit whose tracker is deleted goes with it).
 
 **Acceptance:** `HabitCasesTest` and `VocabularyTest` delete, restore and purge a tracker with habits and goals.
 
-**Since:** 2026-10-02 · owner · migrated
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-02 · owner · migrated
 
 ### D-R85 · Habit columns
 
@@ -1924,12 +1931,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | `duration_min` | schedule |
 | `roll_every`, `roll_unit` | schedule |
 | `plan_n`, `plan_per`, `plan_days`, `plan_blocks` | schedule (R92) |
+| `if_id`, read only from a peer older than Schema 32 | if (R221) |
+| `energy` | energy (R222) |
 
 **Evidence:** Spike 2: the planner needs `block_id` (the habit's default time block) and `duration_min`. `RecurrenceColumns` is embedded in `ItemEntity`.
 
 **Acceptance:** `HabitCasesTest.habitColumnsChangedOnTwoDevicesAskOnlyForTheSchedule` changes a details column on two devices with no question, then a schedule column on two devices with one.
 
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-21 · builder · migrated
 
 ### D-R86 · Pause
 
@@ -2083,13 +2092,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a database from before shared steps (Schema 31) | each habit's if becomes its step row, in its order, under the stamp its if was set with; every device makes the same rows |
 | a habit's if set or cleared by a device still on a version before 32 | read as its step joining that routine and leaving any other, under the if's stamp; a step written later stands |
 
-**Evidence:** Owner, 2026-10-13 (`decisions/19-screens-t3.md`, ifs and routines one entity; ifs shared only when chosen) and 2026-12-06 (a routine is a time block you set the start and end of; a move keeps the steps' clock times; a time outside stands alone; routines are separate and can be duplicated; a habit is a step of several), which replaces the copy of 2026-12-03. Built 2026-12-03 (Schema 31) and 2026-12-06 (Schema 32): `habit_if` (`HabitIf.kt`) with its `window` group (`days`, a mask, Monday bit 0; `window_start`, `window_end`), `routine_step` (`RoutineStep.kt`) with its `member`, `order` and `timing` groups, `RoutineWindow` (`com.hazia.factotum.core.habit`), `HabitRepository.create(takes =)`, `join`, `leave`, `moveStep`, `duplicate`, `setWindow`, `rewordIf`, `nameIf`, `setTimes`, `ifs` and `planWeek`; `ItemRepository.purge` and `TrackerRepository.purge` take the step rows and the ifs only the purged habits are steps of (`goingWith`); the version 32 upgrade (`RoutineSteps`) makes a step row from each habit's `if` group, and an import (`FolderSync.apply`) turns an `if` group a peer on an older version wrote, where it wins, into the step rows it means (`bridgeLegacyIfs`); a trigger refuses an if on another kind, an unknown connective, a premise of no words, a window with no day, no length, or a time that is not one, and a step whose membership or timing is not one. This window is the routine's own, not one of the planner's time blocks (R89), which a routine's start and end need not match. Mutants of slices `habits6` and `window` (`tools/mutants.py`) are killed: `a step taking an if goes first`, `an if with no words`, `an if outlives its last habit`, `an if outlives its last habit's tracker`, `a habit in the Trash keeps no if`, `a window holds its end`, `past midnight read as the same day`, `a window never reaches a peer`, `a window with no length`, `a step never leaves`, `a copy has no steps`, `the planner plans what a routine holds`, `a purge leaves step rows`, `the upgrade makes no steps`, `an older device's routine is ignored`, `an older device's leave is ignored`, `an older line outranks a later step`. Not checked: the Habits screen, the New habit sheet and Today's grouping by window, which are track B's.
+**Evidence:** Owner, 2026-10-13 (`decisions/19-screens-t3.md`, ifs and routines one entity; ifs shared only when chosen) and 2026-12-06 (a routine is a time block you set the start and end of; a move keeps the steps' clock times; a time outside stands alone; routines are separate and can be duplicated; a habit is a step of several), which replaces the copy of 2026-12-03. Built 2026-12-03 (Schema 31) and 2026-12-06 (Schema 32): `habit_if` (`HabitIf.kt`) with its `window` group (`days`, a mask, Monday bit 0; `window_start`, `window_end`), `routine_step` (`RoutineStep.kt`) with its `member`, `order` and `timing` groups, `RoutineWindow` (`com.hazia.factotum.core.habit`), `HabitRepository.create(takes =)`, `join`, `leave`, `moveStep`, `duplicate`, `setWindow`, `rewordIf`, `nameIf`, `setTimes`, `ifs` and `planWeek`; `ItemRepository.purge` and `TrackerRepository.purge` take the step rows and the ifs only the purged habits are steps of (`goingWith`); the version 32 upgrade (`RoutineSteps`) makes a step row from each habit's `if` group, and an import (`FolderSync.apply`) turns an `if` group a peer on an older version wrote, where it wins, into the step rows it means (`bridgeLegacyIfs`); a trigger refuses an if on another kind, an unknown connective, a premise of no words, a window with no day, no length, or a time that is not one, and a step whose membership or timing is not one. This window is the routine's own, not one of the planner's time blocks (R89), which a routine's start and end need not match. Mutants of slices `habits6` and `window` (`tools/mutants.py`) are killed: `a step taking an if goes first`, `an if with no words`, `an if outlives its last habit`, `an if outlives its last habit's tracker`, `a habit in the Trash keeps no if`, `a window holds its end`, `past midnight read as the same day`, `a window never reaches a peer`, `a window with no length`, `a step never leaves`, `a copy has no steps`, `the planner plans what a routine holds`, `a purge leaves step rows`, `the upgrade makes no steps`, `an older device's routine is ignored`, `an older device's leave is ignored`, `an older line outranks a later step`. The Habits screen and the New habit sheet are built (R251), and Today lists habits flat (R248). Not built on the phone: changing, duplicating or leaving a routine.
 
 **Acceptance:** `HabitIfTest.anIfIsSharedOnlyWhenTakenFromTheList` makes two ifs from the same words and a routine from one taken from the list, its new step last; `aStepKeepsItsOwnTimesInItsRoutine` gives a routine its window when made and later, keeps each step's own days and times when it joins, changes on the Habits screen or as an item, comes back from the Trash and leaves, and clears a window; `aWindowHoldsTheOccurrencesThatFallInIt` holds a pill's 08:00 dose in Morning and not its 20:00 one, an untimed step, and past midnight the day the window started; `aHabitIsAStepOfSeveralRoutinesEachHoldingItsOwnOccurrences` makes eye drops a step of Morning and Evening, each holding its own dose, keeps both out of the planner, plans the 21:00 dose once Evening is left, and joins it again last; `aRoutineIsDuplicatedAtAnotherWindow` copies a routine's words, steps and timing; `anIfGoesForeverWithTheLastHabitNamingIt` keeps an if while a habit in the Trash is its step, deletes it and every step row forever with the last such habit and with a tracker's, and finds it gone on a peer; `anIfNoLiveHabitNamesIsKeptForAHabitRestored` hides an if whose habit is in the Trash and finds it again on restore; `anIfsWordsAndNameChangeForEveryStep` rewords and names a routine once for its steps; `ifsAndEnergyReachAPeerAndAnOlderLineLeavesThem` carries a routine, its steps and its window to a peer and keeps them through a later line written without ifs; `aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf` refuses a window with no day, no length, a time that is not one, or a start without an end; `aDatabaseUpgradedFrom31MakesEachHabitsIfItsStep` makes a step row from each habit's if, in its order, under its stamp; `anOlderVersionsIfMovesTheSteps` reads an older device's line joining one habit and clearing another's if as those steps, and keeps a step written after the line.
 
 **Not:** Copying a routine's days and times to every step: a step at 08:00 inside a 07:30 routine would be moved (owner, 2026-12-06; the copy of 2026-12-03 is withdrawn). Moving the steps with a moved window: the owner keeps their clock times (2026-12-06). Copying a habit to put it in a second routine: eye drops in Morning and Evening are one habit, Logged on one tracker (owner, 2026-12-06). Matching ifs by their words: ifs are shared only when chosen from the list (owner, 2026-10-13).
 
-**Since:** 2026-12-06 · owner · rulings of 2026-10-13 and 2026-12-06, wording the builder's
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-06 (rulings of 2026-10-13 and 2026-12-06, wording the builder's)
 
 ### O-R222 · A habit's energy
 
@@ -2117,13 +2126,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | MID | LOW, MID |
 | LOW | LOW |
 
-**Evidence:** Owner, 2026-10-13 (`decisions/19-screens-t3.md`, T3a.1 approved). Built 2026-12-03: `Settings.HABIT_ENERGY_FILTER` holds an `EnergyFilter`, its level and the personal day, as `MID@2026-12-03`; `EnergyFilter.on` reads High on any other day; `HabitIf.shown` gives a routine's steps under a level, of the day's run (`HabitRepository.ifs(on)`, 2026-12-06) when asked for a day. Mutants of slices `habits6` and `window` are killed: `the filter shows above its level`, `the filter held on every day`, `a day's run holds every step`. Not checked: the chips on Habits and Today, track B's.
+**Evidence:** Owner, 2026-10-13 (`decisions/19-screens-t3.md`, T3a.1 approved). Built 2026-12-03: `Settings.HABIT_ENERGY_FILTER` holds an `EnergyFilter`, its level and the personal day, as `MID@2026-12-03`; `EnergyFilter.on` reads High on any other day; `HabitIf.shown` gives a routine's steps under a level, of the day's run (`HabitRepository.ifs(on)`, 2026-12-06) when asked for a day. Mutants of slices `habits6` and `window` are killed: `the filter shows above its level`, `the filter held on every day`, `a day's run holds every step`. The chips are on Habits, and Today's Routines zone follows them (R251).
 
 **Acceptance:** `HabitShapeTest.theEnergyFilterIsCumulativeFromLow`, `theEnergyFilterIsHighOnAnyDayButTheOneItWasSetOn` and `theEnergyFilterReadsBackAndRefusesWhatNoVersionWrote` pass; `HabitIfTest.theEnergyFilterFollowsThePersonAndIsHighTheNextDay` carries Low to a peer for that day only, High the next, and shows a routine's 1, 2 and 3 steps under Low, Mid and High; `aHabitIsAStepOfSeveralRoutinesEachHoldingItsOwnOccurrences` counts the steps of Evening's run that day.
 
 **Not:** Resetting the setting with a write when the day starts: every device would write it, and a device asleep at that hour would show yesterday's level.
 
-**Since:** 2026-12-06 · owner · rulings of 2026-10-13, wording the builder's, confirmed by the owner 2026-12-03; a routine's count by its day's run, the builder's, 2026-12-06
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-06 (rulings of 2026-10-13, wording the builder's, confirmed by the owner 2026-12-03; a routine's count by its day's run, the builder's, 2026-12-06)
 
 ### O-R224 · A habit's several "at" times
 
@@ -2185,17 +2194,17 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a habit planned twice a week on weekends joining a Monday routine | the app asks: no day in common |
 | eye drops in Morning and Evening moved to 10:00 | one question naming both routines |
 
-**Evidence:** Owner, 2026-12-05, after a final check found a 20:00 dose lost unasked, and 2026-12-06, when routines became windows (R221) and copying stopped, leaving a step falling outside as the one loss. Built 2026-12-06: `HabitRepository.create`, `join`, `duplicate`, `setWindow` and `setTimes` and `ItemRepository.reschedule` and `setRecurrence` take a `LeaveConsent`, and without one matching throw `StepsWouldLeave` and write nothing; it carries a `Leaving` per step and routine, with the step's `ScheduleShown` (a habit being made under `NEW_HABIT`, a routine being made under `NEW_ROUTINE`) and the window, and `RoutineWindow.missedBy` tells a sure miss, reading random, rolling and planned rules too. Mutants of slice `window` (`tools/mutants.py`) are killed: `a join never asks`, `a yes is not heard`, `a yes to other times is heard`, `a new habit's yes never holds`, `the question leaves out the rule`, `a window change never asks`, `a window change asks about a step it never held`, `a step's new time never asks`, `the When sheet never asks`, `a step already outside is asked about`, `a rule that cannot be told asks`, `a habit with no rule asks`, `a copy never asks`, `a planned habit's days never read`. Not checked: the question on the Habits screen and the New habit sheet, which are track B's.
+**Evidence:** Owner, 2026-12-05, after a final check found a 20:00 dose lost unasked, and 2026-12-06, when routines became windows (R221) and copying stopped, leaving a step falling outside as the one loss. Built 2026-12-06: `HabitRepository.create`, `join`, `duplicate`, `setWindow` and `setTimes` and `ItemRepository.reschedule` and `setRecurrence` take a `LeaveConsent`, and without one matching throw `StepsWouldLeave` and write nothing; it carries a `Leaving` per step and routine, with the step's `ScheduleShown` (a habit being made under `NEW_HABIT`, a routine being made under `NEW_ROUTINE`) and the window, and `RoutineWindow.missedBy` tells a sure miss, reading random, rolling and planned rules too. Mutants of slice `window` (`tools/mutants.py`) are killed: `a join never asks`, `a yes is not heard`, `a yes to other times is heard`, `a new habit's yes never holds`, `the question leaves out the rule`, `a window change never asks`, `a window change asks about a step it never held`, `a step's new time never asks`, `the When sheet never asks`, `a step already outside is asked about`, `a rule that cannot be told asks`, `a habit with no rule asks`, `a copy never asks`, `a planned habit's days never read`. The New habit sheet asks (R251, `HabitsScreenTest`), but names the routine only: the step's schedule and the routine's window, which this rule wants shown, are not on it yet, and the words are put to the owner (`docs/fresh-eyes-2026-12-15.md`). Not built: the question on the Habits screen, where a routine can't be changed yet.
 
 **Acceptance:** `HabitIfTest.joiningARoutineThatWouldNeverHoldTheHabitAsks` joins a pill at 08:00 and 20:00 and an untimed step to Morning without a question, asks about a run at 18:00, showing its schedule and the window, writes nothing and makes no habit or tracker without a yes, asks again when a yes was to times since changed, and joins on a yes; `theQuestionShowsAnEndingSchedule` shows a daily rule's UNTIL; `aRoutineChangeAsksBeforeAStepItHeldFallsOutside` moves Morning without a question while meds still falls in it, asks before a move that would miss it and writes nothing until a yes, never asks about an untimed step or a window that never held the step, and asks before meds's new time falls outside, from the Habits screen and the item's When sheet, but not when it was already outside; `aWindowHoldsTheOccurrencesThatFallInIt` reads a planned habit's days, a random habit's window and an untimed roll, and never asks about a rule it cannot tell; `aRoutineIsDuplicatedAtAnotherWindow` asks before a copy would miss meds and makes nothing without a yes.
 
 **Not:** Asking before every change to a routine: a question asked every time is answered without reading, and the one change that loses something is a step falling outside.
 
-**Since:** 2026-12-06 · owner · rulings of 2026-12-05 and 2026-12-06, wording the builder's
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-06 (rulings of 2026-12-05 and 2026-12-06, wording the builder's)
 
 ### D-R251 · The Habits screen and the New habit sheet
 
-**Rule:** Habits lists the personal day's habits (R94) under the energy filter (R223) by time block, as the values place them, with Done to Log an occurrence (R50) and Logged rows folded into "Done today · n"; Today's Routines zone lists the same open rows, flat. Taking a Log back, by Undo or by a done row's Done, deletes every live Log naming the occurrence, or the time a moved occurrence was moved to, or when none names it the latest Log naming none of the day it was moved to, so the deletion syncs. The New habit sheet joins an if chosen from "Available ifs" while its words are kept, makes a new if from any other words (R221), and asks first when a routine would miss the new step (R242); it saves one Add at a time, and an Add that did not save leaves it open as written.
+**Rule:** Habits lists the personal day's habits (R94) under the energy filter (R223) by time block, as the values place them, with Done to Log an occurrence (R88) and Logged rows folded into "Done today · n"; Today's Routines zone lists the same open rows, flat. Taking a Log back, by Undo or by a done row's Done, deletes every live Log naming the occurrence, or the time a moved occurrence was moved to, or when none names it the latest Log naming none of the day it was moved to, so the deletion syncs; a number habit's Undo takes the day's last Log instead (R84). The New habit sheet joins an if chosen from "Available ifs" while its words are kept, makes a new if from any other words (R221), and asks first when a routine would miss the new step (R242); it saves one Add at a time, and an Add that did not save leaves it open as written.
 
 **Why:** M1 step 4: T3a's approved Habits screen and New habit sheet (owner, 2026-10-13). A Log can be written on two devices, so taking one back must take both, or the other device's would keep it done.
 
@@ -2218,7 +2227,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `HabitsDayTest` places habits by block and the rest at any time; a routine's steps under its header in the block its window starts in, and a windowless routine's where its first step falls; folds a Logged occurrence into Done and takes back only its own Log; takes every Log naming an occurrence, and an unnamed Log for the occurrence it counted; takes back a moved occurrence by a Log naming where it was moved to, and by an unnamed Log of that day; makes a number habit one row, done at its goal; and hides habits above the filter, the routine saying how many show. `HabitsScreenTest` names the default blocks, shows a routine's name over its if and "2 of 3 steps", Logs a number habit again, Logs and takes back with Undo and from Done today, sets the filter, adds under a new if and joins a chosen one, steps the sentence back and forward, adds after the routine's question on a yes and keeps the sheet on a no, makes one habit from a second tap on Add while the first saves, keeps the sheet when an Add did not save, and lists Today's Routines zone.
 
-**Since:** 2026-12-12 · builder · M1 step 4, to be confirmed by the owner
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-12 · builder · M1 step 4, to be confirmed by the owner
 
 ## 10. Time
 
@@ -2290,13 +2299,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** An activity is an item of kind ACTIVITY, with no dates and optionally an icon and a colour. An activity or a habit has a manual `sort_order`, fractional as Tendril's, in the details group (R48). Activities are listed in it; the planner follows a habit's inside a block, then its id.
 
-**Evidence:** ADR 07 (`decisions/07-timelog.md`), activity-item; `com.hazia.factotum.data.time`. The planner places habits only (`Planner.kt:114`); activities list by `sort_order`, an empty one last, then id (`ItemDao.kt:184`); checked 2026-11-24.
+**Evidence:** ADR 07 (`decisions/07-timelog.md`), activity-item; `com.hazia.factotum.data.time`. The planner places habits only (`Planner.kt:114`); activities list by `sort_order`, an empty one last, then id (`ItemDao.kt:231`); checked 2026-11-24.
 
 **Acceptance:** `TimeCasesTest.activitiesKeepTheirOrderAndTheirColumnsStayTheirs` makes and orders activities, `reorderingAnActivityMovesItBetweenItsNewNeighbours` moves one to a fractional key between two others, and `PlannerTest.habitsInABlockFollowTheirManualOrderThenTheirId` orders a block's habits by `sort_order`, then id.
 
 **Not:** An `archived` flag: dropped with schema 24 (owner, 2026-10-09), as the Trash replaces archiving (R29). The planner placing activities: an activity has no dates to place (owner, 2026-11-24).
 
-**Since:** 2026-11-24 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-24 (agreed rewording)
 
 ### D-R98 · One span table, several timers
 
@@ -2344,13 +2353,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** An activity holds spans and untimed amounts ("+1 h 45", on a picked day, today by default). Time is always an activity's, so there is no Duration tracker, and a tracker's typed unit is never time.
 
-**Evidence:** Decision 19 T3b.5e (owner, 2026-10-16). Amounts are rows of the synced `time_amount` table (Schema 28, `TimeAmount.kt`): an activity, a personal day and whole seconds, written once in one group, with the deletion in a group apart. `TimeRepository.addAmount` takes today's personal day when none is picked and refuses an owner that is not a live activity; the triggers refuse an amount that is not an activity's, of nothing, part of a second or longer than a day (at most 24 h, `DAY_SECONDS`; owner, 2026-11-29), or changed once written. An amount on a deleted activity does not count and comes back with its restore, as R104's delete leaves it as it is; Delete forever takes it by the foreign key. `HOURS` has left Chronicle's unit list (`TRACKER_UNITS`, `TrackerDao.kt:23`): `TrackerRepository` refuses a time unit on a new tracker, a habit's included, and the tracker rules refuse one unless the row already holds it, so a HOURS tracker a database held before is not migrated and can still be trashed and restored (owner, 2026-11-29). No database holds one: neither shell writes trackers, and R198 imports no source data. Built 2026-11-29.
+**Evidence:** Decision 19 T3b.5e (owner, 2026-10-16). Amounts are rows of the synced `time_amount` table (Schema 28, `TimeAmount.kt`): an activity, a personal day and whole seconds, written once in one group, with the deletion in a group apart. `TimeRepository.addAmount` takes today's personal day when none is picked and refuses an owner that is not a live activity; the triggers refuse an amount that is not an activity's, of nothing, part of a second or longer than a day (at most 24 h, `DAY_SECONDS`; owner, 2026-11-29), or changed once written. An amount on a deleted activity does not count and comes back with its restore, as R104's delete leaves it as it is; Delete forever takes it by the foreign key. `HOURS` has left Chronicle's unit list (`TRACKER_UNITS`, `TrackerDao.kt:23`): `TrackerRepository` refuses a time unit on a new tracker, a habit's included, and the tracker rules refuse one unless the row already holds it, so a HOURS tracker a database held before is not migrated and can still be trashed and restored (owner, 2026-11-29). No database holds one: the only tracker a shell makes is a new habit's, with no unit (R251), and R198 imports no source data. Built 2026-11-29.
 
 **Acceptance:** `TimeCasesTest.anAmountOnAPickedDaySyncsToAPeerAndCountsInThatDaysTotal` adds amounts on two picked days that a peer reads in each day's total, a week goal and a chart; `anAmountGivenNoDayCountsOnTodaysPersonalDay`, `onlyAnActivityHoldsAnAmountOfMoreThanNothingWrittenOnce` and `aDeletedAmountOrOneOnATrashedActivityDoesNotCount` pass; and `HabitCasesTest.noTrackerTakesATimeUnitAndAnOldHoursTrackerIsLeftAsItIs` refuses HOURS on a new tracker, a habit's tracker and an update, and trashes and restores a version 27 HOURS tracker.
 
 **Not:** Rewriting an old HOURS tracker as CUSTOM "hours" on upgrade: no database holds one, the unit would still be time, and an upgrade rewrites rows without a new stamp, so devices would disagree (owner, 2026-11-29).
 
-**Since:** 2026-11-29 · owner · migrated
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-29 (migrated)
 
 ### D-R103 · Goals on tracked time
 
@@ -2398,13 +2407,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A span running past its limit, since it started or since the person last kept it, asks the person to keep it, end it at a time they pick, or end it at the limit, and counts as running until answered. The ask is made on Today the next time the app opens. The limit is the span's own, set when its timer starts (R107, R108).
 
-**Evidence:** Owner's answers 2026-10-02; decision 19 T3b.3 (owner, 2026-10-16). `TimeRepository.runningLong` and `stopAtLimit` (`TimeRepository.kt:183`, `:89`) read each span's own `run_limit`, and the PERSONAL setting only for a span with none (R108); built 2026-11-29.
+**Evidence:** Owner's answers 2026-10-02; decision 19 T3b.3 (owner, 2026-10-16). `TimeRepository.runningLong` and `stopAtLimit` (`TimeRepository.kt:185`, `:89`) read each span's own `run_limit`, and the PERSONAL setting only for a span with none (R108); built 2026-11-29.
 
 **Acceptance:** A span past its own limit is listed by `runningLong`, and each answer ends or keeps it as its words say (`TimeCasesTest`).
 
 **Not:** One PERSONAL limit of 12 hours for every timer (owner, 2026-10-02): reversed by the owner on 2026-10-16; the setting is kept only as R108's limit.
 
-**Since:** 2026-11-29 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-29 (agreed rewording)
 
 ### D-R107 · An item's usual length
 
@@ -2420,7 +2429,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | on an item with 3 counted spans or more | 3x the usual length |
 | otherwise | R108 |
 
-**Evidence:** `TimeRepository.kt:231`: timers run on tasks, habits and activities. `TimeRepository.add` (`TimeRepository.kt:210`) works the limit out for every span it writes, a span entered by hand too, since an edit can set one running again, and keeps it as `run_limit`, in whole seconds, in the span's start group (Schema 29; R99 settles the group). `TimeDao.lastCounted` (`TimeSpan.kt:138`) picks the counted spans, and `timerLimit` (`TimerLimit.kt:38`) takes the first row that applies, tripling an even count's middle two before halving them, so the limit is at most half a second short. `planned_run` holds Chronicle's `RunStamp` text, whose second field is the run's length in seconds; text it does not read gives none (`pacedRunLength`, `TimerLimit.kt:30`, after Chronicle's `RunStamp.kt:25`, which is not in this repository). Decision 19 T3b.3 scored the limit with a placeholder usual length of 45 minutes. Chronicle and Tendril compute no usual length, and no session data from either app is in the project. Built 2026-11-29. Not checked: the formula is not tried against real spans.
+**Evidence:** `TimeRepository.kt:233`: timers run on tasks, habits and activities. `TimeRepository.add` (`TimeRepository.kt:212`) works the limit out for every span it writes, a span entered by hand too, since an edit can set one running again, and keeps it as `run_limit`, in whole seconds, in the span's start group (Schema 29; R99 settles the group). `TimeDao.lastCounted` (`TimeSpan.kt:138`) picks the counted spans, and `timerLimit` (`TimerLimit.kt:38`) takes the first row that applies, tripling an even count's middle two before halving them, so the limit is at most half a second short. `planned_run` holds Chronicle's `RunStamp` text, whose second field is the run's length in seconds; text it does not read gives none (`pacedRunLength`, `TimerLimit.kt:30`, after Chronicle's `RunStamp.kt:25`, which is not in this repository). Decision 19 T3b.3 scored the limit with a placeholder usual length of 45 minutes. Chronicle and Tendril compute no usual length, and no session data from either app is in the project. Built 2026-11-29. Not checked: the formula is not tried against real spans.
 
 **Acceptance:** In `TimeCasesTest`, `aTimersLimitIsThreeTimesTheMedianOfItsItemsCountedSpans` gives an item with ended spans of 45, 45, 50 and 600 minutes, one of 30 seconds and a deleted one a timer whose limit is 142.5 minutes; `aPacedRunTakesThreeTimesItsLength` gives a paced run of 25 minutes 75 minutes; `aSpanKeepsTheLimitItStartedWithOnEveryDevice` keeps the limit on a second device that holds other spans of the item, and keeps a running span's limit when `long_run_hours` changes; `onlyTheLastTenCountedSpansByStartSetTheUsualLength` and `TimerLimitTest` pass.
 
@@ -2428,7 +2437,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 - A mean of the spans: one forgotten timer moves it.
 - A limit worked out on each check: two devices that have not synced every span disagree about when to ask.
 
-**Since:** 2026-11-29 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-29 (agreed rewording)
 
 ### D-R108 · The limit before 3 spans
 
@@ -2436,13 +2445,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** 12 h agrees on every device and seldom asks about a first span that was only long; it catches a forgotten first timer late.
 
-**Evidence:** `Settings.kt:42` (`long_run_hours`, PERSONAL, 12 h, at least 1) and `TimeTotals.kt:83`; `ItemDao.kt:60` (`duration_min`), which the item rules keep above 0 or empty; a missing duration reads as 0, as `HabitRepository.kt:156` reads it. `TimeRepository.add` reads the setting as the timer starts and `timerLimit` falls back to it; `runningLong` and `stopAtLimit` read it on each check for a span with no `run_limit`. Built 2026-11-29. Not checked: how many items reach 3 spans, and how soon.
+**Evidence:** `Settings.kt:43` (`long_run_hours`, PERSONAL, 12 h, at least 1) and `TimeTotals.kt:83`; `ItemDao.kt:62` (`duration_min`), which the item rules keep above 0 or empty; a missing duration reads as 0, as `HabitRepository.kt:397` reads it. `TimeRepository.add` reads the setting as the timer starts and `timerLimit` falls back to it; `runningLong` and `stopAtLimit` read it on each check for a span with no `run_limit`. Built 2026-11-29. Not checked: how many items reach 3 spans, and how soon.
 
 **Acceptance:** In `TimeCasesTest`, `beforeThreeSpansATimerTakesThreeTimesAHabitsLengthOrTheSetting` lists a habit with `duration_min` 20 after 60 minutes, and gives one with none and a new activity's first timer 12 h; a one-off task timed 3 times takes R107's limit on its fourth. `SettingsCasesTest.theLongTimerLimitIsOneSettingForEveryDevice` lists a timer after 2 h when the setting was 2 h as it started, and `aSpanWithNoLimitKeptReadsTheSettingOnEachCheck` reads the setting on each check for a span with no limit kept.
 
 **Not:** A shorter fixed value: it asks about a first span that was only long.
 
-**Since:** 2026-11-29 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-29 (agreed rewording)
 
 ## 11. Labels
 
@@ -2660,23 +2669,23 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | how long before a firing a new reminder's upcoming notice comes, 5 minutes to 24 hours | `upcoming_lead` | PERSONAL | 60 min | R225 |
 | how loud a new reminder's upcoming notice is: QUIET, SOUND or POP_UP | `upcoming_loudness` | PERSONAL | QUIET | R225 |
 
-**Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the last seven rows as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29; R206's value `force_stop_sentinel`, which R206 names, declared 2026-12-01 (`SettingsCasesTest` reads its scope and default). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`).
+**Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the seven rows from `burnout_threshold` to `llm_model` as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29; R206's value `force_stop_sentinel`, which R206 names, declared 2026-12-01 (`SettingsCasesTest` reads its scope and default). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`). Not built: `default_alert_mode` is read by nothing yet, so a new reminder takes the mode in code, the same `SCHEDULE`.
 
 **Acceptance:** `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` reads each key's scope and default in the table and syncs the PERSONAL ones to a second device.
 
 **Not:** Crisis contacts kept per device, out of the folder: the owner chose to have them on every device (2026-11-24); the folder reaches only the person's own devices (R20).
 
-**Since:** 2026-12-13 · builder · two keys added (R225)
+**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-13 (two keys added (R225))
 
 ### D-R121 · Where each scope lives
 
 **Rule:** PERSONAL settings are rows of the synced `setting` table, one field group each, later stamp first, with the id `setting:<key>`, so two devices that set one key apart write one row; a key this version does not know travels as it came. DEVICE_PREF and DEVICE_STATE live in a local `device_setting` table no export reads. SECRET keys go to a `SecretStore`, backed by the Keystore and DPAPI in the shells.
 
-**Evidence:** Tendril's `SecretStore` and `FileAiKeyStore` are the code to port; Tendril's AI key and Equipoise's endpoint key are two secrets. `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` kills mutant `a device preference written to the synced table` (`tools/mutants.py`, slice `gapA`), 2026-11-21. Not checked: the Keystore and DPAPI stores come with the shells.
+**Evidence:** Tendril's `SecretStore` and `FileAiKeyStore` are the code to port; Tendril's AI key and Equipoise's endpoint key are two secrets. `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` kills mutant `a device preference written to the synced table` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The phone keeps its secrets through `KeystoreSecretStore`. Not built: the DPAPI store (R205).
 
 **Acceptance:** `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` sets one key on two devices and reads one row, and `aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder or the `setting` table.
 
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-21 (migrated)
 
 ### D-R122 · Repositories read settings on every call
 
@@ -2694,11 +2703,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** The settings part of a backup carries the PERSONAL rows with their stamps, and the DEVICE_PREF values. A restore writes only settings this version knows, of those two scopes, with values they take, so an old backup never outranks a newer value here or on a peer. App lock is never turned on by a restore, nor at all before this device has its PIN.
 
-**Evidence:** Owner's answers 2026-10-02: app lock per device; this slice builds the settings part only. The full backup is R213 to R219. Not checked: not built beyond the settings part.
+**Evidence:** Owner's answers 2026-10-02: app lock per device; this slice builds the settings part only. The full backup is R213 to R219, built since. Not built: the app lock.
 
 **Acceptance:** `SettingsCasesTest` restores an old backup on a phone and keeps the newer values; a backup with app lock on leaves it off.
 
-**Since:** 2026-11-28 · owner · migrated
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-28 (migrated)
 
 ## 13. Search
 
@@ -3120,11 +3129,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A view keeps Tendril's single sort and single filter, compared by type: numbers as numbers, dates as dates, a Select by its options' order, text ignoring case, an empty cell last either way. A filter naming an option merged since reads as the option it went into, and a setting naming a deleted property reads as none. A Board shows a column for no option first, then the live options in order, and is empty without a Select to group by; a database keeps at least one view, and a deleted view is restored or deleted forever from the Trash.
 
-**Evidence:** Text sorts compare in lower case (`DatabaseRepository.kt:973`), and "is" and "contains" ignore case (`:986`, `:996`); the test kills mutants `a text sort minds case`, `a text filter minds case` and `a text contains filter minds case` (`tools/mutants.py`, slice `gapC`), 2026-11-24.
+**Evidence:** Text sorts compare in lower case (`DatabaseRepository.kt:978`), and "is" and "contains" ignore case (`:991`, `:1001`); the test kills mutants `a text sort minds case`, `a text filter minds case` and `a text contains filter minds case` (`tools/mutants.py`, slice `gapC`), 2026-11-24.
 
 **Acceptance:** `DatabaseCasesTest.aViewSortsByTypeWithEmptyLastAndFiltersByType`, `aSelectSortsByItsOptionsOrderTextIgnoresCaseAndADateFilterReadsDates_SPEC_R157` and `aDatabaseKeepsOneViewAndATrashedOnesSchemaIsNotEdited` pass; the second sorts text in mixed case and filters it with "is" and "contains" typed in capitals.
 
-**Since:** 2026-11-24 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-24 (agreed rewording)
 
 ### D-R158 · Databases in pages
 
@@ -3533,21 +3542,21 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** Screens are settled with the owner tier by tier, from the T0 frame to T6, mocked in HTML beside the source apps, and built only once agreed. Each cluster of screens gets its own wording register, set in its tier.
 
-**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-05); the brief `docs/screens-workflow-prompt.md`. Not checked: no `:ui` code exists.
+**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-05); the brief `docs/screens-workflow-prompt.md`. M1's screens are built in `:android` (`com.hazia.factotum.ui`), their approvals in `docs/m1-phone-app.md` and their mockups in `docs/screens/m1/`; `:ui` (R11) does not exist yet. Not checked: the screenshots against the mockups.
 
-**Acceptance:** Every screen built in `:ui` has its approval recorded in `decisions/` and a mockup under `docs/screens/`, and a screenshot of the running app matches it.
+**Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, and a mockup under `docs/screens/`, and a screenshot of the running app matches it.
 
-**Since:** 2026-10-05 · owner · migrated
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-05 · owner · migrated
 
 ### D-R188 · Dark mode
 
 **Rule:** The theme is System, Light or Dark, plus an OLED option on the phone only.
 
-**Evidence:** Decision 15 (owner, 2026-10-05). The phone's scheme is built (`ui/Theme.kt`, 2026-12-01): the wallpaper's on Android 12 and later, on Android 11 the seed `#6750A4` (Material's baseline, as the M1 mockups; provisional, as the layout pass's choices are, the palette being R192's), light or dark as the system is, every text pair, the fixed roles' included, tightened in tone to 7:1, and both outlines (chips' and cards' boundaries) and label dots to 3:1; disabled controls stay at Material's 38%, which WCAG exempts. `ThemeTest` checks every text pair of every role Compose's scheme has at 7:1 across 15 seeds, 12 scheme styles and contrast levels, light, dark and OLED; OLED's black background is built as `oledOf`, and the Android 11 path is run at API 30. After an independent review (2026-12-01): unselected chips' borders (outlineVariant, about 1.6:1), the fixed roles (left at Compose's purple on Android 11, under 7:1 in medium and high contrast) and dots on a selected chip were fixed. Seen on a OnePlus 6T (Android 11) in both modes. Not built: the setting that chooses among the four, which comes with the Settings screen.
+**Evidence:** Decision 15 (owner, 2026-10-05). The phone's scheme is built (`ui/Theme.kt`, 2026-12-01): the wallpaper's on Android 12 and later, on Android 11 the seed `#6750A4` (Material's baseline, as the M1 mockups; provisional, as the layout pass's choices are, the palette being R192's), light or dark as the system is, every text pair, the fixed roles' included, tightened in tone to 7:1, and both outlines (chips' and cards' boundaries) and label dots to 3:1; disabled controls stay at Material's 38%, which WCAG exempts. `ThemeTest` checks every text pair of every role Compose's scheme has at 7:1 across 15 seeds, 12 scheme styles and contrast levels, light, dark and OLED; OLED's black background is built as `oledOf`, and the Android 11 path is run at API 30. After an independent review (2026-12-01): unselected chips' borders (outlineVariant, about 1.6:1), the fixed roles (left at Compose's purple on Android 11, under 7:1 in medium and high contrast) and dots on a selected chip were fixed. Seen on a OnePlus 6T (Android 11) in both modes. Not built: the setting that chooses among the four; M1's Settings screen (R255) does not show it yet.
 
 **Acceptance:** The settings offer the four choices on the phone and three on Windows.
 
-**Since:** 2026-12-01 · owner · migrated
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-01 (migrated)
 
 ### D-R189 · Settings in two sections
 
@@ -3595,7 +3604,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | The header, top right | the Search glyph, the edit glyph (a selection, and the screen's own edits, such as Edit home on Today) and the Settings glyph |
 | The Settings glyph | Settings (one tap from Today), Labels, Time blocks, Calendars, Trash and About (two taps) |
 
-**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-07: the bar and the Hub's symbol); decision 17 (`decisions/17-screens-t1.md`: T1.1 A′, owner 2026-10-07; T1.4 A0, owner 2026-10-08; T1.8 N, owner 2026-10-09); decision 19 T3b.6c (owner 2026-10-27: Pinned and recent off by default). `docs/screens/t0/nav-home.md` scores this bar at 279.5 steps a week with 30 screens within two taps, against 276.0 for the best scored; `tools/screens/nav_score2.py` weighs each screen by R04's cadences (several a day 35, daily 7, weekly 1, when noticed 2). The Windows rail and panel are as drawn in T1.1 A′ and T1.4 A0 (`tools/screens/kit.py`, `tier_t1.py`), which also draw Ctrl+1 to Ctrl+5 on the rail; no ruling names those keys. The phone's header and bar are built as header and bar B (owner, 2026-11-30, `docs/m1-phone-app.md`): `Shell` (`android/src/main/kotlin/com/hazia/factotum/ui/Shell.kt`) draws the 64 dp header with Search, edit and Settings, and the 80 dp bar with the five destinations in this order in equal places, the Hub a 44 dp circle that opens its sheet and captures on a long press; in M1 the sheet holds the capture line, Reminders, Habits and Settings, and Calendar, Pages and Check-in say "Coming in a later version." (owner, 2026-11-30); labels capped at 15.6 sp (`barLabelSize`) and the header title at 28.6 sp (`headerTitleSize`, T2); each destination is an empty screen and each icon its initial (R209). `ShellTest` checks each of these. Not checked: the Hub sheet, the header's three screens, Edit home and the Windows rail, which wait for their screens; the bar on a device.
+**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-07: the bar and the Hub's symbol); decision 17 (`decisions/17-screens-t1.md`: T1.1 A′, owner 2026-10-07; T1.4 A0, owner 2026-10-08; T1.8 N, owner 2026-10-09); decision 19 T3b.6c (owner 2026-10-27: Pinned and recent off by default). `docs/screens/t0/nav-home.md` scores this bar at 279.5 steps a week with 30 screens within two taps, against 276.0 for the best scored; `tools/screens/nav_score2.py` weighs each screen by R04's cadences (several a day 35, daily 7, weekly 1, when noticed 2). The Windows rail and panel are as drawn in T1.1 A′ and T1.4 A0 (`tools/screens/kit.py`, `tier_t1.py`), which also draw Ctrl+1 to Ctrl+5 on the rail; no ruling names those keys. The phone's header and bar are built as header and bar B (owner, 2026-11-30, `docs/m1-phone-app.md`): `Shell` (`android/src/main/kotlin/com/hazia/factotum/ui/Shell.kt`) draws the 64 dp header with Search, edit and Settings, and the 80 dp bar with the five destinations in this order in equal places, the Hub a 44 dp circle that opens its sheet and captures on a long press; in M1 the sheet holds the capture line, Reminders and Habits (R255), and Calendar, Pages and Check-in say "Coming in a later version." (owner, 2026-11-30); labels capped at 15.6 sp (`barLabelSize`) and the header title at 28.6 sp (`headerTitleSize`, T2); those three are empty screens, and each icon is its initial (R209). `ShellTest` checks each of these. Not built: Search, Edit home (the edit glyph works on Labels and Trash only) and the Windows rail.
 
 **Acceptance:** On a fresh install the bar reads Today · Calendar · Hub · Pages · Check-in, and Edit home pins the fifth slot to another screen. The Hub opens from the bar with the capture line and every group's screens above the bar, and no Pinned and recent until its switch is on. The Settings glyph's screens are one tap (Settings) or two from Today.
 
@@ -3605,7 +3614,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 - P7's module grid as a tab: 59 more steps a week than the bar it was scored against, and 7 screens within two taps (decision 15).
 - The Hub on a tonal circle that is always on: in Material 3 it is the current tab's own pill, so the Hub read as the current tab on every screen (owner, 2026-11-30, `docs/m1-phone-app.md`).
 
-**Since:** 2026-11-30 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-30 (agreed rewording)
 
 ### Q-R209 · The Hub's groups, its switch and the icons
 
@@ -3723,11 +3732,11 @@ Not checked: a phone, and Android 11.
 
 **Rule:** The Android backup is not what the app's backup will be based on, the app itself will create JSON backups in a user-selected folder on the device, that will be able to be picked up by apps like Syncthing-fork.
 
-**Evidence:** Owner, 2026-11-28. R123 rules the settings part of a backup; `decisions/09-settings.md` item 3 left a full backup to the shells. Android's own backup is off (R214). What the folder is, when a backup is made, what it carries, whether it is encrypted and how a backup restore meets the data a device holds are R215 to R219, built in the data layer (`com.hazia.factotum.data.backup`) on 2026-11-29. Not checked: no shell offers a backup yet.
+**Evidence:** Owner, 2026-11-28. R123 rules the settings part of a backup; `decisions/09-settings.md` item 3 left a full backup to the shells. Android's own backup is off (R214). What the folder is, when a backup is made, what it carries, whether it is encrypted and how a backup restore meets the data a device holds are R215 to R219, built in the data layer (`com.hazia.factotum.data.backup`) on 2026-11-29. The phone offers it in Settings: the folder, "Back up now" and "Restore from a backup" (R215, R216, R219). Windows offers none yet.
 
 **Acceptance:** A backup made on one device and restored on another, through a folder Syncthing-fork shares, brings back what R217 says it carries.
 
-**Since:** 2026-11-29 · owner · own words
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-29 (own words)
 
 ### D-R215 · The backup folder
 
@@ -3745,17 +3754,17 @@ Not checked: a phone, and Android 11.
 
 ### D-R216 · When a backup is made, and how many are kept
 
-**Rule:** The app makes a backup at the first start or sync pass more than 24 hours after its last one, and only when something a backup carries (R217) changed since. A manual export, made whenever the person asks from Settings, is written the same way. Each device keeps its own newest 7 automatic backups and deletes its older ones; it never deletes a manual export or anything another device wrote.
+**Rule:** The app makes a backup at the first start or sync pass more than 24 hours after its last one, and only when something a backup carries (R217) changed since; a check that found nothing changed is not repeated for an hour. A manual export, made whenever the person asks from Settings, is written the same way. Each device keeps its own newest 7 automatic backups and deletes its older ones; it never deletes a manual export or anything another device wrote.
 
 **Why:** A daily backup bounds what a loss costs to a day. Skipping a day with no change keeps 7 backups from being 7 copies of a week the app sat unused, which would push out the older ones. Several devices may share one backup folder through Syncthing, which would carry a deletion of another device's backups to every device. 7 undo a mistake noticed within a week, at 7 times the space.
 
-**Evidence:** Owner, 2026-11-28: the proposed default, with the two changes above (skip when unchanged; each device rotates its own), as it suits real cases and contradicts no rule; the owner's words for R206 name "a previous automatic backup or manual export". Built 2026-11-29 as `Backups.backupIfDue` and `Backups.export`: the day counts from the name of this device's newest automatic backup, and a change is told by a digest of what a backup would carry against the one in that backup's plain header (R218), so a folder emptied by hand gets a backup at once. `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` kills mutants `an unchanged day is backed up`, `a backup less than a day old is due`, `eight automatic backups kept`, `a manual export rotated out` and `another device's backups taken as this one's` (slice `r213`). The Android app calls `backupIfDue` in its pass at each start and each return to the foreground (`devicePass`, 2026-11-30), after the sync and whether or not the sync folder was reached; `DevicePassTest.aPassMakesABackupWhenOneIsDueAndNotAgainTheSameDay` kills mutant `the phone's pass makes no backup` (slice `r45`). The Windows app makes no backup before the screens (R215). Not checked: on a phone; the manual export, which waits for the Settings screen.
+**Evidence:** Owner, 2026-11-28: the proposed default, with the two changes above (skip when unchanged; each device rotates its own), as it suits real cases and contradicts no rule; the owner's words for R206 name "a previous automatic backup or manual export". Built 2026-11-29 as `Backups.backupIfDue` and `Backups.export`: the day counts from the name of this device's newest automatic backup, and a change is told by a digest of what a backup would carry against the one in that backup's plain header (R218), so a folder emptied by hand gets a backup at once. `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` kills mutants `an unchanged day is backed up`, `a backup less than a day old is due`, `eight automatic backups kept`, `a manual export rotated out` and `another device's backups taken as this one's` (slice `r213`). The Android app calls `backupIfDue` in its pass at each start and each return to the foreground (`devicePass`, 2026-11-30), after the sync and whether or not the sync folder was reached; `DevicePassTest.aPassMakesABackupWhenOneIsDueAndNotAgainTheSameDay` kills mutant `the phone's pass makes no backup` (slice `r45`). The Windows app makes no backup before the screens (R215). The manual export is "Back up now" in the phone's Settings. Not checked: on a phone.
 
 **Acceptance:** `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` makes backups on 9 days with a change each day and on 2 days with none: 7 automatic backups remain, none for the unchanged days; one asked for under a day after the last is not made; a manual export and a backup another device wrote into the same folder are kept.
 
 **Not:** A backup after every change: the sync folder over again.
 
-**Since:** 2026-11-30 · owner · agreed rewording
+**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-30 · owner · agreed rewording
 
 ### D-R217 · What a backup carries
 
@@ -3787,13 +3796,13 @@ Not checked: a phone, and Android 11.
 | a backup's header: its format, a digest of what it carries, and its pictures' names | yes, and a change stops it opening; R216 reads the digest and R217 the names |
 | a backup's JSON, and every picture | no |
 
-**Evidence:** Owner, 2026-11-28: the proposed default, with the pictures encrypted too and a restore trying this device's passphrase first, as it suits real cases and contradicts no rule. Built 2026-11-29 (`PassphraseCipher.kt`, builder's choice): AES-256-GCM, its key derived with PBKDF2-HMAC-SHA256 at 600,000 iterations (OWASP's 2023 count), both in `javax.crypto` on every JVM the app runs on (Android since API 26; `minSdk` 30), so no library is added; one salt per run (`Backups` takes a new cipher for each backup, export and restore), so a backup and its pictures share one derivation, and a 12-byte nonce per file; everything before the ciphertext is its additional data. `Backups.setPassphrase` takes the passphrase once and refuses a different one later: a picture is sealed once and named by every later backup, which under a new passphrase would restore without it. `BackupTest.aBackupAndItsPicturesReadAsNeitherJsonNorAPictureWithoutThePassphrase` kills mutant `a picture written in the clear`, `BackupTest.aRestoreTriesThisDevicesPassphraseFirstAndAsksOnlyWhenItFails` kills `a restore asks before trying this device's passphrase`, and `BackupTest.thePassphraseIsSetOnceAndEachRunTakesItsOwnCipher` kills `the passphrase changed after the first backup` (slice `r213`). On the phone, 2026-12-14, "Restore from a backup" asks for a passphrase only after this device's did not open the file, keeps the prompt open after a wrong one, and keeps none it is given (`RestoreFlow`, `AndroidDataLayer.restoreBackup`; tests and mutants under R219, slice `r219`). Known limit: a picture's name is the hash of its bytes, so someone holding a picture can tell that a backup names it. Not checked: changing the passphrase, which no rule covers; the warning's words, which are the owner's (R07) and come with the screens; how long a derivation takes on a phone; the Keystore and DPAPI stores, without which no shell can keep the passphrase (R205's shells hold no secret).
+**Evidence:** Owner, 2026-11-28: the proposed default, with the pictures encrypted too and a restore trying this device's passphrase first, as it suits real cases and contradicts no rule. Built 2026-11-29 (`PassphraseCipher.kt`, builder's choice): AES-256-GCM, its key derived with PBKDF2-HMAC-SHA256 at 600,000 iterations (OWASP's 2023 count), both in `javax.crypto` on every JVM the app runs on (Android since API 26; `minSdk` 30), so no library is added; one salt per run (`Backups` takes a new cipher for each backup, export and restore), so a backup and its pictures share one derivation, and a 12-byte nonce per file; everything before the ciphertext is its additional data. `Backups.setPassphrase` takes the passphrase once and refuses a different one later: a picture is sealed once and named by every later backup, which under a new passphrase would restore without it. `BackupTest.aBackupAndItsPicturesReadAsNeitherJsonNorAPictureWithoutThePassphrase` kills mutant `a picture written in the clear`, `BackupTest.aRestoreTriesThisDevicesPassphraseFirstAndAsksOnlyWhenItFails` kills `a restore asks before trying this device's passphrase`, and `BackupTest.thePassphraseIsSetOnceAndEachRunTakesItsOwnCipher` kills `the passphrase changed after the first backup` (slice `r213`). On the phone, 2026-12-14, "Restore from a backup" asks for a passphrase only after this device's did not open the file, keeps the prompt open after a wrong one, and keeps none it is given (`RestoreFlow`, `AndroidDataLayer.restoreBackup`; tests and mutants under R219, slice `r219`). Known limit: a picture's name is the hash of its bytes, so someone holding a picture can tell that a backup names it. Not checked: changing the passphrase, which no rule covers; the warning's words, which are the owner's (R07) and come with the screens; how long a derivation takes on a phone; the DPAPI store, without which the Windows shell can't keep the passphrase (R205). The phone keeps it through `KeystoreSecretStore` (R121).
 
 **Acceptance:** `BackupTest.aBackupAndItsPicturesReadAsNeitherJsonNorAPictureWithoutThePassphrase` finds neither the JSON body nor a picture readable without the passphrase, and a changed header, like a wrong passphrase, not opening; `BackupTest.aRestoreTriesThisDevicesPassphraseFirstAndAsksOnlyWhenItFails` restores on a device holding the same passphrase with nothing asked, and on one holding another only once it is given; `BackupTest.thePassphraseIsSetOnceAndEachRunTakesItsOwnCipher` refuses a second passphrase and gives each run a cipher of its own.
 
 **Not:** A plain JSON file: anyone who can read the folder reads the person's journals.
 
-**Since:** 2026-11-29 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-29 (agreed rewording)
 
 ### D-R219 · Restoring a backup
 
@@ -3841,7 +3850,7 @@ Not checked: a phone, and Android 11.
 - R205 · The Windows app before the screens: `SyncPassTest` passes: `aPassWithNoFolderOnlyOpensTheDatabaseAndMakesTheDeviceId`, `aFolderGivenOnceIsSavedAndEveryLaterPassSyncsWithIt`, `aRelativeFolderIsSavedAsAWholePath`, `aFolderThatDoesNotExistIsRefusedNeitherMadeNorSaved`, `aSecondPassWhileOneRunsIsRefused`, `aLockFileAnotherProgramHoldsRefusesThePass`, `aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne`, `aDebtLeftByAStoppedPassIsPaidByTheNext`, `aDebtIsPaidBeforeTheImportSoTheClonesWritingArrivesInTheSamePass`, `aRecoveredDatabaseGetsItsRowsBackAtTheFirstPassThatKnowsTheFolder` and `theShellsSecretStoreHoldsNoneAndRefusesToSaveOne`. `MainTest` (`:windows:test`, run in CI) checks every printed line and exit code above.
 - R212 · Where Android keeps pictures: The Android data layer gives its `BlobStore` the folder `pictures` in `Context.filesDir`.
 - R214 · Android's own backup is off: `AndroidBackupRulesTest` finds `allowBackup="false"` in the manifest, and in each of the three rule sets every domain excluded, no include, and the device-id file named (R32).
-- R18 · Synced tables: `FactotumDatabase.kt:225` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
+- R18 · Synced tables: `FactotumDatabase.kt:235` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
 - R19 · Local stores, never synced: No export trigger names a store in this table, and a peer that imports a device's folder never receives one of them.
 - R20 · Folder sync for one person: `FolderSyncTest` syncs two devices through a shared folder and nothing else.
 - R21 · Identity and stamps: The 10 cases of `decisions/cases/01-sync.jsonl` pass as tests on both targets (`SyncCasesTest`): 8 hold and 2 ask a person, as hybrid+ scored.
@@ -4049,7 +4058,7 @@ Not checked: a phone, and Android 11.
 - R186 · Saved charts: `ChecklistChartTest` and `ChartsTest` pass.
 - R236 · Saving readings and spans as CSV: `CsvTest` saves a tracker's readings and an activity's spans with the columns above, quotes a note holding a comma or a line break, refuses the sync and backup folders, and offers no check-in.
 - R238 · A goal over several sources: `MultiGoalTest` meets an ALL goal only when every source is met and an ANY goal when one is, keeps a goal through a source deleted and finds the source's row back on its restore, deletes the goal with the last and brings it back with that source's restore, reads a goal whose last two sources two devices deleted apart as in the Trash, purges the goal with its last source's row, and carries two sources added on two devices apart.
-- R187 · Screens are settled tier by tier: Every screen built in `:ui` has its approval recorded in `decisions/` and a mockup under `docs/screens/`, and a screenshot of the running app matches it.
+- R187 · Screens are settled tier by tier: Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, and a mockup under `docs/screens/`, and a screenshot of the running app matches it.
 - R188 · Dark mode: The settings offer the four choices on the phone and three on Windows.
 - R189 · Settings in two sections: Every PERSONAL setting appears under "On every device" and every DEVICE_PREF setting under "On this device".
 - R190 · Fixed words: The screens' wording uses each word only in its meaning.
