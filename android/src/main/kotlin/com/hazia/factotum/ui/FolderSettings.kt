@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.hazia.factotum.data.PassReport
 import com.hazia.factotum.data.backup.BackupOutcome
+import com.hazia.factotum.data.backup.RestoreNotSaved
 import com.hazia.factotum.data.backup.RestoreOutcome
 import java.net.URLDecoder
 import java.util.concurrent.atomic.AtomicBoolean
@@ -50,12 +51,6 @@ class FolderActions(
     val folders: suspend () -> Pair<String, String> = { "" to "" },
     /** Where a folder choice runs: one the screen's leaving does not cancel, so a saved choice gives back the old grant. */
     val background: CoroutineScope? = null,
-    /** Restores the backup at a path in the backup folder, with this device's passphrase or else the one given (SPEC:R218, R219). */
-    val restore: suspend (path: String, passphrase: String?) -> RestoreOutcome = { _, _ -> RestoreOutcome.NotABackup },
-    /** After a restore merged: a pass, which sends the merged rows on and sets the alarms again (SPEC:R219, R60). */
-    val afterRestore: () -> Unit = {},
-    /** The path in the backup folder [tree] of the picked [document], found by walking the folder, or null (SPEC:R219). */
-    val locate: suspend (tree: String, document: String) -> String? = { _, _ -> null },
 )
 
 /** The folder grants Android keeps for the app across restarts, 512 at most. */
@@ -141,6 +136,8 @@ object RestoreWords {
     const val RESTORE = "Restore"
     const val CANCEL = "Cancel"
 
+    const val NOT_SAVED = "This device couldn't save everything in the backup. Check its free storage, then restore it again."
+
     fun outside(folder: String) = "Choose a backup in the backup folder, $folder."
     fun unreachable(folder: String) = "The backup folder $folder could not be read. The restore stopped."
 }
@@ -182,11 +179,14 @@ fun sameProvider(tree: String, document: String): Boolean {
  * "Restore from a backup" on the Settings screen (SPEC:R218, R219): a file picked in the backup folder is restored
  * with this device's passphrase first; only when that does not open it does the screen ask for one ([asking] is the
  * file's path), and a wrong one keeps the prompt open to try again. A restore that merged, or that stopped and may have
- * merged its rows before it did, runs [afterRestore]. What it says is in [message].
+ * says is in [message]. The app holds it, not the screen, so a rotation loses neither the prompt nor the result.
  */
 class RestoreFlow(
+    /** Restores the backup at a path in the backup folder, with this device's passphrase or else the one given. */
     private val restore: suspend (path: String, passphrase: String?) -> RestoreOutcome,
+    /** A pass, which sends the merged rows on and sets the alarms again (SPEC:R60). */
     private val afterRestore: () -> Unit,
+    /** The path in the backup folder `tree` of the picked `document`, found by walking the folder, or null. */
     private val locate: suspend (tree: String, document: String) -> String? = { _, _ -> null },
 ) {
     var asking by mutableStateOf<String?>(null)
@@ -248,6 +248,11 @@ class RestoreFlow(
         message = null
     }
 
+    /** Settings was left: a prompt or a finished restore's message is dropped; a restore under way goes on and is said on the return. */
+    fun left() {
+        if (!running) cancel()
+    }
+
     private suspend fun attempt(tree: String, path: String, passphrase: String?) {
         message = RestoreWords.RESTORING
         val outcome = try {
@@ -256,7 +261,7 @@ class RestoreFlow(
             throw e
         } catch (e: Exception) {
             asking = null
-            message = RestoreWords.unreachable(folderName(tree))
+            message = if (e is RestoreNotSaved) RestoreWords.NOT_SAVED else RestoreWords.unreachable(folderName(tree))
             // The rows merge before the pictures are read: a stop between them leaves reminders whose alarms are not set.
             afterRestore()
             return
@@ -321,8 +326,8 @@ fun FolderSettings(
     state: FolderState,
     actions: FolderActions,
     modifier: Modifier = Modifier,
-    // Not keyed on [actions], which the shell builds anew at each recomposition: a restore's prompt would close.
-    restoring: RestoreFlow = remember { RestoreFlow(actions.restore, actions.afterRestore, actions.locate) },
+    // The shell passes the app's, which a rotation keeps.
+    restoring: RestoreFlow = remember { RestoreFlow({ _, _ -> RestoreOutcome.NotABackup }, {}) },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

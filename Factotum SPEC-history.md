@@ -582,3 +582,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-15 · R60 · changed · a NOTIFICATION's exact alarm set in steps from Android 12, as R225's notices; checked on two phones · builder
 - 2026-12-15 · R219 · changed · Evidence: a second tap while a restore runs starts nothing · builder
 - 2026-12-15 · R219 · changed · Evidence: a restore that stops part way still runs the pass; a picked file is read against the folder saved · builder
+- 2026-12-15 · R219 · changed · Evidence: a rotation keeps the prompt and the result; a file that is no backup is refused on its first bytes; a full device is told from an unreadable folder · builder

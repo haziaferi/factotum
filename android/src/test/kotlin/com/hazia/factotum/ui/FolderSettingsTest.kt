@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityOptionsCompat
 import com.hazia.factotum.data.backup.BackupOutcome
+import com.hazia.factotum.data.backup.RestoreNotSaved
 import com.hazia.factotum.data.backup.RestoreOutcome
 import androidx.compose.ui.test.performTextInput
 import kotlinx.coroutines.CancellationException
@@ -251,10 +252,11 @@ class FolderSettingsTest {
             override val activityResultRegistry = registry
         }
         val calls = mutableListOf<Pair<String, String?>>()
-        val actions = FolderActions({}, {}, {}, {}, folders = { "" to backupTree }, restore = { path, passphrase -> calls += path to passphrase; restored })
+        val actions = FolderActions({}, {}, {}, {}, folders = { "" to backupTree })
+        val flow = RestoreFlow({ path, passphrase -> calls += path to passphrase; restored }, {})
         var state by mutableStateOf(FolderState("", backupTree, null))
         compose.setContent {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { MaterialTheme { FolderSettings(state, actions) } }
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { MaterialTheme { FolderSettings(state, actions, restoring = flow) } }
         }
         compose.onNodeWithTag("restore").performScrollTo().performClick()
         compose.runOnIdle { state = FolderState("", "", null) }
@@ -262,6 +264,33 @@ class FolderSettingsTest {
         compose.waitForIdle()
 
         assertEquals(listOf<Pair<String, String?>>(backupName to null), calls)
+    }
+
+    /** A device that could not keep what the backup holds, its storage full, is said as such: the folder is not at fault. */
+    @Test
+    fun aDeviceThatCannotKeepTheBackupIsNotSaidAsTheFolder() = runBlocking {
+        val flow = RestoreFlow({ _, _ -> throw RestoreNotSaved(java.io.IOException("No space left on device")) }, {})
+        flow.picked(backupTree, picked)
+
+        assertEquals(RestoreWords.NOT_SAVED, flow.message)
+        assertNull(flow.asking)
+    }
+
+    /** The app holds the flow past the screen, so leaving Settings drops what is over, and keeps what a restore under way will say. */
+    @Test
+    fun leavingSettingsDropsWhatIsOverAndKeepsARestoreUnderWay() = runBlocking {
+        val done = Restores(RestoreOutcome.NeedsPassphrase)
+        done.flow.picked(backupTree, picked)
+        done.flow.left()
+        assertNull(done.flow.asking)
+        assertNull(done.flow.message)
+
+        lateinit var running: RestoreFlow
+        val said = mutableListOf<String?>()
+        running = RestoreFlow({ _, _ -> running.left(); said += running.message; restored }, {})
+        running.picked(backupTree, picked)
+        assertEquals(listOf<String?>(RestoreWords.RESTORING), said)
+        assertEquals("Restored: 12 changes merged. 2 pictures brought back.", running.message)
     }
 
     /** Backing out of the picker or the prompt restores nothing and says nothing. */
@@ -379,8 +408,8 @@ class FolderSettingsTest {
     @Test
     fun restoreIsNeverGreyedOutAndSaysWhatIsMissing() {
         var asked = false
-        val actions = FolderActions({}, {}, {}, {}, restore = { _, _ -> asked = true; restored })
-        compose.setContent { MaterialTheme { FolderSettings(FolderState("", "", null), actions) } }
+        val flow = RestoreFlow({ _, _ -> asked = true; restored }, {})
+        compose.setContent { MaterialTheme { FolderSettings(FolderState("", "", null), FolderActions({}, {}, {}, {}), restoring = flow) } }
 
         compose.onNodeWithTag("restore").performScrollTo().assertIsEnabled().performClick()
         compose.waitForIdle()

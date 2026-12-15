@@ -14,6 +14,9 @@ interface SyncFolder {
     /** The whole file, or null when it does not exist. */
     fun read(path: String): ByteArray?
 
+    /** The file's first [count] bytes, or all of a shorter one, read without the rest; null when it does not exist. */
+    fun start(path: String, count: Int): ByteArray?
+
     /**
      * Replaces the file at [path] with [bytes] in one step (SPEC:R36, requirement 3): readers, this
      * device's and its peers' alike, see the old file or the new one, never a mix. The bytes go first to `TEMP_PREFIX + name` beside it, which a

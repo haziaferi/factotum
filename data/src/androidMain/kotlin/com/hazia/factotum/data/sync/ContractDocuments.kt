@@ -65,6 +65,12 @@ class ContractDocuments(private val resolver: ContentResolver, private val tree:
         null
     }
 
+    override fun start(id: String, count: Int): ByteArray? = try {
+        gone(null) { resolver.openInputStream(uri(id))?.use { it.start(count) } }
+    } catch (_: FileNotFoundException) {
+        null
+    }
+
     override fun size(id: String): Long? = try {
         gone(null) {
             resolver.query(uri(id), arrayOf(Document.COLUMN_SIZE), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }

@@ -89,6 +89,8 @@ class SyncthingDouble(private val random: Random) {
 
         override fun read(path: String): ByteArray? = files[path]?.bytes?.copyOf()?.also { bytesRead += it.size }
 
+        override fun start(path: String, count: Int): ByteArray? = files[path]?.bytes?.let { it.copyOf(minOf(count, it.size)) }
+
         override fun replace(path: String, bytes: ByteArray) = write(path, bytes.copyOf())
 
         override fun delete(path: String) {

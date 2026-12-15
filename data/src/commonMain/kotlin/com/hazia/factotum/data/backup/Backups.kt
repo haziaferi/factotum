@@ -10,6 +10,7 @@ import com.hazia.factotum.data.settings.VALUE
 import com.hazia.factotum.data.sync.RecordCodec
 import com.hazia.factotum.data.sync.RowRecord
 import com.hazia.factotum.data.sync.SyncFolder
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -38,6 +39,9 @@ sealed interface BackupOutcome {
      */
     data object PassphraseLost : BackupOutcome
 }
+
+/** This device could not keep what a restore merged, as with its storage full: the backup folder is not at fault (SPEC:R219). */
+class RestoreNotSaved(cause: Exception) : Exception("this device could not keep what the backup holds", cause)
 
 /** What a backup restore did (SPEC:R219). */
 sealed interface RestoreOutcome {
@@ -161,8 +165,10 @@ internal class Backups(
      */
     suspend fun restore(path: String, passphrase: String? = null): RestoreOutcome {
         val dir = folder(settings.get(Settings.BACKUP_FOLDER).ifEmpty { return RestoreOutcome.NotABackup })
-        val sealed = dir.read(path) ?: return RestoreOutcome.NotABackup
         val cipher = newCipher()
+        // By its first bytes: any file can be picked, and reading a long film whole would end the app out of memory.
+        if (dir.start(path, cipher.mark.size)?.contentEquals(cipher.mark) != true) return RestoreOutcome.NotABackup
+        val sealed = dir.read(path) ?: return RestoreOutcome.NotABackup
         if (cipher.header(sealed) == null) return RestoreOutcome.NotABackup
         val tried = listOfNotNull(settings.get(Settings.BACKUP_PASSPHRASE).ifEmpty { null }, passphrase).distinct()
         val (opener, plain) = tried.firstNotNullOfOrNull { p -> cipher.open(p, sealed)?.let { p to it } } ?: return RestoreOutcome.NeedsPassphrase
@@ -186,9 +192,9 @@ internal class Backups(
         }
         // This device's own backup holds its own past: read as its own files are, it asks nothing (SPEC:R219).
         // Its purges merge as an import's do, so an earlier one leaves a later purge here as it is (SPEC:R27).
-        val merged = app.sync.restore(lines, own = maker == device)
+        val merged = saving { app.sync.restore(lines, own = maker == device) }
         val prefs = (body[PREFS_KEY] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }?.toMap().orEmpty()
-        settings.restore(SettingsBackup(personal, prefs))
+        saving { settings.restore(SettingsBackup(personal, prefs)) }
 
         var pictures = 0
         var missing = 0
@@ -196,9 +202,18 @@ internal class Backups(
         for (name in names) {
             if (!BlobName.isValid(name) || app.blobs.size(name) != null) continue
             val bytes = dir.read(picturePath(maker, pictureFile(name, keyId)))?.let { cipher.open(opener, it) }?.takeIf { sha256Hex(it) == BlobName.hashOf(name) }
-            if (bytes == null) missing++ else app.blobs.write(name, bytes).also { pictures++ }
+            if (bytes == null) missing++ else saving { app.blobs.write(name, bytes) }.also { pictures++ }
         }
         return RestoreOutcome.Restored(merged.changed, pictures, merged.leftOut, missing)
+    }
+
+    /** [write] to this device's own storage; its failure is told apart from one of the backup folder. */
+    private inline fun <T> saving(write: () -> T): T = try {
+        write()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw RestoreNotSaved(e)
     }
 
     /**
