@@ -107,8 +107,20 @@ object Notifier {
 
     fun post(context: Context, ring: Ring, picture: Bitmap? = null) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.notify(id(ring.reminderId), build(context, ring, picture))
+        manager.notify(id(ring.reminderId), build(context, ring, picture).apply { extras.putString(FIRING, firing(ring)) })
     }
+
+    /**
+     * Whether [ring]'s firing is already up (SPEC:R60): a refresh rang it late while its own alarm, held back by
+     * the phone, was still on its way. That alarm then posts nothing, so the reminder does not sound twice.
+     */
+    fun shows(context: Context, ring: Ring): Boolean = context.getSystemService(NotificationManager::class.java)
+        .activeNotifications.any { it.id == id(ring.reminderId) && it.notification.extras.getString(FIRING) == firing(ring) }
+
+    /** A firing as its notification names it: the one it stands for and when it rings, so a snooze's is its own. */
+    private fun firing(ring: Ring) = "${ring.reminderId}@${ring.of}@${ring.at}"
+
+    private const val FIRING = "com.hazia.factotum.firing"
 
     fun cancel(context: Context, reminderId: String) {
         context.getSystemService(NotificationManager::class.java).cancel(id(reminderId))
