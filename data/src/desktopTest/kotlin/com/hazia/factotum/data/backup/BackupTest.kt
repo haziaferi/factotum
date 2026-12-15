@@ -6,10 +6,14 @@ import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.item.DETAILS
 import com.hazia.factotum.data.settings.SettingEntity
+import com.hazia.factotum.data.sync.FolderLayout
+import com.hazia.factotum.data.sync.FolderSync
 import com.hazia.factotum.data.sync.MemoryTable
 import com.hazia.factotum.data.sync.SyncFolder
 import com.hazia.factotum.data.sync.World
+import com.hazia.factotum.data.sync.loadClock
 import com.hazia.factotum.data.sync.stamp
+import com.hazia.factotum.data.syncedTables
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -316,6 +320,83 @@ class BackupTest {
         assertIs<RestoreOutcome.Restored>(go { ab.restore(path) })
         assertEquals(later, registry(), "the backup's earlier delete forever replaced the later one")
         assertFalse(id in a.rows())
+    }
+
+    /**
+     * A page with a block that only [World.Device] a's own files hold: b took the page from a before
+     * the block was written and never writes to the folder. a deletes the page forever, b renames it
+     * after that and backs up, and a restores b's backup: the page comes back, its block not yet.
+     */
+    private fun World.restoreTakingBackAPurgeOverABlockOnlyAsOwnFilesHold(a: World.Device): Pair<String, String> {
+        val b = Device("b")
+        val trip = go { a.pages.create("Trip") }
+        a.export()
+        syncthing.session("a", "b")
+        b.import()
+        // a has imported before, as a device in use has: its next import is no first one (R34), which reads its own files anyway.
+        a.import()
+        syncthing.now += 1_000
+        val hotel = go { a.pages.addBlock(trip, content = "Hotel") }
+        // In a's own files before the purge: a purge leaves a row it took out of the next export.
+        a.export()
+        syncthing.now += 1_000
+        go { a.pages.trash(trip) }
+        syncthing.now += 1_000
+        go { a.pages.purge(trip) }
+        a.export()
+        syncthing.now += 1_000
+        go { b.pages.rename(trip, "Trip to Rome") }
+        val path = made(go { backups(b).export() })
+
+        assertIs<RestoreOutcome.Restored>(go { backups(a, folder = "bak-b").restore(path) })
+        check(go { a.pages.page(trip) }?.title == "Trip to Rome" && go { a.pages.outline(trip) }.isEmpty()) {
+            "the restore did not take the purge back, or the block came back without the read again"
+        }
+        return trip to hotel
+    }
+
+    /** An import by a data layer of its own over [d]'s database, stopped as a kill stops it at the first read of one of [d]'s own files. */
+    private fun World.importKilledAtItsOwnFiles(d: World.Device) {
+        val inner = syncthing.folder(d.name)
+        val killed = object : SyncFolder by inner {
+            override fun read(path: String): ByteArray? =
+                if (path.startsWith(FolderLayout.dir(d.id) + "/")) throw IllegalStateException("killed at the read") else inner.read(path)
+        }
+        assertFailsWith<IllegalStateException>("the import did not read the device's own files") {
+            go { FolderSync(d.db, killed, d.id, d.db.syncDao().loadClock(d.id) { syncthing.now }, d.db.syncedTables()).import() }
+        }
+    }
+
+    /**
+     * SPEC:R219, R28: the read of every file that a restore taking back a purge owes is kept in the
+     * database, so the next import does it in a data layer built anew, as the phone's next pass is:
+     * the block only this device's own files hold comes back under its page.
+     */
+    @Test
+    fun aRestoreTakingBackAPurgeIsFollowedByAReadOfOwnFilesInADataLayerBuiltAnew_SPEC_R28() = world(31) {
+        val a = Device("a")
+        val (trip, hotel) = restoreTakingBackAPurgeOverABlockOnlyAsOwnFilesHold(a)
+
+        val built = Device("a")
+        built.import()
+
+        assertEquals(listOf(hotel), go { built.pages.outline(trip) }.map { it.id }, "the read again was lost with the data layer")
+    }
+
+    /**
+     * SPEC:R219, R28: the read again owed is given up only once it is done: an app killed during it
+     * (after the restore, at the first of its own files) does it again at its next start.
+     */
+    @Test
+    fun aReadAgainOwedByARestoreOutlivesAKillDuringIt_SPEC_R28() = world(32) {
+        val a = Device("a")
+        val (trip, hotel) = restoreTakingBackAPurgeOverABlockOnlyAsOwnFilesHold(a)
+
+        importKilledAtItsOwnFiles(a)
+        val started = Device("a")
+        started.import()
+
+        assertEquals(listOf(hotel), go { started.pages.outline(trip) }.map { it.id }, "the kill during the read again lost it")
     }
 
     /** SPEC:R219: a device's own backup is its own past: restored over later edits of the same groups, it asks nothing and keeps them. */

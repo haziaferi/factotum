@@ -10,8 +10,11 @@ import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.search.SearchRepository
+import com.hazia.factotum.data.syncedTables
 import com.hazia.factotum.data.sync.FolderLayout
+import com.hazia.factotum.data.sync.FolderSync
 import com.hazia.factotum.data.sync.LostEntity
+import com.hazia.factotum.data.sync.SyncFolder
 import com.hazia.factotum.data.sync.RecordCodec
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
@@ -723,6 +726,45 @@ class PageCasesTest {
         } finally {
             w.close()
         }
+    }
+
+    /**
+     * SPEC:R28: an import whose read again is cut short, as a kill cuts it at the first of the
+     * device's own files, leaves that read owed: the next start, a data layer built anew, does it.
+     * B took Trip before A wrote the block, so only A's own files hold the block.
+     */
+    @Test
+    fun aReadAgainCutShortByAKillIsDoneAtTheNextStart_SPEC_R28() = two(18) { a, b ->
+        syncthing.now = 1_000
+        val trip = runBlocking { a.pages.create("Trip") }
+        settle(listOf(a, b))
+        syncthing.now = 1_500
+        val hotel = runBlocking { a.pages.addBlock(trip, content = "Hotel") }
+        // In A's own files before the purge: a purge leaves a row it took out of the next export.
+        a.export()
+        syncthing.now = 2_000
+        runBlocking { a.pages.trash(trip) }
+        syncthing.now = 3_000
+        runBlocking { a.pages.purge(trip) }
+        a.export()
+        syncthing.now = 4_000
+        runBlocking { b.pages.rename(trip, "Trip to Rome") }
+        b.export()
+        syncthing.session("A", "B")
+        val inner = syncthing.folder("A")
+        val killed = object : SyncFolder by inner {
+            override fun read(path: String): ByteArray? =
+                if (path.startsWith(FolderLayout.dir("A") + "/")) throw IllegalStateException("killed at the read") else inner.read(path)
+        }
+        assertFailsWith<IllegalStateException>("the read again did not reach A's own files") {
+            runBlocking { FolderSync(a.db, killed, "A", a.db.syncDao().loadClock("A") { syncthing.now }, a.db.syncedTables()).import() }
+        }
+
+        val started = Device("A")
+        started.import()
+
+        assertEquals("Trip to Rome", runBlocking { started.pages.page(trip) }!!.title)
+        assertEquals(listOf(hotel), runBlocking { started.pages.outline(trip) }.map { it.id }, "the kill during the read again lost it")
     }
 
     /**

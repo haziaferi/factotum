@@ -1,11 +1,16 @@
 package com.hazia.factotum.data
 
+import androidx.room.Room
 import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.core.sync.HybridClock
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.core.sync.Ulid
 import com.hazia.factotum.data.backup.BackupOutcome
+import com.hazia.factotum.data.backup.Backups
 import com.hazia.factotum.data.backup.PassphraseCipher
 import com.hazia.factotum.data.backup.RestoreOutcome
+import com.hazia.factotum.data.image.DirectoryBlobStore
+import kotlinx.datetime.LocalDateTime
 import com.hazia.factotum.data.settings.SETTING
 import com.hazia.factotum.data.sync.DirectorySyncFolder
 import kotlin.test.assertIs
@@ -172,6 +177,99 @@ class AndroidDataLayerTest {
         assertIs<RestoreOutcome.Restored>(layer.restoreBackup(path, "correct horse"))
         assertFalse(layer.hasBackupPassphrase())
         assertEquals(RestoreOutcome.NotABackup, layer.restoreBackup("no-such-file.fbak"))
+    }
+
+    /** A layer over plain folders, with the wall clock [now]: a test's sync and backup folders. */
+    private fun openOverFolders(now: () -> Long): AndroidDataLayer = AndroidDataLayer(
+        androidDeviceFiles(context), openFactotumDatabase(context),
+        KeystoreSecretStore(File(context.noBackupFilesDir, SECRETS_FOLDER), MemorySeal()),
+        AndroidImageScaler(), openFolder = { DirectorySyncFolder(File(it)) }, newCipher = { PassphraseCipher(iterations = 1_000) }, wallMillis = now,
+    ).also { opened += it }
+
+    private class Restored(val layer: AndroidDataLayer, val now: () -> Long, val trip: String, val hotel: String)
+
+    /**
+     * This phone writes a page, a peer takes it from the sync folder (and writes nothing there), the
+     * phone adds a block, then deletes the page forever; the peer renames it after that and backs up,
+     * and the phone restores that backup. The page comes back, and its block is in the phone's own
+     * files only.
+     */
+    private suspend fun restoreTakingBackAPurgeOverABlockOnlyOwnFilesHold(): Restored {
+        val sync = File(context.cacheDir, "sync").apply { deleteRecursively(); mkdirs() }
+        val backups = File(context.cacheDir, "backups").apply { deleteRecursively(); mkdirs() }
+        var wall = 1_796_000_000_000L
+        val now = { wall }
+        val layer = openOverFolders(now)
+        layer.chooseSyncFolder(sync.path)
+        val a = layer.build(DirectorySyncFolder(sync))
+        val trip = a.pages.create("Trip")
+        layer.syncPass()
+
+        val peerDb = openDatabase(
+            context.getDatabasePath("peer.db").apply { delete() },
+            { Room.databaseBuilder<FactotumDatabase>(context, "peer.db") }, KeepFileOnCorruptionDriver(),
+        ).database
+        try {
+            val peer = Factotum(
+                peerDb, DirectorySyncFolder(sync), "peer", HybridClock("peer", now),
+                KeystoreSecretStore(File(context.noBackupFilesDir, "peer-secrets"), MemorySeal()),
+                DirectoryBlobStore(File(context.cacheDir, "peer-pictures")), AndroidImageScaler(),
+                { Ulid.next(wall) }, now, { LocalDateTime(2026, 12, 14, 12, 0) },
+            )
+            peer.import()
+            wall += 1_000
+            val hotel = a.pages.addBlock(trip, content = "Hotel")
+            // In the phone's own files before the purge: a purge leaves a row it took out of the next export.
+            layer.syncPass()
+            wall += 1_000
+            a.pages.trash(trip)
+            wall += 1_000
+            a.pages.purge(trip)
+            layer.syncPass()
+            wall += 1_000
+            peer.pages.rename(trip, "Trip to Rome")
+            val peerBackups = Backups(peer, "peer", { DirectorySyncFolder(File(it)) }, { PassphraseCipher(iterations = 1_000) }, now)
+            peerBackups.chooseFolder(backups.path)
+            peerBackups.setPassphrase("correct horse")
+            val path = File(assertIs<BackupOutcome.Made>(peerBackups.export()).path).name
+
+            layer.chooseBackupFolder(backups.path)
+            layer.setBackupPassphrase("correct horse")
+            assertIs<RestoreOutcome.Restored>(layer.restoreBackup(path))
+            val held = layer.build(NoSyncFolder).pages
+            check(held.page(trip)?.title == "Trip to Rome" && held.outline(trip).isEmpty()) {
+                "the restore did not take the purge back, or the block came back without the read again"
+            }
+            return Restored(layer, now, trip, hotel)
+        } finally {
+            peerDb.close()
+        }
+    }
+
+    /**
+     * SPEC:R219, R28: the pass the phone runs after a restore builds the data layer anew; the read of
+     * every file, its own too, that a restore taking back a purge owes is still done there.
+     */
+    @Test
+    fun aPassAfterARestoreTakingBackAPurgeReadsThePhonesOwnFilesAgain_SPEC_R28() = runBlocking {
+        val r = restoreTakingBackAPurgeOverABlockOnlyOwnFilesHold()
+
+        r.layer.syncPass()
+
+        assertEquals(listOf(r.hotel), r.layer.build(NoSyncFolder).pages.outline(r.trip).map { it.id }, "the pass lost the read again")
+    }
+
+    /** SPEC:R219, R28: the app killed after the restore, before its pass: the next start's pass still reads its own files again. */
+    @Test
+    fun aRestoreTakingBackAPurgeKilledBeforeItsPassReadsOwnFilesAgainAtTheNextStart_SPEC_R28() = runBlocking {
+        val r = restoreTakingBackAPurgeOverABlockOnlyOwnFilesHold()
+        r.layer.close()
+        opened.remove(r.layer)
+
+        val started = openOverFolders(r.now)
+        started.syncPass()
+
+        assertEquals(listOf(r.hotel), started.build(NoSyncFolder).pages.outline(r.trip).map { it.id }, "the kill lost the read again")
     }
 
     @Test

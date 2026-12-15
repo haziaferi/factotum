@@ -234,6 +234,7 @@ private fun FolderSettingsHere(app: FactotumApplication, last: Any?) {
             background = app.scope,
             restore = { path, passphrase -> app.data.await().restoreBackup(path, passphrase) },
             // SPEC:R219, R60: a pass sends the merged rows on and sets the alarms again; the settings shown are read again.
+            // A restore that took back a purge owes that pass a read of every file, this device's own too (SPEC:R28).
             afterRestore = {
                 app.syncNow()
                 refresh++

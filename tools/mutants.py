@@ -1078,7 +1078,7 @@ SLICES = {
          ":data:desktopTest", {"aCellStaysOnItsPageAndProperty"}),
     ],
     "12c": [
-        ("an undone purge reads nothing again", FOLDER, "            dao.clearReads()\n            readOwn = true\n", "",
+        ("an undone purge reads nothing again", FOLDER, "                if (store.undone.isNotEmpty()) dao.forgetKnownTables()\n", "",
          ":data:desktopTest", {"aPurgeUndoneByALaterEditBringsBackWhatThePurgeTookOnThisDevice"}),
         ("a trash walks through a page already in the Trash", PAGEREPO, "branch(id, dao.allPages()) { it.deletedAt == null }.map { it.id }", "branch(id, dao.allPages()) { true }.filter { it.deletedAt == null }.map { it.id }",
          ":data:desktopTest", {"aTrashStopsAtAPageAlreadyInTheTrash"}),
@@ -1353,7 +1353,7 @@ SLICES = {
                                "anOldBackupsEarlierPurgeLeavesALaterOneHere"}),
         ("two purges in one read keep the earlier", FOLDER, "purges[p.id] = maxOf(p.stamp, purges[p.id] ?: p.stamp)", "purges[p.id] = minOf(p.stamp, purges[p.id] ?: p.stamp)",
          ":data:desktopTest", {"twoDeletesForeverInOneFileKeepTheLater"}),
-        ("a recovery reads only peers", FOLDER, "val own = readOwn || known == null", "val own = readOwn",
+        ("a recovery reads only peers", FOLDER, "val own = known == null", "val own = false",
          ":data:desktopTest", {"aRecoveredDeviceGetsItsRowsBackFromItsOwnFilesAndItsDeviceSettingsStartAtTheirDefaults",
                                "aRecoveredDatabaseGetsItsRowsBackAtTheFirstPassThatKnowsTheFolder"}),
         ("a firing writes its reminder", REMREPO, "            .sortedWith(compareBy({ it.at }, { it.reminderId }))\n    }",
@@ -1669,7 +1669,9 @@ SLICES = {
          ":data:desktopTest", {"aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne", "aDebtLeftByAStoppedPassIsPaidByTheNext"}),
         ("the first import is marked before it reads", FOLDER, "        if (known != tableKey) dao.clearReads()\n",
          "        if (known != tableKey) { dao.clearReads(); dao.saveKnownTables(KnownTablesEntity(names = tableKey)) }\n",
-         ":data:desktopTest", {"aFirstImportStoppedPartWayReadsItsOwnFilesAgain"}),
+         ":data:desktopTest", {"aFirstImportStoppedPartWayReadsItsOwnFilesAgain",
+                               "aReadAgainOwedByARestoreOutlivesAKillDuringIt_SPEC_R28",
+                               "aReadAgainCutShortByAKillIsDoneAtTheNextStart_SPEC_R28"}),
         ("a device's own change read back moves its base", MERGE, "            if (own && theirs.stamp <= mine.stamp) continue\n", "",
          ":core:desktopTest", {"aDevicesOwnChangeReadBackDoesNotHideALaterClash", "aDevicesTwoOwnChangesReadBackAskNothing"}),
         ("a device's own older change read back is asked about", MERGE, "if (own && theirs.stamp <= mine.stamp) continue", "if (own && theirs.stamp == mine.stamp) continue",
@@ -2203,6 +2205,19 @@ SLICES = {
         # The same gap where the waiting lines are retried, after the files: a purge they take back.
         ("a purge the waiting lines take back reads nothing again", FOLDER, "                if (seen.containsAll(undone)) break\n", "                break\n",
          ":data:desktopTest", {"aPurgeTakenBackByALineThatWaitedForItsParentBringsBackTheRowsUnderIt_SPEC_R28"}),
+        # Found building R219's phone restore, 2026-12-14: the read again a purge taken back owes was kept
+        # in memory only, so a data layer built anew (the phone's pass) or a kill lost it, and the next
+        # import read the peers' files again but not the device's own. This mutant is that import.
+        ("a purge taken back reads only peers' files again", FOLDER,
+         "if (store.undone.isNotEmpty()) dao.forgetKnownTables()", "if (store.undone.isNotEmpty()) dao.clearReads()",
+         ":data:desktopTest", {"aRestoreTakingBackAPurgeIsFollowedByAReadOfOwnFilesInADataLayerBuiltAnew_SPEC_R28",
+                               "aReadAgainOwedByARestoreOutlivesAKillDuringIt_SPEC_R28",
+                               "aReadAgainCutShortByAKillIsDoneAtTheNextStart_SPEC_R28"}),
+        # A read that took back a purge it had not seen would write the tables known again at its end,
+        # over the mark its merge left, and the read that owes would not read this device's own files.
+        ("a read that took back a new purge marks its tables known", FOLDER,
+         "if (known != tableKey && seen.containsAll(undone)) dao.saveKnownTables(", "if (known != tableKey) dao.saveKnownTables(",
+         ":data:desktopTest", {"aPurgeTakenBackOnlyByTheReadAgainBringsBackTheRowsReadBeforeIt_SPEC_R28"}),
     ],
     # R256: Delete on an item's page; each mutant breaks one guard, and ItemPageTest names it.
     "m1del": [
@@ -2260,6 +2275,10 @@ SLICES = {
         ("the passphrase given to the layer dropped", ANDROIDDATA,
          "backups().restore(path, passphrase)", "backups().restore(path)",
          ":data:testAndroidHostTest", {"aBackupRestoresThroughTheLayerWithThisDevicesPassphraseOrTheOneGiven"}),
+        ("a restore's read again lost with the phone's layer", FOLDER,
+         "if (store.undone.isNotEmpty()) dao.forgetKnownTables()", "if (store.undone.isNotEmpty()) dao.clearReads()",
+         ":data:testAndroidHostTest", {"aPassAfterARestoreTakingBackAPurgeReadsThePhonesOwnFilesAgain_SPEC_R28",
+                                       "aRestoreTakingBackAPurgeKilledBeforeItsPassReadsOwnFilesAgainAtTheNextStart_SPEC_R28"}),
     ],
 }
 

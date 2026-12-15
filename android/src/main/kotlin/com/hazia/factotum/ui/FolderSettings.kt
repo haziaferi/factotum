@@ -51,7 +51,7 @@ class FolderActions(
     val background: CoroutineScope? = null,
     /** Restores the backup at a path in the backup folder, with this device's passphrase or else the one given (SPEC:R218, R219). */
     val restore: suspend (path: String, passphrase: String?) -> RestoreOutcome = { _, _ -> RestoreOutcome.NotABackup },
-    /** After a restore merged: a pass, which sends the merged rows on and sets the alarms again (SPEC:R219, R60). */
+    /** After a restore merged: a pass, which sends the merged rows on, sets the alarms again (SPEC:R219, R60) and reads every file again if the restore took back a purge (SPEC:R28). */
     val afterRestore: () -> Unit = {},
 )
 

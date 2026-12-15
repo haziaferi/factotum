@@ -178,7 +178,8 @@ class AndroidDataLayer internal constructor(
      * Restores the backup or manual export at [path] in the backup folder (SPEC:R219): its rows merge as an
      * import's do, opened with this device's passphrase, or else [passphrase] (SPEC:R218), which is not kept.
      * Under the lock, so no pass runs while it merges; the shell then runs a pass, which sends the merged rows
-     * on and sets the alarms again.
+     * on and sets the alarms again. That pass builds the data layer anew; a read of every file a restore taking
+     * back a purge owes it is kept in the database, so the new layer still does it (SPEC:R28).
      */
     suspend fun restoreBackup(path: String, passphrase: String? = null): RestoreOutcome = lock.withLock { backups().restore(path, passphrase) }
 
