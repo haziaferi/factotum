@@ -275,14 +275,18 @@ Track A is built, and so are the screens above, except the approved or owed part
 
 | Part | Where it is ruled | Now |
 |---|---|---|
-| An item's title, label and notes, edited on its page | T2, an item's page | shown only; "Add a label" and "Add a note" do nothing |
+| An item's title, label and notes, edited on its page | T2, an item's page | the title and the label are shown only; an item has no notes in the data layer yet; "Add a label" and "Add a note" do nothing |
 | An item's picture: taking, picking, Keep or Until done, removing | R220 | the data, the notification and the ringing screen are built; the page has no field |
 | A habit's own page, and reordering untimed habits in Edit | Habits, R251 | a habit can be made and Logged; once its Undo toast is gone it can't be changed or deleted |
 | The label filter row | Today, Habits, Reminders | on none of the three |
 | ⋯ beside the capture line | Today | not drawn |
+| # suggestions above the capture line | Labels | none; a # is read from the words typed |
+| A long press that begins a selection | Habits (T1.8) | in the Trash only |
 | A sync clash's card on Today | the batch of 2026-12-03, R24 | the clash waits in the data layer, and nothing on the phone shows it |
 | The banner for a folder that can't be reached | the batch of 2026-12-03 | said in Settings only |
+| The banner for notifications turned off, with Fix | the batch of 2026-12-03, R207, R208 | a plain line under the header, with no Fix |
 | Settings: Day starts at, Theme, New reminders | R188, R189 | not shown; the defaults hold |
+| Settings: the approved layout for the folders and the passphrase | Settings | they work, in a placeholder layout |
 | An upcoming notice's choices, and the question about merging | R225, R250 | the defaults hold: on for an alarm, off for a notification |
 | Done for a standalone reminder | R257 | none |
 | Search, and ✎ outside Labels and Trash | R191 | the glyphs do nothing |

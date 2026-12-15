@@ -46,8 +46,8 @@ private const val LIGHT_PRIMARY_TONE = 30.0
  * Android 11, light or dark as the system is, tightened so every text pair reaches [TEXT_CONTRAST].
  * Disabled controls are the exception: Material draws them at 38% on purpose, faint enough to read as
  * unavailable, and WCAG exempts inactive controls from contrast.
- * [oled] makes the dark scheme's background black; R188's setting that chooses it comes with the
- * Settings screen.
+ * [oled] makes the dark scheme's background black; R188's setting that chooses it is not built, so
+ * nothing passes it yet.
  */
 @Composable
 fun FactotumTheme(oled: Boolean = false, content: @Composable () -> Unit) {

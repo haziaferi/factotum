@@ -19,7 +19,7 @@ import com.hazia.factotum.data.reminder.Loudness
  *
  * - An ALARM posts on the alarm channel, at high importance with the alarm sound, insistent, and
  *   with a full-screen intent to the ringing screen. Where Android shows it as a heads-up instead (the
- *   phone in use, or the full-screen permission off), it offers "Snooze 10 min" and "Open", and no
+ *   phone in use, or the full-screen permission off), it offers "Snooze n min" and "Open", and no
  *   Dismiss: dismissing is a slide on the ringing screen (owner, 2026-11-30).
  * - A NOTIFICATION posts on the reminders channel and opens the app.
  * - Either shows the item's picture, when its reminders show one (SPEC:R220), as a big picture.

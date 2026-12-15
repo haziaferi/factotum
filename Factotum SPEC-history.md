@@ -591,7 +591,7 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-15 · R06 · changed · Evidence: the capture line reads shorthands (R247) · builder
 - 2026-12-15 · R17 · changed · Evidence: About exists and shows no licence notice yet · builder
 - 2026-12-15 · R18 · changed · Values: `habit_if` and `routine_step` (R221), synced since Schema 31 and 32 · builder
-- 2026-12-15 · R19 · changed · Values: the sync's own bookkeeping tables and `blob_seen`, local all along · builder
+- 2026-12-15 · R19 · changed · Values: the sync's own bookkeeping tables, `blob_seen` and Android's `alarms` preferences, local all along · builder
 - 2026-12-15 · R205 · changed · Values: the Windows shell's store alone holds no secret · builder
 - 2026-12-15 · R206 · changed · Why: R217 is ruled, no longer a proposed default · builder
 - 2026-12-15 · R29 · changed · Empty Trash purges what the Trash showed when it was held, as R253 rules · builder
@@ -608,7 +608,7 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-15 · R231 · changed · Evidence: built 2026-12-11 with Today; how a timed task from an earlier day sorts is open · builder
 - 2026-12-15 · R56 · changed · Evidence: the record of rung firings is built on Android · builder
 - 2026-12-15 · R60 · changed · Evidence: the heads-up's Snooze names the reminder's length (R226) · builder
-- 2026-12-15 · R61 · changed · Evidence: the notice and the alarms set again are built, as R206 records · builder
+- 2026-12-15 · R61 · changed · Evidence: the notice and the alarms set again are built, the notice seen on two phones (R206) · builder
 - 2026-12-15 · R226 · changed · Evidence: Later on an upcoming notice is built (R225) · builder
 - 2026-12-15 · R256 · changed · Values: "Skip for today" takes today's occurrence away, as R257 and this rule's Not say · builder
 - 2026-12-15 · R79 · changed · Evidence: line reference · builder
@@ -630,5 +630,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-15 · R188 · changed · Evidence: the Settings screen is built without the theme's setting · builder
 - 2026-12-15 · R191 · changed · Evidence: what the Hub sheet holds, which destinations are empty, and what is still unwired · builder
 - 2026-12-15 · R213 · changed · Evidence: the phone offers the backup · builder
-- 2026-12-15 · R216 · changed · a check that found nothing changed is not repeated for an hour, as built; the manual export is in Settings · builder
+- 2026-12-15 · R216 · changed · Evidence: the manual export is in Settings; the hour's wait between checks does not hold on the phone · builder
 - 2026-12-15 · R218 · changed · Evidence: the phone keeps the passphrase in the Keystore · builder
+- 2026-12-15 · R249 · changed · Values: options the When sheet already left out, added to the list of those not offered · builder

@@ -664,7 +664,8 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | `sync_waiting` | imported lines whose parent has not arrived | R42 |
 | `clock` | the HLC's high-water mark | R25 |
 | `sync_id_owed`, `sync_base`, `sync_ask`, `sync_read`, `sync_written`, `sync_outbox`, `sync_tables` | the sync's own bookkeeping: a new id owed, merge bases, open questions, what was read, written and is queued | R23, R37, R38 |
-| `blob_seen` | when this device last saw a picture that nothing names, which its 30 days count from | R171 |
+| `blob_seen` | since when this device has found a picture that nothing names, which the 30 days count from | R171 |
+| Android's `alarms` preferences | up to when the firings were read, and what is set with the system | R56, R60 |
 | `device_setting` | DEVICE_PREF and DEVICE_STATE keys | R121 |
 | the secret store | SECRET keys, in the Keystore or DPAPI | R121 |
 | the device id file | this device's identity | R32 |
@@ -832,7 +833,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** The Trash lists every deleted element that stands on its own, by kind and the latest deleted first (`TrashRepository`); a deleted part (a subtask deleted with its parent, a database's property, a canvas card) stays in its whole's own trash, and a subtask deleted by hand is a row of its own. Empty Trash deletes forever the rows the Trash showed when it was held, each by the deletion it showed, never a deletion that came in after (one read by a sync, or a row restored and deleted again), and passes over a row that went already with its tracker or its parent page. Restoring a habit whose tracker is in the Trash restores the tracker first (R30), and a label whose name a live label has taken stays in the Trash, saying so (R116).
 
-**Why:** M1 step 5: the Trash of T1.8. R29's Empty Trash purges everything in the Trash, and listing every kind keeps it from purging a kind the person never saw; taking only what was shown keeps a sync from slipping a deletion in between the look and the hold. In M1 a habit's tracker is made with it and never shown on its own, so a habit waiting for a tracker the person cannot see would never come back.
+**Why:** M1 step 5: the Trash of T1.8. Empty Trash purges what the Trash showed (R29), so listing every kind keeps it from leaving one behind unseen; taking only what was shown keeps a sync from slipping a deletion in between the look and the hold. In M1 a habit's tracker is made with it and never shown on its own, so a habit waiting for a tracker the person cannot see would never come back.
 
 **Values:**
 
@@ -1082,7 +1083,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | if | `if_id`, read only from a peer older than Schema 32 | merges silently | R221 |
 | energy | `energy` | merges silently | R222 |
 
-**Evidence:** ADR 02 names schedule and status; the details group was the builder's, confirmed by the owner on 2026-11-24. Columns checked against `ItemTables.kt:52` on 2026-11-24. `FolderSyncTest.theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` kills mutant `details and status ask` (`tools/mutants.py`, slice `gapA`), 2026-11-21.
+**Evidence:** ADR 02 names schedule and status; the details group was the builder's, confirmed by the owner on 2026-11-24. Columns checked against `ItemTables.kt:52` on 2026-12-15. `FolderSyncTest.theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` kills mutant `details and status ask` (`tools/mutants.py`, slice `gapA`), 2026-11-21.
 
 **Acceptance:** `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` asks for a schedule clash, and `theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` merges the details and status groups changed on two devices with no question, the later write standing.
 
@@ -1256,7 +1257,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** Reminder rows hang off any item, and a standalone reminder is an item of kind REMINDER. A reminder row carries `alert_kind` (NOTIFICATION or ALARM), nag count and duration, sound, vibration, mode, skin and `exact`.
 
-**Evidence:** ADR 03 (`decisions/03-reminder.md`); `com.hazia.factotum.data.reminder`. Not built: the phone reads `alert_kind` only; nag, sound, vibration, mode and skin are stored and synced, and nothing sets or reads them yet.
+**Evidence:** ADR 03 (`decisions/03-reminder.md`); `com.hazia.factotum.data.reminder`. Not built: the phone reads `alert_kind` only; nag, sound, vibration, mode, skin and `exact` are stored and synced, and nothing sets or reads them yet.
 
 **Acceptance:** The 11 cases of `decisions/cases/03-reminder.jsonl` pass: ten in `ReminderCasesTest`, and `chronicle-standalone-repeats` in `RecurringItemTest`, where `shared-one-recurrence-home` is also checked across every synced table.
 
@@ -1359,7 +1360,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 - The reason code cannot tell a force-stop either; only the description can, and that text is undocumented. On API 36 every description starts "[FORCE STOP]", a plain end's included.
 - So on API 32 a force-stop of an app that is not running leaves no trace in the exit history; R206 holds how R61 is met.
 
-The notice and the alarms set again are built and were seen on two phones (R206). Not checked: `ApplicationStartInfo.wasForceStopped()` (Android 15), whose history held no entry for a test run's start on API 36; other ends of a process (a swipe from Recents, a low-memory kill).
+The notice and the alarms set again are built, and the notice was seen on two phones (R206). Not checked: the alarms set again, on a phone; `ApplicationStartInfo.wasForceStopped()` (Android 15), whose history held no entry for a test run's start on API 36; other ends of a process (a swipe from Recents, a low-memory kill).
 
 **Acceptance:** On a device, force-stopping the app and opening it again shows the notice, and the alarms are set again.
 
@@ -1526,14 +1527,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 |---|---|---|
 | where | the last row of the page, under Notes, an outlined button | yes |
 | the words | "Delete"; a repeating item's "Delete every repeat"; the toast "Moved to the Trash", with Undo for 7 s | yes |
-| a repeating item | the whole series; only today's occurrence can be skipped, with "Skip for today" (R257) | yes |
+| a repeating item | the whole series; on its page only today's occurrence can be skipped, with "Skip for today" (R257) | yes |
 | a confirmation | none: Undo and the Trash take it back | yes |
 
 **Evidence:** The 9 Pro and the 6T on 2026-12-13: the "Day check" items could not be deleted. Built 2026-12-13: `ItemPage`'s Delete, `AndroidDataLayer.deleteItem`, `restoreItem`. Not checked: a phone.
 
 **Acceptance:** `ItemPageTest` deletes once and closes the page, brings the item back on Undo, offers no Undo after a failed write, and words a repeating item's Delete for every repeat. `ItemCasesTest` brings a restored task's subtasks back with it; `ReminderCasesTest` silences a deleted task's reminder and fires a restored standalone reminder again.
 
-**Not:** Deleting one occurrence of a repeating item: today's is taken away with "Skip for today" on its page (R257), and M1 has no way to take away another day's.
+**Not:** Deleting one occurrence of a repeating item: today's is taken away with "Skip for today" on its page (R257), and the page has no way to take away another day's; an upcoming notice skips the occurrence it names (R225).
 
 **Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-13 · builder · asked for by the owner 2026-12-13, to be confirmed by the owner
 
@@ -1723,11 +1724,12 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Not offered (stored forms cannot hold it) | Provisional |
 |---|---|
-| after it's done by minutes, hours or years, with an end, or at several times | yes |
+| after it's done by minutes, hours or years, with an end, at several times, between two times or at random times | yes |
 | a random time on an interval over 1, or by months or years | yes |
-| random gaps of years | yes |
+| random gaps of years, or with several times or all day | yes |
 | [n] times in all with several times a day, or by minutes or hours, where a RULE_SET counts each rule apart | yes |
 | several times on Once | yes |
+| for [n] days on anything but minutes or hours, where until [date] says it | yes |
 | from–to, or days, as the item's own end on anything but an event (only an event has `end_date` and `end_time`) | no: the item rules |
 | after it's done on anything but a habit (only a habit rolls) | no: the item rules |
 | all day, a random time, or a window with no first time, on a standalone reminder (it always has a time) | no: the item rules |
@@ -1738,7 +1740,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Storing the sentence's words; the stored forms are the only truth, and the sentence is read from them each time.
 
-**Since:** 2026-12-12 · builder · M1 step 2, to be confirmed by the owner
+**Since:** 2026-12-15 · builder · M1 step 2 (2026-12-12), its list of options not offered completed from the code 2026-12-15; to be confirmed by the owner
 
 ## 8. Occurrence edits
 
@@ -1914,7 +1916,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** Owner's answer 2026-10-02 (a habit whose tracker is deleted goes with it).
 
-**Acceptance:** `HabitCasesTest` and `VocabularyTest` delete, restore and purge a tracker with habits and goals.
+**Acceptance:** `HabitCasesTest` and `VocabularyTest` delete, restore and purge a tracker with habits and goals. `HabitCasesTest.undoTakesTheLogMadeLastNotTheLatestTime` takes back a number habit's Log made last.
 
 **Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-02 · owner · migrated
 
@@ -3542,7 +3544,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** Screens are settled with the owner tier by tier, from the T0 frame to T6, mocked in HTML beside the source apps, and built only once agreed. Each cluster of screens gets its own wording register, set in its tier.
 
-**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-05); the brief `docs/screens-workflow-prompt.md`. M1's screens are built in `:android` (`com.hazia.factotum.ui`), their approvals in `docs/m1-phone-app.md` and their mockups in `docs/screens/m1/`; `:ui` (R11) does not exist yet. Not checked: the screenshots against the mockups.
+**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-05); the brief `docs/screens-workflow-prompt.md`. M1's screens are built in `:android` (`com.hazia.factotum.ui`), their approvals in `docs/m1-phone-app.md` and their mockups in `docs/screens/m1/`, except the reminder sheet (R250) and About (R255), which have no mockup, and the folder settings and the alarm notices, which are placeholders; `:ui` (R11) does not exist yet. Not checked: the screenshots against the mockups.
 
 **Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, and a mockup under `docs/screens/`, and a screenshot of the running app matches it.
 
@@ -3754,17 +3756,17 @@ Not checked: a phone, and Android 11.
 
 ### D-R216 · When a backup is made, and how many are kept
 
-**Rule:** The app makes a backup at the first start or sync pass more than 24 hours after its last one, and only when something a backup carries (R217) changed since; a check that found nothing changed is not repeated for an hour. A manual export, made whenever the person asks from Settings, is written the same way. Each device keeps its own newest 7 automatic backups and deletes its older ones; it never deletes a manual export or anything another device wrote.
+**Rule:** The app makes a backup at the first start or sync pass more than 24 hours after its last one, and only when something a backup carries (R217) changed since. A manual export, made whenever the person asks from Settings, is written the same way. Each device keeps its own newest 7 automatic backups and deletes its older ones; it never deletes a manual export or anything another device wrote.
 
 **Why:** A daily backup bounds what a loss costs to a day. Skipping a day with no change keeps 7 backups from being 7 copies of a week the app sat unused, which would push out the older ones. Several devices may share one backup folder through Syncthing, which would carry a deletion of another device's backups to every device. 7 undo a mistake noticed within a week, at 7 times the space.
 
-**Evidence:** Owner, 2026-11-28: the proposed default, with the two changes above (skip when unchanged; each device rotates its own), as it suits real cases and contradicts no rule; the owner's words for R206 name "a previous automatic backup or manual export". Built 2026-11-29 as `Backups.backupIfDue` and `Backups.export`: the day counts from the name of this device's newest automatic backup, and a change is told by a digest of what a backup would carry against the one in that backup's plain header (R218), so a folder emptied by hand gets a backup at once. `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` kills mutants `an unchanged day is backed up`, `a backup less than a day old is due`, `eight automatic backups kept`, `a manual export rotated out` and `another device's backups taken as this one's` (slice `r213`). The Android app calls `backupIfDue` in its pass at each start and each return to the foreground (`devicePass`, 2026-11-30), after the sync and whether or not the sync folder was reached; `DevicePassTest.aPassMakesABackupWhenOneIsDueAndNotAgainTheSameDay` kills mutant `the phone's pass makes no backup` (slice `r45`). The Windows app makes no backup before the screens (R215). The manual export is "Back up now" in the phone's Settings. Not checked: on a phone.
+**Evidence:** Owner, 2026-11-28: the proposed default, with the two changes above (skip when unchanged; each device rotates its own), as it suits real cases and contradicts no rule; the owner's words for R206 name "a previous automatic backup or manual export". Built 2026-11-29 as `Backups.backupIfDue` and `Backups.export`: the day counts from the name of this device's newest automatic backup, and a change is told by a digest of what a backup would carry against the one in that backup's plain header (R218), so a folder emptied by hand gets a backup at once. `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` kills mutants `an unchanged day is backed up`, `a backup less than a day old is due`, `eight automatic backups kept`, `a manual export rotated out` and `another device's backups taken as this one's` (slice `r213`). The Android app calls `backupIfDue` in its pass at each start and each return to the foreground (`devicePass`, 2026-11-30), after the sync and whether or not the sync folder was reached; `DevicePassTest.aPassMakesABackupWhenOneIsDueAndNotAgainTheSameDay` kills mutant `the phone's pass makes no backup` (slice `r45`). The Windows app makes no backup before the screens (R215). The manual export is "Back up now" in the phone's Settings. Known flaw: a check that found nothing changed is meant to wait an hour before the next, as each reads the whole database (`Backups.backupIfDue`), but the wait is kept in the data layer, which `devicePass` builds anew at each pass, so on the phone every return to the app checks again. Not checked: on a phone.
 
 **Acceptance:** `BackupTest.nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups` makes backups on 9 days with a change each day and on 2 days with none: 7 automatic backups remain, none for the unchanged days; one asked for under a day after the last is not made; a manual export and a backup another device wrote into the same folder are kept.
 
 **Not:** A backup after every change: the sync folder over again.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-30 · owner · agreed rewording
+**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-30 (agreed rewording)
 
 ### D-R217 · What a backup carries
 
@@ -3934,7 +3936,7 @@ Not checked: a phone, and Android 11.
 - R81 · No streaks in Habits: No table or column stores a streak or missed-day count, and presence (R82) returns none.
 - R82 · Presence: `HabitPresenceTest` and `HabitCasesTest` pass.
 - R83 · Habit types and Logs: `HabitCasesTest` Logs a number habit with and without a value, a rating habit (refused without one) and a yes/no habit without one, and `aYesNoHabitLoggedWithAnExplicitValueKeepsIt` keeps an explicit no and an explicit yes.
-- R84 · Deleting a tracker: `HabitCasesTest` and `VocabularyTest` delete, restore and purge a tracker with habits and goals.
+- R84 · Deleting a tracker: `HabitCasesTest` and `VocabularyTest` delete, restore and purge a tracker with habits and goals. `HabitCasesTest.undoTakesTheLogMadeLastNotTheLatestTime` takes back a number habit's Log made last.
 - R85 · Habit columns: `HabitCasesTest.habitColumnsChangedOnTwoDevicesAskOnlyForTheSchedule` changes a details column on two devices with no question, then a schedule column on two devices with one.
 - R86 · Pause: `PlannerCasesTest.twoHabitsOnOneTrackerPauseOnTheirOwn` passes.
 - R87 · Rolling habits: `HabitCasesTest` rolls a habit by days and by a month.

@@ -90,7 +90,7 @@ private fun verified(blobs: BlobStore, name: String): ByteArray? {
 }
 
 /**
- * When this device last saw a picture unreferenced, apart from the folder's copy and its own: what
+ * Since when this device has found a picture unreferenced, the folder's copy and its own apart: what
  * the 30 days of answer 31 count from. Local, never synced.
  */
 @Entity(tableName = "blob_seen")

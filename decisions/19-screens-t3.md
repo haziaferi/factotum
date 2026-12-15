@@ -1,6 +1,6 @@
 # 19. Screens T3: habits, trackers, time, goals, charts and checklists
 
-Status: **re-cut by purpose (owner, 2026-10-13): T3a Daily basics, T3b Measuring, T3c Looking back; see `docs/screens/purpose-map.md`. T3a approved (2026-10-13); T3b.1d, the Paced timer sheet and the running view approved; T3c (Review) defined and still being scored: the last Status line in this file is the current one.** The method is decision 15's: every screen, one at a time, before colour, each scored with a control that must lose.
+Status: **re-cut by purpose (owner, 2026-10-13): T3a Daily basics, T3b Measuring, T3c Looking back; see `docs/screens/purpose-map.md`. T3a approved (2026-10-13); T3b approved in part, as its sections say; T3c (Review) defined and still being scored: the last Status line in this file is the current one.** The method is decision 15's: every screen, one at a time, before colour, each scored with a control that must lose.
 
 **Already settled in the SPEC, and not asked again:**
 - **Habits (§3.6):**

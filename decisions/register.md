@@ -17,7 +17,7 @@ The contests are taken in dependency order. There is one row per contest.
 | 11 | Occurrence edits (sole-owner probe) | decided | edit-log+move; a clash on one occurrence asks; ADR 02 and 04 amended | 10 | [11-occurrence-edits.md](11-occurrence-edits.md) |
 | 12 | Page merge granularity (sole-owner probe) | decided | per-row+revive; same-paragraph clash: later wins, with a notice | 8 | [12-page-merge.md](12-page-merge.md) |
 | 13 | Sync folder layout (SPEC §10.9) | decided | device-log+copies: per-device 16 KiB log segments, snapshot every 64, conflict copies merged | 4 | [13-folder.md](13-folder.md) |
-| 14 | The sole-owner modules (R195) | decided | formulas and rollups, checklists and saved charts, regulation, rows as tasks, images; each moves as it is | - | [14-sole-owner-modules.md](14-sole-owner-modules.md) |
+| 14 | The sole-owner modules (R195) | decided | formulas and rollups, checklists and saved charts, regulation, rows as tasks, images; each moves across, with the changes the file lists | - | [14-sole-owner-modules.md](14-sole-owner-modules.md) |
 | 15 | Screens, navigation and wording (SPEC §10.1) | T0 answered; navigation decided (R191); the Hub's groups and icons (R209) and the palette, type, shapes and density (R192) open | tiers T0-T6; one register per screen cluster; System/Light/Dark + OLED; settings in two sections | 1 | [15-screens.md](15-screens.md) |
 | 16 | Databases in pages (SPEC §3.12) | decided: O6 | front O1 < O2 inline < O3 linked views < O5 hybrid query < O6 views over items; O4 query-only dominated; control fails as required | 17 | [16-databases.md](16-databases.md) |
 | 17 | Screens T1: shared parts | approved in full (2026-10-10) | header and bar A′; item rows D; capture sheet v4; Hub sheet A0; one When sentence; labels as dots; toasts with Undo, held confirms; one-sentence empty states | - | [17-screens-t1.md](17-screens-t1.md) |
@@ -31,4 +31,4 @@ Standing owner answers (2026-09-30):
 
 Standing owner answers (2026-10-01):
 - Platforms: Android and Windows, as Tendril ships now from shared code.
-- Every sole-owner module moves across; no single-app feature is dropped, except Tendril's opt-in Claude text verbs (R202, 2026-10-05).
+- Every sole-owner module moves across; no single-app feature is dropped, except what the spec names since: streaks in Habits (R81), Archive (R29) and Tendril's Claude text verbs (R202).
