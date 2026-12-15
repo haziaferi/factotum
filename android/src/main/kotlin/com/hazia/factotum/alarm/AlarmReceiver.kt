@@ -115,7 +115,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 Alarms.refresh(context, data.await(), now = now, zone = zone)
                 return
             }
-            if (action == FIRE) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
+            if (action == FIRE && !Notifier.shows(context, ring)) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
             if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)
             val layer = data.await()
             if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring, until ?: snoozeUntil(ring.snoozeMin)) }

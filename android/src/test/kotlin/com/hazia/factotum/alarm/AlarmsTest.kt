@@ -50,6 +50,8 @@ import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -506,6 +508,26 @@ class AlarmsTest {
         assertTrue(steps > 1, "no step was set on the way")
         assertTrue(now >= time, "rang at $now, before its time $time")
         assertTrue(now - time <= 90.seconds, "rang ${now - time} after its time")
+    }
+
+    /**
+     * SPEC:R60: a refresh between a firing's time and its alarm held back by the phone rings it late; the alarm
+     * arriving after posts nothing, so it does not sound twice. The next day's firing still posts anew.
+     */
+    @Test
+    fun aFiringRungLateIsNotPostedAgainByItsOwnAlarmArrivingAfter_SPEC_R60() = withData { data ->
+        val (_, reminder) = data.bins(kind = AlertKind.NOTIFICATION)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        val today = data.firings(LocalDateTime(monday, LocalTime(6, 0))).single { it.reminderId == reminder }
+
+        Alarms.refresh(context, data, now = at(monday, 8) + 10.seconds, zone = zone)
+        val rungLate = reminderNotifications().single()
+        AlarmReceiver.handle(context, AlarmReceiver.FIRE, today, CompletableDeferred(data), now = at(monday, 8) + 40.seconds, zone = zone)
+        assertSame(rungLate, reminderNotifications().single(), "the firing rung late was posted again by its own alarm")
+
+        val tomorrow = data.firings(LocalDateTime(monday, LocalTime(9, 0))).single { it.reminderId == reminder }
+        AlarmReceiver.handle(context, AlarmReceiver.FIRE, tomorrow, CompletableDeferred(data), now = tomorrow.at.toInstant(zone), zone = zone)
+        assertNotSame(rungLate, reminderNotifications().single(), "the next day's firing was not posted while the last one showed")
     }
 
     /** SPEC:R60: before Android 12, where alarms that go off while idle are spaced, a NOTIFICATION is set for its time, with no steps. */
