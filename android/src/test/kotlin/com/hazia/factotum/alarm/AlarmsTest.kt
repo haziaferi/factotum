@@ -376,12 +376,28 @@ class AlarmsTest {
 
     private fun actions(n: Notification) = n.actions.map { it.title.toString() }
 
-    /** Posts the notice whose alarm is set first, at its own moment, as its alarm does. */
-    private suspend fun postFirstNotice(data: AndroidDataLayer): String {
-        val (key, ms) = noticeAlarms().first()
-        AlarmReceiver.handleNotice(context, AlarmReceiver.NOTICE, key, data, Instant.fromEpochMilliseconds(ms), zone)
-        return key
+    /** When a refresh at [now] sets the alarms for notices due at [moments]: the first step toward each. */
+    private fun setFor(now: Instant, vararg moments: Instant): List<Long> = moments.map { Notices.wakeAt(it, now).toEpochMilliseconds() }
+
+    /**
+     * Posts the notice whose alarm is set first, as its alarm does: each step goes off [late] after it was set
+     * (as a phone holding it back would) and sets the next, none posting, until the moment posts it. Returns its key
+     * and when it was posted.
+     */
+    private suspend fun postFirstNoticeAt(data: AndroidDataLayer, from: Instant, late: (Long) -> Long = { 0 }): Pair<String, Instant> {
+        val key = noticeAlarms().first().first
+        var now = from
+        repeat(40) {
+            val ms = noticeAlarms().first { it.first == key }.second
+            val goes = Instant.fromEpochMilliseconds(ms + late(ms - now.toEpochMilliseconds()))
+            AlarmReceiver.handleNotice(context, AlarmReceiver.NOTICE, key, data, goes, zone)
+            now = goes
+            if (shownNotices().isNotEmpty()) return key to now
+        }
+        error("the notice was never posted")
     }
+
+    private suspend fun postFirstNotice(data: AndroidDataLayer, from: Instant = at(monday, 6)): String = postFirstNoticeAt(data, from).first
 
     private suspend fun next(data: AndroidDataLayer, reminder: String, after: LocalDateTime) = data.firings(after).singleOrNull { it.reminderId == reminder }?.at
 
@@ -393,10 +409,11 @@ class AlarmsTest {
     fun aQuietNoticeComesAnHourBeforeARepeatingAlarmAndItsSkipKeepsItFromRinging_SPEC_R225() = withData { data ->
         val (item, reminder) = data.bins()
         Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
-        assertEquals(listOf(at(monday, 7).toEpochMilliseconds()), noticeAlarms().map { it.second }, "the notice is set for an hour before")
+        assertEquals(setFor(at(monday, 6), at(monday, 7)), noticeAlarms().map { it.second }, "the notice is not set toward an hour before")
         assertEquals(emptyList(), shownNotices(), "a notice was posted before its moment")
 
-        val key = postFirstNotice(data)
+        val (key, posted) = postFirstNoticeAt(data, at(monday, 6))
+        assertEquals(at(monday, 7), posted, "the notice was not posted at its moment")
         val n = shownNotices().single()
         assertEquals(Notifier.UPCOMING_QUIET, n.channelId)
         assertEquals(android.app.NotificationManager.IMPORTANCE_LOW, context.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(n.channelId).importance)
@@ -425,6 +442,38 @@ class AlarmsTest {
         assertNotNull(n.contentIntent)
     }
 
+    /**
+     * SPEC:R225: on a phone that holds each exact alarm back by three quarters of the time it was set ahead (OxygenOS,
+     * found on a OnePlus 9 Pro, 2026-12-14), a notice set a day ahead still comes at most 90 seconds after its moment,
+     * never before it, and no step on the way posts it.
+     */
+    @Test
+    fun aNoticeHeldBackByThePhoneStillComesNearItsMoment_SPEC_R225() = withData { data ->
+        data.bins(start = monday.plus(1, DateTimeUnit.DAY), recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 7), zone = zone)
+        val moment = at(monday.plus(1, DateTimeUnit.DAY), 7)
+
+        val (_, posted) = postFirstNoticeAt(data, at(monday, 7)) { ahead -> ahead * 3 / 4 }
+
+        assertTrue(posted >= moment, "posted at $posted, before its moment $moment")
+        assertTrue(posted - moment <= 90.seconds, "posted ${posted - moment} after its moment")
+        assertEquals(moment, Notices.wakeAt(moment, moment - Notices.CLOSE), "the last step is not set for the moment itself")
+    }
+
+    /**
+     * SPEC:R225: before Android 12, which spaces an app's alarms that go off while idle (12 minutes on a OnePlus 6T
+     * in deep Doze), a notice's alarm is set for its moment at once, with no steps to be held back by that spacing.
+     */
+    @Test
+    @Config(sdk = [30], application = Application::class)
+    fun beforeAndroid12ANoticeIsSetForItsMomentWithoutSteps_SPEC_R225() = withData { data ->
+        data.bins(start = monday.plus(1, DateTimeUnit.DAY), recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 7), zone = zone)
+        val moment = at(monday.plus(1, DateTimeUnit.DAY), 7)
+        assertEquals(listOf(moment.toEpochMilliseconds()), noticeAlarms().map { it.second }, "a step was set where alarms while idle are spaced")
+        assertEquals(moment, postFirstNoticeAt(data, at(monday, 7)).second)
+    }
+
     /** SPEC:R225: a NOTIFICATION reminder gets no notice until its notice is turned on; then one at its own lead and loudness. */
     @Test
     fun aNotificationGetsANoticeOnlyOnceTurnedOnAtItsOwnLeadAndLoudness_SPEC_R225() = withData { data ->
@@ -434,7 +483,7 @@ class AlarmsTest {
 
         data.setUpcoming(reminder, Upcoming(on = true, leadMin = 15, loudness = Loudness.SOUND))
         Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
-        assertEquals(listOf(at(monday, 7, 45).toEpochMilliseconds()), noticeAlarms().map { it.second })
+        assertEquals(setFor(at(monday, 6), at(monday, 7, 45)), noticeAlarms().map { it.second })
         postFirstNotice(data)
         assertEquals(Notifier.UPCOMING_SOUND, shownNotices().single().channelId)
         assertEquals(android.app.NotificationManager.IMPORTANCE_DEFAULT, context.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(Notifier.UPCOMING_SOUND).importance)
@@ -455,7 +504,7 @@ class AlarmsTest {
         data.setMerge(item, true)
 
         Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
-        assertEquals(listOf(at(monday, 7).toEpochMilliseconds()), noticeAlarms().map { it.second }, "not one notice, an hour before the first")
+        assertEquals(setFor(at(monday, 6), at(monday, 7)), noticeAlarms().map { it.second }, "not one notice, an hour before the first")
         val key = postFirstNotice(data)
         assertEquals("08:00, 2030-01-08 08:00", shownNotices().single().extras.getCharSequence(Notification.EXTRA_TEXT).toString())
 
@@ -477,7 +526,7 @@ class AlarmsTest {
         val dayBefore = data.remind(item, -1440)
 
         Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
-        assertEquals(listOf(at(monday, 7), at(tuesday, 7)).map { it.toEpochMilliseconds() }, noticeAlarms().map { it.second })
+        assertEquals(setFor(at(monday, 6), at(monday, 7), at(tuesday, 7)), noticeAlarms().map { it.second })
         val key = postFirstNotice(data)
         assertEquals(listOf("Skip this alarm", "Later"), actions(shownNotices().single()))
 
@@ -486,7 +535,7 @@ class AlarmsTest {
         val after = LocalDateTime(monday, LocalTime(7, 5))
         assertNull(next(data, dayBefore, after), "the silenced alarm still rings")
         assertEquals(LocalDateTime(tuesday, LocalTime(8, 0)), next(data, atTheTime, after), "the other alarm was silenced too")
-        assertEquals(listOf(at(tuesday, 7).toEpochMilliseconds()), noticeAlarms().map { it.second }, "the other alarm's notice went")
+        assertEquals(setFor(at(monday, 7, 5), at(tuesday, 7)), noticeAlarms().map { it.second }, "the other alarm's notice went")
         assertEquals(emptyList(), shownNotices())
 
         // Its firing now the item's only one to come, the other is still kept apart: it skips only itself.
