@@ -53,6 +53,8 @@ class FolderActions(
     val restore: suspend (path: String, passphrase: String?) -> RestoreOutcome = { _, _ -> RestoreOutcome.NotABackup },
     /** After a restore merged: a pass, which sends the merged rows on and sets the alarms again (SPEC:R219, R60). */
     val afterRestore: () -> Unit = {},
+    /** The path in the backup folder [tree] of the picked [document], found by walking the folder, or null (SPEC:R219). */
+    val locate: suspend (tree: String, document: String) -> String? = { _, _ -> null },
 )
 
 /** The folder grants Android keeps for the app across restarts, 512 at most. */
@@ -159,15 +161,20 @@ private fun count(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
  * as Android's document providers name them: the same authority, and a document id under the tree's.
  */
 fun backupPath(tree: String, document: String): String? {
-    fun authority(uri: String) = uri.substringAfter("content://", "").substringBefore('/')
     fun id(uri: String, part: String) = uri.substringAfter(part, "").substringBefore('/').let { URLDecoder.decode(it, "UTF-8") }
-    if (authority(tree).isEmpty() || authority(tree) != authority(document)) return null
+    if (!sameProvider(tree, document)) return null
     val folder = id(tree, "/tree/")
     val file = id(document, "/document/")
     if (folder.isEmpty() || file.isEmpty()) return null
     // A volume's root ("primary:") holds its files with no slash after it.
     val under = if (folder.endsWith(':') || folder.endsWith('/')) folder else "$folder/"
     return file.removePrefix(under).takeIf { file.startsWith(under) && it.isNotEmpty() }
+}
+
+/** Whether [document] comes from the provider that holds [tree]: a file from another one is never in the folder. */
+fun sameProvider(tree: String, document: String): Boolean {
+    fun authority(uri: String) = uri.substringAfter("content://", "").substringBefore('/')
+    return authority(tree).isNotEmpty() && authority(tree) == authority(document)
 }
 
 /**
@@ -179,6 +186,7 @@ fun backupPath(tree: String, document: String): String? {
 class RestoreFlow(
     private val restore: suspend (path: String, passphrase: String?) -> RestoreOutcome,
     private val afterRestore: () -> Unit,
+    private val locate: suspend (tree: String, document: String) -> String? = { _, _ -> null },
 ) {
     var asking by mutableStateOf<String?>(null)
         private set
@@ -192,10 +200,20 @@ class RestoreFlow(
         message = RestoreWords.NO_FOLDER
     }
 
-    /** The picker's answer: [document] in [tree], or null when the person backed out of it, which restores nothing. */
+    /**
+     * The picker's answer: [document] in [tree], or null when the person backed out of it, which restores nothing. Its
+     * path is read from its id where the provider names documents by path, and otherwise found by [locate] in the folder.
+     */
     suspend fun picked(tree: String, document: String?) {
         document ?: return
-        val path = backupPath(tree, document)
+        val path = try {
+            backupPath(tree, document) ?: if (sameProvider(tree, document)) locate(tree, document) else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            message = RestoreWords.unreachable(folderName(tree))
+            return
+        }
         if (path == null) message = RestoreWords.outside(folderName(tree)) else attempt(tree, path, null)
     }
 
@@ -273,7 +291,7 @@ fun FolderSettings(
     actions: FolderActions,
     modifier: Modifier = Modifier,
     // Not keyed on [actions], which the shell builds anew at each recomposition: a restore's prompt would close.
-    restoring: RestoreFlow = remember { RestoreFlow(actions.restore, actions.afterRestore) },
+    restoring: RestoreFlow = remember { RestoreFlow(actions.restore, actions.afterRestore, actions.locate) },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

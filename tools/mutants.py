@@ -19,6 +19,7 @@ DEVICEID = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/DeviceId.kt"
 ANDROIDDATA = "data/src/androidMain/kotlin/com/hazia/factotum/data/AndroidDataLayer.kt"
 KEYSTORE = "data/src/androidMain/kotlin/com/hazia/factotum/data/settings/KeystoreSecretStore.kt"
 SAF = "data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt"
+DOCPATH = "data/src/commonMain/kotlin/com/hazia/factotum/data/sync/DocumentPath.kt"
 CONTRACTDOCS = "data/src/androidMain/kotlin/com/hazia/factotum/data/sync/ContractDocuments.kt"
 PASS = "data/src/commonMain/kotlin/com/hazia/factotum/data/DevicePass.kt"
 FACTOTUM = "data/src/commonMain/kotlin/com/hazia/factotum/data/Factotum.kt"
@@ -2262,8 +2263,30 @@ SLICES = {
          ".takeIf { file.startsWith(under) && it.isNotEmpty() }", ".takeIf { it.isNotEmpty() }",
          ":android:testDebugUnitTest", {"aFilePickedOutsideTheBackupFolderIsRefusedUnread"}),
         ("another provider's file read as in the folder", FOLDERSET,
-         "if (authority(tree).isEmpty() || authority(tree) != authority(document)) return null", "if (authority(tree).isEmpty()) return null",
-         ":android:testDebugUnitTest", {"aFilePickedOutsideTheBackupFolderIsRefusedUnread"}),
+         "return authority(tree).isNotEmpty() && authority(tree) == authority(document)", "return authority(tree).isNotEmpty()",
+         ":android:testDebugUnitTest", {"aFilePickedOutsideTheBackupFolderIsRefusedUnread", "aFileFromAProviderWhoseIdsAreNotPathsIsFoundInTheFolder"}),
+        ("a provider whose ids are not paths not looked in", FOLDERSET,
+         "?: if (sameProvider(tree, document)) locate(tree, document) else null", "?: null",
+         ":android:testDebugUnitTest", {"aFileFromAProviderWhoseIdsAreNotPathsIsFoundInTheFolder"}),
+        ("another provider's file looked for", FOLDERSET,
+         "if (sameProvider(tree, document)) locate(tree, document)", "if (true) locate(tree, document)",
+         ":android:testDebugUnitTest", {"aFileFromAProviderWhoseIdsAreNotPathsIsFoundInTheFolder"}),
+        ("a lookup that cannot read the folder said as a file outside it", FOLDERSET,
+         "            message = RestoreWords.unreachable(folderName(tree))\n            return\n        }\n        if (path == null)",
+         "            null\n        }\n        if (path == null)",
+         ":android:testDebugUnitTest", {"aFolderTheLookupCannotReadIsSaidByName"}),
+        ("a found file named without its folders", DOCPATH,
+         "?.let { return prefix + it.name }", "?.let { return it.name }",
+         ":data:desktopTest", {"aFileIsFoundByItsIdWithItsPathUnderTheFolder"}),
+        ("a folder's id taken for a file to restore", DOCPATH,
+         "firstOrNull { !it.directory && it.id == id }", "firstOrNull { it.id == id }",
+         ":data:desktopTest", {"anIdTheFolderDoesNotHoldIsNotFound"}),
+        ("the walk looks only at the folder's top", DOCPATH,
+         "for (folder in children.filter { it.directory })", "for (folder in children.filter { false })",
+         ":data:desktopTest", {"aFileIsFoundByItsIdWithItsPathUnderTheFolder", "theWalkStopsThreeFoldersDown"}),
+        ("the walk goes down without end", DOCPATH,
+         "if (left == 0) return null", "if (left == -100) return null",
+         ":data:desktopTest", {"theWalkStopsThreeFoldersDown"}),
         ("a sibling folder read as the backup folder", FOLDERSET,
          "val under = if (folder.endsWith(':') || folder.endsWith('/')) folder else \"$folder/\"", "val under = folder",
          ":android:testDebugUnitTest", {"aFilePickedOutsideTheBackupFolderIsRefusedUnread"}),

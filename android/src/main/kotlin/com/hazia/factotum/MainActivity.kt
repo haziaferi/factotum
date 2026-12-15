@@ -1,6 +1,8 @@
 package com.hazia.factotum
 
+import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -21,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.reminder.DEFAULT_SNOOZE_MINUTES
+import com.hazia.factotum.data.sync.ContractDocuments
+import com.hazia.factotum.data.sync.pathOf
 import com.hazia.factotum.ui.AlarmNotices
 import com.hazia.factotum.ui.AskForNotificationsWhenNeeded
 import com.hazia.factotum.ui.CaptureSheet
@@ -233,6 +237,10 @@ private fun FolderSettingsHere(app: FactotumApplication, last: Any?) {
             folders = { app.data.await().let { it.get(Settings.SYNC_FOLDER) to it.get(Settings.BACKUP_FOLDER) } },
             background = app.scope,
             restore = { path, passphrase -> app.data.await().restoreBackup(path, passphrase) },
+            // SPEC:R219: a provider whose ids are not paths: the picked file is found in the backup folder by its id.
+            locate = { tree, document ->
+                ContractDocuments(app.contentResolver, Uri.parse(tree)).pathOf(DocumentsContract.getDocumentId(Uri.parse(document)))
+            },
             // SPEC:R219, R60: a pass sends the merged rows on and sets the alarms again; the settings shown are read again.
             afterRestore = {
                 app.syncNow()

@@ -242,6 +242,43 @@ class FolderSettingsTest {
         assertEquals("Choose a backup in the backup folder, Factotum.", r.flow.message)
     }
 
+    /**
+     * SPEC:R219: a provider whose ids are not paths (a cloud drive's `f9d1`): the picked file is found in the backup
+     * folder by its id and restored by the path found; one the folder does not hold is refused, and another provider's
+     * file is never looked for. A provider that names documents by path is read from the id, with no walk.
+     */
+    @Test
+    fun aFileFromAProviderWhoseIdsAreNotPathsIsFoundInTheFolder() = runBlocking {
+        val cloudTree = "content://com.example.cloud.documents/tree/root-7"
+        val looked = mutableListOf<String>()
+        val calls = mutableListOf<Pair<String, String?>>()
+        val flow = RestoreFlow(
+            { path, passphrase -> calls += path to passphrase; restored },
+            {},
+            { tree, document -> looked += document; "old/$backupName".takeIf { tree == cloudTree && document.endsWith("/f9d1") } },
+        )
+
+        flow.picked(cloudTree, "content://com.example.cloud.documents/document/f9d1")
+        assertEquals(listOf<Pair<String, String?>>("old/$backupName" to null), calls)
+
+        flow.picked(cloudTree, "content://com.example.cloud.documents/document/a0b2")
+        assertEquals("Choose a backup in the backup folder, root-7.", flow.message)
+
+        flow.picked(cloudTree, "content://com.android.providers.downloads.documents/document/f9d1")
+        flow.picked(backupTree, picked)
+        assertEquals(listOf("content://com.example.cloud.documents/document/f9d1", "content://com.example.cloud.documents/document/a0b2"), looked)
+        assertEquals(listOf<Pair<String, String?>>("old/$backupName" to null, backupName to null), calls)
+    }
+
+    /** A backup folder the walk cannot read is said by its name, and nothing is restored. */
+    @Test
+    fun aFolderTheLookupCannotReadIsSaidByName() = runBlocking {
+        val flow = RestoreFlow({ _, _ -> error("not restored") }, {}, { _, _ -> throw java.io.FileNotFoundException("gone") })
+        flow.picked("content://com.example.cloud.documents/tree/root-7", "content://com.example.cloud.documents/document/f9d1")
+        assertEquals("The backup folder root-7 could not be read. The restore stopped.", flow.message)
+        assertNull(flow.asking)
+    }
+
     /** SPEC:R219: what a merge brought, the rows of tables this version lacks, which it says it left out, and pictures not found. */
     @Test
     fun aRestoreSaysWhatItMergedLeftOutAndCouldNotFind() {

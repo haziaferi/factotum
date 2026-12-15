@@ -577,3 +577,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-14 · R219 · changed · Evidence: built on Android as Settings' "Restore from a backup", from the backup folder only · builder
 - 2026-12-14 · R218 · changed · Evidence: the phone's restore asks for a passphrase only after this device's did not open the file · builder
 - 2026-12-14 · R225 · changed · notice alarms set in steps from Android 12, so OxygenOS holds a notice back at most ~90 s; checked on two phones · builder
+- 2026-12-15 · R219 · changed · Evidence: a picked backup is found in the folder by its id where the provider's ids are not paths · builder
