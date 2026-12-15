@@ -585,3 +585,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-15 · R219 · changed · Evidence: a second tap while a restore runs starts nothing · builder
 - 2026-12-15 · R219 · changed · Evidence: a restore that stops part way still runs the pass; a picked file is read against the folder saved · builder
 - 2026-12-15 · R219 · changed · Evidence: a rotation keeps the prompt and the result; a file that is no backup is refused on its first bytes; a full device is told from an unreadable folder · builder
+- 2026-12-15 · R28 · changed · no export writes a snapshot while the read again is owed; holds today by the passes' order, a condition on the first caller of `exportAfterQuiet` · owner
+- 2026-12-15 · R38 · changed · Evidence: the first caller of `exportAfterQuiet` is bound by R28 · owner
+- 2026-12-15 · R36 · changed · Acceptance: the phone's sync pass also calls the export, as the Windows pass does · owner
