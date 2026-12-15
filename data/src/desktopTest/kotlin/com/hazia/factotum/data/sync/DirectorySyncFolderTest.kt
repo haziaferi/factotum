@@ -37,6 +37,17 @@ class DirectorySyncFolderTest {
     }
 
     @Test
+    fun aFilesStartIsReadWithoutTheRestAndAShorterFileWhole() {
+        val folder = DirectorySyncFolder(tmp.root)
+        folder.replace("long", "FCTB and the rest".encodeToByteArray())
+        folder.replace("short", "FC".encodeToByteArray())
+
+        assertContentEquals("FCTB".encodeToByteArray(), folder.start("long", 4))
+        assertContentEquals("FC".encodeToByteArray(), folder.start("short", 4))
+        assertNull(folder.start("absent", 4))
+    }
+
+    @Test
     fun aDeletedFileIsGone() {
         val folder = DirectorySyncFolder(tmp.root)
         folder.replace("devices/A/snapshot-000063.jsonl", byteArrayOf(1))

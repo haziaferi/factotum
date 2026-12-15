@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity() {
                 // Leaving a screen ends what it had under way: reordering, a selection, a word about a label kept back.
                 LaunchedEffect(top) {
                     if (top != Over.Labels) reordering = false
+                    if (top != Over.Settings) app.restoring.left()
                     if (top != Over.Trash) { trashState.close(); trashState.keptBack = emptyList(); trashState.shown = null }
                 }
                 val labelName by produceState<String?>(null, top, last, renamed) {
@@ -232,13 +233,7 @@ private fun FolderSettingsHere(app: FactotumApplication, last: Any?) {
             backUpNow = { app.data.await().backUpNow() },
             folders = { app.data.await().let { it.get(Settings.SYNC_FOLDER) to it.get(Settings.BACKUP_FOLDER) } },
             background = app.scope,
-            restore = { path, passphrase -> app.data.await().restoreBackup(path, passphrase) },
-            // SPEC:R219, R60: a pass sends the merged rows on and sets the alarms again; the settings shown are read again.
-            // A restore that took back a purge owes that pass a read of every file, this device's own too (SPEC:R28).
-            afterRestore = {
-                app.syncNow()
-                refresh++
-            },
         ),
+        restoring = app.restoring,
     )
 }

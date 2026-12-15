@@ -9,11 +9,28 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.hazia.factotum.data.FolderUnavailable
 import com.hazia.factotum.data.PassReport
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.ActivityOptionsCompat
 import com.hazia.factotum.data.backup.BackupOutcome
+import com.hazia.factotum.data.backup.RestoreNotSaved
 import com.hazia.factotum.data.backup.RestoreOutcome
 import androidx.compose.ui.test.performTextInput
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,6 +40,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = android.app.Application::class)
@@ -201,11 +219,79 @@ class FolderSettingsTest {
     /** A folder that cannot be read is said by its name, never its link; nothing is asked. */
     @Test
     fun anUnreachableBackupFolderIsSaidByName() = runBlocking {
-        val flow = RestoreFlow({ _, _ -> throw java.io.FileNotFoundException("gone: $backupTree") }, { error("no pass") })
+        val flow = RestoreFlow({ _, _ -> throw java.io.FileNotFoundException("gone: $backupTree") }, {})
         flow.picked(backupTree, picked)
 
         assertEquals("The backup folder Factotum could not be read. The restore stopped.", flow.message)
         assertNull(flow.asking)
+    }
+
+    /** SPEC:R60: a restore that stops at a picture has merged its rows, so the pass that sets their alarms still runs. */
+    @Test
+    fun aRestoreThatStopsPartWayStillRunsThePass() = runBlocking {
+        var passes = 0
+        val flow = RestoreFlow({ _, _ -> throw java.io.IOException("a picture could not be read") }, { passes++ })
+        flow.picked(backupTree, picked)
+
+        assertEquals(1, passes)
+        assertFalse(flow.running)
+    }
+
+    /**
+     * SPEC:R219: a screen made again while the file picker was open, as by a rotation, gets the picked file before it has
+     * read its folders: the file is read against the folder saved, not the empty one shown.
+     */
+    @Test
+    fun aFilePickedBeforeTheScreenReadItsFoldersIsRestored() {
+        var asked = -1
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                asked = requestCode
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        val calls = mutableListOf<Pair<String, String?>>()
+        val actions = FolderActions({}, {}, {}, {}, folders = { "" to backupTree })
+        val flow = RestoreFlow({ path, passphrase -> calls += path to passphrase; restored }, {})
+        var state by mutableStateOf(FolderState("", backupTree, null))
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { MaterialTheme { FolderSettings(state, actions, restoring = flow) } }
+        }
+        compose.onNodeWithTag("restore").performScrollTo().performClick()
+        compose.runOnIdle { state = FolderState("", "", null) }
+        compose.runOnIdle { registry.dispatchResult(asked, Activity.RESULT_OK, Intent().setData(Uri.parse(picked))) }
+        compose.waitForIdle()
+
+        assertEquals(listOf<Pair<String, String?>>(backupName to null), calls)
+    }
+
+    /** A device that could not keep what the backup holds, its storage full, is said as such: the folder is not at fault. */
+    @Test
+    fun aDeviceThatCannotKeepTheBackupIsNotSaidAsTheFolder() = runBlocking {
+        val flow = RestoreFlow({ _, _ -> throw RestoreNotSaved(java.io.IOException("No space left on device")) }, {})
+        flow.picked(backupTree, picked)
+
+        assertEquals(RestoreWords.NOT_SAVED, flow.message)
+        assertNull(flow.asking)
+    }
+
+    /** The app holds the flow past the screen, so leaving Settings drops what is over, and keeps what a restore under way will say. */
+    @Test
+    fun leavingSettingsDropsWhatIsOverAndKeepsARestoreUnderWay() = runBlocking {
+        val done = Restores(RestoreOutcome.NeedsPassphrase)
+        done.flow.picked(backupTree, picked)
+        done.flow.left()
+        assertNull(done.flow.asking)
+        assertNull(done.flow.message)
+
+        lateinit var running: RestoreFlow
+        val said = mutableListOf<String?>()
+        running = RestoreFlow({ _, _ -> running.left(); said += running.message; restored }, {})
+        running.picked(backupTree, picked)
+        assertEquals(listOf<String?>(RestoreWords.RESTORING), said)
+        assertEquals("Restored: 12 changes merged. 2 pictures brought back.", running.message)
     }
 
     /** Backing out of the picker or the prompt restores nothing and says nothing. */
@@ -243,6 +329,72 @@ class FolderSettingsTest {
         assertEquals("Choose a backup in the backup folder, Factotum.", r.flow.message)
     }
 
+    /**
+     * SPEC:R219: a provider whose ids are not paths (a cloud drive's `f9d1`): the picked file is found in the backup
+     * folder by its id and restored by the path found; one the folder does not hold is refused, and another provider's
+     * file is never looked for. A provider that names documents by path is read from the id, with no walk.
+     */
+    @Test
+    fun aFileFromAProviderWhoseIdsAreNotPathsIsFoundInTheFolder() = runBlocking {
+        val cloudTree = "content://com.example.cloud.documents/tree/root-7"
+        val looked = mutableListOf<String>()
+        val calls = mutableListOf<Pair<String, String?>>()
+        val flow = RestoreFlow(
+            { path, passphrase -> calls += path to passphrase; restored },
+            {},
+            { tree, document -> looked += document; "old/$backupName".takeIf { tree == cloudTree && document.endsWith("/f9d1") } },
+        )
+
+        flow.picked(cloudTree, "content://com.example.cloud.documents/document/f9d1")
+        assertEquals(listOf<Pair<String, String?>>("old/$backupName" to null), calls)
+
+        flow.picked(cloudTree, "content://com.example.cloud.documents/document/a0b2")
+        assertEquals("Choose a backup in the backup folder, root-7.", flow.message)
+
+        flow.picked(cloudTree, "content://com.android.providers.downloads.documents/document/f9d1")
+        flow.picked(backupTree, picked)
+        assertEquals(listOf("content://com.example.cloud.documents/document/f9d1", "content://com.example.cloud.documents/document/a0b2"), looked)
+        assertEquals(listOf<Pair<String, String?>>("old/$backupName" to null, backupName to null), calls)
+    }
+
+    /**
+     * A second tap while a restore runs, before the buttons grey out, starts nothing: one restore, one pass, and its
+     * message is the first restore's, not an "already held everything" from a second. The time limit makes a restore that
+     * never starts, or a second one that does, a failure instead of an endless wait.
+     */
+    @Test
+    fun aSecondTapWhileARestoreRunsStartsNothing() = runBlocking {
+        withTimeout(10_000) {
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val calls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+            val passes = java.util.concurrent.atomic.AtomicInteger()
+            val flow = RestoreFlow({ path, passphrase -> calls += path to passphrase; started.complete(Unit); release.await(); restored }, { passes.incrementAndGet() })
+            val first = launch(Dispatchers.Default) { flow.picked(backupTree, picked) }
+            started.await()
+            assertTrue(flow.running)
+
+            flow.picked(backupTree, picked)
+            flow.withPassphrase(backupTree, "typed twice")
+            release.complete(Unit)
+            first.join()
+
+            assertEquals(listOf<Pair<String, String?>>(backupName to null), calls.toList())
+            assertEquals(1, passes.get())
+            assertEquals("Restored: 12 changes merged. 2 pictures brought back.", flow.message)
+            assertFalse(flow.running)
+        }
+    }
+
+    /** A backup folder the walk cannot read is said by its name, and nothing is restored. */
+    @Test
+    fun aFolderTheLookupCannotReadIsSaidByName() = runBlocking {
+        val flow = RestoreFlow({ _, _ -> error("not restored") }, {}, { _, _ -> throw java.io.FileNotFoundException("gone") })
+        flow.picked("content://com.example.cloud.documents/tree/root-7", "content://com.example.cloud.documents/document/f9d1")
+        assertEquals("The backup folder root-7 could not be read. The restore stopped.", flow.message)
+        assertNull(flow.asking)
+    }
+
     /** SPEC:R219: what a merge brought, the rows of tables this version lacks, which it says it left out, and pictures not found. */
     @Test
     fun aRestoreSaysWhatItMergedLeftOutAndCouldNotFind() {
@@ -257,8 +409,8 @@ class FolderSettingsTest {
     @Test
     fun restoreIsNeverGreyedOutAndSaysWhatIsMissing() {
         var asked = false
-        val actions = FolderActions({}, {}, {}, {}, restore = { _, _ -> asked = true; restored })
-        compose.setContent { MaterialTheme { FolderSettings(FolderState("", "", null), actions) } }
+        val flow = RestoreFlow({ _, _ -> asked = true; restored }, {})
+        compose.setContent { MaterialTheme { FolderSettings(FolderState("", "", null), FolderActions({}, {}, {}, {}), restoring = flow) } }
 
         compose.onNodeWithTag("restore").performScrollTo().assertIsEnabled().performClick()
         compose.waitForIdle()

@@ -480,6 +480,47 @@ class BackupTest {
         assertEquals(emptyMap(), c.rows())
     }
 
+    /** SPEC:R219: any file can be picked: one that does not start as a backup does is refused unread, however long, as a film would end the app. */
+    @Test
+    fun aFileThatDoesNotStartAsABackupIsNeverReadWhole() = world(31) {
+        val a = Device("a")
+        backups(a)
+        val read = mutableListOf<String>()
+        val dir = folder(a)
+        val watched = object : SyncFolder by dir {
+            override fun read(path: String) = dir.read(path).also { read += path }
+        }
+        val restores = Backups(a.app, a.id, { watched }, { PassphraseCipher(1_000) }, { syncthing.now })
+        dir.replace("film.mp4", ByteArray(4_096) { 7 })
+        dir.replace("empty", ByteArray(0))
+
+        assertEquals(RestoreOutcome.NotABackup, go { restores.restore("film.mp4") })
+        assertEquals(RestoreOutcome.NotABackup, go { restores.restore("empty") })
+        assertEquals(emptyList(), read)
+
+        val path = made(go { restores.export() })
+        assertIs<RestoreOutcome.Restored>(go { restores.restore(path) })
+        assertTrue(path in read)
+    }
+
+    /** SPEC:R219: a picture this device cannot keep, its storage full, is its own failure, not the folder's; with room again, the same backup brings it back. */
+    @Test
+    fun aDeviceThatCannotKeepAPictureIsToldFromAFolderThatCannotBeRead() = world(32) {
+        val a = Device("a")
+        val page = go { a.pages.create("Garden") }
+        go { a.images.insert(page, picture(Color.BLUE)) }
+        val path = made(go { backups(a).export() })
+
+        val c = Device("c")
+        val restores = backups(c, folder = "bak-a")
+        c.blobs.full = true
+        assertFailsWith<RestoreNotSaved> { go { restores.restore(path) } }
+        assertEquals("Garden", go { c.pages.page(page) }?.title)
+
+        c.blobs.full = false
+        assertEquals(1, assertIs<RestoreOutcome.Restored>(go { restores.restore(path) }).pictures)
+    }
+
     /** SPEC:R218: the passphrase is set once per device, and each run takes a cipher of its own, so its salt and key serve that run alone. */
     @Test
     fun thePassphraseIsSetOnceAndEachRunTakesItsOwnCipher() = world(11) {

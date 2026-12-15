@@ -16,6 +16,9 @@ interface Documents {
     /** Replaces the document's bytes, truncating first ("wt"). */
     fun write(id: String, bytes: ByteArray)
     fun read(id: String): ByteArray?
+
+    /** The document's first [count] bytes, or all of a shorter one, read without the rest. */
+    fun start(id: String, count: Int): ByteArray?
     fun size(id: String): Long?
 
     /** Renames the document; a provider may give it a new id, which is returned. */
@@ -56,6 +59,8 @@ class SafSyncFolder(private val docs: Documents) : SyncFolder {
     override fun size(path: String): Long? = find(path)?.let(docs::size)
 
     override fun read(path: String): ByteArray? = find(path)?.let(docs::read)
+
+    override fun start(path: String, count: Int): ByteArray? = find(path)?.let { docs.start(it, count) }
 
     override fun replace(path: String, bytes: ByteArray) {
         val parts = path.parts()

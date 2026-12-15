@@ -579,4 +579,9 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-14 · R225 · changed · notice alarms set in steps from Android 12, so OxygenOS holds a notice back at most ~90 s; checked on two phones · builder
 - 2026-12-14 · R28 · changed · the read again owed after a purge is taken back is kept in the database until done, outliving a rebuilt data layer and a kill · builder
 - 2026-12-14 · R219 · changed · Evidence: the phone's pass after a restore that took back a purge reads the device's own files again; dropped from Not checked · builder
+- 2026-12-15 · R219 · changed · Evidence: a picked backup is found in the folder by its id where the provider's ids are not paths · builder
+- 2026-12-15 · R219 · changed · Evidence: the restore checked on a OnePlus 9 Pro, every outcome · builder
 - 2026-12-15 · R60 · changed · a NOTIFICATION's exact alarm set in steps from Android 12, as R225's notices; checked on two phones · builder
+- 2026-12-15 · R219 · changed · Evidence: a second tap while a restore runs starts nothing · builder
+- 2026-12-15 · R219 · changed · Evidence: a restore that stops part way still runs the pass; a picked file is read against the folder saved · builder
+- 2026-12-15 · R219 · changed · Evidence: a rotation keeps the prompt and the result; a file that is no backup is refused on its first bytes; a full device is told from an unreadable folder · builder

@@ -31,8 +31,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.hazia.factotum.data.PassReport
 import com.hazia.factotum.data.backup.BackupOutcome
+import com.hazia.factotum.data.backup.RestoreNotSaved
 import com.hazia.factotum.data.backup.RestoreOutcome
 import java.net.URLDecoder
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -49,10 +51,6 @@ class FolderActions(
     val folders: suspend () -> Pair<String, String> = { "" to "" },
     /** Where a folder choice runs: one the screen's leaving does not cancel, so a saved choice gives back the old grant. */
     val background: CoroutineScope? = null,
-    /** Restores the backup at a path in the backup folder, with this device's passphrase or else the one given (SPEC:R218, R219). */
-    val restore: suspend (path: String, passphrase: String?) -> RestoreOutcome = { _, _ -> RestoreOutcome.NotABackup },
-    /** After a restore merged: a pass, which sends the merged rows on, sets the alarms again (SPEC:R219, R60) and reads every file again if the restore took back a purge (SPEC:R28). */
-    val afterRestore: () -> Unit = {},
 )
 
 /** The folder grants Android keeps for the app across restarts, 512 at most. */
@@ -138,6 +136,8 @@ object RestoreWords {
     const val RESTORE = "Restore"
     const val CANCEL = "Cancel"
 
+    const val NOT_SAVED = "This device couldn't save everything in the backup. Check its free storage, then restore it again."
+
     fun outside(folder: String) = "Choose a backup in the backup folder, $folder."
     fun unreachable(folder: String) = "The backup folder $folder could not be read. The restore stopped."
 }
@@ -159,9 +159,8 @@ private fun count(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
  * as Android's document providers name them: the same authority, and a document id under the tree's.
  */
 fun backupPath(tree: String, document: String): String? {
-    fun authority(uri: String) = uri.substringAfter("content://", "").substringBefore('/')
     fun id(uri: String, part: String) = uri.substringAfter(part, "").substringBefore('/').let { URLDecoder.decode(it, "UTF-8") }
-    if (authority(tree).isEmpty() || authority(tree) != authority(document)) return null
+    if (!sameProvider(tree, document)) return null
     val folder = id(tree, "/tree/")
     val file = id(document, "/document/")
     if (folder.isEmpty() || file.isEmpty()) return null
@@ -170,15 +169,25 @@ fun backupPath(tree: String, document: String): String? {
     return file.removePrefix(under).takeIf { file.startsWith(under) && it.isNotEmpty() }
 }
 
+/** Whether [document] comes from the provider that holds [tree]: a file from another one is never in the folder. */
+fun sameProvider(tree: String, document: String): Boolean {
+    fun authority(uri: String) = uri.substringAfter("content://", "").substringBefore('/')
+    return authority(tree).isNotEmpty() && authority(tree) == authority(document)
+}
+
 /**
  * "Restore from a backup" on the Settings screen (SPEC:R218, R219): a file picked in the backup folder is restored
  * with this device's passphrase first; only when that does not open it does the screen ask for one ([asking] is the
- * file's path), and a wrong one keeps the prompt open to try again. A restore that merged runs [afterRestore]. What it
- * says is in [message].
+ * file's path), and a wrong one keeps the prompt open to try again. A restore that merged, or that stopped and may have
+ * says is in [message]. The app holds it, not the screen, so a rotation loses neither the prompt nor the result.
  */
 class RestoreFlow(
+    /** Restores the backup at a path in the backup folder, with this device's passphrase or else the one given. */
     private val restore: suspend (path: String, passphrase: String?) -> RestoreOutcome,
+    /** A pass, which sends the merged rows on, sets the alarms again (SPEC:R60) and reads every file again if the restore took back a purge (SPEC:R28). */
     private val afterRestore: () -> Unit,
+    /** The path in the backup folder `tree` of the picked `document`, found by walking the folder, or null. */
+    private val locate: suspend (tree: String, document: String) -> String? = { _, _ -> null },
 ) {
     var asking by mutableStateOf<String?>(null)
         private set
@@ -192,16 +201,45 @@ class RestoreFlow(
         message = RestoreWords.NO_FOLDER
     }
 
-    /** The picker's answer: [document] in [tree], or null when the person backed out of it, which restores nothing. */
+    /**
+     * The picker's answer: [document] in [tree], or null when the person backed out of it, which restores nothing. Its
+     * path is read from its id where the provider names documents by path, and otherwise found by [locate] in the folder.
+     */
     suspend fun picked(tree: String, document: String?) {
         document ?: return
-        val path = backupPath(tree, document)
-        if (path == null) message = RestoreWords.outside(folderName(tree)) else attempt(tree, path, null)
+        once {
+            val path = try {
+                backupPath(tree, document) ?: if (sameProvider(tree, document)) locate(tree, document) else null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = RestoreWords.unreachable(folderName(tree))
+                return@once
+            }
+            if (path == null) message = RestoreWords.outside(folderName(tree)) else attempt(tree, path, null)
+        }
     }
 
     /** The prompt's Restore, with what was typed. */
     suspend fun withPassphrase(tree: String, passphrase: String) {
-        attempt(tree, asking ?: return, passphrase)
+        once { attempt(tree, asking ?: return@once, passphrase) }
+    }
+
+    private val busy = AtomicBoolean(false)
+
+    /**
+     * Runs [block] unless a restore is under way. A second tap lands before [running] greys the buttons out, as the
+     * restore sets it on another thread; it would restore twice, and its "already held everything" hide what the first merged.
+     */
+    private suspend fun once(block: suspend () -> Unit) {
+        if (!busy.compareAndSet(false, true)) return
+        running = true
+        try {
+            block()
+        } finally {
+            running = false
+            busy.set(false)
+        }
     }
 
     /** The prompt's Cancel: nothing is restored. */
@@ -210,8 +248,12 @@ class RestoreFlow(
         message = null
     }
 
+    /** Settings was left: a prompt or a finished restore's message is dropped; a restore under way goes on and is said on the return. */
+    fun left() {
+        if (!running) cancel()
+    }
+
     private suspend fun attempt(tree: String, path: String, passphrase: String?) {
-        running = true
         message = RestoreWords.RESTORING
         val outcome = try {
             restore(path, passphrase)
@@ -219,10 +261,10 @@ class RestoreFlow(
             throw e
         } catch (e: Exception) {
             asking = null
-            message = RestoreWords.unreachable(folderName(tree))
+            message = if (e is RestoreNotSaved) RestoreWords.NOT_SAVED else RestoreWords.unreachable(folderName(tree))
+            // The rows merge before the pictures are read: a stop between them leaves reminders whose alarms are not set.
+            afterRestore()
             return
-        } finally {
-            running = false
         }
         when (outcome) {
             RestoreOutcome.NeedsPassphrase -> {
@@ -240,6 +282,18 @@ class RestoreFlow(
             }
         }
     }
+}
+
+/**
+ * The backup folder as saved, or [shown] when it cannot be read: a screen made again while the file picker was open (a
+ * rotation) gets the picked file before it has read its folders.
+ */
+private suspend fun FolderActions.savedBackupFolder(shown: String): String = try {
+    folders().second.ifEmpty { shown }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    shown
 }
 
 /** The system's file picker, opened in the backup folder (SPEC:R219), for a file of any type: a backup's `.fbak` has none. */
@@ -272,8 +326,8 @@ fun FolderSettings(
     state: FolderState,
     actions: FolderActions,
     modifier: Modifier = Modifier,
-    // Not keyed on [actions], which the shell builds anew at each recomposition: a restore's prompt would close.
-    restoring: RestoreFlow = remember { RestoreFlow(actions.restore, actions.afterRestore) },
+    // The shell passes the app's, which a rotation keeps.
+    restoring: RestoreFlow = remember { RestoreFlow({ _, _ -> RestoreOutcome.NotABackup }, {}) },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -303,7 +357,7 @@ fun FolderSettings(
     val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { granted(it, swap = true, actions.chooseBackup) }
     // A restore runs where leaving the screen does not cancel it part way (SPEC:R219).
     val backupFilePicker = rememberLauncherForActivityResult(OpenBackup()) { picked ->
-        (actions.background ?: scope).launch { restoring.picked(state.backupFolder, picked?.toString()) }
+        (actions.background ?: scope).launch { restoring.picked(actions.savedBackupFolder(state.backupFolder), picked?.toString()) }
     }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp).testTag("folder-settings"), verticalArrangement = Arrangement.spacedBy(12.dp)) {

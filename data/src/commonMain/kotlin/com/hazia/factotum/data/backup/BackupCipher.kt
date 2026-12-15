@@ -6,6 +6,9 @@ package com.hazia.factotum.data.backup
  * pictures a backup names, so it can collect its own pictures (SPEC:R217) without opening a backup.
  */
 interface BackupCipher {
+    /** The bytes every sealed file starts with, so another file is told from one by its start alone. */
+    val mark: ByteArray
+
     fun seal(passphrase: String, header: ByteArray, plain: ByteArray): ByteArray
 
     /** The plain bytes, or null when [passphrase] does not open [sealed], or it was changed, or it is no sealed file. */
