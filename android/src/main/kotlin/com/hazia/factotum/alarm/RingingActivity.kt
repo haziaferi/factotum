@@ -42,7 +42,7 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * The ringing screen an ALARM opens over the lock screen (SPEC:R60, R208): the reminder, its item's
- * picture when it shows one (SPEC:R220), "Snooze 10 min", and a slide to dismiss (owner, 2026-11-30). A placeholder: its layout (T2, dismiss at most 45 %
+ * picture when it shows one (SPEC:R220), "Snooze n min" (SPEC:R226), and a slide to dismiss (owner, 2026-11-30). A placeholder: its layout (T2, dismiss at most 45 %
  * of the two controls' weight) is track B's.
  */
 class RingingActivity : ComponentActivity() {

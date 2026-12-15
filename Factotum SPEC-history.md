@@ -588,3 +588,48 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-15 · R28 · changed · no export writes a snapshot while the read again is owed; holds today by the passes' order, a condition on the first caller of `exportAfterQuiet` · owner
 - 2026-12-15 · R38 · changed · Evidence: the first caller of `exportAfterQuiet` is bound by R28 · owner
 - 2026-12-15 · R36 · changed · Acceptance: the phone's sync pass also calls the export, as the Windows pass does · owner
+- 2026-12-15 · R06 · changed · Evidence: the capture line reads shorthands (R247) · builder
+- 2026-12-15 · R17 · changed · Evidence: About exists and shows no licence notice yet · builder
+- 2026-12-15 · R18 · changed · Values: `habit_if` and `routine_step` (R221), synced since Schema 31 and 32 · builder
+- 2026-12-15 · R19 · changed · Values: the sync's own bookkeeping tables, `blob_seen` and Android's `alarms` preferences, local all along · builder
+- 2026-12-15 · R205 · changed · Values: the Windows shell's store alone holds no secret · builder
+- 2026-12-15 · R206 · changed · Why: R217 is ruled, no longer a proposed default · builder
+- 2026-12-15 · R29 · changed · Empty Trash purges what the Trash showed when it was held, as R253 rules · builder
+- 2026-12-15 · R30 · changed · a habit restored from the Trash brings its tracker, as R253 rules · builder
+- 2026-12-15 · R253 · changed · a subtask deleted on its own is a row of its own, as built · builder
+- 2026-12-15 · R33 · changed · Values: the order as built, with the choices (R203) and the standalone reminders (R59) · builder
+- 2026-12-15 · R37 · changed · Evidence: the phone's pass renews a cloned id too; line references · builder
+- 2026-12-15 · R45 · changed · Evidence: a change written on the phone reached the PC (2026-12-13) · builder
+- 2026-12-15 · R48 · changed · Values: the picture, if and energy groups (R220, R221, R222), merging silently as built · builder
+- 2026-12-15 · R50 · changed · Evidence: line reference · builder
+- 2026-12-15 · R53 · changed · Evidence: what of a reminder's alert the phone does not read yet · builder
+- 2026-12-15 · R120 · changed · Evidence: `default_alert_mode` is declared and read by nothing yet; the seven rows of 2026-11-24 named · builder
+- 2026-12-15 · R248 · changed · an occurrence taken away with "Skip for today" leaves Today, as R257 rules · builder
+- 2026-12-15 · R231 · changed · Evidence: built 2026-12-11 with Today; how a timed task from an earlier day sorts is open · builder
+- 2026-12-15 · R56 · changed · Evidence: the record of rung firings is built on Android · builder
+- 2026-12-15 · R60 · changed · Evidence: the heads-up's Snooze names the reminder's length (R226) · builder
+- 2026-12-15 · R61 · changed · Evidence: the notice and the alarms set again are built, the notice seen on two phones (R206) · builder
+- 2026-12-15 · R226 · changed · Evidence: Later on an upcoming notice is built (R225) · builder
+- 2026-12-15 · R256 · changed · Values: "Skip for today" takes today's occurrence away, as R257 and this rule's Not say · builder
+- 2026-12-15 · R79 · changed · Evidence: line reference · builder
+- 2026-12-15 · R84 · changed · Undo told apart: the day's last Log for a tracker or a number habit, R251 for the rest · builder
+- 2026-12-15 · R85 · changed · Values: `if_id` and `energy`, as built · builder
+- 2026-12-15 · R221 · changed · Evidence: the Habits screen and the New habit sheet are built (R251) · builder
+- 2026-12-15 · R223 · changed · Evidence: the chips are on Habits (R251) · builder
+- 2026-12-15 · R242 · changed · Evidence: the New habit sheet asks, naming the routine only; what it should show is open · builder
+- 2026-12-15 · R251 · changed · an occurrence is Logged by R88's Log, not R50's completion; a number habit's Undo is R84's · builder
+- 2026-12-15 · R97 · changed · Evidence: line reference · builder
+- 2026-12-15 · R102 · changed · Evidence: the phone makes a habit's tracker, with no unit · builder
+- 2026-12-15 · R106 · changed · Evidence: line reference · builder
+- 2026-12-15 · R107 · changed · Evidence: line references · builder
+- 2026-12-15 · R108 · changed · Evidence: line references · builder
+- 2026-12-15 · R121 · changed · Evidence: the Keystore store is built · builder
+- 2026-12-15 · R123 · changed · Evidence: the full backup is built (R213 to R219) · builder
+- 2026-12-15 · R157 · changed · Evidence: line references · builder
+- 2026-12-15 · R187 · changed · Acceptance covers every built screen, M1's in `:android` included · builder
+- 2026-12-15 · R188 · changed · Evidence: the Settings screen is built without the theme's setting · builder
+- 2026-12-15 · R191 · changed · Evidence: what the Hub sheet holds, which destinations are empty, and what is still unwired · builder
+- 2026-12-15 · R213 · changed · Evidence: the phone offers the backup · builder
+- 2026-12-15 · R216 · changed · Evidence: the manual export is in Settings; the hour's wait between checks does not hold on the phone · builder
+- 2026-12-15 · R218 · changed · Evidence: the phone keeps the passphrase in the Keystore · builder
+- 2026-12-15 · R249 · changed · Values: options the When sheet already left out, added to the list of those not offered · builder

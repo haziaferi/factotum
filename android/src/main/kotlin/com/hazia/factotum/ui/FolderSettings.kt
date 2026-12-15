@@ -433,7 +433,7 @@ private fun RestorePassphrase(restoring: RestoreFlow, onRestore: (String) -> Uni
     )
 }
 
-/** The last pass in plain words, as a placeholder until the Settings screen's own. */
+/** The last pass in plain words, shown in Settings. Provisional wording (R07). */
 fun describe(p: PassReport): String = buildList {
     when {
         p.folder == null -> add("No sync folder chosen.")

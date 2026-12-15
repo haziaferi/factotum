@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.sp
 /**
  * The bar's destinations in SPEC:R191's order: Today · Calendar · Hub · Pages · the fifth slot, which
  * is Check-in until Edit home pins it to another screen. The Hub is a button that opens its sheet,
- * never a tab. Icons are placeholders until R209; each screen is track B's.
+ * never a tab. Icons are placeholders until R209 is settled.
  */
 enum class Destination(val label: String) {
     TODAY("Today"),
@@ -122,7 +122,7 @@ val laterInM1: Set<Destination> = setOf(Destination.CALENDAR, Destination.PAGES,
 /** The empty state's words, as the owner gave them. */
 const val COMING_LATER = "Coming in a later version."
 
-/** What the header's three glyphs, the Hub sheet's screens and capture do; each is a placeholder until its screen is built. */
+/** What the header's three glyphs, the Hub sheet's screens and capture do; one left out does nothing. */
 class ShellActions(
     val search: () -> Unit = {},
     val edit: () -> Unit = {},
@@ -135,8 +135,8 @@ class ShellActions(
 
 /**
  * The app's one scaffold: the 64 dp header with the screen's title and Search, edit and Settings on
- * the right, the chosen destination, the 80 dp bar, and the Hub's sheet. Every destination is a
- * placeholder until its screen is approved; the ones M1 does not build say so.
+ * the right, the chosen destination, the 80 dp bar, and the Hub's sheet. A destination
+ * [content] does not draw is a placeholder; the ones M1 does not build say so.
  */
 @Composable
 fun Shell(

@@ -13,7 +13,7 @@ import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.AndroidDataLayer
 import java.util.concurrent.TimeUnit
 
-/** What the app says at a start about its alarms (SPEC:R61, R207, R208). Placeholders' words until track B's. */
+/** What the app says at a start about its alarms (SPEC:R61, R207, R208). Provisional words (R07). */
 enum class Notice(val text: String) {
     FORCE_STOPPED("Factotum was force-stopped, which cancels its alarms. They are set again."),
     EXACT_ALARMS_OFF("Alarms and reminders are off for Factotum in Settings, so they may ring late."),

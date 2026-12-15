@@ -83,8 +83,8 @@ interface SecretStore {
 }
 
 /**
- * The shells' store until the first feature that needs a secret (SPEC:R205): it holds none and
- * refuses to save one, so no secret can reach a file before the Keystore and DPAPI stores exist.
+ * The Windows shell's store until the first feature there that needs a secret (SPEC:R205): it holds
+ * none and refuses to save one, so no secret can reach a file before the DPAPI store exists.
  */
 object RefusingSecretStore : SecretStore {
     override fun get(key: String): String? = null

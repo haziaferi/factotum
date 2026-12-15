@@ -1,6 +1,6 @@
 # M1: a usable phone app first
 
-Decided by the owner on 2026-11-30. Factotum's data layer is built and tested, but neither app has a usable screen yet. M1 ships a phone app the owner uses every day. Details such as the final look (R192), the Hub (R209) and Review are refined afterwards, in the order real use shows they matter.
+Decided by the owner on 2026-11-30. Factotum's data layer was built and tested, but neither app had a usable screen. M1 ships a phone app the owner uses every day. Details such as the final look (R192), the Hub (R209) and Review are refined afterwards, in the order real use shows they matter.
 
 The rules in `Factotum SPEC.md` stay authoritative. This file records M1's scope and order; each decision below goes into the spec through Changing a rule when it is built.
 
@@ -50,7 +50,7 @@ For each M1 screen, the T1 to T3 pick is redrawn in Material 3 at 7:1, checked a
 | Settings: sync folder, backup folder, passphrase; Settings › Labels and a label's page | none yet for the folders; T1.7 D for labels |
 | A label's colour picker, guided so colours stay apart for colour-blind vision | T1.7 (the owner's "advanced colour picker", T0's series contest) |
 
-**The tabs M1 does not build (owner, 2026-11-30).** The bar keeps its five tabs. The Hub works: its sheet holds the capture line and M1's own screens (Reminders, Habits, Settings). Calendar, Pages and Check-in show T1.9's empty state, one sentence: "Coming in a later version." Not chosen: hiding them, which would change the bar's shape later; or all four empty, which would leave Reminders and Habits with no way in.
+**The tabs M1 does not build (owner, 2026-11-30).** The bar keeps its five tabs. The Hub works: its sheet holds the capture line and M1's own screens (Reminders and Habits; Settings is behind ⚙ only since 2026-12-03). Calendar, Pages and Check-in show T1.9's empty state, one sentence: "Coming in a later version." Not chosen: hiding them, which would change the bar's shape later; or all four empty, which would leave Reminders and Habits with no way in.
 
 **The alarm while the phone is in use (owner, 2026-11-30).** Android shows a full-screen alarm only when the phone is locked or its screen is off. While the phone is in use, or when the full-screen permission is denied (R208), the alarm is a heads-up notification with two actions: "Snooze 10 min" (the reminder's own length) and "Open", which shows the full ringing screen and its slide to dismiss. There is no one-tap dismiss in any form. Not chosen: a Dismiss button in the notification, where a mis-tap can dismiss an alarm.
 
@@ -164,7 +164,7 @@ Fixed on the way: the dismiss slider outweighed Snooze (53%); "Done today" sat b
 
 Contradiction resolved: T1.8 gives a long press to selection (2026-10-09, replacing T1's action menu of 2026-10-07), while T3a.2 lets untimed habits be dragged to reorder. Both can't own the long press, so reordering happens in Edit, which T1.8 N already gives the screen's own edits, as Settings › Labels does (T1.7 D). Corrected 2026-11-30: this line first named T1's action menu, which T1.8 had replaced.
 
-Real-use gap: the screen needs data the data layer does not have yet, all owed since 2026-10-13 (`decisions/19-screens-t3.md`):
+Real-use gap, closed since (R221 to R224, R251): the screen needed data the data layer did not have, all owed since 2026-10-13 (`decisions/19-screens-t3.md`):
 - an if shared by habits, chosen from the list, with a routine's optional name;
 - a habit's energy level (High, Mid, Low) and the PERSONAL energy filter setting;
 - a habit's several "at" times, each an occurrence on Today.
@@ -234,7 +234,7 @@ The check against the spec and real use:
 | Trash | grouped by kind, each row saying when it was deleted. "Hold to empty Trash" sits at the top right of the list, under the header, since R191's ⌕ ✎ ⚙ hold the header's corner. A line says how to select |
 | Trash, selecting | "✕ n selected" with Restore and Delete forever (held) in the header (T1.8); where they don't fit on one line (320 dp), the actions drop to a second line of the header, words kept |
 | The alarm, phone in use | a heads-up notification with "Snooze 10 min" and "Open" (owner, 2026-11-30) |
-| The upcoming notification | for alarms only, an hour before, quiet (in the shade, never popping up); a repeating alarm's carries "Skip for today", a one-off's "Open". Track A writes it as a spec rule first: the spec has none yet |
+| The upcoming notification | for alarms only, an hour before, quiet (in the shade, never popping up); a repeating alarm's carries "Skip for today", a one-off's "Open". Built since as R225, which turns the notice on by default for an alarm only and lets any reminder have one |
 | A label's colour picker | eight swatches, stored as Navy #212F82, Orange #FFA659, Sky #90C9D3, Brown #54301F, Lilac #B180FC, Grey #717171, Sage #8FA782 and Rust #A14206. Each is drawn by R109's rule (lightness moved, hue kept, to 3:1), and any two stay at least ΔE 12.1 apart in both modes, for normal vision and the three colour-blind types (`colour_cvd.py`). The sample dots on the approved mockups are redrawn from them when the label screens are built |
 | Custom colour | allowed; a line under it names any label it is close to (ΔE under 10 in any of the four visions), for example "Close to Home for red-green colour blindness". Never blocked |
 
@@ -268,6 +268,29 @@ Findings from M1 that also hold for the October designs. They are not applied to
 - The owner's questions are batched, once per screen or per milestone. A provisional answer meanwhile is marked as such.
 - The remaining track B layouts go to the owner as one batch, not one review per screen (owner, 2026-12-03, to speed up M1): every screen not yet approved is drawn, measured and checked as the approved ones were, and its open questions are listed together, each with a recommended answer, in `docs/screens/m1/batch-2026-12-03.html`.
 - One session builds each track. Changes land by PR against `main` (`CLAUDE.md`).
+
+## Built, and still to build (2026-12-15)
+
+Track A is built, and so are the screens above, except the approved or owed parts below. Until each is built, the app does what the last column says.
+
+| Part | Where it is ruled | Now |
+|---|---|---|
+| An item's title, label and notes, edited on its page | T2, an item's page | the title and the label are shown only; an item has no notes in the data layer yet; "Add a label" and "Add a note" do nothing |
+| An item's picture: taking, picking, Keep or Until done, removing | R220 | the data, the notification and the ringing screen are built; the page has no field |
+| A habit's own page, and reordering untimed habits in Edit | Habits, R251 | a habit can be made and Logged; once its Undo toast is gone it can't be changed or deleted |
+| The label filter row | Today, Habits, Reminders | on none of the three |
+| ⋯ beside the capture line | Today | not drawn |
+| # suggestions above the capture line | Labels | none; a # is read from the words typed |
+| A long press that begins a selection | Habits (T1.8) | in the Trash only |
+| A sync clash's card on Today | the batch of 2026-12-03, R24 | the clash waits in the data layer, and nothing on the phone shows it |
+| The banner for a folder that can't be reached | the batch of 2026-12-03 | said in Settings only |
+| The banner for notifications turned off, with Fix | the batch of 2026-12-03, R207, R208 | a plain line under the header, with no Fix |
+| Settings: Day starts at, Theme, New reminders | R188, R189 | not shown; the defaults hold |
+| Settings: the approved layout for the folders and the passphrase | Settings | they work, in a placeholder layout |
+| An upcoming notice's choices, and the question about merging | R225, R250 | the defaults hold: on for an alarm, off for a notification |
+| Done for a standalone reminder | R257 | none |
+| Search, and ✎ outside Labels and Trash | R191 | the glyphs do nothing |
+| A change sent soon after it is made | R36, R38 | a pass runs when the app is opened or returned to, after a folder is chosen or a backup restored, and on "Sync now" |
 
 ## Done
 
