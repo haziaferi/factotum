@@ -181,8 +181,8 @@ fun sameProvider(tree: String, document: String): Boolean {
 /**
  * "Restore from a backup" on the Settings screen (SPEC:R218, R219): a file picked in the backup folder is restored
  * with this device's passphrase first; only when that does not open it does the screen ask for one ([asking] is the
- * file's path), and a wrong one keeps the prompt open to try again. A restore that merged runs [afterRestore]. What it
- * says is in [message].
+ * file's path), and a wrong one keeps the prompt open to try again. A restore that merged, or that stopped and may have
+ * merged its rows before it did, runs [afterRestore]. What it says is in [message].
  */
 class RestoreFlow(
     private val restore: suspend (path: String, passphrase: String?) -> RestoreOutcome,
@@ -257,6 +257,8 @@ class RestoreFlow(
         } catch (e: Exception) {
             asking = null
             message = RestoreWords.unreachable(folderName(tree))
+            // The rows merge before the pictures are read: a stop between them leaves reminders whose alarms are not set.
+            afterRestore()
             return
         }
         when (outcome) {
@@ -275,6 +277,18 @@ class RestoreFlow(
             }
         }
     }
+}
+
+/**
+ * The backup folder as saved, or [shown] when it cannot be read: a screen made again while the file picker was open (a
+ * rotation) gets the picked file before it has read its folders.
+ */
+private suspend fun FolderActions.savedBackupFolder(shown: String): String = try {
+    folders().second.ifEmpty { shown }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    shown
 }
 
 /** The system's file picker, opened in the backup folder (SPEC:R219), for a file of any type: a backup's `.fbak` has none. */
@@ -338,7 +352,7 @@ fun FolderSettings(
     val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { granted(it, swap = true, actions.chooseBackup) }
     // A restore runs where leaving the screen does not cancel it part way (SPEC:R219).
     val backupFilePicker = rememberLauncherForActivityResult(OpenBackup()) { picked ->
-        (actions.background ?: scope).launch { restoring.picked(state.backupFolder, picked?.toString()) }
+        (actions.background ?: scope).launch { restoring.picked(actions.savedBackupFolder(state.backupFolder), picked?.toString()) }
     }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp).testTag("folder-settings"), verticalArrangement = Arrangement.spacedBy(12.dp)) {

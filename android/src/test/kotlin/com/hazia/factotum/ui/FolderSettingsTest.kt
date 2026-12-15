@@ -9,6 +9,18 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.hazia.factotum.data.FolderUnavailable
 import com.hazia.factotum.data.PassReport
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.ActivityOptionsCompat
 import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.RestoreOutcome
 import androidx.compose.ui.test.performTextInput
@@ -205,11 +217,51 @@ class FolderSettingsTest {
     /** A folder that cannot be read is said by its name, never its link; nothing is asked. */
     @Test
     fun anUnreachableBackupFolderIsSaidByName() = runBlocking {
-        val flow = RestoreFlow({ _, _ -> throw java.io.FileNotFoundException("gone: $backupTree") }, { error("no pass") })
+        val flow = RestoreFlow({ _, _ -> throw java.io.FileNotFoundException("gone: $backupTree") }, {})
         flow.picked(backupTree, picked)
 
         assertEquals("The backup folder Factotum could not be read. The restore stopped.", flow.message)
         assertNull(flow.asking)
+    }
+
+    /** SPEC:R60: a restore that stops at a picture has merged its rows, so the pass that sets their alarms still runs. */
+    @Test
+    fun aRestoreThatStopsPartWayStillRunsThePass() = runBlocking {
+        var passes = 0
+        val flow = RestoreFlow({ _, _ -> throw java.io.IOException("a picture could not be read") }, { passes++ })
+        flow.picked(backupTree, picked)
+
+        assertEquals(1, passes)
+        assertFalse(flow.running)
+    }
+
+    /**
+     * SPEC:R219: a screen made again while the file picker was open, as by a rotation, gets the picked file before it has
+     * read its folders: the file is read against the folder saved, not the empty one shown.
+     */
+    @Test
+    fun aFilePickedBeforeTheScreenReadItsFoldersIsRestored() {
+        var asked = -1
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                asked = requestCode
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        val calls = mutableListOf<Pair<String, String?>>()
+        val actions = FolderActions({}, {}, {}, {}, folders = { "" to backupTree }, restore = { path, passphrase -> calls += path to passphrase; restored })
+        var state by mutableStateOf(FolderState("", backupTree, null))
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { MaterialTheme { FolderSettings(state, actions) } }
+        }
+        compose.onNodeWithTag("restore").performScrollTo().performClick()
+        compose.runOnIdle { state = FolderState("", "", null) }
+        compose.runOnIdle { registry.dispatchResult(asked, Activity.RESULT_OK, Intent().setData(Uri.parse(picked))) }
+        compose.waitForIdle()
+
+        assertEquals(listOf<Pair<String, String?>>(backupName to null), calls)
     }
 
     /** Backing out of the picker or the prompt restores nothing and says nothing. */
