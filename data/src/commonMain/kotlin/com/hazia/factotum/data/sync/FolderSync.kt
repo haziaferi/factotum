@@ -482,6 +482,8 @@ internal fun completeLines(bytes: ByteArray, from: Int): List<Line> {
 /**
  * Runs [action] once [touches] has been quiet for [quietMillis], so a burst of writes makes one export
  * (SPEC:R36, requirement 2). The one export that starts elsewhere closes the Windows sync pass (SPEC:R205).
+ * Nothing calls it yet. An export here can come due between a restore and the next import, and its snapshot
+ * would replace the files the read again needs: the caller must import first while one is owed (SPEC:R28).
  */
 @OptIn(FlowPreview::class)
 internal fun CoroutineScope.exportAfterQuiet(touches: Flow<Unit>, quietMillis: Long, action: suspend () -> Unit): Job =
