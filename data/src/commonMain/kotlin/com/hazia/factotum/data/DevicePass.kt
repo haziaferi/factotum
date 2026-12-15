@@ -16,6 +16,7 @@ internal object NoSyncFolder : SyncFolder {
     override fun list(dir: String) = none()
     override fun size(path: String) = none()
     override fun read(path: String) = none()
+    override fun start(path: String, count: Int) = none()
     override fun replace(path: String, bytes: ByteArray) = none()
     override fun delete(path: String) = none()
 }

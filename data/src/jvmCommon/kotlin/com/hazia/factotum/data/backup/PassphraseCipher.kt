@@ -30,6 +30,8 @@ class PassphraseCipher(
     private val opened = mutableMapOf<Triple<String, String, Int>, SecretKeySpec>()
     private val ids = mutableMapOf<Pair<String, String>, String>()
 
+    override val mark: ByteArray get() = MAGIC + FORMAT
+
     override fun seal(passphrase: String, header: ByteArray, plain: ByteArray): ByteArray {
         val (_, salt, key) = sealing?.takeIf { it.first == passphrase }
             ?: ByteArray(SALT).also(random::nextBytes).let { Triple(passphrase, it, derive(passphrase, it, iterations)) }.also { sealing = it }

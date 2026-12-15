@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity() {
                 // Leaving a screen ends what it had under way: reordering, a selection, a word about a label kept back.
                 LaunchedEffect(top) {
                     if (top != Over.Labels) reordering = false
+                    if (top != Over.Settings) app.restoring.left()
                     if (top != Over.Trash) { trashState.close(); trashState.keptBack = emptyList(); trashState.shown = null }
                 }
                 val labelName by produceState<String?>(null, top, last, renamed) {
@@ -233,5 +234,6 @@ private fun FolderSettingsHere(app: FactotumApplication, last: Any?) {
             folders = { app.data.await().let { it.get(Settings.SYNC_FOLDER) to it.get(Settings.BACKUP_FOLDER) } },
             background = app.scope,
         ),
+        restoring = app.restoring,
     )
 }

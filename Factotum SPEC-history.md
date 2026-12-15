@@ -574,5 +574,12 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-13 · R225 · changed · Evidence: built on Android; the reminder sheet's choices and the merge question on screen not yet · builder
 - 2026-12-13 · R54 · changed · a fourth group, `upcoming` (R225) · builder
 - 2026-12-13 · R120 · changed · keys `upcoming_lead` and `upcoming_loudness` (R225) · builder
+- 2026-12-14 · R219 · changed · Evidence: built on Android as Settings' "Restore from a backup", from the backup folder only · builder
+- 2026-12-14 · R218 · changed · Evidence: the phone's restore asks for a passphrase only after this device's did not open the file · builder
 - 2026-12-14 · R225 · changed · notice alarms set in steps from Android 12, so OxygenOS holds a notice back at most ~90 s; checked on two phones · builder
+- 2026-12-15 · R219 · changed · Evidence: a picked backup is found in the folder by its id where the provider's ids are not paths · builder
+- 2026-12-15 · R219 · changed · Evidence: the restore checked on a OnePlus 9 Pro, every outcome · builder
 - 2026-12-15 · R60 · changed · a NOTIFICATION's exact alarm set in steps from Android 12, as R225's notices; checked on two phones · builder
+- 2026-12-15 · R219 · changed · Evidence: a second tap while a restore runs starts nothing · builder
+- 2026-12-15 · R219 · changed · Evidence: a restore that stops part way still runs the pass; a picked file is read against the folder saved · builder
+- 2026-12-15 · R219 · changed · Evidence: a rotation keeps the prompt and the result; a file that is no backup is refused on its first bytes; a full device is told from an unreadable folder · builder

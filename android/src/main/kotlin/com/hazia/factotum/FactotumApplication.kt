@@ -1,6 +1,8 @@
 package com.hazia.factotum
 
 import android.app.Application
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -11,6 +13,9 @@ import com.hazia.factotum.alarm.Notifier
 import com.hazia.factotum.alarm.Readiness
 import com.hazia.factotum.data.AndroidDataLayer
 import com.hazia.factotum.data.PassReport
+import com.hazia.factotum.data.sync.ContractDocuments
+import com.hazia.factotum.data.sync.pathOf
+import com.hazia.factotum.ui.RestoreFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -52,6 +57,19 @@ class FactotumApplication : Application() {
 
     /** Whether a reminder is set, read at start, after each write and after each pass (SPEC:R208). */
     val hasReminders: StateFlow<Boolean> get() = reminders
+
+    /** "Restore from a backup" (SPEC:R218, R219): here, as the restore runs on [scope], past a screen made again by a rotation. */
+    val restoring by lazy {
+        RestoreFlow(
+            restore = { path, passphrase -> data.await().restoreBackup(path, passphrase) },
+            // SPEC:R219, R60: a pass sends the merged rows on and sets the alarms again.
+            afterRestore = ::syncNow,
+            // SPEC:R219: a provider whose ids are not paths: the picked file is found in the backup folder by its id.
+            locate = { tree, document ->
+                ContractDocuments(contentResolver, Uri.parse(tree)).pathOf(DocumentsContract.getDocumentId(Uri.parse(document)))
+            },
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()

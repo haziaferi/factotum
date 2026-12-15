@@ -73,6 +73,7 @@ internal class SafDocuments(var stopAt: Int? = null) : Documents {
     }
 
     override fun read(id: String) = nodes[id]?.bytes?.copyOf()
+    override fun start(id: String, count: Int) = nodes[id]?.bytes?.let { it.copyOf(minOf(count, it.size)) }
     override fun size(id: String) = nodes[id]?.bytes?.size?.toLong()
 
     /** As Android's external storage provider does, whose ids are paths: the renamed document has a new id, and the old one names nothing. */
@@ -102,6 +103,16 @@ internal class SafDocuments(var stopAt: Int? = null) : Documents {
 }
 
 class SafSyncFolderTest {
+
+    /** A file's start is read by its path, as the whole file is; a missing one has none. */
+    @Test
+    fun aFilesStartIsReadByItsPath() {
+        val folder = SafSyncFolder(SafDocuments())
+        folder.replace("old/a.fbak", "FCTB and the rest".encodeToByteArray())
+
+        assertContentEquals("FCTB".encodeToByteArray(), folder.start("old/a.fbak", 4))
+        assertNull(folder.start("old/absent", 4))
+    }
 
     /**
      * SPEC:R36, R45: a replace stopped at any point (the app killed, a disk full) leaves, at the next
