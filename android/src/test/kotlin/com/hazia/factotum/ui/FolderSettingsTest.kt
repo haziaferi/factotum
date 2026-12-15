@@ -13,7 +13,11 @@ import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.RestoreOutcome
 import androidx.compose.ui.test.performTextInput
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = android.app.Application::class)
@@ -268,6 +273,35 @@ class FolderSettingsTest {
         flow.picked(backupTree, picked)
         assertEquals(listOf("content://com.example.cloud.documents/document/f9d1", "content://com.example.cloud.documents/document/a0b2"), looked)
         assertEquals(listOf<Pair<String, String?>>("old/$backupName" to null, backupName to null), calls)
+    }
+
+    /**
+     * A second tap while a restore runs, before the buttons grey out, starts nothing: one restore, one pass, and its
+     * message is the first restore's, not an "already held everything" from a second. The time limit makes a restore that
+     * never starts, or a second one that does, a failure instead of an endless wait.
+     */
+    @Test
+    fun aSecondTapWhileARestoreRunsStartsNothing() = runBlocking {
+        withTimeout(10_000) {
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val calls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+            val passes = java.util.concurrent.atomic.AtomicInteger()
+            val flow = RestoreFlow({ path, passphrase -> calls += path to passphrase; started.complete(Unit); release.await(); restored }, { passes.incrementAndGet() })
+            val first = launch(Dispatchers.Default) { flow.picked(backupTree, picked) }
+            started.await()
+            assertTrue(flow.running)
+
+            flow.picked(backupTree, picked)
+            flow.withPassphrase(backupTree, "typed twice")
+            release.complete(Unit)
+            first.join()
+
+            assertEquals(listOf<Pair<String, String?>>(backupName to null), calls.toList())
+            assertEquals(1, passes.get())
+            assertEquals("Restored: 12 changes merged. 2 pictures brought back.", flow.message)
+            assertFalse(flow.running)
+        }
     }
 
     /** A backup folder the walk cannot read is said by its name, and nothing is restored. */

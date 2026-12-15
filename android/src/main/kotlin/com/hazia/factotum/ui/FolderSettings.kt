@@ -33,6 +33,7 @@ import com.hazia.factotum.data.PassReport
 import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.RestoreOutcome
 import java.net.URLDecoder
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -206,20 +207,39 @@ class RestoreFlow(
      */
     suspend fun picked(tree: String, document: String?) {
         document ?: return
-        val path = try {
-            backupPath(tree, document) ?: if (sameProvider(tree, document)) locate(tree, document) else null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            message = RestoreWords.unreachable(folderName(tree))
-            return
+        once {
+            val path = try {
+                backupPath(tree, document) ?: if (sameProvider(tree, document)) locate(tree, document) else null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = RestoreWords.unreachable(folderName(tree))
+                return@once
+            }
+            if (path == null) message = RestoreWords.outside(folderName(tree)) else attempt(tree, path, null)
         }
-        if (path == null) message = RestoreWords.outside(folderName(tree)) else attempt(tree, path, null)
     }
 
     /** The prompt's Restore, with what was typed. */
     suspend fun withPassphrase(tree: String, passphrase: String) {
-        attempt(tree, asking ?: return, passphrase)
+        once { attempt(tree, asking ?: return@once, passphrase) }
+    }
+
+    private val busy = AtomicBoolean(false)
+
+    /**
+     * Runs [block] unless a restore is under way. A second tap lands before [running] greys the buttons out, as the
+     * restore sets it on another thread; it would restore twice, and its "already held everything" hide what the first merged.
+     */
+    private suspend fun once(block: suspend () -> Unit) {
+        if (!busy.compareAndSet(false, true)) return
+        running = true
+        try {
+            block()
+        } finally {
+            running = false
+            busy.set(false)
+        }
     }
 
     /** The prompt's Cancel: nothing is restored. */
@@ -229,7 +249,6 @@ class RestoreFlow(
     }
 
     private suspend fun attempt(tree: String, path: String, passphrase: String?) {
-        running = true
         message = RestoreWords.RESTORING
         val outcome = try {
             restore(path, passphrase)
@@ -239,8 +258,6 @@ class RestoreFlow(
             asking = null
             message = RestoreWords.unreachable(folderName(tree))
             return
-        } finally {
-            running = false
         }
         when (outcome) {
             RestoreOutcome.NeedsPassphrase -> {
