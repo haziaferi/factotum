@@ -60,7 +60,7 @@ object Alarms {
         val plan = AlarmPlan.of(missed, data.firings(after = from), now, zone, handled)
         val pictures = ReminderPictures.ofAll(data, plan.late)
         plan.late.forEach { Notifier.post(context, it, pictures[it]) }
-        apply(context, plan.upcoming)
+        apply(context, plan.upcoming, now)
         notices(context, plan.upcoming, now, zone, noticeDue)
         prefs.edit().putString(CHECKED, from.toString()).apply()
         plan
@@ -70,7 +70,7 @@ object Alarms {
      * The upcoming notices (SPEC:R225), at each refresh: a notice showing goes once one of its firings is no
      * longer to come (it rang, or its occurrence was skipped, done, Logged or rescheduled, or the firing
      * silenced); the one [due] now is posted once its moment has come; and an exact alarm is set toward each
-     * notice's moment still to come (in steps, [Notices.wakeAt]), beside its firings' own, each set before taken
+     * notice's moment still to come (in steps, [Steps]), beside its firings' own, each set before taken
      * back when its notice is no longer planned. Nothing is posted at a refresh for a moment missed: a notice
      * comes only from its own alarm, at its moment.
      */
@@ -88,7 +88,7 @@ object Alarms {
                 shown -= key
             }
         }
-        // A step toward the moment wakes the same alarm (Notices.wakeAt): only the moment itself posts.
+        // A step toward the moment wakes the same alarm (Steps): only the moment itself posts.
         all.firstOrNull { it.key == due }?.takeIf { n -> n.moment(zone) <= now && n.first.at.toInstant(zone) > now && n.members.none { it in posted } }?.let { n ->
             Notifier.postNotice(context, n)
             posted += n.members
@@ -98,11 +98,8 @@ object Alarms {
         val set = Notices.toSet(all, now, zone, posted)
         for (gone in prefs.getStringSet(NOTICES_SET, emptySet()).orEmpty() - set.map { it.key }.toSet()) manager.cancel(noticePending(context, gone))
         val exact = canExact(manager)
-        // Before Android 12 an app's alarms that go off while idle are spaced (12 minutes on a OnePlus 6T in deep
-        // Doze), which steps a minute apart would run into: there the moment is asked for at once (the 6T kept it exact).
-        val stepped = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         for (n in set) {
-            val at = (if (stepped) Notices.wakeAt(n.moment(zone), now) else n.moment(zone)).toEpochMilliseconds()
+            val at = Steps.at(n.moment(zone), now).toEpochMilliseconds()
             if (exact) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, noticePending(context, n.key))
             else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, noticePending(context, n.key))
         }
@@ -155,29 +152,34 @@ object Alarms {
     private fun noticePending(context: Context, key: String): PendingIntent =
         PendingIntent.getBroadcast(context, Notifier.noticeId(key), AlarmReceiver.noticeIntent(context, AlarmReceiver.NOTICE, key), FLAGS)
 
-    /** Sets [upcoming] and cancels every alarm set before for a reminder that no longer fires. */
-    fun apply(context: Context, upcoming: List<Ring>) {
+    /**
+     * Sets [upcoming] and cancels every alarm set before for a reminder that no longer fires. An alarm clock is
+     * set for its time; an exact alarm in steps toward it ([Steps]), which the receiver tells from the firing by
+     * its time.
+     */
+    fun apply(context: Context, upcoming: List<Ring>, now: Instant = Clock.System.now()) {
         val manager = context.getSystemService(AlarmManager::class.java)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val before = prefs.getStringSet(SET, emptySet()).orEmpty()
-        val now = upcoming.map { it.reminderId }.toSet()
-        for (gone in before - now) manager.cancel(pending(context, gone, null))
+        val firing = upcoming.map { it.reminderId }.toSet()
+        for (gone in before - firing) manager.cancel(pending(context, gone, null))
         val exact = canExact(manager)
         for (ring in upcoming) {
-            val at = ring.at.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+            val time = ring.at.toInstant(TimeZone.currentSystemDefault())
+            val at = time.toEpochMilliseconds()
             val fire = pending(context, ring.reminderId, ring)
             when {
                 ring.kind == AlertKind.ALARM && exact -> {
                     val show = PendingIntent.getActivity(context, Notifier.id(ring.reminderId), RingingActivity.intent(context, ring), FLAGS)
                     manager.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), fire)
                 }
-                exact -> manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, fire)
+                exact -> manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Steps.at(time, now).toEpochMilliseconds(), fire)
                 // Without the permission (Android 12 with exact alarms turned off) it rings late rather
                 // than not at all; the app says so at the next start (SPEC:R207).
                 else -> manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, fire)
             }
         }
-        prefs.edit().putStringSet(SET, now).apply()
+        prefs.edit().putStringSet(SET, firing).apply()
     }
 
     fun canExact(manager: AlarmManager): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
