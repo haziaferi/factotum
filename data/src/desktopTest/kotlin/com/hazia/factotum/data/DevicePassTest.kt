@@ -2,6 +2,7 @@ package com.hazia.factotum.data
 
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.sync.Ulid
+import com.hazia.factotum.data.backup.BackupCheck
 import com.hazia.factotum.data.backup.BackupName
 import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.Backups
@@ -48,6 +49,7 @@ class DevicePassTest {
         val secrets = MemorySecretStore()
         val blobs = MemoryBlobStore()
         override var device = deviceId(files.deviceId, wall)
+        override val backupCheck = BackupCheck()
 
         override suspend fun build(folder: SyncFolder) = Factotum(
             db, folder, device, db.syncDao().loadClock(device, wall), secrets, blobs, DesktopImageScaler(),
@@ -64,7 +66,7 @@ class DevicePassTest {
         fun set(folder: File) = runBlocking { build(NoSyncFolder).settings.set(Settings.SYNC_FOLDER, folder.path) }
 
         fun backUpTo(folder: File) = runBlocking {
-            val b = Backups(build(NoSyncFolder), device, { DirectorySyncFolder(File(it)) }, { PassphraseCipher(1_000) }, wall)
+            val b = Backups(build(NoSyncFolder), device, { DirectorySyncFolder(File(it)) }, { PassphraseCipher(1_000) }, wall, backupCheck)
             b.chooseFolder(folder.path)
             b.setPassphrase("correct horse")
         }
@@ -154,6 +156,35 @@ class DevicePassTest {
         assertIs<BackupOutcome.Made>(first.backup)
         assertEquals(BackupOutcome.NotDue, second.backup)
         assertEquals(1, backups.list()!!.count { BackupName.parse(it) != null })
+    }
+
+    /**
+     * SPEC:R216: a pass that finds nothing changed reads the whole database, so the passes of the next
+     * hour do not look again, though each builds the data layer anew: a change made in that hour is
+     * backed up after it. Another backup folder is looked at at once.
+     */
+    @Test
+    fun aPassWithinTheHourOfOneThatFoundNothingChangedDoesNotLookAgain() {
+        val a = Phone("A")
+        val backups = tmp.newFolder("backups")
+        val other = tmp.newFolder("other")
+        a.write("backed up")
+        for (folder in listOf(other, backups)) {
+            a.backUpTo(folder)
+            assertIs<BackupOutcome.Made>(a.pass().backup)
+        }
+        now += Backups.DAY_MILLIS
+        assertEquals(BackupOutcome.Unchanged, a.pass().backup)
+
+        a.write("written within the hour")
+        now += Backups.RECHECK_MILLIS - 1
+        assertEquals(BackupOutcome.Unchanged, a.pass().backup, "looked again within the hour")
+
+        a.backUpTo(other)
+        assertIs<BackupOutcome.Made>(a.pass().backup, "another folder waited")
+        a.backUpTo(backups)
+        now += 1
+        assertIs<BackupOutcome.Made>(a.pass().backup, "the change was not backed up after the hour")
     }
 
     /** A sync folder that is gone or no longer granted stops only the sync: the backup still runs, and nothing throws. */

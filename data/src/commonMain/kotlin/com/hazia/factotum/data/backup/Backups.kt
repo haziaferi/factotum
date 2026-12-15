@@ -75,6 +75,14 @@ data class BackupName(val automatic: Boolean, val device: String, val madeAt: Lo
 }
 
 /**
+ * When a due backup last found nothing changed, and in which backup folder, so [Backups.backupIfDue]
+ * reads the whole database at most hourly. In memory only: a shell keeps one for as long as the app runs.
+ */
+internal class BackupCheck {
+    @kotlin.concurrent.Volatile var foundUnchanged: Pair<String, Long>? = null
+}
+
+/**
  * The app's own backup (SPEC:R213): sealed JSON files in the folder the person chose (SPEC:R215),
  * which apps like Syncthing-fork carry off the device.
  *
@@ -92,6 +100,7 @@ internal class Backups(
     /** A cipher for one run (a backup, an export, a restore): it derives a key once for all the files of that run (SPEC:R218). */
     private val newCipher: () -> BackupCipher,
     private val wallMillis: () -> Long,
+    private val lastCheck: BackupCheck,
     private val keep: Int = KEEP,
 ) {
     private val settings = app.settings
@@ -132,11 +141,11 @@ internal class Backups(
         // hold every backup back until that date (SPEC:R216).
         val newest = own(dir).filter { it.first.automatic && it.first.madeAt <= now }.maxByOrNull { it.first.madeAt }
         if (newest != null && now - newest.first.madeAt < DAY_MILLIS) return BackupOutcome.NotDue
-        app.backupFoundUnchanged?.let { (at, checked) -> if (newest != null && at == path && now >= checked && now - checked < RECHECK_MILLIS) return BackupOutcome.Unchanged }
+        lastCheck.foundUnchanged?.let { (at, checked) -> if (newest != null && at == path && now >= checked && now - checked < RECHECK_MILLIS) return BackupOutcome.Unchanged }
         val cipher = newCipher()
         val content = content()
         if (newest != null && digestOf(cipher, dir, newest.second) == content.digest) {
-            app.backupFoundUnchanged = path to now
+            lastCheck.foundUnchanged = path to now
             return BackupOutcome.Unchanged
         }
         // Only now, so a lost passphrase is told when a backup is due, not before (SPEC:R235).

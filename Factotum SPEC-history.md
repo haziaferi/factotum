@@ -633,3 +633,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-15 · R216 · changed · Evidence: the manual export is in Settings; the hour's wait between checks does not hold on the phone · builder
 - 2026-12-15 · R218 · changed · Evidence: the phone keeps the passphrase in the Keystore · builder
 - 2026-12-15 · R249 · changed · Values: options the When sheet already left out, added to the list of those not offered · builder
+- 2026-12-15 · R216 · changed · Evidence: the hour's wait between checks holds on the phone, kept in `BackupCheck` across passes · builder
