@@ -257,6 +257,25 @@ class BackupTest {
         made(go { backups(a, folder = "bak-a").backupIfDue() })
     }
 
+    /** SPEC:R216: a check that found nothing changed holds back neither a folder emptied since nor a clock set back since. */
+    @Test
+    fun aFolderEmptiedOrAClockSetBackWithinTheHourIsBackedUpAtOnce() = world(15) {
+        val a = Device("a")
+        val ab = backups(a)
+        go { a.create() }
+        val first = made(go { ab.backupIfDue() })
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+        folder(a).delete(first)
+        made(go { ab.backupIfDue() })
+
+        syncthing.now += 30 * day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+        syncthing.now -= 28 * day
+        go { a.create() }
+        made(go { ab.backupIfDue() })
+    }
+
     /** SPEC:R216: with no folder or no passphrase there is nothing to back up to. */
     @Test
     fun noFolderOrNoPassphraseMakesNoBackup() = world(7) {
