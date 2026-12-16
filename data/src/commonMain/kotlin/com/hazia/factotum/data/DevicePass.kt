@@ -1,6 +1,7 @@
 package com.hazia.factotum.data
 
 import com.hazia.factotum.core.settings.Settings
+import com.hazia.factotum.data.backup.BackupCheck
 import com.hazia.factotum.data.backup.BackupCipher
 import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.Backups
@@ -25,6 +26,9 @@ internal object NoSyncFolder : SyncFolder {
 internal interface DeviceCore {
     /** This device's id, as its id file holds it now. */
     val device: String
+
+    /** The last check for a due backup: one for as long as the app runs, as each pass builds the data layer anew (SPEC:R216). */
+    val backupCheck: BackupCheck
 
     /** The data layer over [folder] for [device]. */
     suspend fun build(folder: SyncFolder): Factotum
@@ -97,7 +101,7 @@ internal suspend fun devicePass(
     var backup: BackupOutcome? = null
     var backupUnavailable: FolderUnavailable? = null
     try {
-        backup = Backups(app, core.device, openFolder, newCipher, wallMillis).backupIfDue()
+        backup = Backups(app, core.device, openFolder, newCipher, wallMillis, core.backupCheck).backupIfDue()
     } catch (e: Exception) {
         if (!e.isUnreachableFolder()) throw e
         backupUnavailable = FolderUnavailable(backupFolder, e.message ?: e::class.simpleName.orEmpty())

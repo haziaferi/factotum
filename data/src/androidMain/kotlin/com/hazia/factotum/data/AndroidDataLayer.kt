@@ -26,6 +26,7 @@ import com.hazia.factotum.data.trash.TrashKind
 import com.hazia.factotum.data.trash.Trashed
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.sync.Ulid
+import com.hazia.factotum.data.backup.BackupCheck
 import com.hazia.factotum.data.backup.BackupCipher
 import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.Backups
@@ -132,6 +133,7 @@ class AndroidDataLayer internal constructor(
 
     private class PassView(private val layer: AndroidDataLayer) : DeviceCore {
         override val device get() = layer.device
+        override val backupCheck = BackupCheck()
         override suspend fun build(folder: SyncFolder) = layer.build(folder)
         override fun renewDevice() = layer.renewDevice()
     }
@@ -183,7 +185,7 @@ class AndroidDataLayer internal constructor(
      */
     suspend fun restoreBackup(path: String, passphrase: String? = null): RestoreOutcome = lock.withLock { backups().restore(path, passphrase) }
 
-    private suspend fun backups() = Backups(app(), device, openFolder, newCipher, wallMillis)
+    private suspend fun backups() = Backups(app(), device, openFolder, newCipher, wallMillis, core.backupCheck)
 
     /** Whether a reminder is set, for asking for notifications (SPEC:R208); quick, unlike [firings]. */
     suspend fun hasReminders(): Boolean = lock.withLock { app().reminders.anySet() }

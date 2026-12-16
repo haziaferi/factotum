@@ -59,9 +59,12 @@ class BackupTest {
         }
     }
 
+    /** Each device's last check, kept across its [backups] as a shell keeps it. */
+    private val checks = mutableMapOf<String, BackupCheck>()
+
     /** A device's backups, with the backup folder at [folder] in the Syncthing double; the cipher derives fast, as no device would. */
     private fun World.backups(d: World.Device, folder: String = "bak-${d.name}", passphrase: String? = "correct horse", cipher: () -> BackupCipher = { PassphraseCipher(iterations = 1_000) }): Backups {
-        val b = Backups(d.app, d.id, { syncthing.folder(it) }, cipher, { syncthing.now })
+        val b = Backups(d.app, d.id, { syncthing.folder(it) }, cipher, { syncthing.now }, checks.getOrPut(d.id) { BackupCheck() })
         go {
             b.chooseFolder(folder)
             passphrase?.let { b.setPassphrase(it) }
@@ -95,7 +98,7 @@ class BackupTest {
 
         val a = Device("a")
         go { a.settings.set(Settings.SYNC_FOLDER, """C:\Sync""") }
-        val backups = Backups(a.app, a.id, { syncthing.folder(it) }, { PassphraseCipher(1_000) }, { syncthing.now })
+        val backups = Backups(a.app, a.id, { syncthing.folder(it) }, { PassphraseCipher(1_000) }, { syncthing.now }, BackupCheck())
         for (refused in listOf("""C:\Sync""", """C:\Sync\Backups""", """C:\""")) {
             assertFailsWith<BackupFolderRefused>(refused) { go { backups.chooseFolder(refused) } }
         }
@@ -258,7 +261,7 @@ class BackupTest {
     @Test
     fun noFolderOrNoPassphraseMakesNoBackup() = world(7) {
         val a = Device("a")
-        val none = Backups(a.app, a.id, { syncthing.folder(it) }, { PassphraseCipher(1_000) }, { syncthing.now })
+        val none = Backups(a.app, a.id, { syncthing.folder(it) }, { PassphraseCipher(1_000) }, { syncthing.now }, BackupCheck())
         assertEquals(BackupOutcome.NoFolder, go { none.backupIfDue() })
         go { none.chooseFolder("bak-a") }
         assertEquals(BackupOutcome.NoPassphrase, go { none.export() })
@@ -490,7 +493,7 @@ class BackupTest {
         val watched = object : SyncFolder by dir {
             override fun read(path: String) = dir.read(path).also { read += path }
         }
-        val restores = Backups(a.app, a.id, { watched }, { PassphraseCipher(1_000) }, { syncthing.now })
+        val restores = Backups(a.app, a.id, { watched }, { PassphraseCipher(1_000) }, { syncthing.now }, BackupCheck())
         dir.replace("film.mp4", ByteArray(4_096) { 7 })
         dir.replace("empty", ByteArray(0))
 

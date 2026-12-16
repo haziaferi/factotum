@@ -5,6 +5,7 @@ import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.sync.HybridClock
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.core.sync.Ulid
+import com.hazia.factotum.data.backup.BackupCheck
 import com.hazia.factotum.data.backup.BackupOutcome
 import com.hazia.factotum.data.backup.Backups
 import com.hazia.factotum.data.backup.PassphraseCipher
@@ -186,6 +187,26 @@ class AndroidDataLayerTest {
         AndroidImageScaler(), openFolder = { DirectorySyncFolder(File(it)) }, newCipher = { PassphraseCipher(iterations = 1_000) }, wallMillis = now,
     ).also { opened += it }
 
+    /** SPEC:R216: the layer keeps the last backup check from one pass to the next, so a change made within the hour waits for it. */
+    @Test
+    fun theLayerKeepsTheLastBackupCheckFromOnePassToTheNext() = runBlocking {
+        val folder = File(context.cacheDir, "backups").apply { deleteRecursively(); mkdirs() }
+        var wall = 1_796_000_000_000L
+        val layer = openOverFolders { wall }
+        layer.chooseBackupFolder(folder.path)
+        layer.setBackupPassphrase("correct horse")
+        assertIs<BackupOutcome.Made>(layer.syncPass().backup)
+        wall += Backups.DAY_MILLIS
+        assertEquals(BackupOutcome.Unchanged, layer.syncPass().backup)
+
+        layer.set(Settings.DAY_START, LocalTime(5, 0))
+
+        assertEquals(BackupOutcome.Unchanged, layer.syncPass().backup, "looked again within the hour")
+        wall += Backups.RECHECK_MILLIS
+        assertIs<BackupOutcome.Made>(layer.syncPass().backup)
+        Unit
+    }
+
     private class Restored(val layer: AndroidDataLayer, val now: () -> Long, val trip: String, val hotel: String)
 
     /**
@@ -228,7 +249,7 @@ class AndroidDataLayerTest {
             layer.syncPass()
             wall += 1_000
             peer.pages.rename(trip, "Trip to Rome")
-            val peerBackups = Backups(peer, "peer", { DirectorySyncFolder(File(it)) }, { PassphraseCipher(iterations = 1_000) }, now)
+            val peerBackups = Backups(peer, "peer", { DirectorySyncFolder(File(it)) }, { PassphraseCipher(iterations = 1_000) }, now, BackupCheck())
             peerBackups.chooseFolder(backups.path)
             peerBackups.setPassphrase("correct horse")
             val path = File(assertIs<BackupOutcome.Made>(peerBackups.export()).path).name
