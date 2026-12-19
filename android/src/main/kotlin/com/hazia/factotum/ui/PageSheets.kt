@@ -28,7 +28,9 @@ import com.hazia.factotum.data.item.sentence
 import com.hazia.factotum.data.item.whenLimits
 import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.ItemReminder
+import com.hazia.factotum.data.label.Label
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -42,8 +44,11 @@ internal class PageSaved(val text: String, val undo: suspend () -> Unit)
 /** The reminder sheet open: the item, the reminder edited (an empty id for a new one) and how many the item has live. */
 internal class PageReminding(val item: Item, val reminder: ItemReminder, val live: Int)
 
+/** The label picker open: the item, the label it carries and every label it can carry (SPEC:R258). */
+internal class PageLabelling(val itemId: String, val current: String?, val labels: List<Label>)
+
 /**
- * An item page's When and reminder sheets, its Delete, its Skip for today and its Undo toast (M1 steps 2 and 3, SPEC:R249, R250, R256), for
+ * An item page's title, its When, reminder and label sheets, its Delete, its Skip for today and its Undo toast (SPEC:R249, R250, R256, R258), for
  * Today and the Reminders list (SPEC:R257). Every write goes through [actions]; [changed] reads the screen again after one.
  */
 internal class PageSheets(private val actions: TodayActions, private val scope: CoroutineScope, private val changed: () -> Unit) {
@@ -52,6 +57,40 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
     // "Add a reminder" on an item with no date opens When first, then the reminder (owner, 2026-12-12).
     var remindAfter by mutableStateOf(false)
     var saved by mutableStateOf<PageSaved?>(null)
+    var labelling by mutableStateOf<PageLabelling?>(null)
+
+    /**
+     * A title typed on the page (SPEC:R258). It can be leaving the screen that saves it, whose own scope ends with it, so
+     * the write runs in the background; the toast, with Undo, shows only while the screen is still there.
+     */
+    fun title(item: Item, title: String) {
+        val write = (actions.background ?: scope).async { actions.rename(item.id, title) }
+        scope.launch {
+            if (write.await()) saved = PageSaved(TodayWords.SAVED) { actions.rename(item.id, item.title) }
+            changed()
+        }
+    }
+
+    /** Opens the label picker on [item], carrying the label [current]; a failed read opens nothing. */
+    fun onLabel(item: Item, current: String?) {
+        scope.launch { actions.labels()?.let { labelling = PageLabelling(item.id, current, it) } }
+    }
+
+    /** Puts what [pick] gives on the item, null for none (SPEC:R258); a label that could not be made changes nothing. */
+    private fun label(open: PageLabelling, pick: suspend () -> Result<String?>) {
+        labelling = null
+        scope.launch {
+            pick().onSuccess { id ->
+                if (id != open.current && actions.setLabel(open.itemId, id)) saved = PageSaved(TodayWords.SAVED) { actions.setLabel(open.itemId, open.current) }
+            }
+            changed()
+        }
+    }
+
+    fun labelPicked(open: PageLabelling, id: String?) = label(open) { Result.success(id) }
+
+    fun labelCreated(open: PageLabelling, name: String) =
+        label(open) { actions.labelNamed(name)?.let { Result.success(it) } ?: Result.failure(IllegalStateException("no label made")) }
 
     fun onWhen(item: Item) {
         remindAfter = false
@@ -180,6 +219,14 @@ internal fun PageSheets.Sheets(day: LocalDate?) {
             onDone = { chosen -> reminderDone(open, chosen) },
             onRemove = removal(open),
             onCancel = { reminding = null },
+        )
+    }
+    labelling?.let { open ->
+        LabelPicker(
+            open.labels, open.current,
+            onPick = { labelPicked(open, it) },
+            onCreate = { labelCreated(open, it) },
+            onCancel = { labelling = null },
         )
     }
 }

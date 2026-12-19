@@ -22,6 +22,7 @@ import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.label.Carrier
 import com.hazia.factotum.data.label.Label
+import com.hazia.factotum.data.label.labelKey
 import com.hazia.factotum.data.trash.TrashKind
 import com.hazia.factotum.data.trash.Trashed
 import com.hazia.factotum.core.settings.Settings
@@ -253,6 +254,27 @@ class AndroidDataLayer internal constructor(
 
     /** Brings back reminder [id], as Undo does. */
     suspend fun restoreReminder(id: String) = lock.withLock { app().reminders.restore(id) }
+
+    /** Gives item [id] the title [title], trimmed (SPEC:R258); false, and nothing changed, when it is blank or the item has gone. */
+    suspend fun renameItem(id: String, title: String): Boolean = lock.withLock {
+        val clean = title.trim()
+        val items = app().items
+        if (clean.isEmpty() || items.item(id)?.deleted != false) return@withLock false
+        items.rename(id, clean)
+        true
+    }
+
+    /** Every live label, in order, for an item's picker (SPEC:R258, R110). */
+    suspend fun labels(): List<Label> = lock.withLock { app().labels.labels() }
+
+    /** Puts the label [labelId] on item [itemId] in place of any it carries, or takes it off with null (SPEC:R258, R111). */
+    suspend fun labelItem(itemId: String, labelId: String?) = lock.withLock { app().labels.label(itemId, labelId) }
+
+    /** The label named [name], made if no live one has the name (SPEC:R112), as a capture line's `#` does; its id. */
+    suspend fun labelNamed(name: String): String = lock.withLock {
+        val labels = app().labels
+        labels.labels().firstOrNull { labelKey(it.name) == labelKey(name) }?.id ?: labels.create(name)
+    }
 
     /** Deletes item [id] to the Trash from its page, a repeating one with its whole series (SPEC:R256). */
     suspend fun deleteItem(id: String) = lock.withLock { app().items.delete(id) }

@@ -11,6 +11,7 @@ import com.hazia.factotum.data.backup.Backups
 import com.hazia.factotum.data.backup.PassphraseCipher
 import com.hazia.factotum.data.backup.RestoreOutcome
 import com.hazia.factotum.data.image.DirectoryBlobStore
+import com.hazia.factotum.data.item.Captured
 import kotlinx.datetime.LocalDateTime
 import com.hazia.factotum.data.settings.SETTING
 import com.hazia.factotum.data.sync.DirectorySyncFolder
@@ -291,6 +292,33 @@ class AndroidDataLayerTest {
         started.syncPass()
 
         assertEquals(listOf(r.hotel), started.build(NoSyncFolder).pages.outline(r.trip).map { it.id }, "the kill lost the read again")
+    }
+
+    /** SPEC:R258: what an item's page writes, read back as Today shows it. */
+    @Test
+    fun anItemsTitleAndLabelAreChangedFromItsPage_SPEC_R258() = runBlocking {
+        val layer = openOverFolders { System.currentTimeMillis() }
+        val id = (layer.capture("buy milk") as Captured.Made).itemId
+        suspend fun row() = layer.today().agenda.open.single { it.itemId == id }
+
+        assertTrue(layer.renameItem(id, "  Buy oat milk "))
+        assertEquals("Buy oat milk", row().title)
+        assertFalse(layer.renameItem(id, "   "), "a blank title was taken")
+        assertEquals("Buy oat milk", row().title)
+
+        val home = layer.labelNamed("Home")
+        assertEquals(home, layer.labelNamed(" home"), "a second label of one name")
+        assertEquals(listOf("Home"), layer.labels().map { it.name })
+        layer.labelItem(id, home)
+        assertEquals("Home", row().label?.name)
+        layer.labelItem(id, layer.labelNamed("Errands"))
+        assertEquals("Errands", row().label?.name)
+        layer.labelItem(id, null)
+        assertNull(row().label)
+
+        layer.deleteItem(id)
+        assertFalse(layer.renameItem(id, "Back again"), "an item in the Trash was renamed")
+        assertNull(layer.item(id), "a rename brought a deleted item back")
     }
 
     @Test

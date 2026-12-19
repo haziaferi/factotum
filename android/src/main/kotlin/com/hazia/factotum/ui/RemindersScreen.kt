@@ -112,6 +112,8 @@ fun RemindersScreen(refresh: Any?, actions: RemindersActions, items: TodayAction
                 row, version, items,
                 onWhen = sheets::onWhen,
                 onReminder = sheets::onReminder,
+                onTitle = sheets::title,
+                onLabel = sheets::onLabel,
                 onDelete = { item ->
                     open = null
                     sheets.delete(item)

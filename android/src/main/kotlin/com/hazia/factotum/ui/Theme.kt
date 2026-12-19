@@ -3,6 +3,8 @@ package com.hazia.factotum.ui
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -13,6 +15,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -20,6 +23,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.materialkolor.dynamiccolor.DynamicScheme
 import com.materialkolor.hct.Hct
 import com.materialkolor.scheme.SchemeTonalSpot
@@ -278,16 +282,21 @@ fun dotBackgrounds(s: ColorScheme): List<Color> = surfacesOf(s) + s.primaryConta
 /**
  * A chip that can be selected. A selected one carries a tick and weight 500 as well as the
  * primary-container fill, so it is never told apart by hue alone (owner, 2026-11-30); every chip
- * (the When sheet's choosers, the label picker, the filter bar) is this one.
+ * (the When sheet's choosers, the label picker, the filter bar) is this one. [dot] is the colour of the label it names.
  */
 @Composable
-fun SelectableChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier = Modifier) {
+fun SelectableChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier = Modifier, dot: Long? = null) {
     val colors = MaterialTheme.colorScheme
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label, fontWeight = chipWeight(selected)) },
-        leadingIcon = if (selected) ({ Text(TICK) }) else null,
+        leadingIcon = if (selected || dot != null) ({
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (selected) Text(TICK)
+                dot?.let { LabelDot(it, 8) }
+            }
+        }) else null,
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = colors.primaryContainer,
             selectedLabelColor = colors.onPrimaryContainer,
