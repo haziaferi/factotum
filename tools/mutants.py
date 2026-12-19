@@ -114,6 +114,7 @@ TRASHSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/TrashScreen.kt"
 LABELSCREENS = "android/src/main/kotlin/com/hazia/factotum/ui/LabelScreens.kt"
 REMINDERSSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/RemindersScreen.kt"
 PAGESHEETS = "android/src/main/kotlin/com/hazia/factotum/ui/PageSheets.kt"
+ITEMFIELDS = "android/src/main/kotlin/com/hazia/factotum/ui/ItemFields.kt"
 ALARMS = "android/src/main/kotlin/com/hazia/factotum/alarm/Alarms.kt"
 NOTICES = "android/src/main/kotlin/com/hazia/factotum/alarm/Notices.kt"
 STEPS = "android/src/main/kotlin/com/hazia/factotum/alarm/Steps.kt"
@@ -2279,6 +2280,42 @@ SLICES = {
         ("the page stays open on the deleted item", TODAYSCREEN,
          "                    open = null\n                    sheets.delete(item)", "                    sheets.delete(item)",
          ":android:testDebugUnitTest", {"deleteMovesTheItemToTheTrashOnceAndUndoBringsItBack_SPEC_R256"}),
+    ],
+    # R258: an item's title and label on its page; a title typed is never lost, and ItemFieldsTest names each.
+    "r258": [
+        ("opening another field does not save the title", TODAYSCREEN,
+         "        focus.clearFocus()\n", "",
+         ":android:testDebugUnitTest", {"openingAnotherFieldSavesTheTitleTyped_SPEC_R258"}),
+        ("a title from elsewhere replaces the one typed", ITEMFIELDS,
+         "if (typed == read || typed.trim() == item.title) typed = item.title", "typed = item.title",
+         ":android:testDebugUnitTest", {"aTitleFromElsewhereLeavesTheOneBeingTyped_SPEC_R258"}),
+        ("a title from elsewhere is never shown", ITEMFIELDS,
+         "if (typed == read || typed.trim() == item.title)", "if (typed.trim() == item.title)",
+         ":android:testDebugUnitTest", {"aTitleFromElsewhereIsShownWhenNoneIsTyped_SPEC_R258"}),
+        ("a title typed as the app is left is dropped", ITEMFIELDS,
+         "onPauseOrDispose { save() }", "onPauseOrDispose { }",
+         ":android:testDebugUnitTest", {"aTitleTypedAsTheAppIsLeftIsSavedWithThePageStillOpen_SPEC_R258"}),
+        ("a blank title is written", ITEMFIELDS,
+         "title.isEmpty() -> typed = now.title", 'title == "-" -> typed = now.title',
+         ":android:testDebugUnitTest", {"aBlankTitleIsPutBackAndWritesNothing_SPEC_R258"}),
+        ("a failed title offers Undo", PAGESHEETS,
+         "if (write.await()) saved =", "write.await(); saved =",
+         ":android:testDebugUnitTest", {"aTitleThatCouldNotBeSavedOffersNoUndoAndIsTriedAgainOnLeaving_SPEC_R258"}),
+        ("a title keeps a pasted line break", ITEMFIELDS,
+         "onValueChange = { typed = oneLine(it) }", "onValueChange = { typed = it }",
+         ":android:testDebugUnitTest", {"aPastedLineBreakIsASpace_SPEC_R258"}),
+        ("the title's line crosses large text", ITEMFIELDS,
+         "Modifier.padding(vertical = 10.dp)", "Modifier",
+         ":android:testDebugUnitTest", {"theTitlesLineKeepsClearOfItsTextAtTheLargestSize_SPEC_R258"}),
+        ("a tap on the item's own label keeps it", ITEMFIELDS,
+         "onPick(if (on) null else l.id)", "onPick(l.id)",
+         ":android:testDebugUnitTest", {"aTapOnTheItemsOwnLabelTakesItOff_SPEC_R258"}),
+        ("Done makes a label of half a name", ITEMFIELDS,
+         "found.isEmpty() && create != null ->", "create != null ->",
+         ":android:testDebugUnitTest", {"theBoxFiltersAndMakesALabelOnlyOfANameNoneHas_SPEC_R258"}),
+        ("an item in the Trash is renamed", ANDROIDDATA,
+         "if (clean.isEmpty() || items.item(id)?.deleted != false)", "if (clean.isEmpty())",
+         ":data:testAndroidHostTest", {"anItemsTitleAndLabelAreChangedFromItsPage_SPEC_R258"}),
     ],
     # SPEC:R218, R219: "Restore from a backup" on the phone's Settings screen, and the data layer's entry for it.
     "r219": [

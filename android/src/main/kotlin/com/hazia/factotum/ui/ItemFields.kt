@@ -46,7 +46,8 @@ import com.hazia.factotum.data.label.Label
 
 /**
  * An item's title, typed in place on its page (SPEC:R258). Saved by the keyboard's Done, by going to another field and
- * by leaving the page or the app, so nothing typed is lost; a blank one is put back, as an item keeps a title.
+ * by leaving the page or the app, so nothing typed is lost; a blank one is put back, as an item keeps a title. A title
+ * that arrives from elsewhere while one is typed leaves the typed one, which is saved over it.
  */
 @Composable
 internal fun TitleField(item: Item, version: Int, onTitle: (Item, String) -> Unit) {
@@ -54,7 +55,11 @@ internal fun TitleField(item: Item, version: Int, onTitle: (Item, String) -> Uni
     var typed by remember(item.id) { mutableStateOf(item.title) }
     // The title last sent to be saved, so leaving right after Done does not write it twice; a failed write is tried again.
     val sent = remember(item.id) { arrayOfNulls<String>(1) }
-    LaunchedEffect(item.title) { typed = item.title }
+    var read by remember(item.id) { mutableStateOf(item.title) }
+    LaunchedEffect(item.title) {
+        if (typed == read || typed.trim() == item.title) typed = item.title
+        read = item.title
+    }
     LaunchedEffect(item.title, version) { sent[0] = null }
     val now by rememberUpdatedState(item)
     fun save() {
@@ -70,7 +75,7 @@ internal fun TitleField(item: Item, version: Int, onTitle: (Item, String) -> Uni
     LifecycleResumeEffect(item.id) { onPauseOrDispose { save() } }
     BasicTextField(
         value = typed,
-        onValueChange = { typed = it },
+        onValueChange = { typed = oneLine(it) },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
@@ -83,12 +88,18 @@ internal fun TitleField(item: Item, version: Int, onTitle: (Item, String) -> Uni
             .semantics { contentDescription = ItemWords.TITLE }.testTag("page:title"),
         decorationBox = { inner ->
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                inner()
+                // The text keeps clear of the line at any text size; at the default size the row stays 48 dp.
+                Box(Modifier.padding(vertical = 10.dp)) { inner() }
                 HorizontalDivider(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), color = colors.outline)
             }
         },
     )
 }
+
+/** A pasted text on one line: a single-line field shows its line breaks as none but would keep them. */
+internal fun oneLine(text: String): String = text.replace(LINE_BREAKS, " ")
+
+private val LINE_BREAKS = Regex("[\r\n]+")
 
 /** The label picker's words (`docs/screens/m1/picker-m3-*.html`); the provisional one is the builder's (R07). */
 object PickerWords {
@@ -134,7 +145,7 @@ internal fun LabelPicker(labels: List<Label>, current: String?, onPick: (String?
                 }
             }
             TextField(
-                typed, { typed = it },
+                typed, { typed = oneLine(it) },
                 placeholder = { Text(PickerWords.SEARCH) },
                 singleLine = true,
                 shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),

@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -291,9 +292,10 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
 
 /**
  * An item's page in place (T2; M1's `item-page-m3-*.html`): its fields under its title, each listed, an unset one
- * read in primary. Title is typed in place and Label opens the picker (SPEC:R258). When opens the When sheet; Reminder lists the item's reminders, each opening the reminder
- * sheet, then "Add a reminder" (M1 step 3). Notes has no editor yet. Delete, last,
- * moves the item to the Trash (SPEC:R256). [underWhen] is the Reminders list's "Skip for today" (SPEC:R257).
+ * read in primary. Title is typed in place and Label opens the picker (SPEC:R258). When opens the When sheet;
+ * Reminder lists the item's reminders, each opening the reminder sheet, then "Add a reminder" (M1 step 3). Opening any
+ * of them leaves the Title, which saves what was typed. Notes has no editor yet. Delete, last, moves the item to the
+ * Trash (SPEC:R256). [underWhen] is the Reminders list's "Skip for today" (SPEC:R257).
  */
 @Composable
 internal fun ItemPage(
@@ -316,11 +318,17 @@ internal fun ItemPage(
     val keys = listOf(ItemWords.TITLE, ItemWords.WHEN, ItemWords.REMINDER, ItemWords.LABEL, ItemWords.NOTES)
     val indent = with(LocalDensity.current) { keys.maxOf { measurer.measure(it, keyStyle).size.width }.toDp() }.coerceAtMost(72.dp) + 12.dp
     val i = item ?: return
+    val focus = LocalFocusManager.current
+    // A tap leaves the focus where it is, so the Title is left by hand, and saved by that (SPEC:R258).
+    fun leaving(open: () -> Unit) {
+        focus.clearFocus()
+        open()
+    }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("page:${row.itemId}")) {
         Field(ItemWords.TITLE, indent) { TitleField(i, version, onTitle) }
         Field(ItemWords.WHEN, indent) {
             val sentence = i.sentence()
-            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.WHEN) { onWhen(i) }.testTag("page:when"), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.WHEN) { leaving { onWhen(i) } }.testTag("page:when"), contentAlignment = Alignment.CenterStart) {
                 when {
                     i.start == null -> Text(ItemWords.ADD_DATE, color = colors.primary)
                     sentence == null -> Text(ItemWords.OWN_RULE, color = colors.onSurface)
@@ -333,7 +341,7 @@ internal fun ItemPage(
             Column {
                 val listed = reminders.orEmpty()
                 listed.forEach { r ->
-                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.REMINDER) { onReminder(i, r, listed.size) }.testTag("page:reminder:${r.id}"), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.REMINDER) { leaving { onReminder(i, r, listed.size) } }.testTag("page:reminder:${r.id}"), contentAlignment = Alignment.CenterStart) {
                         Text(reminderLine(r), color = colors.onSurface)
                     }
                 }
@@ -341,7 +349,7 @@ internal fun ItemPage(
                 // given one first, since a reminder on it could never fire (SPEC:R58).
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(role = Role.Button) { onReminder(i, null, listed.size) }
+                        .clickable(role = Role.Button) { leaving { onReminder(i, null, listed.size) } }
                         .testTag("page:add-reminder"),
                     contentAlignment = Alignment.CenterStart,
                 ) { Text(ItemWords.ADD_REMINDER, color = colors.primary) }
@@ -350,7 +358,7 @@ internal fun ItemPage(
         Field(ItemWords.LABEL, indent) {
             val label = row.label
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.LABEL) { onLabel(i, label?.id) }.testTag("page:label"),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.LABEL) { leaving { onLabel(i, label?.id) } }.testTag("page:label"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (label == null) {
