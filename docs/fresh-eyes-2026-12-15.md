@@ -43,7 +43,7 @@ The rules whose own text changed here, each to what a later rule or the code alr
 
 ## Known, not changed
 
-- R216: a backup check that found nothing changed should wait an hour before the next, as each reads the whole database. The wait is kept in the data layer, which each of the phone's passes builds anew (`devicePass`), so every return to the app checks again once the last backup is a day old and nothing has changed. No data is at risk. It needs a code fix and a test of its own.
+- R216: a backup check that found nothing changed should wait an hour before the next, as each reads the whole database. The wait is kept in the data layer, which each of the phone's passes builds anew (`devicePass`), so every return to the app checks again once the last backup is a day old and nothing has changed. No data is at risk. It needs a code fix and a test of its own. **Done 2026-12-16** (pull request 54): the phone keeps the last check for as long as the app runs.
 - Restoring a subtask whose parent is in the Trash is refused (R30), and it stops the restore of the rest of a selection without a word. No screen makes a subtask yet; it has to be settled with the screen that does. R253 says so.
 - R09 signs every build with Tendril's shared debug key. The owner is making a new shared key; the rule changes when it exists.
 
