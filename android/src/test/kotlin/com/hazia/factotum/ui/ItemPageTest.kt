@@ -39,7 +39,7 @@ import kotlin.test.assertNull
 
 /** The item's page in place on Today and its When sheet (M1 step 2, SPEC:R249). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
 class ItemPageTest {
 
     @get:Rule val compose = createComposeRule()

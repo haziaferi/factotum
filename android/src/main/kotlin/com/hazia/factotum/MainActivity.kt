@@ -89,6 +89,11 @@ class MainActivity : ComponentActivity() {
                         restoreItem = { id -> app.writeOrNull { it.restoreItem(id) } != null },
                         skipToday = { row -> app.writeOrNull { it.skipToday(row) } },
                         unskip = { id -> app.writeOrNull { it.unskip(id) } },
+                        rename = { id, title -> app.writeOrNull { it.renameItem(id, title) } == true },
+                        labels = { app.readOrNull { it.labels() } },
+                        setLabel = { id, label -> app.writeOrNull { it.labelItem(id, label) } != null },
+                        labelNamed = { name -> app.writeOrNull { it.labelNamed(name) } },
+                        background = app.scope,
                     )
                 }
                 val reminders = remember { RemindersActions(load = { app.readOrNull { it.remindersList() } }) }

@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -77,6 +78,8 @@ import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
 import com.hazia.factotum.data.reminder.DEFAULT_SNOOZE_MINUTES
 import com.hazia.factotum.data.reminder.ItemReminder
+import com.hazia.factotum.data.label.Label
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -138,6 +141,16 @@ class TodayActions(
     val skipToday: suspend (TodayRow) -> String? = { null },
     /** Takes a skip away, for Undo. */
     val unskip: suspend (String) -> Unit = { },
+    /** Gives an item a new title; false when it was blank, the item had gone or the write failed (SPEC:R258). */
+    val rename: suspend (String, String) -> Boolean = { _, _ -> false },
+    /** Every live label, for the picker; null when the read failed. */
+    val labels: suspend () -> List<Label>? = { null },
+    /** Puts a label on an item, or takes it off with null; false when the write failed (SPEC:R258). */
+    val setLabel: suspend (String, String?) -> Boolean = { _, _ -> false },
+    /** The id of the label of a name, made if none has it; null when the write failed. */
+    val labelNamed: suspend (String) -> String? = { null },
+    /** Outlives the screens: a title typed and left is still saved in it. */
+    val background: CoroutineScope? = null,
 )
 
 /** What a row does: tick, untick, and open its page in place under its title (M1 step 2). */
@@ -218,6 +231,8 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                 row, version, actions,
                 onWhen = sheets::onWhen,
                 onReminder = sheets::onReminder,
+                onTitle = sheets::title,
+                onLabel = sheets::onLabel,
                 onDelete = { item ->
                     open = null
                     sheets.delete(item)
@@ -277,9 +292,10 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
 
 /**
  * An item's page in place (T2; M1's `item-page-m3-*.html`): its fields under its title, each listed, an unset one
- * read in primary. When opens the When sheet; Reminder lists the item's reminders, each opening the reminder
- * sheet, then "Add a reminder" (M1 step 3). Label and Notes have their editors in later M1 steps. Delete, last,
- * moves the item to the Trash (SPEC:R256). [underWhen] is the Reminders list's "Skip for today" (SPEC:R257).
+ * read in primary. Title is typed in place and Label opens the picker (SPEC:R258). When opens the When sheet;
+ * Reminder lists the item's reminders, each opening the reminder sheet, then "Add a reminder" (M1 step 3). Opening any
+ * of them leaves the Title, which saves what was typed. Notes has no editor yet. Delete, last, moves the item to the
+ * Trash (SPEC:R256). [underWhen] is the Reminders list's "Skip for today" (SPEC:R257).
  */
 @Composable
 internal fun ItemPage(
@@ -288,6 +304,8 @@ internal fun ItemPage(
     actions: TodayActions,
     onWhen: (Item) -> Unit,
     onReminder: (Item, ItemReminder?, Int) -> Unit,
+    onTitle: (Item, String) -> Unit,
+    onLabel: (Item, String?) -> Unit,
     onDelete: (Item) -> Unit,
     underWhen: (@Composable (Item) -> Unit)? = null,
 ) {
@@ -297,13 +315,20 @@ internal fun ItemPage(
     val measurer = rememberTextMeasurer()
     val keyStyle = MaterialTheme.typography.labelLarge
     // The field names' column grows with the text, up to 72 dp (M1).
-    val keys = listOf(ItemWords.WHEN, ItemWords.REMINDER, ItemWords.LABEL, ItemWords.NOTES)
+    val keys = listOf(ItemWords.TITLE, ItemWords.WHEN, ItemWords.REMINDER, ItemWords.LABEL, ItemWords.NOTES)
     val indent = with(LocalDensity.current) { keys.maxOf { measurer.measure(it, keyStyle).size.width }.toDp() }.coerceAtMost(72.dp) + 12.dp
     val i = item ?: return
+    val focus = LocalFocusManager.current
+    // A tap leaves the focus where it is, so the Title is left by hand, and saved by that (SPEC:R258).
+    fun leaving(open: () -> Unit) {
+        focus.clearFocus()
+        open()
+    }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("page:${row.itemId}")) {
+        Field(ItemWords.TITLE, indent) { TitleField(i, version, onTitle) }
         Field(ItemWords.WHEN, indent) {
             val sentence = i.sentence()
-            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.WHEN) { onWhen(i) }.testTag("page:when"), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.WHEN) { leaving { onWhen(i) } }.testTag("page:when"), contentAlignment = Alignment.CenterStart) {
                 when {
                     i.start == null -> Text(ItemWords.ADD_DATE, color = colors.primary)
                     sentence == null -> Text(ItemWords.OWN_RULE, color = colors.onSurface)
@@ -316,7 +341,7 @@ internal fun ItemPage(
             Column {
                 val listed = reminders.orEmpty()
                 listed.forEach { r ->
-                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.REMINDER) { onReminder(i, r, listed.size) }.testTag("page:reminder:${r.id}"), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.REMINDER) { leaving { onReminder(i, r, listed.size) } }.testTag("page:reminder:${r.id}"), contentAlignment = Alignment.CenterStart) {
                         Text(reminderLine(r), color = colors.onSurface)
                     }
                 }
@@ -324,7 +349,7 @@ internal fun ItemPage(
                 // given one first, since a reminder on it could never fire (SPEC:R58).
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(role = Role.Button) { onReminder(i, null, listed.size) }
+                        .clickable(role = Role.Button) { leaving { onReminder(i, null, listed.size) } }
                         .testTag("page:add-reminder"),
                     contentAlignment = Alignment.CenterStart,
                 ) { Text(ItemWords.ADD_REMINDER, color = colors.primary) }
@@ -332,10 +357,13 @@ internal fun ItemPage(
         }
         Field(ItemWords.LABEL, indent) {
             val label = row.label
-            if (label == null) {
-                Text(ItemWords.ADD_LABEL, color = colors.primary, modifier = Modifier.padding(vertical = 14.dp))
-            } else {
-                Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = ItemWords.LABEL) { leaving { onLabel(i, label?.id) } }.testTag("page:label"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (label == null) {
+                    Text(ItemWords.ADD_LABEL, color = colors.primary)
+                } else {
                     Box(Modifier.size(8.dp).background(dotColor(label.color, colors.surface, isSystemInDarkTheme()), CircleShape))
                     Spacer(Modifier.width(8.dp))
                     Text(label.name, color = colors.onSurface)
@@ -367,6 +395,8 @@ private fun sentenceText(words: List<Word>, primary: Color) = buildAnnotatedStri
 
 /** The item page's words: the approved `item-page-m3-*.html`; those marked provisional are the builder's (R07). */
 object ItemWords {
+    /** Provisional: the title's own field, as a tap on the title closes the page (T2). */
+    const val TITLE = "Title"
     const val WHEN = "When"
     const val REMINDER = "Reminder"
     const val LABEL = "Label"
