@@ -143,13 +143,15 @@ class TodayActions(
     val unskip: suspend (String) -> Unit = { },
     /** Gives an item a new title; false when it was blank, the item had gone or the write failed (SPEC:R258). */
     val rename: suspend (String, String) -> Boolean = { _, _ -> false },
+    /** Sets an item's notes, none for null or a blank text; false when the item had gone or the write failed (SPEC:R259). */
+    val setNotes: suspend (String, String?) -> Boolean = { _, _ -> false },
     /** Every live label, for the picker; null when the read failed. */
     val labels: suspend () -> List<Label>? = { null },
     /** Puts a label on an item, or takes it off with null; false when the write failed (SPEC:R258). */
     val setLabel: suspend (String, String?) -> Boolean = { _, _ -> false },
     /** The id of the label of a name, made if none has it; null when the write failed. */
     val labelNamed: suspend (String) -> String? = { null },
-    /** Outlives the screens: a title typed and left is still saved in it. */
+    /** Outlives the screens: a title or notes typed and left are still saved in it. */
     val background: CoroutineScope? = null,
 )
 
@@ -233,6 +235,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                 onReminder = sheets::onReminder,
                 onTitle = sheets::title,
                 onLabel = sheets::onLabel,
+                onNotes = sheets::notes,
                 onDelete = { item ->
                     open = null
                     sheets.delete(item)
@@ -294,8 +297,8 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
  * An item's page in place (T2; M1's `item-page-m3-*.html`): its fields under its title, each listed, an unset one
  * read in primary. Title is typed in place and Label opens the picker (SPEC:R258). When opens the When sheet;
  * Reminder lists the item's reminders, each opening the reminder sheet, then "Add a reminder" (M1 step 3). Opening any
- * of them leaves the Title, which saves what was typed. Notes has no editor yet. Delete, last, moves the item to the
- * Trash (SPEC:R256). [underWhen] is the Reminders list's "Skip for today" (SPEC:R257).
+ * of them leaves the Title or the Notes, typed in place too (SPEC:R259), which saves what was typed. Delete, last, moves
+ * the item to the Trash (SPEC:R256). [underWhen] is the Reminders list's "Skip for today" (SPEC:R257).
  */
 @Composable
 internal fun ItemPage(
@@ -306,6 +309,7 @@ internal fun ItemPage(
     onReminder: (Item, ItemReminder?, Int) -> Unit,
     onTitle: (Item, String) -> Unit,
     onLabel: (Item, String?) -> Unit,
+    onNotes: (Item, String) -> Unit,
     onDelete: (Item) -> Unit,
     underWhen: (@Composable (Item) -> Unit)? = null,
 ) {
@@ -319,7 +323,7 @@ internal fun ItemPage(
     val indent = with(LocalDensity.current) { keys.maxOf { measurer.measure(it, keyStyle).size.width }.toDp() }.coerceAtMost(72.dp) + 12.dp
     val i = item ?: return
     val focus = LocalFocusManager.current
-    // A tap leaves the focus where it is, so the Title is left by hand, and saved by that (SPEC:R258).
+    // A tap leaves the focus where it is, so the Title and the Notes are left by hand, and saved by that (SPEC:R258, R259).
     fun leaving(open: () -> Unit) {
         focus.clearFocus()
         open()
@@ -370,18 +374,21 @@ internal fun ItemPage(
                 }
             }
         }
-        Field(ItemWords.NOTES, indent) { Text(ItemWords.ADD_NOTE, color = colors.primary, modifier = Modifier.padding(vertical = 14.dp)) }
+        Field(ItemWords.NOTES, indent, top = true) { NotesField(i, version, onNotes) }
         // SPEC:R256: to the Trash, with Undo; a repeating item goes with its whole series, so the button says so.
-        OutlinedButton({ onDelete(i) }, Modifier.padding(top = 8.dp).testTag("page:delete")) {
+        OutlinedButton({ leaving { onDelete(i) } }, Modifier.padding(top = 8.dp).testTag("page:delete")) {
             Text(if (i.recurrence != null) ItemWords.DELETE_SERIES else ItemWords.DELETE)
         }
     }
 }
 
 @Composable
-private fun Field(name: String, indent: Dp, value: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(indent))
+private fun Field(name: String, indent: Dp, top: Boolean = false, value: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = if (top) Alignment.Top else Alignment.CenterVertically) {
+        // With [top] the name stays beside the first line of a value of many, as it stands beside one of a single line.
+        Box(Modifier.width(indent).heightIn(min = if (top) 48.dp else 0.dp), contentAlignment = Alignment.CenterStart) {
+            Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Box(Modifier.weight(1f)) { value() }
     }
 }

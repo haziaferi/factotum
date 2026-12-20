@@ -17,6 +17,7 @@ internal const val SCHEDULE = "schedule"
 internal const val STATUS = "status"
 internal const val WHOLE = "row"
 internal const val PICTURE = "picture"
+internal const val NOTES = "notes"
 
 /** ADR 01: only an item's schedule asks a person when both sides changed it. */
 internal val ASK_GROUPS = setOf(SCHEDULE)
@@ -71,7 +72,8 @@ internal fun ItemEntity.toRow() = Row(ITEM, id, mapOf(
         "picture_keep" to pictureKeep, "picture_day" to pictureDay,
     ))
 }, ifHlc?.let { IF to Group(Stamp(it, requireNotNull(ifDevice)), mapOf("if_id" to ifId)) },
-    energyHlc?.let { ENERGY to Group(Stamp(it, requireNotNull(energyDevice)), mapOf("energy" to energy)) }))
+    energyHlc?.let { ENERGY to Group(Stamp(it, requireNotNull(energyDevice)), mapOf("energy" to energy)) },
+    notesHlc?.let { NOTES to Group(Stamp(it, requireNotNull(notesDevice)), mapOf("notes" to notes)) }))
 
 /** Throws when [this] lacks an item's groups, holds a value of the wrong type, or a recurrence this version cannot read. */
 internal fun Row.toItemEntity(): ItemEntity {
@@ -98,6 +100,8 @@ internal fun Row.toItemEntity(): ItemEntity {
     val energyGroup = groups[ENERGY]
     val energy = energyGroup?.values?.get("energy") as String?
     require(energy == null || Energy.entries.any { it.name == energy }) { "not an energy level: $energy" }
+    // An item never given notes has no such group (SPEC:R259), as a line from before them.
+    val notesGroup = groups[NOTES]
     return ItemEntity(
         id = id,
         kind = d.values["kind"] as String,
@@ -145,6 +149,9 @@ internal fun Row.toItemEntity(): ItemEntity {
         energy = energy,
         energyHlc = energyGroup?.stamp?.hlc,
         energyDevice = energyGroup?.stamp?.device,
+        notes = notesGroup?.values?.get("notes") as String?,
+        notesHlc = notesGroup?.stamp?.hlc,
+        notesDevice = notesGroup?.stamp?.device,
     ).also { it.recurrence() }
 }
 

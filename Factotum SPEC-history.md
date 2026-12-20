@@ -638,3 +638,5 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-16 · R216 · changed · Evidence: the hour holds back neither a backup folder emptied within it nor a clock set back; two mutants · builder
 - 2026-12-19 · R216 · changed · the hour does not hold once this device's automatic backups are gone from the folder, or the clock is set back to before the check · owner
 - 2026-12-19 · R258 · added · an item's title and label, changed on its page · builder
+- 2026-12-20 · R259 · added · an item's notes, in a group of their own, changed on its page · builder
+- 2026-12-20 · R48 · changed · the notes group joins the silent ones · builder

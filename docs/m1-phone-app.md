@@ -275,7 +275,6 @@ Track A is built, and so are the screens above, except the approved or owed part
 
 | Part | Where it is ruled | Now |
 |---|---|---|
-| An item's notes, edited on its page (its title and label are: R258) | T2, an item's page | an item has no notes in the data layer yet; "Add a note" does nothing |
 | An item's picture: taking, picking, Keep or Until done, removing | R220 | the data, the notification and the ringing screen are built; the page has no field |
 | A habit's own page, and reordering untimed habits in Edit | Habits, R251 | a habit can be made and Logged; once its Undo toast is gone it can't be changed or deleted |
 | The label filter row | Today, Habits, Reminders | on none of the three |

@@ -45,6 +45,8 @@ data class Item(
     /** A habit's default time block and length (ADR 06, amended). */
     val blockId: String? = null,
     val durationMin: Long? = null,
+    /** What a person wrote about the item (SPEC:R259), on any kind. */
+    val notes: String? = null,
 )
 
 /** The item's schedule as the When sentence reads it (SPEC:R249), or null when it has no start. */
