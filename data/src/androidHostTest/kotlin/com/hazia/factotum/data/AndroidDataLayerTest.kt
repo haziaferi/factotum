@@ -294,6 +294,19 @@ class AndroidDataLayerTest {
         assertEquals(listOf(r.hotel), started.build(NoSyncFolder).pages.outline(r.trip).map { it.id }, "the kill lost the read again")
     }
 
+    /** SPEC:R259: an item's notes as its page writes and reads them; an item in the Trash takes none. */
+    @Test
+    fun anItemsNotesAreChangedFromItsPage_SPEC_R259() = runBlocking {
+        val layer = openOverFolders { System.currentTimeMillis() }
+        val id = (layer.capture("call the bank") as Captured.Made).itemId
+        assertTrue(layer.setNotes(id, " Ask for Ms Rossi\nBring the form "))
+        assertEquals("Ask for Ms Rossi\nBring the form", layer.item(id)?.notes)
+        assertTrue(layer.setNotes(id, ""))
+        assertNull(layer.item(id)?.notes)
+        layer.deleteItem(id)
+        assertFalse(layer.setNotes(id, "too late"), "an item in the Trash took notes")
+    }
+
     /** SPEC:R258: what an item's page writes, read back as Today shows it. */
     @Test
     fun anItemsTitleAndLabelAreChangedFromItsPage_SPEC_R258() = runBlocking {

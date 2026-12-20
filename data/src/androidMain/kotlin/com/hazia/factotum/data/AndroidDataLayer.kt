@@ -264,6 +264,14 @@ class AndroidDataLayer internal constructor(
         true
     }
 
+    /** Sets item [id]'s notes, a blank text taking them away (SPEC:R259); false, and nothing changed, when the item has gone. */
+    suspend fun setNotes(id: String, notes: String?): Boolean = lock.withLock {
+        val items = app().items
+        if (items.item(id)?.deleted != false) return@withLock false
+        items.setNotes(id, notes)
+        true
+    }
+
     /** Every live label, in order, for an item's picker (SPEC:R258, R110). */
     suspend fun labels(): List<Label> = lock.withLock { app().labels.labels() }
 

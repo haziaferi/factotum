@@ -48,7 +48,7 @@ internal class PageReminding(val item: Item, val reminder: ItemReminder, val liv
 internal class PageLabelling(val itemId: String, val current: String?, val labels: List<Label>)
 
 /**
- * An item page's title, its When, reminder and label sheets, its Delete, its Skip for today and its Undo toast (SPEC:R249, R250, R256, R258), for
+ * An item page's title and notes, its When, reminder and label sheets, its Delete, its Skip for today and its Undo toast (SPEC:R249, R250, R256, R258, R259), for
  * Today and the Reminders list (SPEC:R257). Every write goes through [actions]; [changed] reads the screen again after one.
  */
 internal class PageSheets(private val actions: TodayActions, private val scope: CoroutineScope, private val changed: () -> Unit) {
@@ -59,14 +59,20 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
     var saved by mutableStateOf<PageSaved?>(null)
     var labelling by mutableStateOf<PageLabelling?>(null)
 
+    /** A title typed on the page (SPEC:R258). */
+    fun title(item: Item, title: String) = typed({ actions.rename(item.id, title) }) { actions.rename(item.id, item.title) }
+
+    /** Notes typed on the page, a blank text for none (SPEC:R259). */
+    fun notes(item: Item, notes: String) = typed({ actions.setNotes(item.id, notes) }) { actions.setNotes(item.id, item.notes) }
+
     /**
-     * A title typed on the page (SPEC:R258). It can be leaving the screen that saves it, whose own scope ends with it, so
-     * the write runs in the background; the toast, with Undo, shows only while the screen is still there.
+     * Saves what was typed. It can be leaving the screen that saves it, whose own scope ends with it, so [save] runs in
+     * the background; the toast, with [undo], shows only while the screen is still there.
      */
-    fun title(item: Item, title: String) {
-        val write = (actions.background ?: scope).async { actions.rename(item.id, title) }
+    private fun typed(save: suspend () -> Boolean, undo: suspend () -> Unit) {
+        val write = (actions.background ?: scope).async { save() }
         scope.launch {
-            if (write.await()) saved = PageSaved(TodayWords.SAVED) { actions.rename(item.id, item.title) }
+            if (write.await()) saved = PageSaved(TodayWords.SAVED, undo)
             changed()
         }
     }

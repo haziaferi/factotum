@@ -47,7 +47,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** An item's title and label, changed on its page (SPEC:R258). */
+/** An item's title, label and notes, changed on its page (SPEC:R258, R259). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
 class ItemFieldsTest {
@@ -58,11 +58,12 @@ class ItemFieldsTest {
     private val labels = mutableListOf(Label("work", "Work", 0xFF1565C0, 1.0), Label("home", "Home", 0xFF8E4B10, 2.0))
     private var title = "Call the bank"
     private var label: String? = "home"
+    private var notes: String? = null
     private var works = true
     private val log = mutableListOf<String>()
     private var shown by mutableStateOf(true)
 
-    private fun item() = Item("bank", ItemKind.TASK, title, null, dec1, null, null, null, null, false, TaskStatus.PENDING, 0, null, null)
+    private fun item() = Item("bank", ItemKind.TASK, title, null, dec1, null, null, null, null, false, TaskStatus.PENDING, 0, null, null, notes = notes)
 
     private fun row() = TodayRow("bank", ItemKind.TASK, title, dec1, null, null, null, null, false, 0, labels.firstOrNull { it.id == label }?.let { RowLabel(it.id, it.name, it.color) })
 
@@ -75,6 +76,7 @@ class ItemFieldsTest {
         untick = { },
         item = { item() },
         rename = { _, t -> log += "title:$t"; if (works) title = t; works },
+        setNotes = { _, n -> log += "notes:$n"; if (works) notes = n?.ifBlank { null }; works },
         labels = { labels.toList() },
         setLabel = { _, l -> log += "label:$l"; if (works) label = l; works },
         labelNamed = { name -> if (works) name.also { labels += Label(it, it, 0xFF000000, 3.0) } else null },
@@ -305,6 +307,66 @@ class ItemFieldsTest {
         assertEquals(emptyList(), log)
         assertEquals("home", label)
         compose.onNodeWithText(TodayWords.SAVED).assertDoesNotExist()
+    }
+
+    @Test
+    fun notesTypedAreSavedOnLeavingThePageAndUndoTakesThemAway_SPEC_R259() {
+        openPage()
+        compose.onNodeWithText(ItemWords.ADD_NOTE, useUnmergedTree = true).assertExists()
+        type("page:notes", "Ask for Ms Rossi\r\nBring the form\n")
+        compose.onNodeWithText(ItemWords.ADD_NOTE, useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(emptyList(), log, "notes were written while they were typed")
+        tap("title:bank")
+        assertEquals(listOf("notes:Ask for Ms Rossi\nBring the form"), log)
+        compose.onNodeWithText(TodayWords.UNDO).performClick()
+        compose.waitForIdle()
+        assertNull(notes)
+    }
+
+    @Test
+    fun goingFromTheNotesToAnotherFieldSavesThem_SPEC_R259() {
+        openPage()
+        type("page:notes", "Bring the form")
+        tap("page:title")
+        assertEquals(listOf("notes:Bring the form"), log)
+        type("page:notes", "Bring both forms")
+        tap("page:label")
+        assertEquals("Bring both forms", notes)
+    }
+
+    @Test
+    fun clearedNotesAreTakenAwayAndUndoBringsThemBack_SPEC_R259() {
+        notes = "Bring the form"
+        openPage()
+        compose.onNodeWithTag("page:notes").assertTextEquals("Bring the form")
+        type("page:notes", " ")
+        tap("page:title")
+        assertNull(notes)
+        compose.onNodeWithText(TodayWords.UNDO).performClick()
+        compose.waitForIdle()
+        assertEquals("Bring the form", notes)
+        compose.onNodeWithTag("page:notes").assertTextEquals("Bring the form")
+    }
+
+    @Test
+    fun notesThatCouldNotBeSavedStayTypedAndOfferNoUndo_SPEC_R259() {
+        works = false
+        openPage()
+        type("page:notes", "Bring the form")
+        tap("page:title")
+        compose.onNodeWithText(TodayWords.SAVED).assertDoesNotExist()
+        compose.onNodeWithTag("page:notes").assertTextEquals("Bring the form")
+        works = true
+        tap("title:bank")
+        assertEquals("Bring the form", notes)
+    }
+
+    @Test
+    fun theRemindersListChangesNotesToo_SPEC_R259() {
+        openPageOnReminders()
+        type("page:notes", "Bring the form")
+        tap("title:bank")
+        assertEquals("Bring the form", notes)
     }
 
     @Test

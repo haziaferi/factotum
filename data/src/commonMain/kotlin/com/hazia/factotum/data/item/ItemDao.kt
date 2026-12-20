@@ -101,6 +101,10 @@ internal data class ItemEntity(
     val energy: String? = null,
     @ColumnInfo(name = "energy_hlc") val energyHlc: Long? = null,
     @ColumnInfo(name = "energy_device") val energyDevice: String? = null,
+    /** What a person wrote about the item (SPEC:R259), in a group of its own; null for none. */
+    val notes: String? = null,
+    @ColumnInfo(name = "notes_hlc") val notesHlc: Long? = null,
+    @ColumnInfo(name = "notes_device") val notesDevice: String? = null,
 )
 
 /** One resolved occurrence of a recurring task (ADR 02): an append-only log, one group. */

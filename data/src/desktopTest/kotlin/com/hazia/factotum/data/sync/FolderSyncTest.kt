@@ -1002,7 +1002,7 @@ class FolderSyncTest {
         assertEquals(shorter.size.toLong(), runBlocking { b.db.syncDao().reads() }.single().readBytes)
     }
 
-    /** SPEC:R48: only the schedule asks; the details and status groups changed on two devices merge silently, the later write standing. */
+    /** SPEC:R48: only the schedule asks; the details, status and notes groups changed on two devices merge silently, the later write standing. */
     @Test
     fun theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion() {
         val w = world()
@@ -1012,9 +1012,9 @@ class FolderSyncTest {
         w.settle(listOf(a, b))
 
         w.syncthing.now = 10
-        runBlocking { a.items.rename(row, "from A"); a.items.setImportance(row, 1) }
+        runBlocking { a.items.rename(row, "from A"); a.items.setImportance(row, 1); a.items.setNotes(row, "notes from A") }
         w.syncthing.now = 20
-        runBlocking { b.items.rename(row, "from B"); b.items.setImportance(row, 3) }
+        runBlocking { b.items.rename(row, "from B"); b.items.setImportance(row, 3); b.items.setNotes(row, "notes from B") }
         w.settle(listOf(a, b))
 
         for (d in listOf(a, b)) {
@@ -1022,6 +1022,7 @@ class FolderSyncTest {
             val item = assertNotNull(runBlocking { d.items.item(row) }, d.name)
             assertEquals("from B", item.title, d.name)
             assertEquals(3L, item.importance, d.name)
+            assertEquals("notes from B", item.notes, d.name)
         }
     }
 

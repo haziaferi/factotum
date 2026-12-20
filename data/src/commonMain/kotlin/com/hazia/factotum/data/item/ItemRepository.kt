@@ -85,6 +85,14 @@ internal class ItemRepository(
         pageOfRowTask(id)?.let { changePageTitle(db, writes, it, "title" to title) } ?: edit(id, DETAILS, mapOf("title" to title))
     }
 
+    /** Sets what is written about the live item [id], trimmed (SPEC:R259); a blank text leaves it with no notes. */
+    suspend fun setNotes(id: String, notes: String?) = writes.write({
+        requireNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no live item $id" }
+        mapOf(ITEM to listOf(id))
+    }) { store, _ ->
+        store.put(requireNotNull(store.row(id)).set(NOTES, clock.tick(), mapOf("notes" to notes?.trim()?.ifEmpty { null })))
+    }
+
     /**
      * Moves [id]. Taking the start date away from an item with live reminders is refused, as
      * adding a reminder to an undated item is (ADR 03): those reminders could never fire.
@@ -386,6 +394,7 @@ internal fun ItemEntity.toItem() = Item(
     pauseUntil = pauseUntil?.let(LocalDate::parse),
     blockId = blockId,
     durationMin = durationMin,
+    notes = notes,
 )
 
 internal fun ItemEntity.dtstart(): LocalDateTime? = startDate?.let { dtstartOf(it, startTime) }

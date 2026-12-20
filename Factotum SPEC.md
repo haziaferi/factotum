@@ -96,6 +96,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R256 | Delete on an item's page | 6. Reminders |
 | D-R257 | The Reminders list | 6. Reminders |
 | D-R258 | An item's title and label on its page | 6. Reminders |
+| D-R259 | An item's notes | 6. Reminders |
 | D-R62 | Recurrence kinds | 7. Recurrence |
 | D-R63 | Random forms | 7. Recurrence |
 | D-R64 | Seeded random draws | 7. Recurrence |
@@ -1070,7 +1071,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R48 · Item field groups
 
-**Rule:** An item's columns merge in the seven groups below, and only the schedule group asks a person on a clash (R23). Every other group merges silently, the later write standing.
+**Rule:** An item's columns merge in the eight groups below, and only the schedule group asks a person on a clash (R23). Every other group merges silently, the later write standing.
 
 **Values:**
 
@@ -1083,14 +1084,15 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | picture | `picture`, `picture_width`, `picture_height`, `picture_keep`, `picture_day` | merges silently | R220 |
 | if | `if_id`, read only from a peer older than Schema 32 | merges silently | R221 |
 | energy | `energy` | merges silently | R222 |
+| notes | `notes` | merges silently | R259 |
 
 **Evidence:** ADR 02 names schedule and status; the details group was the builder's, confirmed by the owner on 2026-11-24. Columns checked against `ItemTables.kt:52` on 2026-12-15. `FolderSyncTest.theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` kills mutant `details and status ask` (`tools/mutants.py`, slice `gapA`), 2026-11-21.
 
-**Acceptance:** `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` asks for a schedule clash, and `theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` merges the details and status groups changed on two devices with no question, the later write standing.
+**Acceptance:** `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` asks for a schedule clash, and `theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` merges the details, status and notes groups changed on two devices with no question, the later write standing.
 
 **Not:** Keeping a replaced item title in History with a notice, as a page title is kept (R143): the owner chose the silent merge on 2026-11-24. Asking a person on a title clash: a question for a rare, small clash.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-24 · owner · agreed rewording
+**Since:** 2026-12-20 · builder · the notes group added (R259); before, 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-24 · owner · agreed rewording
 
 ### D-R49 · Kind rules are triggers
 
@@ -1588,9 +1590,31 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `ItemFieldsTest` saves a title once on the keyboard's Done and puts the old one back on Undo, saves one typed and left by opening When, a reminder or the label picker, by closing the page or by leaving the screen or the app, keeps the one being typed when another arrives, makes a pasted line break a space, keeps the field's line clear of the text at the largest text size, does the same from the Reminders list (R257), writes nothing for a blank one, and offers no Undo after a failed write, which leaving tries again; marks the item's label in the picker, replaces it with Undo, takes it off with a tap, filters by the box, makes a label only of a name none has, and leaves the item's own when one could not be made. `AndroidDataLayerTest.anItemsTitleAndLabelAreChangedFromItsPage_SPEC_R258` trims a title, refuses a blank one and one for an item in the Trash, finds a label by its name in any case, and replaces and takes off an item's label as Today shows it.
 
-**Not:** Notes: an item has none in the data layer yet.
-
 **Since:** 2026-12-19 · builder · T2's title and label fields, to be confirmed by the owner
+
+### D-R259 · An item's notes
+
+**Rule:** An item of any kind can hold notes, plain text of any number of lines, in `notes`, a group of its own that merges silently (R48). They are trimmed, a blank text leaves none, and an item in the Trash takes none. An item's page shows them last of its fields and changes them in place: they are saved by going to another field and by leaving the page or the app, and offered back with Undo.
+
+**Why:** A task often needs a detail or two that is not its title: who to ask for, what to bring.
+
+**Values:**
+
+| Choice | Value | Provisional |
+|---|---|---|
+| an item with none | "Add a note", in primary | no: T2, `item-page-m3-*.html` |
+| two notes typed apart on two devices | the later stands and the other is lost, as for a title (R48) | yes |
+| the keyboard's Enter | starts a new line, so there is no Done | yes |
+| long notes | shown whole, the page growing with them | yes |
+| notes that arrive from elsewhere while some are typed | the typed ones stay and are saved over them, as a title's are (R258) | yes |
+
+**Evidence:** T2's item page (`docs/m1-phone-app.md`). Built 2026-12-20 (Schema 36): the item's `notes` group, `ItemRepository.setNotes`, `AndroidDataLayer.setNotes`, `NotesField` and `PageSheets.notes`; mutants of slice `r259`. Not checked: a phone. Not built: the notes in the routine runner (R232).
+
+**Acceptance:** `ItemNotesTest` trims notes and takes them away with a blank text, keeps them through the Trash and refuses them for an item in it, merges notes changed on one device with a title changed on another, lets the later of two notes stand with no question, keeps them through a line from a version before notes, copies them with "Keep both", and opens a database from before them (Schema 35) with its items. `ItemFieldsTest` saves notes typed by leaving the page and by going to the title or the label, offers Undo after notes written and after notes cleared, keeps what was typed and offers no Undo after a failed write, and does the same from the Reminders list (R257). `AndroidDataLayerTest.anItemsNotesAreChangedFromItsPage_SPEC_R259` writes, reads and clears them through the phone's layer.
+
+**Not:** Finding notes in Search (R125): not asked of the owner yet; a Log's note is found and a check-in's is not. Formatting, links and pictures: a page has them (R168).
+
+**Since:** 2026-12-20 · builder · T2's Notes field, to be confirmed by the owner
 
 ## 7. Recurrence
 
@@ -3911,7 +3935,7 @@ Not checked: a phone, and Android 11.
 - R45 · Folder implementations: `DirectorySyncFolderTest`, `SafSyncFolderTest` and `DevicePassTest` pass; on the phone, a folder chosen with the system folder picker carries a change to the PC at the next pass.
 - R46 · One item table: The 9 cases of `decisions/cases/02-task.jsonl` pass as tests against the real database: eight in `ItemCasesTest`, and `tendril-reminder-fk` in `ReminderCasesTest`.
 - R47 · Names in code: No class, table or column in `core/` or `data/` is named Entry.
-- R48 · Item field groups: `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` asks for a schedule clash, and `theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` merges the details and status groups changed on two devices with no question, the later write standing.
+- R48 · Item field groups: `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` asks for a schedule clash, and `theDetailsAndStatusGroupsChangedOnTwoDevicesMergeWithNoQuestion` merges the details, status and notes groups changed on two devices with no question, the later write standing.
 - R49 · Kind rules are triggers: `ItemCasesTest.sharedEventHasNoTaskState_theDatabaseRefusesIt` and `theKindRulesHoldAfterAReopen` (updates), `PlannerCasesTest.plannedAndBlockRulesHold` (inserts), `HabitCasesTest.aTaskWithoutAStatusIsRefused`, `ReminderCasesTest.aStandaloneReminderNeedsATime` and `TimeCasesTest.activitiesKeepTheirOrderAndTheirColumnsStayTheirs` pass.
 - R50 · The completion log: `FolderSyncTest.oneOccurrenceResolvedOnTwoDevicesReadsOneResultTheLater` resolves one occurrence on two devices, keeps two log rows and reads one result, the later.
 - R51 · Subtasks go with their parent: `ItemCasesTest` and `VocabularyTest` delete, restore and purge a parent with subtasks.
@@ -3941,6 +3965,7 @@ Not checked: a phone, and Android 11.
 - R256 · Delete on an item's page: `ItemPageTest` deletes once and closes the page, brings the item back on Undo, offers no Undo after a failed write, and words a repeating item's Delete for every repeat. `ItemCasesTest` brings a restored task's subtasks back with it; `ReminderCasesTest` silences a deleted task's reminder and fires a restored standalone reminder again.
 - R257 · The Reminders list: `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; keeps a pending one-off whose reminders all fired before the day, first, until it is done, but not an overdue one; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row in place; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ItemPageTest` offers "Skip for today" on Today's page of a repeating item's open occurrence, not on a one-off, a done occurrence or one from an earlier day, and takes the skip away with Undo. `ScreensTest` opens the list from the Hub's card.
 - R258 · An item's title and label on its page: `ItemFieldsTest` saves a title once on the keyboard's Done and puts the old one back on Undo, saves one typed and left by opening When, a reminder or the label picker, by closing the page or by leaving the screen or the app, keeps the one being typed when another arrives, makes a pasted line break a space, keeps the field's line clear of the text at the largest text size, does the same from the Reminders list (R257), writes nothing for a blank one, and offers no Undo after a failed write, which leaving tries again; marks the item's label in the picker, replaces it with Undo, takes it off with a tap, filters by the box, makes a label only of a name none has, and leaves the item's own when one could not be made. `AndroidDataLayerTest.anItemsTitleAndLabelAreChangedFromItsPage_SPEC_R258` trims a title, refuses a blank one and one for an item in the Trash, finds a label by its name in any case, and replaces and takes off an item's label as Today shows it.
+- R259 · An item's notes: `ItemNotesTest` trims notes and takes them away with a blank text, keeps them through the Trash and refuses them for an item in it, merges notes changed on one device with a title changed on another, lets the later of two notes stand with no question, keeps them through a line from a version before notes, copies them with "Keep both", and opens a database from before them (Schema 35) with its items. `ItemFieldsTest` saves notes typed by leaving the page and by going to the title or the label, offers Undo after notes written and after notes cleared, keeps what was typed and offers no Undo after a failed write, and does the same from the Reminders list (R257). `AndroidDataLayerTest.anItemsNotesAreChangedFromItsPage_SPEC_R259` writes, reads and clears them through the phone's layer.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
 - R63 · Random forms: `RandomKindsTest` and `WhenKindsTest` pass.
 - R64 · Seeded random draws: `RecurrenceCasesTest` compares the draws with the spike's own SplitMix64 in Python and in its Java, and checks the random kinds' properties.

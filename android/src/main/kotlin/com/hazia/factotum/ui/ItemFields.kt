@@ -44,56 +44,102 @@ import com.hazia.factotum.core.label.nameKey
 import com.hazia.factotum.data.item.Item
 import com.hazia.factotum.data.label.Label
 
-/**
- * An item's title, typed in place on its page (SPEC:R258). Saved by the keyboard's Done, by going to another field and
- * by leaving the page or the app, so nothing typed is lost; a blank one is put back, as an item keeps a title. A title
- * that arrives from elsewhere while one is typed leaves the typed one, which is saved over it.
- */
+/** An item's title, typed in place on its page (SPEC:R258); the keyboard's Done saves it, and a blank one is put back. */
 @Composable
 internal fun TitleField(item: Item, version: Int, onTitle: (Item, String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    var typed by remember(item.id) { mutableStateOf(item.title) }
-    // The title last sent to be saved, so leaving right after Done does not write it twice; a failed write is tried again.
-    val sent = remember(item.id) { arrayOfNulls<String>(1) }
-    var read by remember(item.id) { mutableStateOf(item.title) }
-    LaunchedEffect(item.title) {
-        if (typed == read || typed.trim() == item.title) typed = item.title
-        read = item.title
-    }
-    LaunchedEffect(item.title, version) { sent[0] = null }
-    val now by rememberUpdatedState(item)
-    fun save() {
-        val title = typed.trim()
-        when {
-            title.isEmpty() -> typed = now.title
-            title != now.title && title != sent[0] -> {
-                sent[0] = title
-                onTitle(now, title)
-            }
-        }
-    }
-    LifecycleResumeEffect(item.id) { onPauseOrDispose { save() } }
+    val typing = rememberTyping(item.id, item.title, version, blank = false) { onTitle(item, it) }
     BasicTextField(
-        value = typed,
-        onValueChange = { typed = oneLine(it) },
+        value = typing.text,
+        onValueChange = { typing.text = oneLine(it) },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = {
-            save()
+            typing.save()
             defaultKeyboardAction(ImeAction.Done)
         }),
-        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) save() }
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) typing.save() }
             .semantics { contentDescription = ItemWords.TITLE }.testTag("page:title"),
+        decorationBox = { inner -> Lined(true, inner) },
+    )
+}
+
+/**
+ * An item's notes, typed in place on its page (SPEC:R259), as many lines as it takes: the keyboard's Enter starts a new
+ * one, so leaving the field is what saves them. With none it reads "Add a note", as every unset field does (T2).
+ */
+@Composable
+internal fun NotesField(item: Item, version: Int, onNotes: (Item, String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val typing = rememberTyping(item.id, item.notes.orEmpty(), version, blank = true) { onNotes(item, it) }
+    var focused by remember { mutableStateOf(false) }
+    BasicTextField(
+        value = typing.text,
+        onValueChange = { typing.text = it.replace("\r\n", "\n") },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        modifier = Modifier.fillMaxWidth().onFocusChanged {
+            focused = it.isFocused
+            if (!it.isFocused) typing.save()
+        }.semantics { contentDescription = ItemWords.NOTES }.testTag("page:notes"),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                // The text keeps clear of the line at any text size; at the default size the row stays 48 dp.
-                Box(Modifier.padding(vertical = 10.dp)) { inner() }
-                HorizontalDivider(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), color = colors.outline)
+            Lined(focused || typing.text.isNotEmpty()) {
+                if (typing.text.isEmpty()) Text(ItemWords.ADD_NOTE, color = colors.primary)
+                inner()
             }
         },
     )
+}
+
+/** A page's text field: 48 dp to touch, with a line under it when [line]. */
+@Composable
+private fun Lined(line: Boolean, text: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+        // The text keeps clear of the line at any text size; at the default size the row stays 48 dp.
+        Box(Modifier.padding(vertical = 12.dp)) { text() }
+        if (line) HorizontalDivider(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+/** What is typed into a page's field, and [save], which writes it when it differs from what the item holds. */
+private class Typing(text: String) {
+    var text by mutableStateOf(text)
+    /** The text last sent to be saved, so leaving right after Done does not write it twice; a failed write is tried again. */
+    var sent: String? = null
+    /** The item's own text when it was last read. */
+    var read = text
+    var save: () -> Unit = { }
+}
+
+/**
+ * The text typed into the field of [itemId] that holds [held], for a title and for notes (SPEC:R258, R259): saved by
+ * leaving the field and by leaving the page or the app, so nothing typed is lost. One that arrives from elsewhere while
+ * another is typed leaves the typed one, which is saved over it. Without [blank] a blank text is put back, not saved.
+ */
+@Composable
+private fun rememberTyping(itemId: String, held: String, version: Int, blank: Boolean, onSave: (String) -> Unit): Typing {
+    val typing = remember(itemId) { Typing(held) }
+    LaunchedEffect(held) {
+        if (typing.text == typing.read || typing.text.trim() == held) typing.text = held
+        typing.read = held
+    }
+    LaunchedEffect(held, version) { typing.sent = null }
+    val now by rememberUpdatedState(held)
+    val write by rememberUpdatedState(onSave)
+    typing.save = {
+        val clean = typing.text.trim()
+        when {
+            clean.isEmpty() && !blank -> typing.text = now
+            clean != now && clean != typing.sent -> {
+                typing.sent = clean
+                write(clean)
+            }
+        }
+    }
+    LifecycleResumeEffect(itemId) { onPauseOrDispose { typing.save() } }
+    return typing
 }
 
 /** A pasted text on one line: a single-line field shows its line breaks as none but would keep them. */
