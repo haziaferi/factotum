@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -157,7 +159,8 @@ fun Shell(
         topBar = { header?.invoke() ?: Header(title ?: current.label, actions, onBack) },
         bottomBar = { Bar(bar, current, onSelect = { current = it; onDestination(it) }, onHub = { hub = true }, actions) },
     ) { padding ->
-        content(current, Modifier.padding(padding).fillMaxSize())
+        // The window runs under the keyboard: the screen ends above it, so a field low on it can be scrolled into sight.
+        content(current, Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize())
     }
     if (hub) HubSheet(onDismiss = { hub = false }, actions)
 }

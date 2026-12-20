@@ -132,10 +132,13 @@ private fun rememberTyping(itemId: String, held: String, version: Int, blank: Bo
         val clean = typing.text.trim()
         when {
             clean.isEmpty() && !blank -> typing.text = now
-            clean != now && clean != typing.sent -> {
+            // Against what is on its way to be saved, when something is: the old text typed again is a change to that.
+            clean != (typing.sent ?: now) -> {
                 typing.sent = clean
                 write(clean)
             }
+            // Only spaces where there was nothing: the field reads as unset again.
+            clean.isEmpty() -> typing.text = clean
         }
     }
     LifecycleResumeEffect(itemId) { onPauseOrDispose { typing.save() } }

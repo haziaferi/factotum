@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.label.Label
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,6 +61,9 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
     var saved by mutableStateOf<PageSaved?>(null)
     var labelling by mutableStateOf<PageLabelling?>(null)
 
+    /** The last text sent to be saved: the next waits for it, and so does what would close or delete the item over it. */
+    private var writing: Deferred<Boolean>? = null
+
     /** A title typed on the page (SPEC:R258). */
     fun title(item: Item, title: String) = typed({ actions.rename(item.id, title) }) { actions.rename(item.id, item.title) }
 
@@ -70,7 +75,12 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
      * the background; the toast, with [undo], shows only while the screen is still there.
      */
     private fun typed(save: suspend () -> Boolean, undo: suspend () -> Unit) {
-        val write = (actions.background ?: scope).async { save() }
+        val before = writing
+        val write = (actions.background ?: scope).async {
+            before?.join()
+            save()
+        }
+        writing = write
         scope.launch {
             if (write.await()) saved = PageSaved(TodayWords.SAVED, undo)
             changed()
@@ -111,9 +121,10 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
         }
     }
 
-    /** Delete (SPEC:R256): the item to the Trash in one write, offered back with Undo; none after a failed write. */
+    /** Delete (SPEC:R256): the item to the Trash in one write, after what was typed on it, offered back with Undo; none after a failed write. */
     fun delete(item: Item) {
         scope.launch {
+            writing?.join()
             if (actions.deleteItem(item.id)) saved = PageSaved(ItemWords.DELETED) { actions.restoreItem(item.id) }
             changed()
         }
@@ -122,6 +133,7 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
     /** "Skip for today" (SPEC:R257): skips [row]'s occurrence (SPEC:R71), offered back with Undo; none after a failed write. */
     fun skip(row: TodayRow) {
         scope.launch {
+            writing?.join()
             actions.skipToday(row)?.let { id -> saved = PageSaved(ItemWords.SKIPPED) { actions.unskip(id) } }
             changed()
         }
@@ -243,8 +255,13 @@ fun skipsToday(row: TodayRow, day: LocalDate): Boolean = row.occurrence != null 
 /** "Skip for today" under When (T2): primary text, 48 dp to touch. */
 @Composable
 internal fun SkipForToday(onSkip: () -> Unit) {
+    val focus = LocalFocusManager.current
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onSkip).testTag("page:skip"),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) {
+            // Saves what was typed first, so the toast left is the skip's, with its Undo.
+            focus.clearFocus()
+            onSkip()
+        }.testTag("page:skip"),
         contentAlignment = Alignment.CenterStart,
     ) { Text(ItemWords.SKIP_TODAY, color = MaterialTheme.colorScheme.primary) }
 }

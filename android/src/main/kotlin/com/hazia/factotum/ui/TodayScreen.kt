@@ -376,7 +376,7 @@ internal fun ItemPage(
         }
         Field(ItemWords.NOTES, indent, top = true) { NotesField(i, version, onNotes) }
         // SPEC:R256: to the Trash, with Undo; a repeating item goes with its whole series, so the button says so.
-        OutlinedButton({ onDelete(i) }, Modifier.padding(top = 8.dp).testTag("page:delete")) {
+        OutlinedButton({ leaving { onDelete(i) } }, Modifier.padding(top = 8.dp).testTag("page:delete")) {
             Text(if (i.recurrence != null) ItemWords.DELETE_SERIES else ItemWords.DELETE)
         }
     }

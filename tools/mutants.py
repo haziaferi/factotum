@@ -115,6 +115,7 @@ LABELSCREENS = "android/src/main/kotlin/com/hazia/factotum/ui/LabelScreens.kt"
 REMINDERSSCREEN = "android/src/main/kotlin/com/hazia/factotum/ui/RemindersScreen.kt"
 PAGESHEETS = "android/src/main/kotlin/com/hazia/factotum/ui/PageSheets.kt"
 ITEMFIELDS = "android/src/main/kotlin/com/hazia/factotum/ui/ItemFields.kt"
+SHELL = "android/src/main/kotlin/com/hazia/factotum/ui/Shell.kt"
 ALARMS = "android/src/main/kotlin/com/hazia/factotum/alarm/Alarms.kt"
 NOTICES = "android/src/main/kotlin/com/hazia/factotum/alarm/Notices.kt"
 STEPS = "android/src/main/kotlin/com/hazia/factotum/alarm/Steps.kt"
@@ -2340,6 +2341,24 @@ SLICES = {
         ("the notes' Undo does nothing", PAGESHEETS,
          "{ actions.setNotes(item.id, item.notes) }", "{ }",
          ":android:testDebugUnitTest", {"notesTypedAreSavedOnLeavingThePageAndUndoTakesThemAway_SPEC_R259", "clearedNotesAreTakenAwayAndUndoBringsThemBack_SPEC_R259"}),
+        ("Delete goes ahead of the notes typed", TODAYSCREEN,
+         "OutlinedButton({ leaving { onDelete(i) } },", "OutlinedButton({ onDelete(i) },",
+         ":android:testDebugUnitTest", {"notesTypedAndThenDeletedAreBackWithTheItem_SPEC_R259"}),
+        ("Delete does not wait for notes being written", PAGESHEETS,
+         "writing?.join()\n            if (actions.deleteItem(item.id))", "if (actions.deleteItem(item.id))",
+         ":android:testDebugUnitTest", {"deleteWaitsForNotesStillBeingWritten_SPEC_R259"}),
+        ("a skip goes ahead of the notes typed", PAGESHEETS,
+         "focus.clearFocus()\n            onSkip()", "onSkip()",
+         ":android:testDebugUnitTest", {"notesTypedAndThenSkippedAreSavedUnderTheSkipsToast_SPEC_R259"}),
+        ("notes put back during a write are dropped", ITEMFIELDS,
+         "clean != (typing.sent ?: now) ->", "clean != now && clean != typing.sent ->",
+         ":android:testDebugUnitTest", {"notesPutBackWhileAWriteIsUnderWayStand_SPEC_R259"}),
+        ("only spaces hide Add a note", ITEMFIELDS,
+         "            clean.isEmpty() -> typing.text = clean\n", "",
+         ":android:testDebugUnitTest", {"onlySpacesTypedReadAsNoNotes_SPEC_R259"}),
+        ("the screen runs under the keyboard", SHELL,
+         ".consumeWindowInsets(padding).imePadding()", ".consumeWindowInsets(padding)",
+         ":android:testDebugUnitTest", {"theScreenEndsAboveTheKeyboard_SPEC_R259"}),
     ],
     # SPEC:R218, R219: "Restore from a backup" on the phone's Settings screen, and the data layer's entry for it.
     "r219": [
