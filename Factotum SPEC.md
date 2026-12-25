@@ -671,7 +671,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Store | Holds | Rules |
 |---|---|---|
 | `page_revision`, `sync_lost` | a page's History and the versions a merge replaced | R149, R143 |
-| `calendar_link` | links to external calendars | R06 |
+| `calendar_link`, not built | links to external calendars | R06 |
 | `pending_outcome` | the regulation outcome this device still owes | R136 |
 | `search_fts`, `search_key` | the search index | R124 |
 | `sync_waiting` | imported lines whose parent has not arrived | R42 |
@@ -683,9 +683,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | the secret store | SECRET keys, in the Keystore or DPAPI | R121 |
 | the device id file | this device's identity | R32 |
 
-**Acceptance:** No export trigger names a store in this table, and a peer that imports a device's folder never receives one of them.
+**Evidence:** `calendar_link` has no table, no entity and no rule of its own (Schema 36, read 2026-12-25); which outside calendars show, and whether they are only read, is not decided. The triggers are `SchemaTriggers`', on the synced tables and `purge_registry` alone.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-04 · builder · migrated
+**Acceptance:** No export trigger names a store in this table: `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` finds the synced tables in the outbox and no other (R18), and `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder.
+
+**Since:** 2026-12-25 · builder · `calendar_link` marked as not built, and Acceptance names its tests
 
 ## 4. Sync
 
