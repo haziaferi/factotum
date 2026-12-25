@@ -3041,11 +3041,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | Row | Groups |
 |---|---|
 | page | its making; its title and icon; its place under a parent; its deletion |
-| block | its making (which page; a trigger keeps it there); its type; its text with Tendril's formatting spans; its place (parent block and sort key); its attributes; its deletion |
+| block | its making (which page; a trigger keeps it there); its type; its text with Tendril's formatting spans; its place (parent block and sort key); its attributes; its picture, on a block given one (R168); its deletion |
 
-**Acceptance:** `PageCasesTest.twoGroupsOfOneBlockEditedOnTwoDevicesBothStand_SPEC_R141` changes a block's type and text on one device and its attributes and place on another, and all four stand.
+**Acceptance:** `PageCasesTest.twoGroupsOfOneBlockEditedOnTwoDevicesBothStand_SPEC_R141` changes a block's type and text on one device and its attributes and place on another, and all four stand. `ImagesTest` (R168) replaces a picture on two devices.
 
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-25 · builder · the picture's group added
 
 ### D-R142 · Block order
 
@@ -3159,18 +3159,19 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Table | Holds | Id |
 |---|---|---|
-| `page_database` | the shell: doorway label and hue | `database:<page>` |
-| `property` | name, type, place, deletion | its own |
-| `property_option` | name, colour, place, deletion with `merged_into` | its own |
+| `page_database` | the shell: doorway label; hue; blocked-by (R180); the rows-as-tasks switch (R162) | `database:<page>` |
+| `property` | its making, with a relation's database and pair (R179); name; type; place; a formula or rollup (R159); the task field it shows (R162); deletion | its own |
+| `property_option` | name; colour; place; deletion with `merged_into` | its own |
 | `property_value` | one per page and property | `pv:<page>:<property>` |
 | `value_pick` | one per Multi-select pick | `pick:<page>:<property>:<option>` |
-| `page_view` | name, layout, shown, sort, filter, place, deletion | its own |
+| `relation_link` | one per link of two rows (R179) | `link:<column>:<row>:<target>` |
+| `page_view` | name; layout, with the columns it groups or dates by; shown columns; sort; filter; place; deletion | its own |
 
-**Evidence:** `DatabaseRepository` in `com.hazia.factotum.data.page`.
+**Evidence:** `Database.kt`, `Links.kt` and `DatabaseRepository.kt` in `com.hazia.factotum.data.page`.
 
-**Acceptance:** `DatabaseCasesTest` (`shared-cell-and-body`, `shared-cell-loser-recoverable`) passes.
+**Acceptance:** `DatabaseCasesTest.aCellAndTheBodyEditedApartBothStand` and `aCellSetApartKeepsTheLaterAndTheEarlierIsInHistoryWithANotice` pass (`shared-cell-and-body`, `shared-cell-loser-recoverable`), `DatabaseCasesTest.aSortAndAFilterChangedApartBothStand` keeps two groups of one view, and `JournalLinksTemplatesTest.aRelationIsTwoColumnsReadingOneLinkAndLinksMadeApartBothStay` keeps two links made apart.
 
-**Since:** 2026-10-03 · builder · migrated
+**Since:** 2026-12-25 · builder · the table brought up to R159, R162, R179 and R180
 
 ### D-R151 · Cell values and type changes
 
