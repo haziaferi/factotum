@@ -1,6 +1,6 @@
 # Factotum spec
 
-Scope: the merged data model, sync and behaviour rules of Factotum, the one app that replaces Tendril, Chronicle, Mnemo and Equipoise. Screens are settled apart, tier by tier (R187); this spec holds only what R187 to R192 record of them.
+Scope: the merged data model, sync and behaviour rules of Factotum, the one app that replaces Tendril, Chronicle, Mnemo and Equipoise. Screens are settled with the owner (R187). Section 17 holds what they share, and what a screen does with its data is in that data's section: capture is R247, Today R248 and R260, an item's page R249, R250, R256, R258 and R259, the Reminders list R257, Habits R251, the label screens R252 and R254, the Trash R253.
 
 History: `Factotum SPEC-history.md`, one line per change. It is never a source of current rules.
 
@@ -292,7 +292,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Purge | Deleting a row for good; recorded in the purge registry (R27) |
 | Trash | Where Delete puts an element until Restore or Delete forever (R29) |
 | Revive | Bringing back a trashed page or part because a later edit touches it (R145) |
-| Automatic write | A write the app makes itself, stamped from its cause and marked with `~` (R146) |
+| Automatic write | A write the app makes itself, marked with `~` after its stamp's device (R146) |
 | Keep-loser group | A field group whose replaced version is kept in History, with a notice (R143) |
 | Notice | The synced "replaced by a sync" notice, `page_notice` (R144) |
 | Personal day | The day a moment belongs to under the person's day boundary (R120) |
@@ -315,6 +315,8 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Backup restore | Bringing a backup's or manual export's rows into a device by merging them (R219), which R206 calls an import of one; not the Trash's Restore (R29) |
 | Device log | A device's own segments and snapshots under `devices/<device-id>/` (R35) |
 | Composition root | `com.hazia.factotum.data.Factotum`, which wires every repository and sync (R33) |
+| M1 | The first usable phone app (owner, 2026-11-30, `docs/m1-phone-app.md`); its Material 3 look is provisional, until the October screens (T0 to T3) take its place (owner, 2026-12-25) |
+| Tier (T0 to T6) | A group of screens settled together (`decisions/15-screens.md`): T0 the frame; T1 shared parts; T2 items, calendar and alarms; T3 habits, trackers, time, goals, charts and checklists; T4 check-in and regulation; T5 pages, databases, canvas, journal and templates; T6 search, settings, sync, lock, backup, onboarding and about |
 
 ## 1. Purpose and jobs
 
@@ -2320,9 +2322,6 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-12 · builder · M1 step 4, to be confirmed by the owner
 
-## 10. Time
-
-
 ### O-R243 · Routines never share time
 
 **Rule:** Two routines a live habit is a step of never share a minute on a day both run: setting a window, making a routine with one or duplicating one at a window that would is refused, naming the routines it would share time with. A routine with days and no times runs all day on them and shares time only with another all-day routine on a shared day, as a Saturday clean beside a Saturday morning routine. Windows that come to share time without a window being set, set on two devices apart or a routine's habit back from the Trash, are both kept, and each routine names the other (`HabitIf.overlaps`) until one is moved.
@@ -2386,6 +2385,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 **Acceptance:** `HabitIfTest.aRoutineIsDuplicatedAtAnotherWindow` marks meds at 08:00 outside an evening copy, and `aHabitIsAStepOfSeveralRoutinesEachHoldingItsOwnOccurrences` marks no step outside Morning or Evening.
 
 **Since:** 2026-12-06 · builder · following R242, to be confirmed by the owner
+
+## 10. Time
+
 ### D-R97 · Activities
 
 **Rule:** An activity is an item of kind ACTIVITY, with no dates and optionally an icon and a colour. An activity or a habit has a manual `sort_order`, fractional as Tendril's, in the details group (R48). Activities are listed in it; the planner follows a habit's inside a block, then its id.
