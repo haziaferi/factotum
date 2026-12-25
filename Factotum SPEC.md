@@ -1164,11 +1164,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R51 · Subtasks go with their parent
 
-**Rule:** Deleting a parent deletes its subtasks, in the same stamp (R30). Deleting it forever removes them through the foreign key, with the parent's completions.
+**Rule:** Deleting a task deletes the subtasks directly under it, in the same stamp (R30). Deleting it forever removes every subtask under it through the foreign key, with their completions and its own.
 
-**Acceptance:** `ItemCasesTest` and `VocabularyTest` delete, restore and purge a parent with subtasks.
+**Evidence:** Nothing limits how deep subtasks go: `ItemRepository.createTask` takes any task as a parent, while `ItemRepository.delete` reads one level (`ItemDao.liveChildren`), so a subtask of a subtask stays live when the task at the top is deleted. No screen makes a subtask (read 2026-12-25). Not decided: whether a subtask may have subtasks.
 
-**Since:** 2026-10-02 · builder · migrated
+**Acceptance:** `ItemCasesTest.tendrilSubtaskCascade_aDeletedParentTakesItsSubtasks`, `ItemCasesTest.aRestoredTaskBringsBackTheSubtasksItsDeletionTookAndNotOneDeletedBefore` and `ItemCasesTest.tendrilSubtaskCascade_aPurgedParentTakesItsSubtasksAndCompletions` delete, restore and purge a parent with subtasks.
+
+**Since:** 2026-12-25 · builder · Delete reaches the subtasks directly under a task, Delete forever every level; Acceptance names its tests
 
 ### D-R52 · The capacity query
 
