@@ -48,11 +48,11 @@ The growth metric can't see one cost, the same one ADR 03 and ADR 06 accepted: e
 ## Decision
 
 **activity-item** was confirmed by the owner on 2026-09-30.
-- **An activity is an `item` of kind ACTIVITY.** `icon`, `color` and `archived` are allowed on ACTIVITY only (CHECK). `sort_order` is allowed on ACTIVITY and HABIT, because Tendril habits keep a manual order inside a time block (`Habit.kt:86-87`). The activity's category is ADR 08's `label_id`, which is allowed on ACTIVITY and HABIT (amended 2026-10-01; this line first said `category_id`, on ACTIVITY only).
+- **An activity is an `item` of kind ACTIVITY.** `icon`, `color` and `archived` are allowed on ACTIVITY only (CHECK). `sort_order` is allowed on ACTIVITY and HABIT, because Tendril habits keep a manual order inside a time block (`Habit.kt:86-87`). The activity's category is ADR 08's `label_id`, which is allowed on ACTIVITY and HABIT (amended 2026-10-01; this line first said `category_id`, on ACTIVITY only). **[Amended 2026-10-09]** `archived` was dropped with schema 24, as the Trash replaces archiving (owner; R97, R29), and an item of any kind carries a label (owner; R111).
   - Activities never appear on the calendar, the task list or the day view; those readers filter by kind.
   - Goals with `target_type` ACTIVITY now point at the item id.
 - **One `time_span` table**: `item_id` (required; CASCADE for tasks and habits), `started_at`, `ended_at` (null while running), `comment`, `planned_run`, plus ADR 01's identity and stamps.
-  - A trigger refuses to hard-delete an ACTIVITY item that still has spans, keeping Chronicle's backstop.
+  - A trigger refuses to hard-delete an ACTIVITY item that still has spans, keeping Chronicle's backstop. **[Replaced 2026-10-09]** Delete forever purges an activity, and its spans go with it by the foreign key (owner; R104).
   - Tombstoning an activity tombstones its live spans and goals, as Chronicle does now.
 - **Several timers at once** (the owner's answer; Chronicle's rule). Starting a timer doesn't stop another. Tendril's "start stops the other" rule is not carried over.
 
@@ -78,6 +78,6 @@ This question was raised by the fresh-eyes audit (`docs/fresh-eyes-2026-10-01.md
 
 A source survey before building slice 07 found two choices neither app settles (Chronicle `SessionRepository.kt:48-72`, Tendril `TimeTracker.kt:60-83`: neither caps a timer, and neither stops one when its task changes). The owner answered:
 
-1. **A timer left running asks at a cap.** Once a span has run past a limit (12 hours to start with), the app asks: keep it running, end it at a time the person picks, or end it at the limit. Until then it counts as running. Nothing is ended without the person. **[Amended 2026-10-16]** The limit is 3x the activity's usual length (decision 19, T3b.3); the ask, and nothing ended without the person, stand.
+1. **A timer left running asks at a cap.** Once a span has run past a limit (12 hours to start with), the app asks: keep it running, end it at a time the person picks, or end it at the limit. Until then it counts as running. Nothing is ended without the person. **[Amended 2026-10-16]** The limit is 3x the activity's usual length (decision 19, T3b.3); the ask, and nothing ended without the person, stand. **[Settled 2026-11-27]** R107 says how the usual length is worked out, and R108 gives the limit before an item has 3 counted spans.
 2. **Finishing a task stops its timer.** Marking a task done or skipped, or deleting a task or habit, ends its running spans at that moment. A habit's Log does not.
-3. **Activities are never deleted forever** (asked after slice 07's review found that a purge on one device took time another device had logged meanwhile). An activity is deleted with its time and goals, as in Chronicle, but "delete forever" is not offered for it, so no tracked time is lost to a purge. Tasks, habits and the rest keep "delete forever".
+3. **Activities are never deleted forever** (asked after slice 07's review found that a purge on one device took time another device had logged meanwhile). An activity is deleted with its time and goals, as in Chronicle, but "delete forever" is not offered for it, so no tracked time is lost to a purge. Tasks, habits and the rest keep "delete forever". **[Replaced 2026-10-09]** Delete forever is offered for an activity too, and takes its time and goals with it (owner; R104).
