@@ -71,7 +71,7 @@ The owner's pick:
 That form was not in the space. Added as `skip: inplace`:
 - the row grows in place as an item's page does;
 - its fields are listed, with **Skip for today** under When;
-- the skipped row folds into "Done today" (decision 15).
+- the skipped row folds into "Done today" (decision 15). **[Amended 2026-12-13]** A row skipped with "Skip for today" leaves the day and gives way to the item's next occurrence; it does not fold into "Done today" (R257, R248). Both rules are the builder's, to be confirmed by the owner.
 - That makes 2 actions: the row, then Skip.
 
 Measured, for next and days (`t2-rem.json`):
@@ -350,6 +350,6 @@ It is on the front, with a sum of 269.5:
 - **3 days:** the wrapped grid. Today first, titles wrapping inside their blocks, and clashes side by side.
 - **The Reminders list:** soonest first, under day headers (Today · Tomorrow · This week · Later).
   - A tap grows the row in place, as an item's page does.
-  - Skip for today sits under When, and the skipped row folds into "Done today".
+  - Skip for today sits under When, and the skipped row folds into "Done today". **[Amended 2026-12-13]** A row skipped with "Skip for today" leaves the day and gives way to the item's next occurrence; it does not fold into "Done today" (R257, R248). Both rules are the builder's, to be confirmed by the owner.
 
 **T2 is complete.** The approved screens are drawn in `docs/screens/t2/screens.html`.
