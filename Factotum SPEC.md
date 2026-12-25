@@ -3264,11 +3264,23 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R160 · A formula is checked when written
 
-**Rule:** A formula is checked with every other formula of its database when it is written. A name two columns share, an error, a cycle (the formula's own or one a sync made), or an edit that breaks a formula naming it is refused, with the message in names, pointing at what was typed.
+**Rule:** A formula is checked with every other formula of its database when it is written, and refused in the cases below, with the message in names. The refusal points at what was typed only where its row says so.
 
-**Acceptance:** `FormulaColumnsTest` is refused in each case.
+**Values:**
 
-**Since:** 2026-10-04 · builder · migrated
+| Refused for | The refusal points at |
+|---|---|
+| an error in it: its syntax, its types, an unknown name, a relation | where the error is |
+| a cycle through itself | its start |
+| a name two columns share | nothing; the message gives the name |
+| an edit that breaks a formula naming it | nothing; the message names that formula |
+| a cycle a sync made among other formulas | nothing; the message gives the cycle |
+
+**Evidence:** `checkedFormula` in `DatabaseRepository.kt`. Not checked: where a cycle through itself points, and that the last three point at nothing.
+
+**Acceptance:** `FormulaColumnsTest.aFormulaWithAnErrorIsRefusedWithItsMessageInNames` is refused for each error, a cycle through itself and a shared name; `aFormulaReadsARollupAndAnErrorPointsAtWhatThePersonTyped` reads where two errors are; `aFormulaNamingItselfIsACycleInNamesAndAnEditMayNotBreakAFormulaNamingIt` is refused for the formula it breaks, by name; and `aCycleASyncMadeLeavesNothingToCheckAgainstSoANewFormulaIsRefused` for a cycle a sync made.
+
+**Since:** 2026-12-25 · builder · which refusals point at what was typed
 
 ### D-R161 · Where formulas differ from Tendril
 
