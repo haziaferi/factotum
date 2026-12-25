@@ -1174,13 +1174,15 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R52 · The capacity query
 
-**Rule:** Equipoise's capacity-ranked query uses the index `item_kind_date` and never scans the `item` table.
+**Rule:** Equipoise's capacity query gives the pending top-level tasks whose start date is one date, by `capacity_rank`, through the index `item_kind_date`, and never scans the `item` table. It reads the start date alone, so it finds neither a repeating task's later occurrences nor a task that the start of the personal day (R94) puts on another day.
 
-**Evidence:** Checked from the query plan (2026-10-01).
+**Evidence:** Checked from the query plan (2026-10-01). Only `ItemCasesTest` calls `ItemRepository.capacity` and `setCapacityRank` (read 2026-12-25); Today reads its tasks with `TodayRepository.today` (R248), and R229 sizes a day without this query.
 
-**Acceptance:** The query plan of the capacity query names `item_kind_date` and no table scan.
+**Acceptance:** `ItemCasesTest.equipoiseCapacityQuery_oneSlotGetsTheRankOneTask` reads a day's tasks by rank, and `ItemCasesTest.equipoiseCapacityIgnoresEvents_theQueryNeverScansTheTable` finds `item_kind_date` and no table scan in the query plan.
 
-**Since:** 2026-10-02 · builder · migrated
+**Not:** Removing the query with `capacity_rank` because nothing calls it: two of ADR 02's cases, which R46 keeps passing, are its.
+
+**Since:** 2026-12-25 · builder · which tasks the query finds and leaves out, and that no screen calls it
 
 ### O-R227 · Someday and Waiting for
 
