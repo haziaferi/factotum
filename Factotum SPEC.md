@@ -1650,7 +1650,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R259 · An item's notes
 
-**Rule:** An item of any kind can hold notes, plain text of any number of lines, in `notes`, a group of its own that merges silently (R48). They are trimmed, a blank text leaves none, and an item in the Trash takes none. An item's page shows them last of its fields and changes them in place: they are saved by going to another field, by Delete and "Skip for today", which wait for them, and by leaving the page or the app, and offered back with Undo. The screen ends above the keyboard, so the field can be scrolled into sight.
+**Rule:** An item of any kind can hold notes, plain text of any number of lines, in `notes`, a group of its own that merges silently (R48). They are trimmed, a blank text leaves none, and an item in the Trash takes none. An item's page shows them last of its fields and changes them in place, saved as the values say and offered back with Undo.
 
 **Why:** A task often needs a detail or two that is not its title: who to ask for, what to bring.
 
@@ -1659,6 +1659,8 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | Choice | Value | Provisional |
 |---|---|---|
 | an item with none | "Add a note", in primary | no: T2, `item-page-m3-*.html` |
+| when they are saved | on going to another field, on Delete and "Skip for today", which wait for them, and on leaving the page or the app | yes |
+| the keyboard open | the screen ends above it, so the field can be scrolled into sight | yes |
 | two notes typed apart on two devices | the later stands and the other is lost, as for a title (R48) | yes |
 | the keyboard's Enter | starts a new line, so there is no Done | yes |
 | long notes | shown whole, the page growing with them | yes |
@@ -1670,7 +1672,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Finding notes in Search (R125): not asked of the owner yet; a Log's note is found and a check-in's is not. Formatting, links and pictures: a page has them (R168).
 
-**Since:** 2026-12-20 · builder · T2's Notes field, to be confirmed by the owner
+**Since:** 2026-12-25 · builder · the Rule in three sentences, its cases in the values, meaning unchanged; T2's Notes field of 2026-12-20, to be confirmed by the owner
 
 ## 7. Recurrence
 
