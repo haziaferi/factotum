@@ -292,7 +292,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Purge | Deleting a row for good; recorded in the purge registry (R27) |
 | Trash | Where Delete puts an element until Restore or Delete forever (R29) |
 | Revive | Bringing back a trashed page or part because a later edit touches it (R145) |
-| Automatic write | A write the app makes itself, marked with `~` after its stamp's device (R146) |
+| Automatic write | A write the app makes itself, marked with `~` after its stamp's device where revive or a restore reads the row (R146) |
 | Keep-loser group | A field group whose replaced version is kept in History, with a notice (R143) |
 | Notice | The synced "replaced by a sync" notice, `page_notice` (R144) |
 | Personal day | The day a moment belongs to under the person's day boundary (R120) |
@@ -3095,13 +3095,25 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R146 · The app's own writes are marked
 
-**Rule:** Every write the app makes itself (a revival, a merge of options, the lift of a deleted card's children, a carried card's move, a tidy) is stamped with the stamp of what caused it and `~` after its device. Revive reads only by-hand stamps, for pages, blocks, cells, options, cards and lines.
+**Rule:** A write the app makes itself on a row that revive or a restore reads carries `~` after its stamp's device, and takes its stamp from the cases below. Revive reads only by-hand stamps, those without the mark, for pages, blocks, cells, columns, options, cards, lines and row tasks.
 
-**Why:** Every device then writes the same row, it outranks what it replaces, and it is never read as a person's edit; without the mark, two devices deleting a card and its parent always brought one back.
+**Why:** The mark keeps the app's write from being read as a person's edit; without it, two devices deleting a card and its parent always brought one back. A stamp taken from another write ranks just above it, and it makes the same row on every device, as a fixed stamp does.
 
-**Acceptance:** `CanvasCasesTest` deletes a card and its parent on two devices and neither comes back.
+**Values:**
 
-**Since:** 2026-10-03 · builder · migrated
+| The app's write | Its stamp |
+|---|---|
+| what a write brings with it: the lift of a deleted card's children, a carried card's move, a tidy, a deleted label taken off what carried it (R116), a row's task renamed, trashed or restored with its page | the stamp of that write |
+| what undoes or replaces a version: a revival, a merge of options or of a tracker's choices (R203), the items a list's deletion takes (R184) | the stamp of the version it undoes or replaces |
+| a row made ahead of any edit: a journal day (R177), a row's task (R162), a ledger day (R137) | one fixed stamp, the lowest there is |
+| a row's task retired, brought back or retitled after an import or a page's move, to match what its page has become (R163) | a fresh one on each device, so the later stands |
+| a write no revive or restore reads: duplicate labels merged (R113), a timer ended after an import (R105), a standalone reminder brought back (R59), the default time blocks (R89) | an ordinary one, or for the blocks one fixed stamp, with no mark |
+
+**Evidence:** `automatic` in `PageRepository.kt`; the fresh stamp in `RowTasks.kt` (`settle`); the unmarked writes in `Factotum.kt`'s `afterImport` and `HabitBlock.kt`. Not checked: one row's task retired on two devices.
+
+**Acceptance:** `CanvasCasesTest.aCardAndItsParentDeletedOnTwoDevicesBothStayDeleted` finds that neither comes back, and `CanvasCasesTest.aCardCarriedOrTidiedAfterItWasDeletedElsewhereStaysDeleted` that the app's own move brings no card back. `PageCasesTest.aMoveALabelOrASubPageMadeUnderItAfterTheTrashBringsAPageBackStampedJustAboveTheTrash_SPEC_R145` reads a revival's stamp as its deletion's with `~`. `RowTasksTest.aPageThatStopsBeingARowHasItsTaskTrashed` trashes a row's task and brings it back.
+
+**Since:** 2026-12-25 · builder · each case's stamp, and the writes with no mark, stated
 
 ### D-R147 · Trash, restore and delete forever for pages
 
