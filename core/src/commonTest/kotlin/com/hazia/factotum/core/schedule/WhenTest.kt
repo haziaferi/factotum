@@ -34,7 +34,7 @@ class WhenTest {
     private fun at(vararg times: LocalTime) = WhenTime.At(times.toList())
     private fun every(n: Int, unit: WhenUnit, start: LocalDate = dec1) = When(true, start, n, unit)
 
-    /** Every row of R249's table, and the edges of each. */
+    /** Every row of R249's table but "for [n] days", which reads back as its until, and the edges of each. */
     private val sentences: List<When> = listOf(
         When(false, dec1, time = at(t(10, 30))),
         When(false, dec1, time = WhenTime.Span(t(9), t(17))),

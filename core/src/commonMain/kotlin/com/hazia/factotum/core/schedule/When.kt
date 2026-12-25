@@ -28,7 +28,8 @@ sealed interface WhenTime {
 
     /**
      * From [from] to [to]: the item's span on Once and on days or longer; the window the repeats stay inside by
-     * minutes and hours, and the one a random gap's time falls in. A [to] at or before [from] is the next day.
+     * minutes and hours, and the one a random gap's time falls in. A [to] before [from] is the next
+     * day, and one equal to it an hour later ([When.normalised]).
      */
     data class Span(val from: LocalTime, val to: LocalTime) : WhenTime
 

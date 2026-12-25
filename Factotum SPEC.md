@@ -1815,7 +1815,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R249 · The When sentence
 
-**Rule:** The When sheet reads an item's start, end and recurrence as one sentence of decision 17's grammar, and writes the sentence back as the stored forms below, so a sentence read back says what was written. A schedule the grammar cannot say, such as a planner habit, a cron rule set or a rule with a part the sentence has no word for, reads as "Repeats by its own rule" and changes only when a new sentence is chosen. An option no stored form can hold is not offered, as decision 17 hides impossible options.
+**Rule:** The When sheet reads an item's start, end and recurrence as one sentence of decision 17's grammar, and writes the sentence back as the stored forms below, so a sentence read back says the days and times it was written with. A schedule the grammar cannot say, such as a planner habit, a cron rule set or a rule with a part the sentence has no word for, reads as "Repeats by its own rule" and changes only when a new sentence is chosen. An option no stored form can hold is not offered, as decision 17 hides impossible options.
 
 **Why:** One sentence for dates, times and repeats (decision 17, owner 2026-10-08); a sentence that read back differently from what was chosen would lose the person's schedule unasked.
 
@@ -1823,17 +1823,17 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | The sentence | Stored as (R62) |
 |---|---|
-| Once on [date] at [time] · from [a] to [b] · all day | the start date and time, no recurrence; from–to sets `end_time`, on the next day when [b] is at or before [a] |
-| Every [n] days · weeks on [days] · months on day [d] or the [nth] [weekday] · years on [date], at [time] | RRULE: INTERVAL, with BYDAY, BYMONTHDAY, an ordinal BYDAY, or BYMONTH and BYMONTHDAY; the time is the start's |
-| day 29 to 31 of a month, 29 February | BYMONTHDAY 28 to the day with BYSETPOS -1: the last day in shorter months, 28 February in other years |
+| Once on [date] at [time] · from [a] to [b] · all day | the start date and time, no recurrence; from–to sets `end_time`, on the next day when [b] is before [a]; a [b] equal to [a] becomes an hour later |
+| Every [n] days · weeks on [days] · months on day [d], the last day or the [nth] [weekday] · years on [date], at [time] | one RRULE with INTERVAL, and BYDAY for a week's days, BYMONTHDAY for a month's day (-1 for the last) or an ordinal BYDAY for its [nth] [weekday]; the start's own weekday, its own day of the month up to the 28th and a year's date are left to the start, and so is the time |
+| day 29 to 31 of a month, 29 February | BYMONTHDAY 28 to the day with BYSETPOS -1, and BYMONTH 2 for 29 February: the last day in shorter months, 28 February in other years |
 | … at [t1] and [t2] | RULE_SET, one rule per time with BYHOUR and BYMINUTE (R65) |
 | … from [a] to [b], days or longer | the item's span: each occurrence lasts as the first (R248) |
-| Every [n] minutes · hours between [a] and [b], or all day, on [days] | RULE_SET of daily rules, one per minute past the hour, giving [a], [a]+[n], … up to [b] |
-| … at [k] random times between [a] and [b] | RANDOM_WINDOW, or RANDOM_TIMES for [k] over 1 or an end (R63) |
+| Every [n] minutes · hours between [a] and [b], or all day, on [days] | daily rules, one per minute past the hour, giving [a], [a]+[n], … up to [b]: one RRULE when a single rule says it, else a RULE_SET |
+| … at [k] random times between [a] and [b] | RANDOM_WINDOW, or RANDOM_TIMES for [k] over 1, an end or a window past midnight (R63) |
 | Every [a]–[b] [units] at random, at [time] or between [a] and [b] | RANDOM_DAYS, or RANDOM_GAPS for a unit other than days, a window or an end (R63) |
 | Every [n] days · weeks · months after it's done | ROLLING (R87) |
 | …, starting [date] | the start date, once moved from Once's date |
-| forever · until [date] · [n] times in all · for [n] days | no end · UNTIL at the end of that date · COUNT · R63's until |
+| forever · until [date] · [n] times in all · for [n] days | no end · an until at the end of that date · a count · R63's until, which reads back as "until [date]" |
 
 | Not offered (stored forms cannot hold it) | Provisional |
 |---|---|
@@ -1849,11 +1849,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.5 + T1.6 merged, owner 2026-10-08; the behaviour reference `docs/screens/t1/when-prototype.html`); M1's When sheet (`docs/m1-phone-app.md`, `docs/screens/m1/when-m3.html`, owner 2026-11-30). Builder, 2026-12-12: the stored forms, the options not offered and "Repeats by its own rule" are provisional, to be confirmed. Not checked: a phone.
 
-**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words, expands it to the occurrences the sentence says, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day; `ItemPageTest` writes nothing on Done when the sheet opened on a rule the sentence cannot say and nothing was chosen.
+**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words (but for "for [n] days", which it only stores as R63's until), expands it to the occurrences the sentence says, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day; `ItemPageTest` writes nothing on Done when the sheet opened on a rule the sentence cannot say and nothing was chosen.
 
 **Not:** Storing the sentence's words; the stored forms are the only truth, and the sentence is read from them each time.
 
-**Since:** 2026-12-15 · builder · M1 step 2 (2026-12-12), its list of options not offered completed from the code 2026-12-15; to be confirmed by the owner
+**Since:** 2026-12-25 · builder · the stored forms as the code writes them; M1 step 2 of 2026-12-12, to be confirmed by the owner
 
 ## 8. Occurrence edits
 
