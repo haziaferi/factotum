@@ -314,6 +314,8 @@ class ClashesTest {
                     val shown = runBlocking { a.occurrences.occurrences(id, LocalDateTime(at.date, LocalTime(0, 0)), LocalDateTime(at.date.plus(7, DateTimeUnit.DAY), LocalTime(0, 0))) }.single { it.original == at }
                     assertEquals(if (answer == Answer.KEEP_MINE) card.mine else card.theirs, shown.text(true, null), card.id)
                     answered++
+                    // Each device made one version a week at most, so more cards than that is a question asked again without end.
+                    assertTrue(answered <= weeks.size * devices.size, "asked again: ${card.id}")
                 }
                 cards = a.clashes()
             }
