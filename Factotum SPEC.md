@@ -285,7 +285,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Occurrence | One date-time of a repeating item, from its rule and its edits |
 | Stamp | The `(hlc, device)` pair that orders writes to one field group |
 | HLC | Hybrid logical clock: wall time that never goes backwards on one device (R25) |
-| ULID | The primary key of every synced row; it begins with its creation time |
+| ULID | An id that begins with its creation time; the primary key of a synced row whose id is not composed (R18) |
 | Field group | Columns of a row written and merged together, under one stamp |
 | Base stamp | The stamp of the other side's version a device last merged, per group |
 | Peer | Another device of the same person, syncing through the same folder |
@@ -632,7 +632,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R18 · Synced tables
 
-**Rule:** Every synced table carries R21's columns: a ULID id, a stamp per field group, and `deleted_at` in the group that decides whether the row exists. The synced tables are those below, each in the area whose rules own it.
+**Rule:** The synced tables are those of the first table, each in the area whose rules own it. Each carries a stamp per field group, and `deleted_at` in the group that decides whether the row exists; the eight of the second table hold no `deleted_at`. A row's id is a ULID, or, where two devices may make the same row apart, one composed from what the row stands for (`setting:<key>`, `pv:<page>:<property>`), so they make one row.
 
 **Values:**
 
@@ -646,11 +646,21 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Page notices | `page_notice` | R144 |
 | Other | `checklist`, `checklist_item`, `habit_block`, `habit_if`, `routine_step`, `setting` (PERSONAL keys only), `purge_registry` | R183, R89, R221, R121, R27 |
 
-**Evidence:** `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` kills mutant `a synced table with no export trigger` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The test makes its `tracker_choice` row with `TrackerRepository.addChoice` (R203), and its `time_amount` row with `TimeRepository.addAmount` (R102, Schema 28).
+| Table with no `deleted_at` | What says its row is gone | Rules |
+|---|---|---|
+| `setting` | a null value, which is the default | R121 |
+| `property_value` | a null value, which is an empty cell | R151 |
+| `routine_step` | `member` at 0: the habit has left the routine | R221 |
+| `page_notice` | `dismissed_at` | R144 |
+| `page_database`, `page_canvas` | the deletion of their page | R150, R172 |
+| `habit_if` | nothing: it is kept until it is deleted forever with its last habit | R221 |
+| `purge_registry` | nothing: an entry never goes | R27 |
 
-**Acceptance:** `FactotumDatabase.kt:235` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync.
+**Evidence:** `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` kills mutant `a synced table with no export trigger` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The test makes its `tracker_choice` row with `TrackerRepository.addChoice` (R203), and its `time_amount` row with `TimeRepository.addAmount` (R102, Schema 28). Checked against Schema 36 on 2026-12-25: of the synced tables, these eight alone have no `deleted_at`. The composed ids are made by `settingId`, `stepId`, `maskingId`, `shellId`, `canvasShellId`, `valueId`, `pickId`, `pageLabelId`, `noticeId`, `relationId`, `linkId`, `journalDayId`, `rowTaskId` and `chartSourceId`; the seeded time blocks have fixed ids (`block-morning` and four more), and "Keep both" makes `both-<edit>` (R74).
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-29 · builder · migrated
+**Acceptance:** `FactotumDatabase.kt:235` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync. Two devices that make one row apart hold one: a setting in `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt`, the time blocks in `PlannerCasesTest.twoDevicesSeedTheSameBlocksAndAnEditOnOneReachesTheOther`, and a journal day in `JournalLinksTemplatesTest.twoDevicesOpeningOneDayMakeOneDayUnderOneJournal`.
+
+**Since:** 2026-12-25 · builder · the tables with no `deleted_at` and the composed ids, as the code has them
 
 ### D-R19 · Local stores, never synced
 
