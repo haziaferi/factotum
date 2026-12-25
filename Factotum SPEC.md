@@ -1014,7 +1014,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Not:** A stamp cursor: a version imported from a peer can carry an older stamp than anything this device has exported.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-15 · owner · Evidence: the first caller of `exportAfterQuiet` is bound by R28; the Rule unchanged since 2026-10-02 (builder, migrated)
 
 ### D-R39 · Imports in chunks
 
