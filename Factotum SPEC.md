@@ -573,7 +573,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R205 · The Windows app before the screens
 
-**Rule:** Until the screens are built (R193, step 4), the Windows app runs one sync pass and exits. A pass opens the database, imports from the sync folder, takes a new device id if one is owed (R37), exports, and closes. The sync folder is the app's one argument, saved as this device's `sync_folder` for later passes; a folder that does not exist is refused, never made.
+**Rule:** Until the Windows app has screens of its own, it runs one sync pass and exits. A pass opens the database, imports from the sync folder, takes a new device id if one is owed (R37), exports, and closes. The sync folder is the app's one argument, saved as this device's `sync_folder` for later passes; a folder that does not exist is refused, never made.
 
 **Values:**
 
@@ -596,9 +596,9 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** `SyncPassTest` passes: `aPassWithNoFolderOnlyOpensTheDatabaseAndMakesTheDeviceId`, `aFolderGivenOnceIsSavedAndEveryLaterPassSyncsWithIt`, `aRelativeFolderIsSavedAsAWholePath`, `aFolderThatDoesNotExistIsRefusedNeitherMadeNorSaved`, `aSecondPassWhileOneRunsIsRefused`, `aLockFileAnotherProgramHoldsRefusesThePass`, `aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne`, `aDebtLeftByAStoppedPassIsPaidByTheNext`, `aDebtIsPaidBeforeTheImportSoTheClonesWritingArrivesInTheSamePass`, `aRecoveredDatabaseGetsItsRowsBackAtTheFirstPassThatKnowsTheFolder` and `theShellsSecretStoreHoldsNoneAndRefusesToSaveOne`. `MainTest` (`:windows:test`, run in CI) checks every printed line and exit code above.
 
-**Not:** A process that keeps running and syncs: until the screens nothing writes locally, so it would only import.
+**Not:** A process that keeps running and syncs: until the Windows app has screens nothing on Windows writes, so it would only import. Ending the pass when the phone's screens or `:ui` (R11) are built: Windows still has none of its own then, and would stop syncing.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-11-26 · owner · agreed rewording
+**Since:** 2026-12-25 · builder · the pass lasts until the Windows app's own screens, not the phone's; before, 2026-11-26 · owner · agreed rewording
 
 ### D-R212 · Where Android keeps pictures
 
