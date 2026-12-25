@@ -2,16 +2,29 @@
 
 Decided by the owner on 2026-11-30. Factotum's data layer was built and tested, but neither app had a usable screen. M1 ships a phone app the owner uses every day. Details such as the final look (R192), the Hub (R209) and Review are refined afterwards, in the order real use shows they matter.
 
-The rules in `Factotum SPEC.md` stay authoritative. This file records M1's scope and order; each decision below goes into the spec through Changing a rule when it is built.
+The rules in `Factotum SPEC.md` stay authoritative. This file records M1's scope and order; each decision below goes into the spec when it is built, by the steps here.
 
-**The October screens stay the target design (owner, 2026-11-30).** The Material 3 redraws here are M1's provisional look. The screens designed from 2026-10-05 on (T0 to T3: `decisions/15` to `19`, `docs/screens/t0` to `t3`, `tools/screens/`, the prototypes) will most likely replace them once the app is fully functional. So they are kept as they are: never deleted, overwritten or regenerated over by M1 work, and M1's screens live apart in `docs/screens/m1/`. An M1 finding that also holds for an October screen (the Water row's repeated time, a task's dot mark, colour-only selection) is listed below to carry back when those screens return, never applied to them silently.
+**Changing a rule.** These are the steps of the project-spec-writer skill, which is outside this repository, as is its checker `speccheck.py`.
+1. Rewrite the rule's own fields so that they state the new truth. The rule keeps its number, and the old wording goes to git.
+2. Set **Since** to the date, who decided (owner or builder) and what changed.
+3. Add one line at the bottom of `Factotum SPEC-history.md`: date · rule · event · detail · who.
+4. Correct every place that relied on the old text: other rules, the code and tests that cite it as `SPEC:Rnn`, and these documents, which cite it as Rnn.
+5. Run `speccheck.py "Factotum SPEC.md" --write-index`, which rebuilds the rule index and the acceptance list, then checks the file.
+
+A rule whose id starts with O-, or whose Since names the owner, is changed only with the owner's yes.
+
+**The October screens return as the look of the app (owner, 2026-12-25).** They are the screens designed from 2026-10-05 on (T0 to T3: `decisions/15` to `19`, `docs/screens/t0` to `t3`, `tools/screens/`, the prototypes). They replace the Material 3 redraws here, which were M1's provisional look (owner, 2026-11-30), and they keep the neutral greys they are drawn in (decision 15, 2026-10-07). Screens go in the shared `:ui` module (R11). Only the phone gets them, and the Windows app will not copy the phone's layout.
+
+At commit 3f9f1ce none of this is built: `:ui` does not exist, and the phone shows the Material look in `:android`. Each layout approved below holds until its October screen replaces it.
+
+The October files are kept as they are: never deleted, overwritten or regenerated over by M1 work, and M1's screens live apart in `docs/screens/m1/`. An M1 finding that also holds for an October screen (the Water row's repeated time, a task's dot mark, colour-only selection) is listed below to carry back, never applied to them silently.
 
 ## Owner's answers (2026-11-30)
 
 | Question | Answer |
 |---|---|
 | Jobs in M1 | Today and ticking (habits, tasks, the item editor); quick capture; reminders (alarms and notifications); sync and backup folders |
-| Look | Material 3 with dynamic colour (the wallpaper's), with the colour relations tightened: text always at least 7:1 against its background |
+| Look | Material 3 with dynamic colour (the wallpaper's), with the colour relations tightened: text always at least 7:1 against its background. Replaced as the look by the October screens (owner, 2026-12-25) |
 | Layouts | Where the T1 to T3 picks (`decisions/17-screens-t1.md`, `18-screens-t2.md`, `19-screens-t3.md`) decide a layout, they are reviewed and adjusted with the owner before approval, then built |
 | Device | OnePlus 9 Pro |
 
@@ -246,7 +259,7 @@ Not chosen: Settings in the Hub as well; Empty Trash in the header or behind ✎
 
 ### To carry back to the October screens
 
-Findings from M1 that also hold for the October designs. They are not applied to them, which stay as they are; each is to be put to the owner when those screens return.
+Findings from M1 that also hold for the October designs. They are not applied to them, which stay as they are. Those screens return (owner, 2026-12-25), so each finding is put to the owner before the October screen it names is built. No answer to any of them is recorded at commit 3f9f1ce.
 
 | Finding | October screen | M1 ruling |
 |---|---|---|
@@ -269,11 +282,11 @@ Findings from M1 that also hold for the October designs. They are not applied to
 - The remaining track B layouts go to the owner as one batch, not one review per screen (owner, 2026-12-03, to speed up M1): every screen not yet approved is drawn, measured and checked as the approved ones were, and its open questions are listed together, each with a recommended answer, in `docs/screens/m1/batch-2026-12-03.html`.
 - One session builds each track. Changes land by PR against `main` (`CLAUDE.md`).
 
-## Built, and still to build (2026-12-15)
+## Built, and still to build (2026-12-25)
 
-Track A is built, and so are the screens above, except the approved or owed parts below. Until each is built, the app does what the last column says.
+Read against the code at commit 3f9f1ce. Track A is built, and so are the screens above, except the approved or owed parts below. Until each is built, the app does what the last column says.
 
-| Part | Where it is ruled | Now |
+| Part | Where it is ruled | What the app does |
 |---|---|---|
 | An item's picture: taking, picking, Keep or Until done, removing | R220 | the data, the notification and the ringing screen are built; the page has no field |
 | A habit's own page, and reordering untimed habits in Edit | Habits, R251 | a habit can be made and Logged; once its Undo toast is gone it can't be changed or deleted |
@@ -289,6 +302,8 @@ Track A is built, and so are the screens above, except the approved or owed part
 | Done for a standalone reminder | R257 | none |
 | Search, and ✎ outside Labels and Trash | R191 | the glyphs do nothing |
 | A change sent soon after it is made | R36, R38 | a pass runs when the app is opened or returned to, after a folder is chosen or a backup restored, and on "Sync now" |
+
+Four parts are built with no approved drawing behind them (R187). The reminder sheet (R250) and About (R255) have no mockup; the sheet's layout and words are kept for M1 (owner, 2026-12-12). The folder settings and the alarm notices under the header are placeholders until the layouts ruled above are built.
 
 ## Done
 
