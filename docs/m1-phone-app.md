@@ -5,11 +5,11 @@ Decided by the owner on 2026-11-30. Factotum's data layer was built and tested, 
 The rules in `Factotum SPEC.md` stay authoritative. This file records M1's scope and order; each decision below goes into the spec when it is built, by the steps here.
 
 **Changing a rule.** These are the steps of the project-spec-writer skill, which is outside this repository, as is its checker `speccheck.py`.
-1. Rewrite the rule's own fields so that they state the new truth. The rule keeps its number, and the old wording goes to git.
+1. Rewrite the rule's own fields so that they state the new truth. The rule keeps its number, its prefix follows its kind, and the old wording goes to git. An old option that should not come back goes in **Not**, with its reason.
 2. Set **Since** to the date, who decided (owner or builder) and what changed.
-3. Add one line at the bottom of `Factotum SPEC-history.md`: date · rule · event · detail · who.
+3. Add one line of at most 200 characters at the bottom of `Factotum SPEC-history.md`: date · rule · event · detail · who.
 4. Correct every place that relied on the old text: other rules, the code and tests that cite it as `SPEC:Rnn`, and these documents, which cite it as Rnn.
-5. Run `speccheck.py "Factotum SPEC.md" --write-index`, which rebuilds the rule index and the acceptance list, then checks the file.
+5. Run `speccheck.py "Factotum SPEC.md" --write-index`, which rebuilds the rule index and the acceptance list, then checks the file. Run it with `--base HEAD` before the commit: it asks about any change to an owner's rule, and blocks a change to a rule the code cites when no file citing it changed.
 
 A rule whose id starts with O-, or whose Since names the owner, is changed only with the owner's yes.
 
@@ -259,7 +259,7 @@ Not chosen: Settings in the Hub as well; Empty Trash in the header or behind ✎
 
 ### To carry back to the October screens
 
-Findings from M1 that also hold for the October designs. They are not applied to them, which stay as they are. Those screens return (owner, 2026-12-25), so each finding is put to the owner before the October screen it names is built. No answer to any of them is recorded at commit 3f9f1ce.
+Findings from M1 that also hold for the October designs. They are not applied to them, which stay as they are. Those screens return (owner, 2026-12-25), so each finding is put to the owner before the October screen it names is built. No answer to any of them is recorded at commit 3f9f1ce; the Hub's groups are also R209's question.
 
 | Finding | October screen | M1 ruling |
 |---|---|---|
@@ -303,7 +303,7 @@ Read against the code at commit 3f9f1ce. Track A is built, and so are the screen
 | Search, and ✎ outside Labels and Trash | R191 | the glyphs do nothing |
 | A change sent soon after it is made | R36, R38 | a pass runs when the app is opened or returned to, after a folder is chosen or a backup restored, and on "Sync now" |
 
-Four parts are built with no approved drawing behind them (R187). The reminder sheet (R250) and About (R255) have no mockup; the sheet's layout and words are kept for M1 (owner, 2026-12-12). The folder settings and the alarm notices under the header are placeholders until the layouts ruled above are built.
+Four parts, as built, match no approved drawing (R187). The reminder sheet (R250) and About (R255) have no mockup; the sheet's layout and words are the builder's, kept for M1 (R250). The folder settings and the alarm notices under the header are placeholders: their approved layouts, ruled above, are not built.
 
 ## Done
 

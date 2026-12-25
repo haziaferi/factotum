@@ -62,7 +62,7 @@ The owner confirmed **per-row+revive** on 2026-10-01.
 - **Block order** is a fractional sort key, so two concurrent inserts both land where they were put.
 - **The page's existence** is its own group. An edit to any part stamped later than the trash restores the page, as in Tendril now.
 - **A clash on the same paragraph: the later text wins, with a notice.** The other text goes into the page's History (a `PageRevision`, reason MERGE). A small "replaced by a sync" notice appears on the page and links to it. Tendril records the revision today but never tells the person.
-- **Relations** stay add-only and undirected. **Property schema** stays upsert-by-uid, with deletion only by purge. **[Amended 2026-10-09]** A deleted property goes to the Trash, and Delete forever purges it (owner; R153).
+- **Relations** stay add-only and undirected. **[Amended 2026-10-03]** A link can be removed, and made again (owner; R178, R179). **Property schema** stays upsert-by-uid, with deletion only by purge. **[Amended 2026-10-09]** A deleted property goes to the Trash, and Delete forever purges it (owner; R153).
 
 ## Consequences: fixes, not questions
 

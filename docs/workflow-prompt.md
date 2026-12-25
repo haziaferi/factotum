@@ -7,9 +7,9 @@ It replaces the brief of 2026-10-01, which built the data layer and is finished.
 ```text
 Work on Factotum outside its screens, from `Factotum SPEC.md`, which is authoritative. Read first: its rule index, its sections on scope and phasing, every rule the task touches, and the decision each of those rules cites.
 
-Built, not to be built again: steps 1 to 3 of the build order (R193), done 2026-10-04, which are the modules `:core`, `:data`, `:android` and `:windows`, the corruption guard, the twelve ADR slices and the sole-owner modules. Since then: the Windows sync pass (R205), the app's own backup (R213 to R219), alarms and notifications on the phone (R60, R206 to R208, R225), and M1, the phone app in `:android` (`docs/m1-phone-app.md`). Next is step 4, the screens; the October screens return as the app's look (owner, 2026-12-25), and `docs/screens-workflow-prompt.md` has their order.
+Built, not to be built again: steps 1 to 3 of the build order (R193), done by 2026-10-04, which are the modules `:core`, `:data`, `:android` and `:windows`, the corruption guard, the twelve ADR slices and the sole-owner modules. Since then: the Windows sync pass (R205), the app's own backup (R213 to R219), alarms and notifications on the phone (R60, R206 to R208, R225), and M1, the phone app in `:android` (`docs/m1-phone-app.md`). What is left of the build order is the rest of step 4, the screens; the October screens return as the app's look (owner, 2026-12-25), and `docs/screens-workflow-prompt.md` has their order.
 
-Not built, each said in its own rule's Evidence: Someday and Waiting for (R227), the walk-through (R228), how full a day is (R229), the offer after a low check-in (R230), the routine runner (R232), a routine's reminder (R245), the journal day's record (R233), backlinks (R234), CSV (R236); after v1, R237 to R241; databases in pages, owed before T5's screens (R158); `:llm` (R11, R17); widgets and the Windows quick-add (R06). Take the task the session was given. Given none, take what the next screen needs. When no decision-free task remains, stop: report what was done and list each open question with its SPEC rule number and what it blocks.
+Not built, each said in its own rule's Evidence: an export started soon after a change (R36, R38); a reminder's nag, sound, vibration, mode and skin, which are stored and read by nothing (R53); on Windows, alarms (R60) and the secret store (R121); the app lock (R123); Someday and Waiting for (R227), the walk-through (R228), how full a day is (R229), the offer after a low check-in (R230), the routine runner (R232), a routine's reminder (R245), the journal day's record (R233), backlinks (R234), CSV (R236); after v1, R237 to R241; databases in pages, owed before T5's screens (R158); `:llm` (R11, R17); widgets and the Windows quick-add (R06). Take the task the session was given. Given none, take what the next screen needs. When no decision-free task remains, stop: report what was done and list each open question with its SPEC rule number and what it blocks.
 
 Proceed on anything the SPEC or an ADR fixes; a missing guard or handler is a fix, not a question. Needs the owner: anything visible (R07, R187, even if asked for in chat), any open `Q-` rule, any choice an ADR leaves open, any change to a decided ADR, and any change to a rule whose id starts with `O-` or whose Since names the owner. Add it to the SPEC as a `Q-` rule, or write the case for the change and leave the owner's rule as it is, then move on to the next decision-free task.
 
@@ -21,16 +21,16 @@ Imports are hybrid (R16): port self-contained units, naming the source path from
 
 Agents and nested `claude -p`: model set explicitly, `claude-opus-5-5` or above. Check build exit codes from a file, not a pipe.
 
-Landing (`CLAUDE.md`): one commit per task on a branch, then a pull request against `main`; the owner reviews and merges. Never push to `main`. Before the pull request: the Gradle tasks in `.github/workflows/tests.yml`, `python tools/schema_check.py`, and `python tools/mutants.py` with the slice of each rule changed.
+Landing (`CLAUDE.md`): one commit per task on a branch, then a pull request against `main`; the owner reviews and merges. Never push to `main`. Before each commit: `python tools/schema_check.py`, which compares the schema files with HEAD, so it says nothing once they are committed. Before the pull request: the checks in `.github/workflows/tests.yml` (its Gradle tasks and `tools/apicheck.py`), and `python tools/mutants.py` with each slice that holds a mutant of the code changed.
 ```
 
-Waiting for the owner at commit 3f9f1ce: the two open rules, R192 (palette, type, shapes and density) and R209 (the Hub's groups, its switch and the icons), and every rule whose Since says "to be confirmed by the owner". The first two block only how a screen looks.
+Waiting for the owner at commit 3f9f1ce: the two open rules, R192 (palette, type, shapes and density) and R209 (the Hub's groups, its switch and the icons), and every rule whose Since says "to be confirmed by the owner". The first two block only screens.
 
 The model floor is the owner's, 2026-10-23 (commit cc05699).
 
 ## How the text of 2026-10-01 was chosen
 
-The brief above was rewritten on 2026-12-26 and has not been measured. The measurements here are of the text it replaced, which is P4-lean-fixed in `tools/workflow-brief/prompts.json` apart from its spec citations.
+The brief above was rewritten on 2026-12-26 and has not been measured. The measurements here are of the text it replaced, which is P4-lean-fixed in `tools/workflow-brief/prompts.json` apart from its spec citations. The probes ran on `claude-sonnet-5-5`, below the model floor of 2026-10-23; a new measurement runs on `claude-opus-5-5`.
 
 These were measured with `tools/workflow-brief/`. Each candidate ran as a plan-only probe on `claude-sonnet-5-5` through `claude -p` with read-only tools, and every check was a deterministic regex; none was judged.
 

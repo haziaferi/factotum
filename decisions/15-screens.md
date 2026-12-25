@@ -1,6 +1,6 @@
 # 15. Screens, navigation and wording (§10.1)
 
-Status: **T0 answers recorded 2026-10-05.** The working brief is `docs/screens-workflow-prompt.md`; it was measured at 38/38.
+Status: **T0 answers recorded 2026-10-05.** The working brief is `docs/screens-workflow-prompt.md`; it was measured at 38/38. **[Amended 2026-12-26]** The brief was rewritten and the new text has not been measured; 38/38 belongs to the text of 2026-10-05.
 
 ## How screens are settled
 

@@ -51,7 +51,7 @@ The facts were verified with `tools/verify.py`; the raw output is in `verify/08-
 - **Pages** carry many labels through `page_label`, with CASCADE on both sides. **[Amended 2026-10-03]** Only the page side has a foreign key (R115).
 - **Items** carry at most one, through `item.label_id` (SET NULL). This is an activity's category and a habit's area, and it is allowed on ACTIVITY and HABIT only. It replaces the `category_id` that ADR 07 first named, and ADR 07 is amended to match. **[Amended 2026-10-09]** An item of any kind carries at most one label, tasks, events and standalone reminders included (owner; R111). `label_id` has no foreign key (R115).
 - **Trackers** carry at most one, through `tracker.label_id` (SET NULL). **[Amended 2026-10-09]** A checklist carries at most one too (owner; R111). Neither `label_id` has a foreign key (R115).
-- **Page databases** carry at most one doorway label, through `page_database.label_id`. **[Amended 2026-10-03]** No foreign key, as for every `label_id` (SPEC §3.8's build): a label is never deleted for good, and readers take a missing or deleted label as none.
+- **Page databases** carry at most one doorway label, through `page_database.label_id`. **[Amended 2026-10-03]** No foreign key, as for every `label_id` (SPEC §3.8's build): a label is never deleted for good, and readers take a missing or deleted label as none. **[Amended 2026-10-09]** A label can be deleted forever from the Trash; what still names it reads it as none (owner; R116).
 
 ## Consequences: fixes, not questions
 
