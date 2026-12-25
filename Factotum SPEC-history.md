@@ -640,3 +640,7 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-19 · R258 · added · an item's title and label, changed on its page · builder
 - 2026-12-20 · R259 · added · an item's notes, in a group of their own, changed on its page · builder
 - 2026-12-20 · R48 · changed · the notes group joins the silent ones · builder
+- 2026-12-20 · R260 · added · a clash waiting for a person shows on Today as a card, with its answers · builder
+- 2026-12-20 · R74 · changed · the edit kept stands without the day, time or length only the other set · builder
+- 2026-12-25 · R260 · changed · provisional choices confirmed; one version a side, one card a place, worded as its answer leaves it · owner
+- 2026-12-25 · R74 · changed · an answer leaves the occurrence where the version kept had it, and settles only the two shown · builder

@@ -8,7 +8,9 @@ import com.hazia.factotum.core.schedule.Schedule
 import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.EnergyFilter
 import com.hazia.factotum.core.habit.HabitTimes
+import com.hazia.factotum.data.item.Answer
 import com.hazia.factotum.data.item.Captured
+import com.hazia.factotum.data.item.Clash
 import com.hazia.factotum.data.item.HabitIf
 import com.hazia.factotum.data.item.HabitLine
 import com.hazia.factotum.data.item.HabitsDay
@@ -308,6 +310,12 @@ class AndroidDataLayer internal constructor(
     suspend fun setItemPictureKeep(itemId: String, keep: Boolean) = lock.withLock { app().itemPictures.setKeep(itemId, keep) }
 
     suspend fun removeItemPicture(itemId: String) = lock.withLock { app().itemPictures.remove(itemId) }
+
+    /** Every change made on two devices apart that waits for a person (SPEC:R260). */
+    suspend fun clashes(): List<Clash> = lock.withLock { app().clashes.clashes() }
+
+    /** Answers [clash] (SPEC:R24, R74); false, and nothing changed, when it is no longer the question [clash] showed. */
+    suspend fun answerClash(clash: Clash, answer: Answer): Boolean = lock.withLock { app().clashes.answer(clash, answer) }
 
     /** The personal day it is now (SPEC:R94), and that day's Today (SPEC:R248). */
     suspend fun today(): Today = lock.withLock {

@@ -42,6 +42,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R22 | Group values | 4. Sync |
 | D-R23 | When a person is asked | 4. Sync |
 | D-R24 | Answers settle the clash everywhere | 4. Sync |
+| D-R260 | A clash on Today | 4. Sync |
 | D-R25 | The clock never goes back | 4. Sync |
 | D-R26 | Old versions do not move the base | 4. Sync |
 | O-R27 | A permanent purge registry | 4. Sync |
@@ -737,6 +738,34 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 **Acceptance:** `ResolutionTest` checks each answer, `ResolutionTest.takingTheOlderVersionWinsOnAThirdDeviceToo` an older version taken reaching a third device, and `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices.
 
 **Since:** 2026-12-07 · builder · code review fix
+
+### D-R260 · A clash on Today
+
+**Rule:** Each question waiting for a person (R23, R73) shows on Today as a card under the capture line, folded to one row, and opens in place into the two versions in words, "This phone" and "The other device", with R24's answers as "Keep this phone's", "Keep the other's" and "Keep both". Each version of an occurrence reads as its answer would leave it. An answer counts only for the two versions the card showed: when either has changed since, nothing is written and the card shows the versions that replaced them.
+
+**Why:** Until it is answered each device goes on with its own version, and nothing else on the phone says so.
+
+**Values:**
+
+| Choice | Value |
+|---|---|
+| the card, folded and open | T1.8 D and B8 (`clash-folded-m3-*.html`, `clash-m3-*.html`) |
+| a clash on one occurrence | its day and time before "Changed on two devices" |
+| a device that changed an occurrence more than once | one version, its latest edit with all it set |
+| an occurrence three devices changed | one card at a time, on the device's own version first; the answer settles the two versions shown, and the third is asked about next |
+| which version of an occurrence is "This phone" | the one made on it; on a device that made neither, the later, which it shows meanwhile |
+| a version that deleted the item | "Moved to the Trash", with no "Keep both" |
+| two versions the When sentence reads alike | the start, deadline, pause or length that differs is added, then the years, then what a rule of its own holds |
+| a question no answer would change anything for | not shown: an item both sides deleted, an occurrence either side skipped or the series no longer has |
+| Undo after an answer | none |
+
+**Evidence:** The batch of 2026-12-03 (`docs/m1-phone-app.md`, "A sync clash"). Built 2026-12-20: `ClashRepository`, `EditWords.kt`, `AndroidDataLayer.clashes` and `answerClash`, `ClashCard`; mutants of slice `r260`. An independent review on 2026-12-25 found that an occurrence edited more than twice was asked about twice and could be put on a day neither side showed; `clashes` and `OccurrenceRepository.version` were rewritten for it. No screen moves one occurrence yet, so on a phone only whole items ask. Not checked: a phone.
+
+**Acceptance:** `ClashesTest` reads each device's own version first, gives each answer on two devices and finds both agreed and no question left, changes nothing for an answer to a version that has been replaced or a question settled, words a deletion and offers no "Keep both" with one, asks nothing when both sides deleted the item or one skipped the occurrence, names the occurrence of a clash on one (R73) and the first day of a pattern's, asks once about a side that moved it twice, asks about a third device's version after the first two, and tells apart versions the sentence reads alike; over 24 weeks of random edits on two and three devices, each card's words are what its answer leaves. `ClashCardTest` opens and folds the card under the capture line, sends each answer for the versions shown, offers "Keep both" only where it can be answered, and keeps the card open on the new versions when an answer did not hold.
+
+**Not:** The other device's name: the data layer holds none.
+
+**Since:** 2026-12-25 · owner · the provisional choices confirmed; one version a side, one card a place and the answer's words by the builder
 
 ### D-R25 · The clock never goes back
 
@@ -1832,11 +1861,19 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R74 · Answers are edits
 
-**Rule:** An answer is a new edit that has seen both: keeping one re-sets its schedule fields, while the other's title still merges, and keeping both (one occurrence only) also adds an occurrence where the earlier edit had put it, under an id made from that edit, so two devices keeping both make one. Two devices answering differently make two corrections that clash in turn. A trigger refuses any change to an edit but the one undo.
+**Rule:** An answer is a new edit that has seen both versions, and only those. Keeping one leaves the occurrence where that version had it: the answer sets the version's schedule fields again, and sets back the day, time and length only the other set, while the other's title still merges. Keeping both (one occurrence only) also adds an occurrence where the earlier version had put it, with its title, length and time block, under an id made from that version's latest edit, so two devices keeping both make one; the two are one write.
 
-**Acceptance:** `OccurrenceEditSyncTest` answers each way, answers differently on two devices, and is refused an update.
+**Why:** The card shows two versions (R260), and the one chosen must be the one kept.
 
-**Since:** 2026-10-02 · builder · migrated
+**Evidence:** `OccurrenceRepository.version` and `answer`. Two devices answering differently make two corrections that clash in turn. A trigger refuses any change to an edit but the one undo.
+
+**Acceptance:** `OccurrenceEditSyncTest` answers each way, keeps an edit without the other's day or time, keeps the earlier of two pattern changes, answers differently on two devices, and is refused an update. `ClashesTest` keeps an edit without the other's time on a whole-day item and without the other's length on a habit, and keeps both versions' lengths and titles.
+
+**Not:**
+- Setting back what only the other set on a pattern changed from a day on (FROM): its time, length or rule still merges into the one kept, and the card says so (R260). No screen makes such an edit yet.
+- Taking a length away from an item with none of its own: an edit cannot say "no length", so one only the other set stays, and the card says so. No screen sets an occurrence's length yet.
+
+**Since:** 2026-12-25 · builder · an answer leaves the occurrence where the version kept had it, and settles only the two versions shown
 
 ### D-R75 · Series edits
 
@@ -3911,6 +3948,7 @@ Not checked: a phone, and Android 11.
 - R22 · Group values: `RecordCodecTest.aLineThatIsNotARecordIsRefused` refuses a value of another type, `ClockAndIdTest.aGroupRefusesADoubleThatNeverEqualsItself` a NaN, and `RecordCodecTest.aLineCarryingANaNOrAnInfiniteDoubleIsRefused` a line carrying NaN or an infinite Double.
 - R23 · When a person is asked: The two asking cases of `decisions/cases/01-sync.jsonl` ask, and the other eight merge without a question (`SyncCasesTest`).
 - R24 · Answers settle the clash everywhere: `ResolutionTest` checks each answer, `ResolutionTest.takingTheOlderVersionWinsOnAThirdDeviceToo` an older version taken reaching a third device, and `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices.
+- R260 · A clash on Today: `ClashesTest` reads each device's own version first, gives each answer on two devices and finds both agreed and no question left, changes nothing for an answer to a version that has been replaced or a question settled, words a deletion and offers no "Keep both" with one, asks nothing when both sides deleted the item or one skipped the occurrence, names the occurrence of a clash on one (R73) and the first day of a pattern's, asks once about a side that moved it twice, asks about a third device's version after the first two, and tells apart versions the sentence reads alike; over 24 weeks of random edits on two and three devices, each card's words are what its answer leaves. `ClashCardTest` opens and folds the card under the capture line, sends each answer for the versions shown, offers "Keep both" only where it can be answered, and keeps the card open on the new versions when an answer did not hold.
 - R25 · The clock never goes back: `ClockAndIdTest` sets the wall clock back and gets a newer stamp.
 - R26 · Old versions do not move the base: Replaying an older version of the other side through the folder leaves the base and any pending question as they were, and the next change on the other side is still asked.
 - R27 · A permanent purge registry: The purge case of `decisions/cases/01-sync.jsonl` passes (`SyncCasesTest.tendrilPurgeHolds`), `FolderSyncTest.anImportTouchingOnePurgedIdReadsOneRegistryRow` reads one registry row for an import touching one of 30 purged ids, `FolderSyncTest.aPurgeAlreadyHeldOrAnEarlierOneChangesNothingAndALaterOneRaisesIt` imports a purge already held and an earlier one with nothing changed, and a later one that raises the entry, `FolderSyncTest.aRowDeletedForeverAgainAfterAnEditBroughtItBackStaysGoneEverywhere` deletes a row forever on one device, edits it on a second that had not seen that, deletes it forever again on a third that saw both, and finds it gone on all four devices once a fourth hears from the third and only later from the first two (an end-to-end check, which R28's re-read also holds), and `FolderSyncTest.twoDeletesForeverInOneFileKeepTheLater` reads both purges and the edit between them from one file with the row staying gone.
@@ -3980,7 +4018,7 @@ Not checked: a phone, and Android 11.
 - R71 · The occurrence-edit log: The 10 cases of `decisions/cases/11-occurrence-edits.jsonl` pass on the engine (`OccurrenceEditsTest`, with `tools/occurrence_sim.py`'s fixture) and across two syncing devices (`OccurrenceEditSyncTest`).
 - R72 · What each scope reaches: `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does.
 - R73 · A clash on one occurrence asks: `OccurrenceEditSyncTest` makes the clash on two devices and a third that saw only one, and asks exactly once.
-- R74 · Answers are edits: `OccurrenceEditSyncTest` answers each way, answers differently on two devices, and is refused an update.
+- R74 · Answers are edits: `OccurrenceEditSyncTest` answers each way, keeps an edit without the other's day or time, keeps the earlier of two pattern changes, answers differently on two devices, and is refused an update. `ClashesTest` keeps an edit without the other's time on a whole-day item and without the other's length on a habit, and keeps both versions' lengths and titles.
 - R75 · Series edits: `OccurrenceEditsTest` renames a series with a moved occurrence.
 - R76 · Habit fields in an edit: An edit carrying `sort_order`, `rule_patch` and `pause` round-trips through the folder unchanged.
 - R77 · Edits reach reminders: `OccurrenceEditSyncTest.aSkippedOccurrenceDoesNotFireAndAMovedOneFiresAtItsNewTime`, `anAddedOccurrenceOnAWholeDayItemFiresAtTheAnchor`, `aRetimedOccurrenceFiresAtItsNewTimeWithoutBeingMoved` and `anAddedOccurrenceGivenATimeOnAWholeDayItemFiresAtThatTime` pass.

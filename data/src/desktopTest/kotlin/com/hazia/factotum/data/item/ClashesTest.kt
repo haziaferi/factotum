@@ -1,0 +1,358 @@
+package com.hazia.factotum.data.item
+
+import com.hazia.factotum.core.recurrence.EditChanges
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.schedule.text
+import com.hazia.factotum.data.sync.World
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.plus
+import org.junit.After
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** What waits for a person after two devices changed one thing apart, in words, and the answers (SPEC:R260). */
+class ClashesTest {
+
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val worlds = mutableListOf<World>()
+
+    @After fun close() = worlds.forEach { it.close() }
+
+    private val tue = LocalDate(2026, 12, 1)
+    private val wed = LocalDate(2026, 12, 2)
+    private val thu = LocalDate(2026, 12, 3)
+
+    /** Two devices that both hold what [make] creates on the first; then each makes its change apart, A first, and they sync. */
+    private fun apart(make: suspend World.Device.() -> String, onA: suspend World.Device.(String) -> Unit, onB: suspend World.Device.(String) -> Unit): Triple<World.Device, World.Device, String> {
+        val w = World(tmp.root, 1).also { worlds += it }
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val id = runBlocking { a.make() }
+        w.settle(listOf(a, b))
+        w.syncthing.now += 10
+        runBlocking { a.onA(id) }
+        w.syncthing.now += 10
+        runBlocking { b.onB(id) }
+        w.settle(listOf(a, b))
+        return Triple(a, b, id)
+    }
+
+    private fun moved() = apart({ items.createTask("Call the bank", LocalDate(2026, 11, 30)) }, { items.reschedule(it, tue, LocalTime(10, 30)) }, { items.reschedule(it, wed, LocalTime(9, 0)) })
+
+    private fun World.Device.clashes() = runBlocking { app.clashes.clashes() }
+
+    private fun World.Device.answer(clash: Clash, answer: Answer) = runBlocking { app.clashes.answer(clash, answer) }
+
+    private fun World.Device.task(id: String) = runBlocking { items.item(id) }!!
+
+    private fun settle(vararg d: World.Device) = worlds.last().settle(d.toList())
+
+    @Test
+    fun eachDeviceReadsItsOwnVersionFirst_SPEC_R260() {
+        val (a, b) = moved()
+        val onA = a.clashes().single()
+        assertEquals("Call the bank" to null, onA.title to onA.about)
+        assertEquals("Once on Tue 1 Dec at 10:30" to "Once on Wed 2 Dec at 09:00", onA.mine to onA.theirs)
+        assertTrue(onA.canKeepBoth)
+        val onB = b.clashes().single()
+        assertEquals("Once on Wed 2 Dec at 09:00" to "Once on Tue 1 Dec at 10:30", onB.mine to onB.theirs)
+    }
+
+    @Test
+    fun eachAnswerKeepsWhatItSaysOnBothDevices_SPEC_R260() {
+        for ((answer, kept) in listOf(Answer.KEEP_MINE to listOf(tue), Answer.TAKE_THEIRS to listOf(wed), Answer.KEEP_BOTH to listOf(tue, wed))) {
+            tmp.root.listFiles()?.forEach { it.deleteRecursively() }
+            val (a, b) = moved()
+            assertTrue(a.answer(a.clashes().single(), answer))
+            settle(a, b)
+            for (d in listOf(a, b)) {
+                assertEquals(kept, d.rows().keys.map { d.task(it).start!! }.sorted(), "$answer on ${d.name}")
+                assertEquals(emptyList(), d.clashes(), "$answer on ${d.name}")
+            }
+            worlds.removeLast().close()
+        }
+    }
+
+    /** The other device changes it again while the card is open: the version the person never saw is not taken. */
+    @Test
+    fun anAnswerToAnotherVersionThanTheOneShownChangesNothing_SPEC_R260() {
+        val (a, b, id) = moved()
+        val shown = a.clashes().single()
+        worlds.last().syncthing.now += 10
+        runBlocking { b.items.reschedule(id, thu) }
+        settle(a, b)
+
+        assertFalse(a.answer(shown, Answer.TAKE_THEIRS))
+        assertEquals(tue, a.task(id).start)
+        val now = a.clashes().single()
+        assertEquals("Once on Thu 3 Dec all day", now.theirs)
+        assertTrue(a.answer(now, Answer.TAKE_THEIRS))
+        assertEquals(thu, a.task(id).start)
+        assertFalse(a.answer(now, Answer.KEEP_MINE), "a settled question was answered again")
+    }
+
+    @Test
+    fun aVersionThatDeletedTheItemSaysSoAndOffersNoKeepBoth_SPEC_R260() {
+        val (a, b, id) = apart({ items.createTask("Call the bank", tue) }, { items.delete(it) }, { items.reschedule(it, wed) })
+        val onA = a.clashes().single()
+        assertEquals("Moved to the Trash" to "Once on Wed 2 Dec all day", onA.mine to onA.theirs)
+        assertFalse(onA.canKeepBoth)
+        assertFalse(b.clashes().single().canKeepBoth)
+        assertTrue(b.answer(b.clashes().single(), Answer.TAKE_THEIRS))
+        settle(a, b)
+        assertEquals(listOf(true, true), listOf(a, b).map { it.task(id).deleted })
+    }
+
+    @Test
+    fun anItemDeletedOnBothDevicesAsksNothing_SPEC_R260() {
+        val (a, b) = apart({ items.createTask("Call the bank", tue) }, { items.delete(it) }, { items.delete(it) })
+        assertEquals(emptyList(), a.clashes() + b.clashes())
+    }
+
+    @Test
+    fun oneOccurrenceMovedTwiceIsNamedAndAnswered_SPEC_R260() {
+        val at = LocalDateTime(2026, 12, 8, 9, 0)
+        val (a, b, id) = apart(
+            { items.createTask("Report", tue, LocalTime(9, 0), recurrence = weekly) },
+            { occurrences.move(it, at, LocalDate(2026, 12, 9)) },
+            { occurrences.move(it, at, LocalDate(2026, 12, 10), LocalTime(7, 30)) },
+        )
+        val onA = a.clashes().single()
+        assertEquals("Report" to "Tue 8 Dec at 09:00", onA.title to onA.about)
+        assertEquals("On Wed 9 Dec at 09:00" to "On Thu 10 Dec at 07:30", onA.mine to onA.theirs)
+        val onB = b.clashes().single()
+        assertEquals("On Thu 10 Dec at 07:30" to "On Wed 9 Dec at 09:00", onB.mine to onB.theirs)
+
+        assertTrue(a.answer(onA, Answer.KEEP_MINE))
+        settle(a, b)
+        for (d in listOf(a, b)) {
+            val days = runBlocking { d.occurrences.occurrences(id, LocalDateTime(2026, 12, 7, 0, 0), LocalDateTime(2026, 12, 14, 0, 0)) }.map { it.at }
+            assertEquals(listOf(LocalDateTime(2026, 12, 9, 9, 0)), days, d.name)
+            assertEquals(emptyList(), d.clashes(), d.name)
+        }
+    }
+
+    private val weekly = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=WEEKLY;BYDAY=TU")))
+    private val eighth = LocalDateTime(2026, 12, 8, 9, 0)
+
+    private suspend fun World.Device.report(at: LocalTime? = LocalTime(9, 0)) = items.createTask("Report", tue, at, recurrence = weekly)
+
+    /** Where the occurrence of the 8th, and any added that week, stands. */
+    private fun World.Device.week(id: String) =
+        runBlocking { occurrences.occurrences(id, LocalDateTime(2026, 12, 7, 0, 0), LocalDateTime(2026, 12, 14, 0, 0)) }
+
+    /** Moved twice here and once there: one card, for where each side left it, and the answer puts it there. */
+    @Test
+    fun aSideThatMovedItTwiceIsAskedAboutOnceAndKeptWhereItLeftIt_SPEC_R260() {
+        val (a, b, id) = apart(
+            { report() },
+            { occurrences.move(it, eighth, wed.plus(7, DateTimeUnit.DAY)); occurrences.move(it, eighth, LocalDate(2026, 12, 11)) },
+            { occurrences.move(it, eighth, LocalDate(2026, 12, 10)) },
+        )
+        val card = a.clashes().single()
+        assertEquals("On Fri 11 Dec at 09:00" to "On Thu 10 Dec at 09:00", card.mine to card.theirs)
+        assertTrue(a.answer(card, Answer.KEEP_MINE))
+        settle(a, b)
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(LocalDateTime(2026, 12, 11, 9, 0)), d.week(id).map { it.at }, d.name)
+            assertEquals(emptyList(), d.clashes(), d.name)
+        }
+    }
+
+    /** A third device's version is asked about in its turn, never settled by an answer it was not part of. */
+    @Test
+    fun aThirdDevicesVersionIsAskedAboutAfterTheFirstTwo_SPEC_R260() {
+        val w = World(tmp.root, 1).also { worlds += it }
+        val (a, b, c) = listOf("A", "B", "C").map { w.Device(it) }
+        val id = runBlocking { a.report() }
+        settle(a, b, c)
+        for ((d, day) in listOf(a to 9, b to 10, c to 11)) {
+            w.syncthing.now += 10
+            runBlocking { d.occurrences.move(id, eighth, LocalDate(2026, 12, day)) }
+        }
+        settle(a, b, c)
+        for (d in listOf(a, b, c)) assertEquals(1, d.clashes().size, d.name)
+        assertEquals("On Fri 11 Dec at 09:00", c.clashes().single().mine, "C is asked about its own version first")
+        val first = a.clashes().single()
+        assertEquals("On Wed 9 Dec at 09:00" to "On Thu 10 Dec at 09:00", first.mine to first.theirs)
+        assertTrue(a.answer(first, Answer.TAKE_THEIRS))
+        val second = a.clashes().single()
+        assertEquals("On Thu 10 Dec at 09:00" to "On Fri 11 Dec at 09:00", second.mine to second.theirs)
+        assertEquals(first.id, second.id, "the card closed on the next version")
+        assertTrue(a.answer(second, Answer.TAKE_THEIRS))
+        settle(a, b, c)
+        for (d in listOf(a, b, c)) {
+            assertEquals(listOf(LocalDateTime(2026, 12, 11, 9, 0)), d.week(id).map { it.at }, d.name)
+            assertEquals(emptyList(), d.clashes(), d.name)
+        }
+    }
+
+    @Test
+    fun anAnswerToAnOccurrencesOldVersionChangesNothing_SPEC_R260() {
+        val (a, b, id) = apart({ report() }, { }, { })
+        runBlocking { a.occurrences.move(id, eighth, LocalDate(2026, 12, 9)) }
+        // B's moves reach A; A's is not sent, so B moves it again without knowing of it.
+        fun moveOnB(day: Int) {
+            worlds.last().syncthing.now += 10
+            runBlocking { b.occurrences.move(id, eighth, LocalDate(2026, 12, day)) }
+            b.export()
+            worlds.last().syncthing.session("A", "B")
+            a.import()
+        }
+        moveOnB(10)
+        val shown = a.clashes().single()
+        moveOnB(11)
+
+        assertFalse(a.answer(shown, Answer.KEEP_MINE))
+        assertEquals(listOf(LocalDate(2026, 12, 11)), a.week(id).map { it.at.date })
+        val now = a.clashes().single()
+        assertEquals(shown.id to "On Fri 11 Dec at 09:00", now.id to now.theirs)
+    }
+
+    /** On a whole-day item, and on one with a length: what only the other side set goes with it. */
+    @Test
+    fun theOthersTimeAndLengthGoWithIt_SPEC_R74() {
+        val (a, b, id) = apart({ report(null) }, { occurrences.move(it, LocalDateTime(2026, 12, 8, 0, 0), LocalDate(2026, 12, 9)) },
+            { occurrences.move(it, LocalDateTime(2026, 12, 8, 0, 0), LocalDate(2026, 12, 10), LocalTime(7, 30)) })
+        val card = a.clashes().single()
+        assertEquals("On Wed 9 Dec all day" to "On Thu 10 Dec at 07:30", card.mine to card.theirs)
+        assertTrue(a.answer(card, Answer.KEEP_MINE))
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(LocalDateTime(2026, 12, 9, 0, 0), d.week(id).single().at, d.name)
+        worlds.removeLast().close()
+        tmp.root.listFiles()?.forEach { it.deleteRecursively() }
+
+        val length: suspend World.Device.(String, Int, Long?) -> Unit = { item, day, min -> occurrences.change(item, eighth, EditChanges(movedTo = LocalDate(2026, 12, day), durationMin = min)) }
+        val (x, y, walk) = apart({ habits.create("Walk", tue, LocalTime(9, 0), weekly, durationMin = 30) }, { length(it, 9, null) }, { length(it, 10, 45) })
+        val habit = x.clashes().single()
+        assertEquals("On Wed 9 Dec at 09:00" to "On Thu 10 Dec at 09:00, 45 minutes", habit.mine to habit.theirs)
+        assertTrue(x.answer(habit, Answer.KEEP_MINE))
+        settle(x, y)
+        for (d in listOf(x, y)) assertEquals(30L, d.week(walk).single().durationMin, d.name)
+    }
+
+    /** An edit cannot take a length away from an item with none of its own (SPEC:R74, Not): the card says it stays. */
+    @Test
+    fun aLengthThatStaysIsOnTheCard_SPEC_R260() {
+        val (a, _, id) = apart({ report() }, { occurrences.move(it, eighth, LocalDate(2026, 12, 9)) },
+            { occurrences.change(it, eighth, EditChanges(movedTo = LocalDate(2026, 12, 10), durationMin = 45)) })
+        val card = a.clashes().single()
+        assertEquals("On Wed 9 Dec at 09:00, 45 minutes" to "On Thu 10 Dec at 09:00, 45 minutes", card.mine to card.theirs)
+        assertTrue(a.answer(card, Answer.KEEP_MINE))
+        assertEquals(45L, a.week(id).single().durationMin)
+    }
+
+    @Test
+    fun keepBothKeepsEachVersionsLengthAndTitle_SPEC_R74() {
+        val (a, b, id) = apart({ report() },
+            { occurrences.change(it, eighth, EditChanges(movedTo = LocalDate(2026, 12, 9), durationMin = 30, title = "Report, short")) },
+            { occurrences.change(it, eighth, EditChanges(movedTo = LocalDate(2026, 12, 10), durationMin = 45)) })
+        assertTrue(a.answer(a.clashes().single(), Answer.KEEP_BOTH))
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(listOf(9 to 30L, 10 to 45L), d.week(id).map { it.at.date.day to it.durationMin }, d.name)
+        assertEquals("Report, short", b.week(id).first().title)
+        assertEquals(emptyList(), a.clashes() + b.clashes())
+    }
+
+    /** Skipped by either side, or no longer in the series: no answer would change what shows. An undone skip asks again. */
+    @Test
+    fun anOccurrenceSkippedOrGoneAsksNothing_SPEC_R260() {
+        var skip = ""
+        val (a, b, id) = apart({ report() },
+            { occurrences.move(it, eighth, LocalDate(2026, 12, 9)); skip = occurrences.skip(it, eighth) },
+            { occurrences.move(it, eighth, LocalDate(2026, 12, 10)) })
+        assertEquals(emptyList(), a.clashes() + b.clashes())
+        runBlocking { a.occurrences.undo(skip) }
+        settle(a, b)
+        assertEquals(listOf(1, 1), listOf(a, b).map { it.clashes().size })
+        runBlocking { a.items.reschedule(id, tue, LocalTime(11, 0)) }
+        settle(a, b)
+        assertEquals(emptyList(), a.clashes() + b.clashes())
+    }
+
+    /**
+     * Whatever two or three devices did to an occurrence and the days around it, the card's words are what the answer
+     * leaves: 24 weeks of random edits, each answered and read back.
+     */
+    @Test
+    fun theCardSaysWhatEachAnswerLeaves_SPEC_R260() {
+        val random = Random(260)
+        for ((names, answer) in listOf(listOf("A", "B") to Answer.KEEP_MINE, listOf("A", "B", "C") to Answer.TAKE_THEIRS)) {
+            val w = World(tmp.newFolder(), 1).also { worlds += it }
+            val devices = names.map { w.Device(it) }
+            val a = devices.first()
+            val id = runBlocking { a.report() }
+            w.settle(devices)
+            val weeks = (0 until 24).map { LocalDateTime(tue.plus(7 * it, DateTimeUnit.DAY), LocalTime(9, 0)) }
+            for (round in 1..2) for (d in devices.shuffled(random)) for (at in weeks) runBlocking {
+                w.syncthing.now += 1
+                when (random.nextInt(5)) {
+                    0, 1 -> d.occurrences.move(id, at, at.date.plus(random.nextInt(1, 5), DateTimeUnit.DAY), LocalTime(random.nextInt(7, 12), 0).takeIf { random.nextBoolean() })
+                    2 -> d.occurrences.change(id, at, EditChanges(time = LocalTime(random.nextInt(7, 12), 30), title = "Report $round".takeIf { random.nextBoolean() }))
+                    3 -> d.occurrences.thisDay(id, at.date.plus(random.nextInt(0, 5), DateTimeUnit.DAY), EditChanges(time = LocalTime(18, 0)))
+                }
+            }
+            w.settle(devices)
+            var answered = 0
+            var cards = a.clashes()
+            while (cards.isNotEmpty()) {
+                for (card in cards) {
+                    val at = weeks.single { "at=$it," in card.id }
+                    assertTrue(a.answer(card, answer))
+                    val shown = runBlocking { a.occurrences.occurrences(id, LocalDateTime(at.date, LocalTime(0, 0)), LocalDateTime(at.date.plus(7, DateTimeUnit.DAY), LocalTime(0, 0))) }.single { it.original == at }
+                    assertEquals(if (answer == Answer.KEEP_MINE) card.mine else card.theirs, shown.text(true, null), card.id)
+                    answered++
+                }
+                cards = a.clashes()
+            }
+            assertTrue(answered >= 12, "only $answered cards")
+        }
+    }
+
+    @Test
+    fun aPatternChangedFromADayOnIsNamed_SPEC_R260() {
+        val (a) = apart(
+            { items.createTask("Report", tue, LocalTime(9, 0), recurrence = weekly) },
+            { occurrences.fromNowOn(it, LocalDate(2026, 12, 7), EditChanges(weekDays = setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY))) },
+            { occurrences.fromNowOn(it, LocalDate(2026, 12, 7), EditChanges(weekDays = setOf(DayOfWeek.THURSDAY), time = LocalTime(8, 0))) },
+        )
+        val c = a.clashes().single()
+        assertEquals("From Mon 7 Dec", c.about)
+        // The other's time stays with either answer (SPEC:R74, Not), and the card says so.
+        assertEquals("On Mon, Fri at 08:00" to "On Thu at 08:00", c.mine to c.theirs)
+        assertFalse(c.canKeepBoth)
+    }
+
+    /** Two versions the sentence reads alike are told apart by what differs. */
+    @Test
+    fun versionsTheSentenceReadsAlikeAreToldApart_SPEC_R260() {
+        val task = Item("t", ItemKind.TASK, "Report", null, tue, null, null, null, null, false, TaskStatus.PENDING, 0, null, null)
+        assertEquals("Once on Tue 1 Dec all day, due Thu 3 Dec" to "Once on Tue 1 Dec all day, no due date", versionTexts(task.copy(due = thu), task))
+        val daily = task.copy(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY"))))
+        assertEquals(
+            "Every day all day, starting Tue 1 Dec, forever" to "Every day all day, starting Wed 2 Dec, forever",
+            versionTexts(daily, daily.copy(start = wed)),
+        )
+        assertEquals(
+            "paused from Tue 1 Dec to Thu 3 Dec" to "not paused",
+            versionTexts(daily.copy(pauseFrom = tue, pauseUntil = thu), daily).let { (x, y) -> x.substringAfterLast("forever, ") to y.substringAfterLast("forever, ") },
+        )
+        assertEquals("No date" to "Once on Tue 1 Dec all day", versionTexts(task.copy(start = null), task))
+        fun until(year: Int) = daily.copy(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY;UNTIL=${year}1231T235959"))))
+        assertEquals("ending Thu 31 Dec 2026" to "ending Fri 31 Dec 2027", versionTexts(until(2026), until(2027)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
+        fun planned(n: Int) = daily.copy(recurrence = Recurrence.Planned(n, Recurrence.Planned.Per.WEEK, setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.FRIDAY)))
+        assertEquals("1 time a week on Mon, Tue, Fri" to "3 times a week on Mon, Tue, Fri", versionTexts(planned(1), planned(3)).let { (x, y) -> x.substringAfter("2026, ") to y.substringAfter("2026, ") })
+    }
+}
