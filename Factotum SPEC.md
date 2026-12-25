@@ -3633,13 +3633,21 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R187 · Screens are settled tier by tier
 
-**Rule:** Screens are settled with the owner tier by tier, from the T0 frame to T6, mocked in HTML beside the source apps, and built only once agreed. Each cluster of screens gets its own wording register, set in its tier.
+**Rule:** Screens are settled with the owner tier by tier, from the T0 frame to T6, mocked in HTML beside the source apps, and built only once agreed. M1's screens belong to no tier: they are settled in `docs/m1-phone-app.md`, the last of them as one batch. Each cluster of screens gets its own wording register, set in its tier.
 
-**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-05); the brief `docs/screens-workflow-prompt.md`. M1's screens are built in `:android` (`com.hazia.factotum.ui`), their approvals in `docs/m1-phone-app.md` and their mockups in `docs/screens/m1/`, except the reminder sheet (R250) and About (R255), which have no mockup, and the folder settings and the alarm notices, which are placeholders; `:ui` (R11) does not exist yet. Not checked: the screenshots against the mockups.
+**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-05); the brief `docs/screens-workflow-prompt.md`. M1's screens are built in `:android` (`com.hazia.factotum.ui`), their approvals in `docs/m1-phone-app.md` (owner, 2026-11-30, and the batch of 2026-12-03) and their mockups in `docs/screens/m1/`. The October screens return as the look of the app, in their greys, in place of M1's Material look; they go in the shared `:ui` module (R11), on the phone, and the Windows app does not copy the phone's layout (owner, 2026-12-25). `:ui` does not exist yet. Not checked: the screenshots against the mockups.
 
-**Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, and a mockup under `docs/screens/`, and a screenshot of the running app matches it.
+Built without a mockup or as a placeholder (read from the code, 2026-12-25):
+- the reminder sheet (R250): no mockup, kept for M1 by the owner on 2026-12-12;
+- About (R255): no mockup;
+- the folder and passphrase settings (`FolderSettings.kt`): a placeholder for the approved layout;
+- the alarm notices on Today (`AlarmNotices.kt`): a placeholder for the approved banner;
+- the ringing screen (`RingingActivity.kt`): a placeholder for the approved layout;
+- the custom colour's sliders (R252): no mockup.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-05 · owner · migrated
+**Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, a mockup under `docs/screens/`, and a screenshot of the running app that matches it, or is in Evidence's list of those built without a mockup or as a placeholder.
+
+**Since:** 2026-12-25 · builder · M1's place and the screens built without a mockup named; before, 2026-10-05 · owner · migrated
 
 ### D-R188 · Dark mode
 
