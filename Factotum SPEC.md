@@ -1762,13 +1762,16 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | YEARLY day selection without `BYMONTH` | not implemented |
 | `BYMONTHDAY` under WEEKLY | it would mislead |
 | a day no listed month has | it would mislead |
-| an INTERVAL over 10,000 | it would mislead |
+| an INTERVAL over 10,000 | it is a typo, and its dates would overflow |
+| COUNT together with UNTIL | RFC 5545 forbids both |
+| a numbered weekday (`2TU`) under anything but MONTHLY, or YEARLY with `BYMONTH`; beside `BYMONTHDAY`; or past the fifth | the expander counts weekdays within a month alone |
+| a part written twice, malformed or empty, and a rule with no text | it has no one meaning |
 
 **Evidence:** Porting found a bug in the original: a YEARLY period began at the start's month, so a `BYMONTH` earlier in the year was missed in the last year of a window.
 
-**Acceptance:** `RecurrenceCasesTest` and the expander's ported tests refuse each row's rule and pass the fixed rules.
+**Acceptance:** `RecurrenceCasesTest.aRuleWithAPartTheExpanderLacksIsRefusedNotGuessed` and `aRuleThatCouldNeverOccurOrOverflowsIsRefused` refuse a rule of each row, but for a numbered weekday past the fifth, which no test covers; `RecurrenceCasesTest.theNineFixedRulesGiveTheOwnerAppsOccurrences` passes the fixed rules, and `RecurrenceCasesTest.aRareMinutelyRuleSkipsTheDaysItExcludes` a rare one.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-25 · builder · the table lists every rule the parser refuses, and Acceptance names its tests
 
 ### D-R68 · Cron is input only
 
