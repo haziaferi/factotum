@@ -285,7 +285,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Occurrence | One date-time of a repeating item, from its rule and its edits |
 | Stamp | The `(hlc, device)` pair that orders writes to one field group |
 | HLC | Hybrid logical clock: wall time that never goes backwards on one device (R25) |
-| ULID | An id that begins with its creation time; the primary key of a synced row whose id is not composed (R18) |
+| ULID | An id that begins with its creation time; the primary key of a synced row, unless R18 gives it another id |
 | Field group | Columns of a row written and merged together, under one stamp |
 | Base stamp | The stamp of the other side's version a device last merged, per group |
 | Peer | Another device of the same person, syncing through the same folder |
@@ -632,7 +632,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R18 · Synced tables
 
-**Rule:** The synced tables are those of the first table, each in the area whose rules own it. Each carries a stamp per field group, and `deleted_at` in the group that decides whether the row exists; the eight of the second table hold no `deleted_at`. A row's id is a ULID, or, where two devices may make the same row apart, one composed from what the row stands for (`setting:<key>`, `pv:<page>:<property>`), so they make one row.
+**Rule:** The synced tables are those of the first table, each in the area whose rules own it. Each carries a stamp per field group, and `deleted_at` in the group that decides whether the row exists; the eight of the second table hold no `deleted_at`. A row's id is a ULID, or, where two devices may make the same row apart, one that says what the row stands for (`setting:<key>`, `pv:<page>:<property>`, `block-morning`), so they make one row.
 
 **Values:**
 
@@ -656,11 +656,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | `habit_if` | nothing: it is kept until it is deleted forever with its last habit | R221 |
 | `purge_registry` | nothing: an entry never goes | R27 |
 
-**Evidence:** `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` kills mutant `a synced table with no export trigger` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The test makes its `tracker_choice` row with `TrackerRepository.addChoice` (R203), and its `time_amount` row with `TimeRepository.addAmount` (R102, Schema 28). Checked against Schema 36 on 2026-12-25: of the synced tables, these eight alone have no `deleted_at`. The composed ids are made by `settingId`, `stepId`, `maskingId`, `shellId`, `canvasShellId`, `valueId`, `pickId`, `pageLabelId`, `noticeId`, `relationId`, `linkId`, `journalDayId`, `rowTaskId` and `chartSourceId`; the seeded time blocks have fixed ids (`block-morning` and four more), and "Keep both" makes `both-<edit>` (R74).
+**Evidence:** `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` kills mutant `a synced table with no export trigger` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The test makes its `tracker_choice` row with `TrackerRepository.addChoice` (R203), and its `time_amount` row with `TimeRepository.addAmount` (R102, Schema 28). Checked against Schema 36 on 2026-12-25: of the synced tables, these eight alone have no `deleted_at`. The composed ids are made by `settingId`, `stepId`, `maskingId`, `shellId`, `canvasShellId`, `valueId`, `pickId`, `pageLabelId`, `noticeId`, `relationId`, `linkId`, `journalDayId`, `rowTaskId` and `chartSourceId`; the seeded time blocks (`block-morning` and four more) and the Journal's own page (`journal:root`) have fixed ids, a purge's entry has the id of the row it purged, and "Keep both" on an occurrence makes `both-<edit>` (R74).
 
 **Acceptance:** `FactotumDatabase.kt:235` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync. Two devices that make one row apart hold one: a setting in `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt`, the time blocks in `PlannerCasesTest.twoDevicesSeedTheSameBlocksAndAnEditOnOneReachesTheOther`, and a journal day in `JournalLinksTemplatesTest.twoDevicesOpeningOneDayMakeOneDayUnderOneJournal`.
 
-**Since:** 2026-12-25 · builder · the tables with no `deleted_at` and the composed ids, as the code has them
+**Since:** 2026-12-25 · builder · the tables with no `deleted_at` and the ids that are not ULIDs, as the code has them
 
 ### D-R19 · Local stores, never synced
 
@@ -683,7 +683,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | the secret store | SECRET keys, in the Keystore or DPAPI | R121 |
 | the device id file | this device's identity | R32 |
 
-**Evidence:** `calendar_link` has no table, no entity and no rule of its own (Schema 36, read 2026-12-25); which outside calendars show, and whether they are only read, is not decided. The triggers are `SchemaTriggers`', on the synced tables and `purge_registry` alone.
+**Evidence:** `calendar_link` has no table, no entity and no rule of its own (Schema 36, read 2026-12-25); which outside calendars show, and whether they are only read, is not decided (`docs/screens/purpose-map.md`, Outside calendars: tier T6, pending). The triggers are `SchemaTriggers`', on the synced tables and `purge_registry` alone.
 
 **Acceptance:** No export trigger names a store in this table: `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` finds the synced tables in the outbox and no other (R18), and `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder.
 
@@ -811,7 +811,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R28 · A purge undone by a later edit
 
-**Rule:** An import that takes back a purge reads every folder file again from its start, this device's own included, so the rows under the purged one come back; a backup restore that takes one back (R219) owes the next import the same read. The read owed is kept in the device's database, written with the merge that took the purge back, and given up only once the read is done, so a data layer built anew, or an app killed before or during the read, still does it. While that read is owed, no export replaces this device's log segments with a snapshot (R35).
+**Rule:** An import that takes back a purge reads every folder file again from its start, this device's own included: the rows it still holds merge without change, and the rows under the purged one come back; a backup restore that takes one back (R219) owes the next import the same read. The read owed is kept in the device's database, written with the merge that took the purge back, and given up only once the read is done, so a data layer built anew, or an app killed before or during the read, still does it. While that read is owed, no export replaces this device's log segments with a snapshot (R35).
 
 **Why:** ADR 01 lets a row edited after its purge come back, but the device that purged it also lost, through foreign-key cascades, the rows under it (a page's blocks, a database's schema and cells, a canvas's cards, a task's completions); the peer that edited keeps them and never sends them again, since they did not change. When the read owed is lost, the next import reads the peers' files again but not this device's own, so the rows under the revived one stay missing here whenever its own files are the folder's only copy of them: a peer took the page before they were written, or the revival came from a backup of a device that no longer syncs. This device never sends them again, since it does not hold them, and its next snapshot (R35) replaces the log segments that held them, so a device that reads the folder later never gets them. A peer that already holds them keeps them. No purge comes back: the read only brings back rows the merge takes.
 
@@ -847,7 +847,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R30 · What Delete and Restore take
 
-**Rule:** Delete sets `deleted_at` in the existence group, and what the deletion takes with it shares its one stamp, or an automatic one (R146) just above it where the values say so. Restore is an edit with a new stamp: it brings back what that one deletion took, and nothing deleted by hand before. A part waits for its whole: a subtask for its parent, a habit for its tracker, except that restoring the habit from the Trash restores the tracker first (R253).
+**Rule:** Delete sets `deleted_at` in the existence group, and what the deletion takes with it shares its one stamp, or takes an automatic one (R146) where the values say so. Restore is an edit with a new stamp: it brings back what that one deletion took, and nothing deleted by hand before. A part waits for its whole: a subtask for its parent, a habit for its tracker, except that restoring the habit from the Trash restores the tracker first (R253).
 
 **Values:**
 
@@ -859,13 +859,14 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | an activity | its spans and goals |
 | a canvas card | its lines, the frames that follow it and their lines; its children are lifted to its parent, and moved back (R174) |
 | a relation column | its pair |
-| a page or a database | its sub-pages at every level; the task of each one that is a database row, in an automatic stamp (R163) |
-| the task of a database row | its row (R163) |
-| a label | nothing; it comes off the items, trackers and checklists that carried it, or a label merged into it, in an automatic stamp (R116) |
+| a checklist | its live items, each in an automatic stamp just above the item's own last one, not the list's: a restore of the list brings back every item but those deleted by hand |
+| a page or a database | its sub-pages at every level; the task of any of these pages that is a database row, in an automatic stamp just above the deletion's (R163) |
+| the task of a database row | its row, and what a page takes; the task itself goes in the automatic stamp (R163) |
+| a label | nothing; it comes off the items, trackers and checklists that carried it, or a label merged into it, in an automatic stamp just above the deletion's (R116) |
 
-**Acceptance:** `VocabularyTest.everyDeletableKindGoesToTheTrashComesBackAndIsDeletedForever` takes each kind to the Trash, back, and out for good. What the deletion took comes back, and what was deleted by hand before does not, in `ItemCasesTest.aRestoredTaskBringsBackTheSubtasksItsDeletionTookAndNotOneDeletedBefore`, `HabitCasesTest.aRestoredTrackerBringsBackTheHabitsAndGoalsItsDeletionTook` and `PageCasesTest.trashTakesSubPagesAndRestoreBringsBackOnlyThoseTrashedTogether`. What it took comes back in `ReminderCasesTest.aRestoredStandaloneReminderFiresAgainWithTheReminderItsDeletionTook`, `TimeCasesTest.chronicleActivityDelete_anActivityGoesToTheTrashWithItsTimeAndIsDeletedForeverOnlyFromThere`, `CanvasCasesTest.aRestoredCardBringsBackItsLinesAndChildrenAndOneDeletedForeverIsGone`, `JournalLinksTemplatesTest.aRelationNeverChangesTypeAndGoesWithItsPair`, `DatabaseCasesTest.trashingADatabaseTakesItsRowsAndDeletingItForeverTakesEverything` and `LabelCasesTest.aRestoredLabelIsBackOnWhatItsDeletionTookItOffAndOneDeletedForeverReadsAsNone`.
+**Acceptance:** `VocabularyTest.everyDeletableKindGoesToTheTrashComesBackAndIsDeletedForever` takes each kind to the Trash, back, and out for good. What the deletion took comes back, and what was deleted by hand before does not, in `ItemCasesTest.aRestoredTaskBringsBackTheSubtasksItsDeletionTookAndNotOneDeletedBefore`, `HabitCasesTest.aRestoredTrackerBringsBackTheHabitsAndGoalsItsDeletionTook`, `PageCasesTest.trashTakesSubPagesAndRestoreBringsBackOnlyThoseTrashedTogether` and `ChecklistChartTest.anItemDeletedByHandComesBackFromTheTrashAndAListsRestoreTakesBackOnlyWhatItsDeletionTook`. What it took comes back in `ReminderCasesTest.aRestoredStandaloneReminderFiresAgainWithTheReminderItsDeletionTook`, `TimeCasesTest.chronicleActivityDelete_anActivityGoesToTheTrashWithItsTimeAndIsDeletedForeverOnlyFromThere`, `CanvasCasesTest.aRestoredCardBringsBackItsLinesAndChildrenAndOneDeletedForeverIsGone`, `JournalLinksTemplatesTest.aRelationNeverChangesTypeAndGoesWithItsPair`, `DatabaseCasesTest.trashingADatabaseTakesItsRowsAndDeletingItForeverTakesEverything`, `RowTasksTest.deletingTheTaskTrashesTheRowAndTheRowCarriesItsTask` and `LabelCasesTest.aRestoredLabelIsBackOnWhatItsDeletionTookItOffAndOneDeletedForeverReadsAsNone`.
 
-**Since:** 2026-12-25 · builder · the values as the code has them, with pages, rows and labels added, and Acceptance names its tests; before, 2026-10-09 · owner · migrated
+**Since:** 2026-12-25 · builder · the values as the code has them, with checklists, pages, rows and labels added, and Acceptance names its tests; before, 2026-10-09 · owner · migrated
 
 ### D-R31 · Delete forever
 
@@ -1174,7 +1175,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R52 · The capacity query
 
-**Rule:** Equipoise's capacity query gives the pending top-level tasks whose start date is one date, by `capacity_rank`, through the index `item_kind_date`, and never scans the `item` table. It reads the start date alone, so it finds neither a repeating task's later occurrences nor a task that the start of the personal day (R94) puts on another day.
+**Rule:** Equipoise's capacity query gives the pending top-level tasks whose start date is one date, by `capacity_rank`, through the index `item_kind_date`, and never scans the `item` table. It reads the start date alone, so it finds a repeating task on its first date only, and a task timed before the personal day starts (R94) on its calendar date.
 
 **Evidence:** Checked from the query plan (2026-10-01). Only `ItemCasesTest` calls `ItemRepository.capacity` and `setCapacityRank` (read 2026-12-25); Today reads its tasks with `TodayRepository.today` (R248), and R229 sizes a day without this query.
 
@@ -1633,6 +1634,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 |---|---|---|
 | when the title is saved | on the keyboard's Done, on opening another field, and on leaving the page or the app | yes |
 | a blank title | the old one is put back | yes |
+| when the label is saved | at once, when one is picked, taken off or made; the picker closes | yes |
 | the picker | a grid by name, the current label filled with a tick and weight 500, over the box "Search or create a label", which filters it | no: T1.7, owner 2026-11-30 |
 | where the title is typed | a "Title" field, first on the page, as a tap on the title closes the page (T2) | yes |
 | a title that arrives from elsewhere while one is typed | the typed one stays and is saved over it; Undo puts the other back | yes |
@@ -1763,9 +1765,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | `BYMONTHDAY` under WEEKLY | it would mislead |
 | a day no listed month has | it would mislead |
 | an INTERVAL over 10,000 | it is a typo, and its dates would overflow |
-| COUNT together with UNTIL | RFC 5545 forbids both |
+| COUNT together with UNTIL | RFC 5545 forbids the two in one rule |
 | a numbered weekday (`2TU`) under anything but MONTHLY, or YEARLY with `BYMONTH`; beside `BYMONTHDAY`; or past the fifth | the expander counts weekdays within a month alone |
-| a part written twice, malformed or empty, and a rule with no text | it has no one meaning |
+| a part written twice, malformed or empty, a rule with no `FREQ`, and one with no text | it has no one meaning |
 
 **Evidence:** Porting found a bug in the original: a YEARLY period began at the start's month, so a `BYMONTH` earlier in the year was missed in the last year of a window.
 
@@ -1815,7 +1817,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R249 · The When sentence
 
-**Rule:** The When sheet reads an item's start, end and recurrence as one sentence of decision 17's grammar, and writes the sentence back as the stored forms below, so a sentence read back says the days and times it was written with. A schedule the grammar cannot say, such as a planner habit, a cron rule set or a rule with a part the sentence has no word for, reads as "Repeats by its own rule" and changes only when a new sentence is chosen. An option no stored form can hold is not offered, as decision 17 hides impossible options.
+**Rule:** The When sheet reads an item's start, end and recurrence as one sentence of decision 17's grammar, and writes the sentence back as the stored forms below, so a sentence read back stands for the days and times it was written for, though not always in the same words (the values and Evidence say when). A schedule the grammar cannot say, such as a planner habit, a cron rule set or a rule with a part the sentence has no word for, reads as "Repeats by its own rule" and changes only when a new sentence is chosen. An option no stored form can hold is not offered, as decision 17 hides impossible options.
 
 **Why:** One sentence for dates, times and repeats (decision 17, owner 2026-10-08); a sentence that read back differently from what was chosen would lose the person's schedule unasked.
 
@@ -1828,7 +1830,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | day 29 to 31 of a month, 29 February | BYMONTHDAY 28 to the day with BYSETPOS -1, and BYMONTH 2 for 29 February: the last day in shorter months, 28 February in other years |
 | … at [t1] and [t2] | RULE_SET, one rule per time with BYHOUR and BYMINUTE (R65) |
 | … from [a] to [b], days or longer | the item's span: each occurrence lasts as the first (R248) |
-| Every [n] minutes · hours between [a] and [b], or all day, on [days] | daily rules, one per minute past the hour, giving [a], [a]+[n], … up to [b]: one RRULE when a single rule says it, else a RULE_SET |
+| Every [n] minutes · hours between [a] and [b], or all day, on [days] | daily rules, one per minute past the hour, giving [a], [a]+[n], … up to [b]: one RRULE when a single rule says it, else a RULE_SET; read back, [b] is the last time given |
 | … at [k] random times between [a] and [b] | RANDOM_WINDOW, or RANDOM_TIMES for [k] over 1, an end or a window past midnight (R63) |
 | Every [a]–[b] [units] at random, at [time] or between [a] and [b] | RANDOM_DAYS, or RANDOM_GAPS for a unit other than days, a window or an end (R63) |
 | Every [n] days · weeks · months after it's done | ROLLING (R87) |
@@ -1847,9 +1849,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | after it's done on anything but a habit (only a habit rolls) | no: the item rules |
 | all day, a random time, or a window with no first time, on a standalone reminder (it always has a time) | no: the item rules |
 
-**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.5 + T1.6 merged, owner 2026-10-08; the behaviour reference `docs/screens/t1/when-prototype.html`); M1's When sheet (`docs/m1-phone-app.md`, `docs/screens/m1/when-m3.html`, owner 2026-11-30). Builder, 2026-12-12: the stored forms, the options not offered and "Repeats by its own rule" are provisional, to be confirmed. Not checked: a phone.
+**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.5 + T1.6 merged, owner 2026-10-08; the behaviour reference `docs/screens/t1/when-prototype.html`); M1's When sheet (`docs/m1-phone-app.md`, `docs/screens/m1/when-m3.html`, owner 2026-11-30). Builder, 2026-12-12: the stored forms, the options not offered and "Repeats by its own rule" are provisional, to be confirmed. A window by minutes or hours in which no two times share a minute past the hour reads back as set times every day, and as "Repeats by its own rule" when it holds one time alone, is on named days or runs past midnight (`fromRules` and `withinDayOf` in `WhenStore.kt`); no test covers it. Not checked: a phone.
 
-**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words (but for "for [n] days", which it only stores as R63's until), expands it to the occurrences the sentence says, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day; `ItemPageTest` writes nothing on Done when the sheet opened on a rule the sentence cannot say and nothing was chosen.
+**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words (but for "for [n] days", which it only stores as R63's until), expands day 31, 29 February, minutes in a window and two times a day to the occurrences they say, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day; `ItemPageTest` writes nothing on Done when the sheet opened on a rule the sentence cannot say and nothing was chosen.
 
 **Not:** Storing the sentence's words; the stored forms are the only truth, and the sentence is read from them each time.
 
