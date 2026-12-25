@@ -2075,15 +2075,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R90 · The week planner
 
-**Rule:** Each habit's occurrences come from the expander with the occurrence edits applied, less its paused days; the planner only places them and suggests. The load a suggestion balances is the week after its edits, and each day follows the rule in force on it, the item's own or one a FROM edit set.
+**Rule:** Each habit's occurrences come from the expander with the occurrence edits applied, less its paused days and the occurrences a routine's window holds (R221); the planner only places them and suggests. The load a suggestion balances is what is left, so a routine's minutes are not counted in it, and each day follows the rule in force on it, the item's own or one a FROM edit set.
 
-**Evidence:** Tendril's planner tests that still apply pass (`PlannerTest`).
+**Evidence:** Tendril's planner tests that still apply pass (`PlannerTest`). `HabitRepository.planWeek` leaves out what a routine holds. Not checked: a suggestion for a day a routine fills.
 
-**Acceptance:** `PlannerTest` and `PlannerCasesTest` pass.
+**Acceptance:** `PlannerTest` and `PlannerCasesTest` pass. `HabitIfTest.aHabitIsAStepOfSeveralRoutinesEachHoldingItsOwnOccurrences` finds no occurrence a routine holds in the week's plan, and the dose no routine holds in it.
 
 **Not:** Tendril's planner counted the week before its edits.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-25 · builder · the occurrences a routine holds named as left out
 
 ### D-R91 · A confirmed week
 
@@ -2364,15 +2364,17 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R245 · A routine's reminder
 
-**Rule:** A routine with a window can remind the person when its run starts, once a run, at the window's start on each of its days moved by the reminder's offset, saying the routine's name and how many steps its run holds. The steps keep their own reminders, so a dose at its time still fires on its own.
+**Rule:** A routine whose window has times can remind the person when its run starts, once a run, at the window's start on each of its days moved by the reminder's offset, saying the routine's name, or its if when it has no name, and how many steps its run holds. A routine whose window has days and no times runs all day (R243) and has no reminder of its own. The steps keep their own reminders, so a dose at its time still fires on its own.
 
 **Why:** A routine tells the person what is ahead (R243); its start is when that is useful. The builder's proposal, built with R221's windows when the reminder pipeline can name an if.
 
 **Evidence:** Builder, 2026-12-06. Not built: the reminder pipeline fires on items (`Firing(reminderId, itemId)`, read by `AlarmReceiver`, `Notifier` and `ReminderPictures`), so a routine's reminder needs a firing that names an if.
 
-**Acceptance:** When built, `ReminderRoutineTest` fires Morning's reminder at 07:30 on its days, once a run, with its step count, and leaves its steps' own reminders as they are.
+**Acceptance:** When built, `ReminderRoutineTest` fires Morning's reminder at 07:30 on its days, once a run, with its step count, and leaves its steps' own reminders as they are; calls a routine with no name by its if; and gives an all-day routine none.
 
-**Since:** 2026-12-06 · builder · proposal, to be confirmed by the owner
+**Not:** A reminder for an all-day routine at an hour of its own, as a whole-day item's takes (R250): its window names no hour, and a step can carry its own reminder.
+
+**Since:** 2026-12-25 · builder · proposal, an all-day routine and one with no name added, to be confirmed by the owner
 
 ### D-R246 · Steps outside their routine
 
