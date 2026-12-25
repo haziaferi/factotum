@@ -847,22 +847,25 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R30 · What Delete and Restore take
 
-**Rule:** Delete sets `deleted_at` in the existence group, and what the deletion takes with it shares its one stamp. Restore is an edit with a new stamp: it brings back what that one stamp took, and nothing deleted by hand before. A part waits for its whole: a subtask for its parent, a habit for its tracker, except that restoring the habit from the Trash restores the tracker first (R253).
+**Rule:** Delete sets `deleted_at` in the existence group, and what the deletion takes with it shares its one stamp, or an automatic one (R146) just above it where the values say so. Restore is an edit with a new stamp: it brings back what that one deletion took, and nothing deleted by hand before. A part waits for its whole: a subtask for its parent, a habit for its tracker, except that restoring the habit from the Trash restores the tracker first (R253).
 
 **Values:**
 
 | Deleted | Takes with it |
 |---|---|
-| a task | its subtasks |
-| a standalone reminder | its reminders |
+| a task | the subtasks directly under it (R51) |
+| a standalone reminder | nothing more: its reminders stop firing until it is back; deleting the last of them deletes it too, in the same stamp (R59) |
 | a tracker | its habits and goals |
 | an activity | its spans and goals |
-| a canvas card | its frames and lines |
+| a canvas card | its lines, the frames that follow it and their lines; its children are lifted to its parent, and moved back (R174) |
 | a relation column | its pair |
+| a page or a database | its sub-pages at every level; the task of each one that is a database row, in an automatic stamp (R163) |
+| the task of a database row | its row (R163) |
+| a label | nothing; it comes off the items, trackers and checklists that carried it, or a label merged into it, in an automatic stamp (R116) |
 
-**Acceptance:** `VocabularyTest` restores each kind and checks that exactly what its deletion took comes back.
+**Acceptance:** `VocabularyTest.everyDeletableKindGoesToTheTrashComesBackAndIsDeletedForever` takes each kind to the Trash, back, and out for good. What the deletion took comes back, and what was deleted by hand before does not, in `ItemCasesTest.aRestoredTaskBringsBackTheSubtasksItsDeletionTookAndNotOneDeletedBefore`, `HabitCasesTest.aRestoredTrackerBringsBackTheHabitsAndGoalsItsDeletionTook` and `PageCasesTest.trashTakesSubPagesAndRestoreBringsBackOnlyThoseTrashedTogether`. What it took comes back in `ReminderCasesTest.aRestoredStandaloneReminderFiresAgainWithTheReminderItsDeletionTook`, `TimeCasesTest.chronicleActivityDelete_anActivityGoesToTheTrashWithItsTimeAndIsDeletedForeverOnlyFromThere`, `CanvasCasesTest.aRestoredCardBringsBackItsLinesAndChildrenAndOneDeletedForeverIsGone`, `JournalLinksTemplatesTest.aRelationNeverChangesTypeAndGoesWithItsPair`, `DatabaseCasesTest.trashingADatabaseTakesItsRowsAndDeletingItForeverTakesEverything` and `LabelCasesTest.aRestoredLabelIsBackOnWhatItsDeletionTookItOffAndOneDeletedForeverReadsAsNone`.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-09 · owner · migrated
+**Since:** 2026-12-25 · builder · the values as the code has them, with pages, rows and labels added, and Acceptance names its tests; before, 2026-10-09 · owner · migrated
 
 ### D-R31 · Delete forever
 
