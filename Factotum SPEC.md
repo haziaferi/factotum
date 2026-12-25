@@ -3564,9 +3564,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A list's deletion takes its items with a stamp just above each one's own, so a restore brings back exactly the items the deletion took, on any device, and an item deleted by hand meanwhile stays deleted. An item deleted by hand comes back from the list's Trash.
 
-**Acceptance:** `ChecklistChartTest` and `VocabularyTest` delete a list with an item deleted by hand, restore it, and find that item still deleted.
+**Acceptance:** `ChecklistChartTest.aDeleteWinsOverAnEditMadeApartAndARestoreBringsBackItsItems` deletes a list with an item deleted by hand, restores it, and finds that item still deleted. `ChecklistChartTest.anItemDeletedByHandComesBackFromTheTrashAndAListsRestoreTakesBackOnlyWhatItsDeletionTook` does the same with the list deleted on two devices, and brings an item back from the list's Trash. `VocabularyTest` deletes, restores and deletes forever a list with no items.
 
-**Since:** 2026-10-04 · builder · migrated
+**Since:** 2026-12-25 · builder · Acceptance: which test does what
 
 ### D-R185 · Checklist order and text
 
