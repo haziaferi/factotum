@@ -2722,11 +2722,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R119 · A typed registry
 
-**Rule:** A typed registry names each setting's key, scope, default and the values it takes. A value that does not read (unreadable, or one no version could mean) reads as the default, and no upper bound is invented. Setting a value to its default clears it, so a later default reaches it.
+**Rule:** A typed registry names each setting's key, scope, default and the values it takes; a number has an upper bound only where its row in R120 gives one (`burnout_threshold`, `snooze_length`, `upcoming_lead`). A stored value this version does not take, unreadable or out of range, reads as the default, even when a later version wrote it. Setting a value to its default clears it, so a later default reaches it.
 
-**Acceptance:** `SettingsCasesTest` reads an unreadable value as the default and clears a value set to its default.
+**Evidence:** `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt`. Not checked: a stored value above an upper bound.
 
-**Since:** 2026-10-02 · builder · migrated
+**Acceptance:** `SettingsCasesTest.aValueThatDoesNotReadReadsAsTheDefaultAndOneOutOfRangeIsRefused` reads a day start of 25:99, a long-run limit of 0 hours and a threshold that is no number as their defaults, refuses to set a value out of range, and takes a limit of 72 hours. `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` clears a value set to its default.
+
+**Since:** 2026-12-25 · builder · upper bounds and values from a later version stated
 
 ### D-R120 · Setting keys
 
@@ -2772,25 +2774,25 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R121 · Where each scope lives
 
-**Rule:** PERSONAL settings are rows of the synced `setting` table, one field group each, later stamp first, with the id `setting:<key>`, so two devices that set one key apart write one row; a key this version does not know travels as it came. DEVICE_PREF and DEVICE_STATE live in a local `device_setting` table no export reads. SECRET keys go to a `SecretStore`, backed by the Keystore and DPAPI in the shells.
+**Rule:** PERSONAL settings are rows of the synced `setting` table, one field group each, the later stamp winning, with the id `setting:<key>`, so two devices that set one key apart write one row; a key this version does not know travels as it came. DEVICE_PREF and DEVICE_STATE live in a local `device_setting` table no sync export reads; a backup takes the DEVICE_PREF values from it (R123). SECRET keys go to a `SecretStore`, backed by the Keystore and DPAPI in the shells.
 
 **Evidence:** Tendril's `SecretStore` and `FileAiKeyStore` are the code to port; Tendril's AI key and Equipoise's endpoint key are two secrets. `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` kills mutant `a device preference written to the synced table` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The phone keeps its secrets through `KeystoreSecretStore`. Not built: the DPAPI store (R205).
 
-**Acceptance:** `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` sets one key on two devices and reads one row, and `aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder or the `setting` table.
+**Acceptance:** `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` sets one key on two devices and reads one row, `aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder or the `setting` table, and `mnemoBackupRestoresPrefs_aRestoredPhoneGetsTheDeviceChoicesOfTheBackup` reads them back from a backup.
 
-**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-21 (migrated)
+**Since:** 2026-12-25 · builder · which stamp wins, and what the backup reads, stated
 
 ### D-R122 · Repositories read settings on every call
 
-**Rule:** Repositories read the day boundary and R108's timer limit on every call, through a required `PersonalSettings` constructor parameter.
+**Rule:** Repositories read the day boundary and R108's timer limit on every call, through a required constructor parameter: `PersonalSettings`, or the `SettingsRepository` that implements it where the repository reads other settings too.
 
 **Why:** A change imported from another device then applies at once, and no repository can be built that ignores them.
 
-**Evidence:** `TimeRepository.kt:63` takes both through `PersonalSettings`. `LedgerRepository.kt:40` and `RegulationRepository.kt:40` take the concrete `SettingsRepository`, also required; no test checks the constructors.
+**Evidence:** `TimeRepository.kt:63` takes both through `PersonalSettings`. `LedgerRepository.kt:40`, `RegulationRepository.kt:40` and `TodayRepository.kt:78` take `SettingsRepository`, as each also reads settings `PersonalSettings` does not have. Not checked: the constructors, which no test reads.
 
 **Acceptance:** `SettingsCasesTest.theDayStartSetOnOneDeviceDecidesTheDayOnAnotherAtOnce` passes, and every repository that reads the day boundary takes it through a required parameter.
 
-**Since:** 2026-11-29 · builder
+**Since:** 2026-12-25 · builder · `SettingsRepository` as the parameter stated
 
 ### D-R123 · The settings part of a backup
 
