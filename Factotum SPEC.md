@@ -1343,15 +1343,16 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Case | Fires at |
 |---|---|
 | five minutes before 14:00 | 13:55 on any day, whatever the time zone does |
+| a time in the hour the spring change skips | later by the hour skipped (R64, R66): five minutes before 03:00 rings at 03:55, after the start it announces |
 | a repeating item | R70 |
 | an "n a day" habit | R96 |
 | an edited occurrence | R77 |
 
-**Evidence:** The record of rung firings is built on Android: up to when they were read, in the `alarms` preferences (`Alarms`, R60). Not built: the Windows shell's.
+**Evidence:** The record of rung firings is built on Android: up to when they were read, in the `alarms` preferences (`Alarms`, R60). The skipped hour is read from `Alarms.apply` and not run (2026-12-25). Not built: the Windows shell's.
 
-**Acceptance:** `ReminderCasesTest` computes fire times across a DST change and after an item is done, skipped and deleted, and a firing writes no synced row.
+**Acceptance:** `ReminderCasesTest.tendrilFollowsItem_aReminderMovesWithItsTask` and `tendrilAnchorDateOnly_theDayBeforeAtNine` compute fire times from the start and from the anchor; `tendrilQuietWhenDone_aDoneTasksReminderNoLongerFires`, `mnemoStandaloneDone_theRowStaysAndStopsFiring` and `tendrilCascade_aDeletedTaskSilencesItsReminderAndAPurgedOneRemovesIt` find no firing for an item done or deleted; `FolderSyncTest.aReminderFiringLeavesTheOutboxEmpty` finds the firing at 13:55 and no synced row written. Not tested: a skipped one-off, and an alarm in the hour a change of the clocks skips.
 
-**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-10-02 (migrated)
+**Since:** 2026-12-25 · builder · the hour a spring change skips, and Acceptance names its tests; the Rule unchanged since 2026-10-02 (migrated)
 
 ### D-R57 · Snooze syncs
 
