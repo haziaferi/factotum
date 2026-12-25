@@ -292,7 +292,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Purge | Deleting a row for good; recorded in the purge registry (R27) |
 | Trash | Where Delete puts an element until Restore or Delete forever (R29) |
 | Revive | Bringing back a trashed page or part because a later edit touches it (R145) |
-| Automatic write | A write the app makes itself, marked with `~` after its stamp's device where revive or a restore reads the row (R146) |
+| Automatic write | A write the app makes itself, marked with `~` after its stamp's device where revive or a restore must tell it from a person's (R146) |
 | Keep-loser group | A field group whose replaced version is kept in History, with a notice (R143) |
 | Notice | The synced "replaced by a sync" notice, `page_notice` (R144) |
 | Personal day | The day a moment belongs to under the person's day boundary (R120) |
@@ -1930,7 +1930,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** `TrackerRepository.kt:30` (`TrackerType`: NUMBER, BOOLEAN, RATING, CHOICE); `com.hazia.factotum.data.tracker`; the triggers are in `SchemaTriggers.kt`. The units are Chronicle's without HOURS (`TRACKER_UNITS`, R102).
 
-**Acceptance:** `HabitCasesTest.trackerAndReadingRulesHold` refuses a row breaking each rule: a reading with two values or none, a rating of 0 or 6 on a reading or a default, a unit on a yes/no or rating tracker, and a default of any kind on a CHOICE tracker. `LabelCasesTest.aLabelDeletedOnOneDeviceDoesNotReviveATrackerDeletedOnAnother` changes a tracker's label on one device and deletes the tracker on another, and both stand.
+**Acceptance:** `HabitCasesTest.trackerAndReadingRulesHold` refuses a row breaking each rule: a reading with two values or none, a rating of 0 or 6 on a reading or a default, a unit on a yes/no or rating tracker, and a default of any kind on a CHOICE tracker. `LabelCasesTest.aLabelDeletedOnOneDeviceDoesNotReviveATrackerDeletedOnAnother` deletes the label a tracker carries on one device and the tracker on another: the tracker stays deleted, with no label.
 
 **Since:** 2026-12-25 · builder · the tracker's label as a group of its own stated
 
@@ -3097,19 +3097,20 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R146 · The app's own writes are marked
 
-**Rule:** A write the app makes itself on a row that revive or a restore reads carries `~` after its stamp's device, and takes its stamp from the cases below. Revive reads only by-hand stamps, those without the mark, for pages, blocks, cells, columns, options, cards, lines and row tasks.
+**Rule:** A write the app makes itself carries `~` after its stamp's device where revive or a restore must tell it from a person's; the cases below give each write's stamp and say which carry no mark. Revive reads only by-hand stamps, those without the mark: on pages and their labels, blocks, cells, links, columns, options, views, cards, lines and row tasks, and on the Logs of a tracker's choices (R203).
 
-**Why:** The mark keeps the app's write from being read as a person's edit; without it, two devices deleting a card and its parent always brought one back. A stamp taken from another write ranks just above it, and it makes the same row on every device, as a fixed stamp does.
+**Why:** The mark keeps the app's write from being read as a person's edit; without it, two devices deleting a card and its parent always brought one back. A stamp taken from another write ranks just above that write and is the same on every device, as a fixed stamp is.
 
 **Values:**
 
 | The app's write | Its stamp |
 |---|---|
-| what a write brings with it: the lift of a deleted card's children, a carried card's move, a tidy, a deleted label taken off what carried it (R116), a row's task renamed, trashed or restored with its page | the stamp of that write |
-| what undoes or replaces a version: a revival, a merge of options or of a tracker's choices (R203), the items a list's deletion takes (R184) | the stamp of the version it undoes or replaces |
-| a row made ahead of any edit: a journal day (R177), a row's task (R162), a ledger day (R137) | one fixed stamp, the lowest there is |
-| a row's task retired, brought back or retitled after an import or a page's move, to match what its page has become (R163) | a fresh one on each device, so the later stands |
-| a write no revive or restore reads: duplicate labels merged (R113), a timer ended after an import (R105), a standalone reminder brought back (R59), the default time blocks (R89) | an ordinary one, or for the blocks one fixed stamp, with no mark |
+| what a write brings with it, such as the lift of a deleted card's children, a carried card's move, a tidy, a deleted label taken off what carried it (R116), a row's task renamed, trashed or restored with its page | the stamp of that write |
+| what undoes or replaces a version, such as a revival, a merge of options or of a tracker's choices (R203), the items a list's deletion takes (R184) | the stamp of the version it undoes or replaces |
+| a row made ahead of any edit: a journal day (R177), a row's task (R162), a ledger day (R137) | one fixed stamp, the lowest there is; a day this device knows was deleted for good is made again with a fresh one, unmarked (R177) |
+| a row's task retired, brought back or retitled after an import or a change to which pages are rows, to match what its page has become (R163) | a fresh one on each device, so the later stands |
+| the parts that go to the Trash or come back with their whole: a page's sub-pages, an item's subtasks, a card's lines and frames, a tracker's habits | the whole's own, with no mark: it is the person's delete or restore |
+| a write revive and restore need not tell apart: duplicate labels merged (R113), a timer ended after an import (R105), a standalone reminder brought back (R59), the default time blocks (R89) | an ordinary one, or for the blocks one fixed stamp, with no mark |
 
 **Evidence:** `automatic` in `PageRepository.kt`; the fresh stamp in `RowTasks.kt` (`settle`); the unmarked writes in `Factotum.kt`'s `afterImport` and `HabitBlock.kt`. Not checked: one row's task retired on two devices.
 
@@ -3274,7 +3275,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | Refused for | The refusal points at |
 |---|---|
 | an error in it: its syntax, its types, an unknown name, a relation | where the error is |
-| a cycle through itself | its start |
+| a cycle through itself | the first character of the formula |
 | a name two columns share | nothing; the message gives the name |
 | an edit that breaks a formula naming it | nothing; the message names that formula |
 | a cycle a sync made among other formulas | nothing; the message gives the cycle |
@@ -3662,7 +3663,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R187 · Screens are settled tier by tier
 
-**Rule:** Screens are settled with the owner tier by tier, from the T0 frame to T6, mocked in HTML beside the source apps, and built only once agreed. M1's screens belong to no tier: they are settled in `docs/m1-phone-app.md`, the last of them as one batch. Each cluster of screens gets its own wording register, set in its tier.
+**Rule:** Screens are settled with the owner tier by tier, from the T0 frame to T6, mocked in HTML beside the source apps, and built only once agreed. M1's screens belong to no tier: they are settled with the owner in `docs/m1-phone-app.md`. Each cluster of screens gets its own wording register, set in its tier.
 
 **Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-05); the brief `docs/screens-workflow-prompt.md`. M1's screens are built in `:android` (`com.hazia.factotum.ui`), their approvals in `docs/m1-phone-app.md` (owner, 2026-11-30, and the batch of 2026-12-03) and their mockups in `docs/screens/m1/`. The October screens return as the look of the app, in their greys, in place of M1's Material look; they go in the shared `:ui` module (R11), on the phone, and the Windows app does not copy the phone's layout (owner, 2026-12-25). `:ui` does not exist yet. Not checked: the screenshots against the mockups.
 
@@ -3670,11 +3671,12 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 - the reminder sheet (R250): no mockup, kept for M1 by the owner on 2026-12-12;
 - About (R255): no mockup;
 - the folder and passphrase settings (`FolderSettings.kt`): a placeholder for the approved layout;
-- the alarm notices on Today (`AlarmNotices.kt`): a placeholder for the approved banner;
+- the alarm notices under every screen's header (`AlarmNotices.kt`): a placeholder for the approved banner;
 - the ringing screen (`RingingActivity.kt`): a placeholder for the approved layout;
-- the custom colour's sliders (R252): no mockup.
+- the custom colour's sliders (R252): no mockup;
+- the question before a routine loses a step (R242, `NewHabitSheet.kt`): no mockup.
 
-**Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, a mockup under `docs/screens/`, and a screenshot of the running app that matches it, or is in Evidence's list of those built without a mockup or as a placeholder.
+**Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, and a mockup under `docs/screens/`, and a screenshot of the running app matches it. The parts Evidence lists as built without a mockup or as a placeholder do not meet this yet.
 
 **Since:** 2026-12-25 · builder · M1's place and the screens built without a mockup named; before, 2026-10-05 · owner · migrated
 

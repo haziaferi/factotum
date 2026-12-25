@@ -777,10 +777,10 @@ internal class DatabaseRepository(
 
     /**
      * [expression], written with names, stored with ids, checked with every other formula of the
-     * database (Tendril's write-time check). Refused, with a message in names and the position the
-     * person typed: a name two columns share; an error in it; a cycle among the database's formulas,
-     * this one's or one a sync made elsewhere, which leaves nothing to check against; and an edit
-     * that breaks a formula naming this one.
+     * database (Tendril's write-time check). Refused, with a message in names: a name two columns
+     * share; an error in it; a cycle among the database's formulas, this one's or one a sync made
+     * elsewhere, which leaves nothing to check against; and an edit that breaks a formula naming this
+     * one. Only an error in it and a cycle through it give the position the person typed.
      */
     private suspend fun checkedFormula(databaseId: String, id: String, name: String, expression: String): String {
         val properties = dao.propertiesOf(databaseId)
