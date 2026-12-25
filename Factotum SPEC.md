@@ -1623,7 +1623,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R258 · An item's title and label on its page
 
-**Rule:** An item's page changes its title and its label, each saved as it is made and offered back with Undo. The title is typed in place and saved by the keyboard's Done, by opening another field, and by leaving the page or the app; a blank one is put back. The label opens the picker: every live label (R110) in a grid, by name, the item's own filled and ticked, over a box that filters them and makes a label of a name none has (R112). A tap on a label puts it on the item in place of the one it carried (R111); a tap on the item's own takes it off. A write that failed offers no Undo.
+**Rule:** An item's page changes its title, typed in place, and its label, chosen in the picker; each is saved as the values say and offered back with Undo, and a write that failed offers none. The picker shows every live label (R110), the item's own marked, and makes a label of a name none has (R112). The label picked takes the place of the one the item carried (R111).
 
 **Why:** A line captured with a slip in it, or without its label, could only be deleted and captured again.
 
@@ -1631,7 +1631,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Choice | Value | Provisional |
 |---|---|---|
-| the picker | the grid, the current label filled with a tick and weight 500, "Search or create a label" below | no: T1.7, owner 2026-11-30 |
+| when the title is saved | on the keyboard's Done, on opening another field, and on leaving the page or the app | yes |
+| a blank title | the old one is put back | yes |
+| the picker | a grid by name, the current label filled with a tick and weight 500, over the box "Search or create a label", which filters it | no: T1.7, owner 2026-11-30 |
 | where the title is typed | a "Title" field, first on the page, as a tap on the title closes the page (T2) | yes |
 | a title that arrives from elsewhere while one is typed | the typed one stays and is saved over it; Undo puts the other back | yes |
 | a line break pasted into the title or the box | becomes a space | yes |
@@ -1644,7 +1646,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `ItemFieldsTest` saves a title once on the keyboard's Done and puts the old one back on Undo, saves one typed and left by opening When, a reminder or the label picker, by closing the page or by leaving the screen or the app, keeps the one being typed when another arrives, makes a pasted line break a space, keeps the field's line clear of the text at the largest text size, does the same from the Reminders list (R257), writes nothing for a blank one, and offers no Undo after a failed write, which leaving tries again; marks the item's label in the picker, replaces it with Undo, takes it off with a tap, filters by the box, makes a label only of a name none has, and leaves the item's own when one could not be made. `AndroidDataLayerTest.anItemsTitleAndLabelAreChangedFromItsPage_SPEC_R258` trims a title, refuses a blank one and one for an item in the Trash, finds a label by its name in any case, and replaces and takes off an item's label as Today shows it.
 
-**Since:** 2026-12-19 · builder · T2's title and label fields, to be confirmed by the owner
+**Since:** 2026-12-25 · builder · the Rule in three sentences, its cases in the values, meaning unchanged; T2's title and label fields of 2026-12-19, to be confirmed by the owner
 
 ### D-R259 · An item's notes
 
