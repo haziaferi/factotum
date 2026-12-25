@@ -1594,7 +1594,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R257 · The Reminders list
 
-**Rule:** The Reminders list opens from the Hub's Reminders card, over the bar (R255). It shows each live item with a live reminder once, at the occurrence its soonest firing from the start of the personal day (R94) stands for (R56; a snooze stands for the firing it snoozed, R57), under the heading of that occurrence's day: Today, Tomorrow, This week or Later, and within a heading soonest firing first; a pending one-off on the day or later whose reminders all fired before the day's start stays listed under its own day, first, until done. An occurrence done or skipped gives way to the item's next one; the rows done today fold into "Done today · n", which closes the Today section. A tap on a row opens its page in place, as on Today (R249, R250). On Today and in the list, the page of a repeating item's occurrence open on the day offers "Skip for today" under When, which skips that occurrence (R71) and is offered back with Undo, which takes the skip away. Reading the list writes nothing (R36).
+**Rule:** The Reminders list opens from the Hub's Reminders card, over the bar (R255), and shows each live item with a live reminder once, as the values say, under the heading of the day it falls on, soonest firing first; reading it writes nothing (R36). A tap on a row opens its page in place, as on Today (R249, R250). On Today and in the list alike, the page of a repeating item's occurrence open on the day offers "Skip for today", which skips that occurrence (R71).
 
 **Why:** The owner's M1 day check, 2026-12-13: an item dated for another day showed nowhere, since Agenda is a section of Today and Calendar comes later, and the Hub's Reminders card did nothing. T2 approved the list on 2026-11-30.
 
@@ -1602,21 +1602,24 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Choice | Value | Provisional |
 |---|---|---|
+| the occurrence a row shows | the one its soonest firing stands for (R56), counted from the start of the personal day (R94); a snooze stands for the firing it snoozed (R57) | yes |
+| an occurrence done or skipped | gives way to the item's next one | yes |
+| the rows done today | fold into "Done today · n", which closes the Today section | no: T2, owner 2026-11-30 |
 | the headings | Today · Tomorrow · This week · Later, each 32 dp below what is above it | no: T2, owner 2026-11-30 |
 | This week | the days after tomorrow up to Sunday, the week starting on Monday | yes |
 | a row's day | under This week the weekday ("Thu") over its time, under Later the date ("15 Dec"); every row's left column as wide as the widest day, so the titles line up | This week: no (T2's mockup); Later and the width: yes |
-| "Skip for today" | on a repeating item's occurrence open on the day, on Today's page and the list's alike; not on one still open from an earlier day | yes: T2's mockup shows it on a one-off, whose only occurrence a skip would end, and only in the list |
-| the toast after a skip | "Skipped for today", Undo | yes |
+| "Skip for today" | under When, on a repeating item's occurrence open on the day, on Today's page and the list's alike; not on one still open from an earlier day | yes: T2's mockup shows it on a one-off, whose only occurrence a skip would end, and only in the list |
+| the toast after a skip | "Skipped for today", with Undo, which takes the skip away | yes |
 | Done | the Done circle on a task's row, as on Today (R248) | yes: a standalone reminder has none yet |
 | an item with several reminders | one row, at its soonest firing | yes |
 | the label filter row | not built, as on Today | yes |
-| a one-off whose reminders all fired | listed under its own day until done if that day is today or later; an overdue one is left to Today's "Still open from earlier" (R248) | yes |
+| a one-off whose reminders all fired before the day's start | listed first under its own day until done, if that day is today or later; an overdue task is left to Today's "Still open from earlier" (R248), and an event past its first day to Agenda | yes |
 
-**Evidence:** T2 (`docs/m1-phone-app.md`, "The Reminders list"), `docs/screens/m1/reminders-m3-*.html`; the owner's day check of 2026-12-13. Built 2026-12-13: `RemindersScreen`, `TodayRepository.reminders`, a firing's `occurrence`, `AndroidDataLayer.remindersList` and `skipToday`. Not checked: a phone.
+**Evidence:** T2 (`docs/m1-phone-app.md`, "The Reminders list"), `docs/screens/m1/reminders-m3-*.html`; the owner's day check of 2026-12-13. Built 2026-12-13: `RemindersScreen`, `TodayRepository.reminders`, a firing's `occurrence`, `AndroidDataLayer.remindersList` and `skipToday`. Not checked: a phone. Not decided: where an overdue standalone reminder shows; the list leaves it out and "Still open from earlier" holds tasks alone, so it shows nowhere, though no screen makes a standalone reminder (read 2026-12-25).
 
-**Acceptance:** `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; keeps a pending one-off whose reminders all fired before the day, first, until it is done, but not an overdue one; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row in place; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ItemPageTest` offers "Skip for today" on Today's page of a repeating item's open occurrence, not on a one-off, a done occurrence or one from an earlier day, and takes the skip away with Undo. `ScreensTest` opens the list from the Hub's card.
+**Acceptance:** `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; keeps a pending one-off whose reminders all fired before the day, first, until it is done, but not an overdue task; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row in place; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ItemPageTest` offers "Skip for today" on Today's page of a repeating item's open occurrence, not on a one-off, a done occurrence or one from an earlier day, and takes the skip away with Undo. `ScreensTest` opens the list from the Hub's card.
 
-**Since:** 2026-12-13 · builder · the T2 list built after the owner's day check, to be confirmed by the owner
+**Since:** 2026-12-25 · builder · the Rule in three sentences, its cases in the values, and only an overdue task left to Today; the T2 list of 2026-12-13, to be confirmed by the owner
 
 ### D-R258 · An item's title and label on its page
 
