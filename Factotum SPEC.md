@@ -1917,7 +1917,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R79 · Trackers move across as they are
 
-**Rule:** Chronicle's trackers move across as they are, in `tracker`, `tracker_choice`, `tracker_reading` and `goal`, one field group per row, as Chronicle stamps whole rows. Their domain rules are triggers, listed below. A reading's time is a floating local date-time (R66), and a tracker's category is a label (R111).
+**Rule:** Chronicle's trackers move across as they are, in `tracker`, `tracker_choice`, `tracker_reading` and `goal`, one field group per row, as Chronicle stamps whole rows, except a tracker's label, a group of its own. Their domain rules are triggers, listed below. A reading's time is a floating local date-time (R66), and a tracker's category is a label (R111).
 
 **Values:**
 
@@ -1930,9 +1930,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** `TrackerRepository.kt:30` (`TrackerType`: NUMBER, BOOLEAN, RATING, CHOICE); `com.hazia.factotum.data.tracker`; the triggers are in `SchemaTriggers.kt`. The units are Chronicle's without HOURS (`TRACKER_UNITS`, R102).
 
-**Acceptance:** `HabitCasesTest.trackerAndReadingRulesHold` refuses a row breaking each rule: a reading with two values or none, a rating of 0 or 6 on a reading or a default, a unit on a yes/no or rating tracker, and a default of any kind on a CHOICE tracker.
+**Acceptance:** `HabitCasesTest.trackerAndReadingRulesHold` refuses a row breaking each rule: a reading with two values or none, a rating of 0 or 6 on a reading or a default, a unit on a yes/no or rating tracker, and a default of any kind on a CHOICE tracker. `LabelCasesTest.aLabelDeletedOnOneDeviceDoesNotReviveATrackerDeletedOnAnother` changes a tracker's label on one device and deletes the tracker on another, and both stand.
 
-**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-29 (migrated)
+**Since:** 2026-12-25 · builder · the tracker's label as a group of its own stated
 
 ### D-R203 · A choice tracker's choices
 
