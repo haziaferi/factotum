@@ -1020,11 +1020,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** An import commits in chunks of at most 2,000 lines, each one transaction holding the merge, the read position it reached and the clock. What a chunk can touch is loaded first, merged in memory by the synchronous merge in `:core`, and written back.
 
-**Why:** A peer's 16 MB snapshot then neither fills memory nor holds the write lock for long, and a crash only means the rest is read again.
+**Why:** A peer's 16 MB snapshot then never holds the write lock for long, only one chunk's records and rows are in memory at a time, and a crash only means the rest is read again.
 
-**Acceptance:** `FolderSyncTest` imports a snapshot larger than one chunk and stops and resumes it at a chunk boundary.
+**Evidence:** The file itself is held whole: `FolderSync.readFiles` reads it into one byte array, and `completeLines` makes a string of every line before the first chunk is merged (read 2026-12-25). Not checked: how much memory a 16 MB snapshot takes on a phone.
 
-**Since:** 2026-10-01 · builder · migrated
+**Acceptance:** `FolderSyncTest.aBigFileIsMergedInChunksEachWithItsReadPosition` stops the import of a file of 2,500 lines after its first 2,000, finds the read position there, and resumes to the end.
+
+**Since:** 2026-12-25 · builder · the Why claims memory only for a chunk's records and rows, as the file is read whole
 
 ### D-R40 · Read positions
 
