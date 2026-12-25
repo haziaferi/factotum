@@ -379,7 +379,7 @@ fun ColourSheet(label: Label, labels: List<Label>, onPick: (Long) -> Unit, onDis
 
 /**
  * Custom colour (provisional layout): a hue and a lightness, starting from the label's own colour and keeping its
- * colourfulness; the dot as drawn, and the labels it would be close to.
+ * colourfulness, unless it is grey ([CUSTOM_CHROMA]); the dot as drawn, and the labels it would be close to.
  */
 @Composable
 private fun CustomColour(label: Label, labels: List<Label>, onPick: (Long) -> Unit) {

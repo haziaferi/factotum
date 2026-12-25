@@ -2667,14 +2667,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the eight | Navy #212F82, Orange #FFA659, Sky #90C9D3, Brown #54301F, Lilac #B180FC, Grey #717171, Sage #8FA782, Rust #A14206 | no: T1.7 D |
 | close | ΔE2000 under 10 | no |
 | the close line | "Close to Home", "… for red-green colour blindness", "… for blue-yellow colour blindness" | the normal-vision one: yes |
-| a custom colour | a hue and a lightness, from the label's own colour and keeping its chroma | yes |
+| a custom colour | a hue and a lightness, from the label's own colour and keeping its chroma; a grey label's (HCT chroma under 8) takes chroma 48 once either slider moves, as a grey stays grey whatever the hue | yes |
 | a new label's colour | Tendril's colour for its name (R109), not one of the eight | yes |
 
-**Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`.
+**Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`. Not checked: a grey label's custom colour, which no test reads.
 
 **Acceptance:** `LabelColoursTest` matches Sharma's CIEDE2000 pairs and `colour_cvd.py`'s simulated colours, names the eight, finds red-green closeness the other way missed, keeps Navy apart from Brown and Orange, and names a colour close only as the other scheme draws it. `LabelScreensTest` rings the label's own swatch, names the labels wearing each, picks one, and names a close custom colour without refusing it.
 
-**Since:** 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
+**Since:** 2026-12-25 · builder · a grey label's custom colour stated, to be confirmed by the owner
 
 ### D-R254 · Settings › Labels and a label's page
 
