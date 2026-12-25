@@ -1871,13 +1871,20 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R72 · What each scope reaches
 
-**Rule:** An OCCURRENCE edit names the series' own date-time; DAY, WEEK and FROM reach occurrences where they are at that point, moved and added ones too. A new pattern for a day or week is a FROM edit with `week_days` or a rule, which repeats the item differently from its date, starting afresh there; each day follows the latest-created pattern dated on or before it. An added occurrence is keyed by its edit, so it never replaces the series' occurrence at the same time.
+**Rule:** An OCCURRENCE edit names the series' own date-time; DAY, WEEK and FROM reach occurrences where they are at that point, moved and added ones too. A new pattern is a FROM edit with `week_days` or a rule, which takes the place of the item's own from the edit's date, as the values say; each day follows the latest-created pattern dated on or before it. An added occurrence is keyed by its edit, so it never replaces the series' occurrence at the same time.
 
-**Evidence:** Tendril's split series and its "weekly" move behave the same.
+**Values:**
 
-**Acceptance:** `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does.
+| A FROM edit with | Repeats the item from its date |
+|---|---|
+| `week_days` | every week on those days, with no end; the interval, the until and the count of the rule before it do not carry over |
+| a rule | as that rule says, counting its interval and its count from that date |
 
-**Since:** 2026-10-02 · builder · migrated
+**Evidence:** Tendril's split series and its "weekly" move behave the same. `patternsOf` in `OccurrenceEdits.kt` (read 2026-12-25). No screen makes a FROM edit. A WEEK edit with `week_days` is no pattern: it confirms one week (R91).
+
+**Acceptance:** `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does: `fromNowOnReachesOccurrencesWhereTheyAreNow`, `aNewWeeklyPatternFromADate`, `aNewRuleFromADateRepeatsDifferentlyFromThen`, `aLaterCreatedRuleWithAnEarlierDateEndsTheEarlierCreatedOne`, `anAddedOccurrenceAtASeriesTimeKeepsBoth` and `aConfirmedWeekReplacesTheSeriesDaysAndKeepsWhatWasMovedOrAddedThere`. Not tested: `week_days` over a rule with an until or a count.
+
+**Since:** 2026-12-25 · builder · what a pattern of `week_days` keeps of the rule before it, which is nothing
 
 ### D-R73 · A clash on one occurrence asks
 
