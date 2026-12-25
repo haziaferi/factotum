@@ -3805,7 +3805,7 @@ Background, not a rule: Equipoise runs llama.cpp on Android only, and only in th
 **Rule:** The app's triggers, installed from a database callback as Chronicle does on Android, install and fire on the Android driver as they do on the desktop one.
 
 **Evidence:** Spike 3: on the desktop it holds (every trigger test runs on the bundled driver). Device half, on the API 32 emulator (SQLite 3.32.2), 2026-11-26: `TriggersOnDeviceTest` opens the app's database as the app does (`openFactotumDatabase(context)`, the framework driver).
-- After an open, the database holds exactly the 183 triggers the callback makes (`SchemaTriggers.names`).
+- After an open, the database holds exactly the triggers `SchemaTriggers.names` lists (183 on 2026-11-26).
 - A trigger dropped by hand is back after the next open.
 - A rule trigger and the span-owner trigger refuse their rows.
 - A raw write, as an import makes, reaches the outbox and the search index.
@@ -3815,7 +3815,7 @@ Not checked: a phone, and Android 11.
 
 **Acceptance:** `tools/device/run.sh <serial>` passes `TriggersOnDeviceTest` on a device.
 
-**Since:** 2026-11-26 · builder · migrated
+**Since:** 2026-12-25 · builder · the trigger count dated
 
 ### A-R197 · The search index on the phones
 
