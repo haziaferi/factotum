@@ -1832,7 +1832,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | long notes | shown whole, the page growing with them | yes |
 | notes that arrive from elsewhere while some are typed | the typed ones stay and are saved over them, as a title's are (R258) | yes |
 
-**Evidence:** T2's item page (`docs/m1-phone-app.md`). Built 2026-12-20 (Schema 36): the item's `notes` group, `ItemRepository.setNotes`, `AndroidDataLayer.setNotes`, `NotesField` and `PageSheets.notes`; mutants of slice `r259`. Not checked: a phone. Not built: the notes in the routine runner (R232) and in Search, whose index takes an item's title alone (R125).
+**Evidence:** T2's item page (`docs/m1-phone-app.md`). Built 2026-12-20 (Schema 36): the item's `notes` group, `ItemRepository.setNotes`, `AndroidDataLayer.setNotes`, `NotesField` and `PageSheets.notes`; mutants of slice `r259`. Not checked: a phone. Not built: the notes in the routine runner (R232).
 
 **Acceptance:** `ItemNotesTest` trims notes and takes them away with a blank text, keeps them through the Trash and refuses them for an item in it, merges notes changed on one device with a title changed on another, lets the later of two notes stand with no question, keeps them through a line from a version before notes, copies them with "Keep both", and opens a database from before them (Schema 35) with its items. `ItemFieldsTest` saves notes typed by leaving the page and by going to the title or the label, offers Undo after notes written and after notes cleared, keeps what was typed and offers no Undo after a failed write, saves notes typed before Delete and before "Skip for today" does its work, lets notes put back during a write stand, reads only spaces as none, ends the screen above the keyboard, and saves notes from the Reminders list too (R257). `AndroidDataLayerTest.anItemsNotesAreChangedFromItsPage_SPEC_R259` writes, reads and clears them through the phone's layer.
 
@@ -3130,7 +3130,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a database's text cell (text, link, email or phone) | its text, shown under its row's title |
 | a checklist | its name, then its items' text |
 
-**Evidence:** Owner, 2026-10-03 and 2026-12-26; decision 14 (checklists); `SearchIndex.kt`. Not built: an item's notes, canvas cards and frames, text cells, and a journal day's date.
+**Evidence:** Owner, 2026-10-03 and 2026-12-26; decision 14 (checklists); `SearchIndex.kt`.
 
 **Acceptance:** `SearchCasesTest`, `PageCasesTest`, `CanvasCasesTest`, `DatabaseCasesTest` and `ChecklistChartTest` find each source, and `JournalLinksTemplatesTest` finds a journal day by its date, renamed or not.
 
@@ -3150,7 +3150,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** Nothing deleted, or under something deleted, shows: a deleted tracker's Logs, a deleted task's sessions, a subtask under a deleted parent, a habit whose tracker is deleted, and a cell of a deleted column or of a database in the Trash are read as deleted when searching. A page, and a block, card or other cell on it, shows while the page itself is live, as in the tree, where a live page left under one in the Trash stands at the top (R148). Done or skipped tasks and reminders, and one-off events that have ended, show marked as finished, and templates are kept out (R181).
 
-**Evidence:** Owner, 2026-10-03 and 2026-12-26; `SearchRepository`. Not built: finding a live page left under one in the Trash, as a search still asks that every page above it is live.
+**Evidence:** Owner, 2026-10-03 and 2026-12-26; `SearchRepository`.
 
 **Acceptance:** `SearchCasesTest` and `PageCasesTest` search under each deleted parent and find nothing, find a live page left under one in the Trash, and find a done task marked.
 

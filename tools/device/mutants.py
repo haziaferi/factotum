@@ -26,8 +26,8 @@ MUTANTS = [
     ("the search triggers are not installed", TRIGGERS, "        searchTriggers.forEach(connection::execSQL)\n", "",
      {"everyTriggerTheOpenMakesIsThere", "aRawWriteReachesTheOutboxAndTheIndex", "accentsAndCaseFoldAndTheIndexFollowsEveryWrite"}),
     ("a delete leaves its index entry", "data/src/commonMain/kotlin/com/hazia/factotum/data/search/SearchIndex.kt",
-     '"CREATE TRIGGER ${s.table}_search_update AFTER UPDATE OF ${s.watched.joinToString(", ")} ON ${s.table} BEGIN ${s.remove("OLD")} ${s.add()} END"',
-     '"CREATE TRIGGER ${s.table}_search_update AFTER UPDATE OF ${s.watched.joinToString(", ")} ON ${s.table} WHEN NEW.deleted_at IS NULL BEGIN ${s.remove("OLD")} ${s.add()} END"',
+     '"CREATE TRIGGER ${s.name}_search_update AFTER UPDATE OF ${s.watched.joinToString(", ")} ON ${s.table} BEGIN ${s.remove("OLD")} ${s.add()} END"',
+     '"CREATE TRIGGER ${s.name}_search_update AFTER UPDATE OF ${s.watched.joinToString(", ")} ON ${s.table} WHEN NEW.deleted_at IS NULL BEGIN ${s.remove("OLD")} ${s.add()} END"',
      {"accentsAndCaseFoldAndTheIndexFollowsEveryWrite"}),
     # Made once when the file is made, not on every open: a fresh database still has them all.
     ("the triggers are made only with the file", TRIGGERS,

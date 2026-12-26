@@ -1,10 +1,19 @@
 package com.hazia.factotum.data.page
 
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
+import com.hazia.factotum.core.recurrence.Frequency
+import com.hazia.factotum.core.recurrence.Interval
+import com.hazia.factotum.core.recurrence.IntervalUnit
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.FixedSettings
 import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.item.TaskStatus
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
+import com.hazia.factotum.data.search.SearchRepository
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import kotlinx.coroutines.runBlocking
@@ -464,5 +473,45 @@ class JournalLinksTemplatesTest {
         go { pages.addBlock(dayPage, content = "Walked to the harbour") }
         val hit = go { com.hazia.factotum.data.search.SearchRepository(db).search("harbour", LocalDateTime(2026, 10, 5, 12, 0)) }.single()
         assertEquals("2026-10-05", hit.owner)
+    }
+
+    private fun foundPages(query: String) = go { SearchRepository(db).search(query, LocalDateTime(2026, 10, 5, 12, 0)) }.map { it.id to it.text }
+
+    /** SPEC:R125: a day is found by its date with no title of its own and with one, which finds it too. */
+    @Test
+    fun aJournalDayIsFoundByItsDateRenamedOrNot_SPEC_R125() {
+        val page = go { journal.day(day) }
+        go { journal.day(LocalDate(2026, 11, 7)) }
+        assertEquals(listOf(page to "2026-10-05"), foundPages("2026-10-05"))
+        go { pages.rename(page, "Rome") }
+        assertEquals(listOf(page to "Rome 2026-10-05"), foundPages("2026-10-05"))
+        assertEquals(listOf(page), foundPages("rome").map { it.first })
+        go { pages.trash(page) }
+        assertEquals(emptyList(), foundPages("2026-10-05"))
+    }
+
+    /**
+     * SPEC:R125: a version before the dates kept a renamed day by its title alone, so as many entries
+     * as now, with other words. The first open with this one makes the index again, and the next does not.
+     */
+    @Test
+    fun anIndexFromBeforeTheDatesIsMadeAgainOnceOnOpen_SPEC_R125() {
+        val page = go { journal.day(day) }
+        go { pages.rename(page, "Rome") }
+        fun sql(vararg statements: String) = go { db.useWriterConnection { c -> statements.forEach { c.execSQL(it) } } }
+        fun reopen() { db.close(); open() }
+        sql(
+            "DROP TRIGGER page_search_update",
+            "CREATE TRIGGER page_search_update AFTER UPDATE OF title, deleted_at ON page BEGIN SELECT 1; END",
+            "UPDATE search_fts SET text = 'Rome' WHERE docid = (SELECT doc FROM search_key WHERE row_key = '$page')",
+        )
+        assertEquals(emptyList(), foundPages("2026-10-05"))
+        reopen()
+        assertEquals(listOf(page), foundPages("2026-10-05").map { it.first })
+
+        // A word put in by hand is still there after another open.
+        sql("UPDATE search_fts SET text = 'Compass' WHERE docid = (SELECT doc FROM search_key WHERE row_key = '$page')")
+        reopen()
+        assertEquals(listOf(page), foundPages("compass").map { it.first })
     }
 }
