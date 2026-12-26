@@ -7,6 +7,7 @@ import com.hazia.factotum.core.checkin.Direction
 import com.hazia.factotum.core.checkin.MaskedLevel
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.schedule.Schedule
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
@@ -14,6 +15,7 @@ import com.hazia.factotum.data.checkin.CHECK_IN
 import com.hazia.factotum.data.checkin.MASKING_ENTRY
 import com.hazia.factotum.data.checkin.REGULATION_EVENT
 import com.hazia.factotum.data.checkin.SENSORY_LOG
+import com.hazia.factotum.data.createAtVersion
 import com.hazia.factotum.data.isConstraintViolation
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
@@ -313,6 +315,121 @@ class ItemCasesTest {
         runBlocking { items.purge(parent) }
 
         assertEquals(emptyList(), runBlocking { items.questions() })
+    }
+
+    @Test
+    fun aSubtaskHasNoSubtasksAndDoesNotRepeat_SPEC_R51() {
+        val weekly = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=WEEKLY")))
+        val house = runBlocking { items.createTask("move house", MONDAY) }
+        val kitchen = runBlocking { items.createTask("kitchen", MONDAY, parentId = house) }
+        val trip = runBlocking { items.createTask("trip", MONDAY) }
+        val bins = runBlocking { items.createTask("bins", MONDAY, recurrence = weekly) }
+        val standup = runBlocking { items.createEvent("standup", MONDAY) }
+        val gone = runBlocking { items.createTask("gone", MONDAY).also { items.delete(it) } }
+        val before = runBlocking { db.itemDao().allItems() }
+
+        val refused = listOf<suspend () -> Unit>(
+            { items.createTask("pans", parentId = kitchen) },
+            { items.createTask("pans", MONDAY, parentId = house, recurrence = weekly) },
+            { items.createTask("pans", parentId = standup) },
+            { items.createTask("pans", parentId = gone) },
+            { items.setParent(trip, kitchen) },
+            { items.setParent(house, trip) },
+            { items.setParent(bins, house) },
+            { items.setParent(trip, trip) },
+            { items.setParent(trip, standup) },
+            { items.setParent(trip, gone) },
+            { items.setRecurrence(kitchen, weekly) },
+            { items.setSchedule(kitchen, Schedule(MONDAY, recurrence = weekly)) },
+        )
+        refused.forEachIndexed { i, write -> assertFailsWith<IllegalArgumentException>("$i") { runBlocking { write() } } }
+        assertEquals(before, runBlocking { db.itemDao().allItems() })
+
+        // Its day is still its own to change, and a task may repeat with subtasks under it.
+        runBlocking { items.setSchedule(kitchen, Schedule(LocalDate(2026, 10, 7))) }
+        runBlocking { items.setRecurrence(house, weekly) }
+        assertEquals(listOf(kitchen), runBlocking { items.subtasks(house) }.map { it.id })
+    }
+
+    /** SPEC:R51, R263: let out, a subtask with no day gets its task's, one with a day keeps it, and Undo turns either back. */
+    @Test
+    fun aSubtaskLetOutHasADay_SPEC_R51() {
+        val sunday = LocalDate(2026, 10, 4)
+        val trip = runBlocking { items.createTask("trip", MONDAY, LocalTime(9, 0)) }
+        val map = runBlocking { items.createTask("map", parentId = trip) }
+        val bags = runBlocking { items.createTask("bags", sunday, parentId = trip) }
+        fun starts() = listOf(map, bags).map { runBlocking { items.item(it) }!!.start }
+
+        val moves = listOf(map, bags).map { requireNotNull(runBlocking { items.setParent(it, null) }) }
+
+        assertEquals(listOf(MONDAY, sunday), starts())
+        assertEquals(listOf(MONDAY, null), moves.map { it.day })
+        assertEquals(emptyList(), runBlocking { items.subtasks(trip) })
+        assertNull(runBlocking { items.setParent(map, null) })
+
+        runBlocking { items.undoMoves(moves) }
+        assertEquals(listOf(null, sunday), starts())
+        assertEquals(listOf(map, bags), runBlocking { items.subtasks(trip) }.map { it.id })
+
+        // A day the person gave it since is theirs, and a task deleted since takes none back.
+        val out = requireNotNull(runBlocking { items.setParent(map, null) })
+        runBlocking { items.reschedule(map, MONDAY, LocalTime(8, 0)) }
+        runBlocking { items.delete(trip) }
+        runBlocking { items.undoMoves(listOf(out)) }
+        assertEquals(MONDAY to null, runBlocking { items.item(map) }!!.let { it.start to it.parentId })
+        assertEquals(listOf(false, true), listOf(map, bags).map { runBlocking { items.item(it) }!!.deleted })
+    }
+
+    /** SPEC:R51: under a task with no day of its own it is seen on the day that is due; under one that repeats, on no day before today. */
+    @Test
+    fun aSubtaskLetOutIsSeenWhereItsTaskWas_SPEC_R51() {
+        val held = ItemRepository(db, LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { now } }), { "late-$now-${now++}" }) { LocalDateTime(2026, 10, 7, 12, 0) }
+        val weekly = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=WEEKLY")))
+        val tops = runBlocking {
+            listOf(held.createTask("tax form", due = LocalDate(2026, 10, 9)), held.createTask("clean", MONDAY, recurrence = weekly), held.createTask("some day"))
+        }
+        val days = tops.map { top -> runBlocking { held.createTask("step", parentId = top).let { held.setParent(it, null); held.item(it) } }!!.start }
+        assertEquals(listOf(LocalDate(2026, 10, 9), LocalDate(2026, 10, 7), null), days)
+    }
+
+    @Test
+    fun aTaskTakesALengthAndRefusesAPauseAndABlock_SPEC_R85() {
+        val report = runBlocking { items.createTask("report", MONDAY) }
+        val standup = runBlocking { items.createEvent("standup", MONDAY, LocalTime(10, 0)) }
+        runBlocking { items.setLength(report, 240) }
+        assertEquals(240L, runBlocking { items.item(report) }!!.durationMin)
+        // The rest of its schedule is as it was, and a new day keeps the length.
+        runBlocking { items.reschedule(report, LocalDate(2026, 10, 6)) }
+        assertEquals(LocalDate(2026, 10, 6) to 240L, runBlocking { items.item(report) }!!.let { it.start to it.durationMin })
+        runBlocking { items.setLength(report, null) }
+        assertNull(runBlocking { items.item(report) }!!.durationMin)
+
+        assertFailsWith<IllegalArgumentException> { runBlocking { items.setLength(report, 0) } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { items.setLength(standup, 30) } }
+        refused("UPDATE item SET duration_min = 0 WHERE id = '$report'")
+        refused("UPDATE item SET duration_min = 30 WHERE id = '$standup'")
+        refused("UPDATE item SET block_id = 'block-morning' WHERE id = '$report'")
+        refused("UPDATE item SET pause_from = '2026-10-12' WHERE id = '$report'")
+    }
+
+    /** SPEC:R85: the rule that refused a task's length is made again when a database from before Schema 37 opens. */
+    @Test
+    fun aDatabaseFromBeforeSchema37TakesATasksLengthAndOrder_SPEC_R85() {
+        val file = File(tmp.root, "old.db")
+        createAtVersion(file, 36) { c ->
+            c.execSQL(
+                "INSERT INTO item (id, kind, title, start_date, details_hlc, details_device, schedule_hlc, schedule_device, status, importance, status_hlc, status_device, label_hlc, label_device) " +
+                    "VALUES ('report', 'TASK', 'Report', '2026-10-05', 1, 'A', 1, 'A', 'PENDING', 0, 1, 'A', 1, 'A')",
+            )
+        }
+        val old = openFactotumDatabase(file).database
+        try {
+            val held = ItemRepository(old, LocalWrites(old, runBlocking { old.syncDao().loadClock("A") { now } }), { "new" })
+            runBlocking { held.setLength("report", 240); held.setSortOrder("report", 1.0) }
+            assertEquals(MONDAY to 240L, runBlocking { held.item("report") }!!.let { it.start to it.durationMin })
+        } finally {
+            old.close()
+        }
     }
 
     @Test

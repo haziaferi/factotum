@@ -178,7 +178,7 @@ class HabitCasesTest {
     }
 
     @Test
-    fun tendrilPlannerFields_aHabitKeepsItsBlockAndLengthAndATaskMayNot() {
+    fun tendrilPlannerFields_aHabitKeepsItsBlockAndLengthAndATaskHasNoBlock() {
         val stretch = runBlocking { habits.create("stretch", monday, blockId = "block-morning", durationMin = 15) }
 
         val read = runBlocking { items.item(stretch) }!!
@@ -186,7 +186,6 @@ class HabitCasesTest {
         assertEquals(15L, read.durationMin)
         val task = runBlocking { items.createTask("call", monday) }
         refused("UPDATE item SET block_id = 'block-morning' WHERE id = '$task'")
-        refused("UPDATE item SET duration_min = 15 WHERE id = '$task'")
     }
 
     @Test

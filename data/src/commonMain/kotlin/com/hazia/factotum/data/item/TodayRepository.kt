@@ -28,6 +28,7 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /** One row of the Reminders list (SPEC:R257): an item at the occurrence its soonest firing stands for, and when that fires. */
 data class ReminderRow(val row: TodayRow, val fires: LocalDateTime)
@@ -40,7 +41,9 @@ data class RowLabel(val id: String, val name: String, val color: Long)
 
 /**
  * One row of Today (SPEC:R248): a one-off item, or one occurrence of a repeating one, named by the date-time
- * its series gave it ([occurrence]). [day] is the personal day it falls on; [done] is done or skipped.
+ * its series gave it ([occurrence]). [day] is the personal day it falls on; [done] is done or skipped. [due] says
+ * that [day] is the day a task is due, with no time when it is planned for another. A task that has subtasks, as a
+ * bundle has, says how many ([subtasks]) and how many of them are done ([subtasksDone]) (SPEC:R263).
  */
 data class TodayRow(
     val itemId: String,
@@ -54,6 +57,9 @@ data class TodayRow(
     val done: Boolean,
     val importance: Long,
     val label: RowLabel?,
+    val due: Boolean = false,
+    val subtasks: Int = 0,
+    val subtasksDone: Int = 0,
 )
 
 /** A zone of Today: its open rows, then those that fold into "Done today · n" (decision 15). */
@@ -85,35 +91,44 @@ internal class TodayRepository(
     /** The personal day [now] falls in (SPEC:R94). */
     suspend fun personalDay(now: LocalDateTime): LocalDate = dayOf(now, settings.dayStart())
 
-    suspend fun today(day: LocalDate): Today {
+    suspend fun today(day: LocalDate): Today = zones(day, settings.get(Settings.SHOW_REMINDERS_ON_DAY))
+
+    /** Today's zones on [day], the agenda with the day's standalone reminders only when [showReminders] (SPEC:R55). */
+    private suspend fun zones(day: LocalDate, showReminders: Boolean): Today {
         val dayStart = settings.dayStart()
-        val showReminders = settings.get(Settings.SHOW_REMINDERS_ON_DAY)
         val next = day.plus(DatePeriod(days = 1))
-        val candidates = dao.todayCandidates(day.minus(DatePeriod(days = 1)).toString(), next.toString())
-            .filter { it.kind != ItemKind.REMINDER.name || showReminders }
-        val label = labelsOf(candidates)
+        val tree = dao.taskTree()
+        val since = LocalDateTime(day, dayStart).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+        val candidates = dao.todayCandidates(day.minus(DatePeriod(days = 1)).toString(), next.toString(), day.toString(), since)
+            .filter { tree.alone(it.id) && !tree.gone(it.id) }
+        val adrift = adrift(tree, dayStart)
+        val label = labelsOf(candidates + adrift.keys)
         val earlier = mutableListOf<TodayRow>()
         val agenda = mutableListOf<TodayRow>()
         val (repeating, oneOff) = candidates.partition { it.repeat.kind != null }
 
         for (item in oneOff) {
-            val start = LocalDate.parse(item.startDate!!)
-            val time = item.startTime?.let(LocalTime::parse)
-            val on = if (time != null) dayOf(LocalDateTime(start, time), dayStart) else start
-            val endDate = item.endDate?.let(LocalDate::parse)
-            val endTime = item.endTime?.let(LocalTime::parse)
-            val ends = if (time != null && endTime != null) LocalDateTime(endDate ?: start, endTime) else null
-            val spans = item.kind == ItemKind.EVENT.name && on < day && reaches(ends, endDate ?: on, day, dayStart)
-            val row = item.row(on, null, item.status != null && item.status != TaskStatus.PENDING.name, label)
+            val on = item.personalDay(dayStart)
+            val due = item.dueDate?.let(LocalDate::parse)
+            val done = item.status != null && item.status != TaskStatus.PENDING.name
+            fun row(at: LocalDate) = item.row(at, null, done, label, tree)
             when {
-                on == day || spans -> agenda += row
-                on < day && item.kind == ItemKind.TASK.name && !row.done -> earlier += row
+                on != null && (on == day || item.spans(on, day, dayStart)) -> if (item.kind != ItemKind.REMINDER.name || showReminders) agenda += row(on)
+                // One from another day folds into "Done today" on the day it was ticked, which its status's stamp tells, and no other.
+                item.kind == ItemKind.EVENT.name || done && item.statusDay(dayStart) != day -> {}
+                due == day -> agenda += row(day).copy(at = null)
+                else -> (on ?: due)?.takeIf { it < day }?.let { earlier += row(it) }
             }
+        }
+        for ((item, on) in adrift) {
+            val row = item.row(on, null, false, label, tree)
+            if (on == day) agenda += row else if (on < day) earlier += row
         }
 
         val completions = readChunked(repeating.map { it.id }) { dao.completionsOfItems(it) }.groupBy { it.itemId }
         val edits = readChunked(repeating.map { it.id }) { dao.liveEditsOfItems(it) }.groupBy({ it.itemId }, { it.toEdit() })
         for (item in repeating) {
+            if (item.kind == ItemKind.REMINDER.name && !showReminders) continue
             val mine = edits[item.id].orEmpty()
             val resolved = completionsBy(item.series(mine, dayStart), completions[item.id].orEmpty())
             val untimed = item.startTime == null
@@ -128,10 +143,32 @@ internal class TodayRepository(
                 val spans = item.kind == ItemKind.EVENT.name && on < day && ends != null &&
                     reaches(ends.takeIf { !untimed }, ends.date, day, dayStart)
                 if (on != day && !spans) continue
-                agenda += item.row(on, o, resolved.has(o), label, ends)
+                agenda += item.row(on, o, resolved.has(o), label, tree, ends)
             }
         }
         return Today(day, zone(earlier, earlierOrder(settings.get(Settings.EARLIER_ORDER), dayStart)), zone(agenda, agendaOrder(day, dayStart)), LocalDateTime(next, dayStart))
+    }
+
+    /** The personal day an item's status was last written on, by the clock of the device that wrote it. */
+    private fun ItemEntity.statusDay(dayStart: LocalTime): LocalDate =
+        dayOf(Instant.fromEpochMilliseconds(statusHlc).toLocalDateTime(TimeZone.currentSystemDefault()), dayStart)
+
+    /** Whether an event that began on the earlier day [on] still shows on [day]. */
+    private fun ItemEntity.spans(on: LocalDate, day: LocalDate, dayStart: LocalTime): Boolean {
+        if (kind != ItemKind.EVENT.name || on >= day) return false
+        val end = endDate?.let(LocalDate::parse)
+        val ends = if (startTime != null && endTime != null) LocalDateTime(end ?: LocalDate.parse(startDate!!), LocalTime.parse(endTime)) else null
+        return reaches(ends, end ?: on, day, dayStart)
+    }
+
+    /** The open subtasks that show on their own and have no day (SPEC:R51), each by the day of the task it is under, so none is lost from sight. */
+    private suspend fun adrift(tree: TaskTree, dayStart: LocalTime): Map<ItemEntity, LocalDate> {
+        val alone = readChunked(tree.adrift()) { dao.items(it) }.filter { it.startDate == null && it.dueDate == null }
+        val tops = readChunked(alone.map { tree.top(it.id)!!.id }.distinct()) { dao.items(it) }.associateBy { it.id }
+        return alone.mapNotNull { item ->
+            val top = tops.getValue(tree.top(item.id)!!.id)
+            (top.personalDay(dayStart) ?: top.dueDate?.let(LocalDate::parse))?.let { item to it }
+        }.toMap()
     }
 
     /**
@@ -145,19 +182,15 @@ internal class TodayRepository(
         val reminded = db.reminderDao().allReminders().filter { it.deletedAt == null }.map { it.itemId }.toSet()
         // Firings come soonest first, so an item's first is its soonest.
         val soonest = firings(secondBefore(LocalDateTime(day, dayStart))).filter { it.occurrence != null }.distinctBy { it.itemId }
-        val entities = readChunked(reminded.toList()) { dao.items(it) }.filter { it.deletedAt == null }.associateBy { it.id }
+        val tree = dao.taskTree()
+        val entities = readChunked(reminded.toList()) { dao.items(it) }.filter { it.deletedAt == null && !tree.gone(it.id) }.associateBy { it.id }
         val label = labelsOf(entities.values.toList())
-        fun ItemEntity.oneOffDay(): LocalDate {
-            val start = LocalDate.parse(startDate!!)
-            val time = startTime?.let(LocalTime::parse)
-            return if (time != null) dayOf(LocalDateTime(start, time), dayStart) else start
-        }
         val listed = soonest.map { it.itemId }.toSet()
         val fired = entities.values
             .filter { it.id !in listed && it.repeat.kind == null && it.startDate != null && (it.status == null || it.status == "PENDING") }
-            .map { it to it.oneOffDay() }
+            .map { it to it.personalDay(dayStart)!! }
             .filter { (_, on) -> on >= day }
-            .map { (item, on) -> ReminderRow(item.row(on, null, false, label), LocalDateTime(LocalDate.parse(item.startDate!!), item.startTime?.let(LocalTime::parse) ?: dayStart)) }
+            .map { (item, on) -> ReminderRow(item.row(on, null, false, label, tree), LocalDateTime(LocalDate.parse(item.startDate!!), item.startTime?.let(LocalTime::parse) ?: dayStart)) }
             .sortedBy { it.fires }
         val rows = fired + soonest.mapNotNull { f ->
             val item = entities[f.itemId] ?: return@mapNotNull null
@@ -165,13 +198,14 @@ internal class TodayRepository(
             val o = requireNotNull(f.occurrence).let { if (it.title.isEmpty()) it.copy(title = item.title) else it }
             val row = if (item.repeat.kind != null) {
                 val on = if (item.startTime == null && o.at.time == LocalTime(0, 0)) o.at.date else dayOf(o.at, dayStart)
-                item.row(on, o, false, label, item.endOf(o))
+                item.row(on, o, false, label, tree, item.endOf(o))
             } else {
-                item.row(item.oneOffDay(), null, false, label)
+                item.row(item.personalDay(dayStart)!!, null, false, label, tree)
             }
             ReminderRow(row, f.at)
         }
-        val done = today(day).agenda.done.filter { it.itemId in reminded }
+        // A standalone reminder done today folds here whether or not Today shows the day's.
+        val done = zones(day, showReminders = true).let { it.agenda.done + it.earlier.done }.filter { it.itemId in reminded }
         return RemindersList(day, rows, done, LocalDateTime(day.plus(DatePeriod(days = 1)), dayStart))
     }
 
@@ -183,8 +217,8 @@ internal class TodayRepository(
         if (ends != null) ends > LocalDateTime(day, dayStart) else endDate >= day
 
     /**
-     * Ticks [row] done: a one-off task's status, or a completion for its occurrence. An event has no Done
-     * (decision 02). A row already done is left as it is, so a second tap writes nothing; returns whether
+     * Ticks [row], a task's or a standalone reminder's, done: a one-off's status, its open subtasks with it (SPEC:R263),
+     * or a completion for its occurrence. An event has no Done (decision 02). A row already done is left as it is, so a second tap writes nothing; returns whether
      * this tick did it. [untick] puts it back.
      */
     suspend fun tick(row: TodayRow): Boolean {
@@ -201,7 +235,7 @@ internal class TodayRepository(
     }
 
     /**
-     * Puts [row] back open: a one-off task to pending, or every live completion of its occurrence deleted, so the
+     * Puts [row] back open: a one-off to pending, or every live completion of its occurrence deleted, so the
      * deletion syncs and one written on another device goes too.
      */
     suspend fun untick(row: TodayRow) {
@@ -264,25 +298,32 @@ internal class TodayRepository(
         return (end.toInstant(TimeZone.UTC) - LocalDateTime(start, at).toInstant(TimeZone.UTC)).takeIf { it.isPositive() }
     }
 
-    /** When the occurrence [o] ends, by its own length or else the series' (floating times, so read in UTC). */
+    /** When the occurrence [o] of an event ends, by its own length or else the series' (floating times, so read in UTC); a task's length is no end (SPEC:R229). */
     private fun ItemEntity.endOf(o: Occurrence): LocalDateTime? {
+        if (kind != ItemKind.EVENT.name) return null
         val length = o.durationMin?.minutes ?: length() ?: return null
         return (o.at.toInstant(TimeZone.UTC) + length).toLocalDateTime(TimeZone.UTC)
     }
 
-    private fun ItemEntity.row(on: LocalDate, o: Occurrence?, done: Boolean, label: (String?) -> RowLabel?, ends: LocalDateTime? = null) = TodayRow(
-        itemId = id,
-        kind = ItemKind.valueOf(kind),
-        title = o?.title ?: title,
-        day = on,
-        at = if (o != null) o.at.time.takeIf { startTime != null || it != LocalTime(0, 0) } else startTime?.let(LocalTime::parse),
-        endDate = if (o == null) endDate?.let(LocalDate::parse) else ends?.date?.takeIf { it != o.at.date },
-        endTime = if (o == null) endTime?.let(LocalTime::parse) else ends?.time?.takeIf { startTime != null },
-        occurrence = o?.let { it.original ?: it.at },
-        done = done && kind != ItemKind.EVENT.name,
-        importance = importance,
-        label = label(labelId),
-    )
+    private fun ItemEntity.row(on: LocalDate, o: Occurrence?, done: Boolean, label: (String?) -> RowLabel?, tree: TaskTree, ends: LocalDateTime? = null): TodayRow {
+        val under = tree.liveUnder(id)
+        return TodayRow(
+            itemId = id,
+            kind = ItemKind.valueOf(kind),
+            title = o?.title ?: title,
+            day = on,
+            at = if (o != null) o.at.time.takeIf { startTime != null || it != LocalTime(0, 0) } else startTime?.let(LocalTime::parse),
+            endDate = if (o == null) endDate?.let(LocalDate::parse) else ends?.date?.takeIf { it != o.at.date },
+            endTime = if (o == null) endTime?.let(LocalTime::parse) else ends?.time?.takeIf { startTime != null },
+            occurrence = o?.let { it.original ?: it.at },
+            done = done && kind != ItemKind.EVENT.name,
+            importance = importance,
+            label = label(labelId),
+            due = o == null && dueDate == on.toString(),
+            subtasks = under.size,
+            subtasksDone = under.count { !it.open },
+        )
+    }
 
     /** A zone's rows in [order], and those alike in it in the order they were made (SPEC:R231). */
     private fun zone(rows: List<TodayRow>, order: Comparator<TodayRow>): TodayZone {

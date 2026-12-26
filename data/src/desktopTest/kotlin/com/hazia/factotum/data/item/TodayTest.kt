@@ -22,6 +22,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -46,6 +48,8 @@ abstract class TodayFixture {
     internal lateinit var reminders: ReminderRepository
     internal lateinit var today: TodayRepository
     protected var n = 0
+    /** The clock every write is stamped by, in milliseconds. */
+    protected var millis = 1_000L
 
     val day = LocalDate(2026, 12, 9)
     val yesterday = LocalDate(2026, 12, 8)
@@ -53,7 +57,7 @@ abstract class TodayFixture {
 
     @Before fun open() {
         db = openFactotumDatabase(File(tmp.root, "today.db")).database
-        writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 1_000 } })
+        writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { millis } })
         val newId = { "id-${(n++).toString().padStart(3, '0')}" }
         settings = SettingsRepository(db, writes, MemorySecretStore())
         items = ItemRepository(db, writes, newId)
@@ -69,6 +73,11 @@ abstract class TodayFixture {
     fun now() = go { today.today(day) }
 
     fun TodayZone.titles() = open.map { it.title }
+
+    /** Sets the clock to noon on [on], for what is read from a write's stamp. */
+    fun noon(on: LocalDate) {
+        millis = LocalDateTime(on, LocalTime(12, 0)).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+    }
 }
 
 /** Today's zones, ticking and the capture line (SPEC:R247, R248). */
@@ -298,6 +307,77 @@ class TodayTest : TodayFixture() {
         assertTrue(now().agenda.open.isEmpty())
         go { settings.set(Settings.SHOW_REMINDERS_ON_DAY, true) }
         assertEquals(listOf("take meds"), now().agenda.titles())
+    }
+
+    /** SPEC:R248: whatever the setting says of the day's own, one of an earlier day waits in the earlier zone until it is Done. */
+    @Test
+    fun aStandaloneReminderOfAnEarlierDayWaitsUntilItIsDone_SPEC_R248() {
+        noon(day)
+        val meds = go { reminders.createStandalone("take meds", yesterday, LocalTime(21, 0)) }
+        go { reminders.createStandalone("water plants", yesterday, LocalTime(9, 0), recurrence = daily) }
+        for (shown in listOf(false, true)) {
+            go { settings.set(Settings.SHOW_REMINDERS_ON_DAY, shown) }
+            assertEquals(listOf("take meds"), now().earlier.titles(), "$shown")
+        }
+        assertTrue(go { today.tick(now().earlier.open.single()) })
+        assertEquals(TaskStatus.DONE, go { items.item(meds) }?.status)
+        assertEquals(emptyList(), go { reminders.firings() }.filter { it.itemId == meds })
+        val row = now().earlier.done.single()
+        go { today.untick(row) }
+        assertEquals(listOf("take meds"), now().earlier.titles())
+    }
+
+    @Test
+    fun aTaskShowsOnTheDayItIsDue_SPEC_R248() {
+        go {
+            items.createTask("tax form", tomorrow, LocalTime(10, 0), due = day)
+            items.createTask("report", yesterday, LocalTime(9, 0), due = day)
+            items.createTask("rent", day, LocalTime(8, 0), due = day)
+            items.createTask("visa", due = day)
+            items.createTask("passport", due = yesterday)
+            items.createTask("later", due = tomorrow)
+            items.createTask("stretch", tomorrow, due = day, recurrence = daily)
+            items.setStatus(items.createTask("letter", due = day), TaskStatus.DONE)
+        }
+        val t = now()
+        // Planned for another day it shows no time, which is that day's.
+        assertEquals(mapOf("rent" to LocalTime(8, 0), "tax form" to null, "report" to null, "visa" to null), t.agenda.open.associate { it.title to it.at })
+        assertEquals(setOf(day to true), t.agenda.open.map { it.day to it.due }.toSet())
+        assertEquals(emptyList(), t.agenda.done)
+        assertEquals(listOf(Triple("passport", yesterday, true)), t.earlier.open.map { Triple(it.title, it.day, it.due) })
+
+        val next = go { today.today(tomorrow) }
+        assertEquals(LocalTime(10, 0) to false, next.agenda.open.single { it.title == "tax form" }.let { it.at to it.due })
+        assertEquals(true, next.agenda.open.single { it.title == "later" }.due)
+        assertEquals(setOf("passport", "report", "rent", "visa"), next.earlier.titles().toSet())
+    }
+
+    /** SPEC:R248: what is ticked folds into the "Done today" of its zone, on the day it is ticked alone, so it can be put back. */
+    @Test
+    fun aTaskOfAnotherDayTickedTodayFoldsAndGoesBack_SPEC_R248() {
+        noon(day)
+        go {
+            items.createTask("tax form", tomorrow, due = day)
+            items.createTask("call the bank", yesterday)
+            items.createTask("renew passport", LocalDate(2026, 12, 1))
+        }
+        now().let { t -> (t.agenda.open + t.earlier.open).forEach { go { today.tick(it) } } }
+        val t = now()
+        assertEquals(listOf("tax form") to listOf("renew passport", "call the bank"), t.agenda.done.map { it.title } to t.earlier.done.map { it.title })
+        assertEquals(emptyList(), t.agenda.open + t.earlier.open)
+        for (other in listOf(yesterday, tomorrow)) assertEquals(TodayZone(emptyList(), emptyList()), go { today.today(other) }.earlier)
+        (t.agenda.done + t.earlier.done).forEach { go { today.untick(it) } }
+        assertEquals(listOf("tax form") to listOf("renew passport", "call the bank"), now().let { it.agenda.titles() to it.earlier.titles() })
+    }
+
+    /** SPEC:R229: a task's length is no end time, on a repeating one's row either. */
+    @Test
+    fun aTasksLengthIsNoEnd_SPEC_R229() {
+        go {
+            items.setLength(items.createTask("report", day, LocalTime(9, 0)), 240)
+            items.setLength(items.createTask("stretch", day, LocalTime(8, 0), recurrence = daily), 15)
+        }
+        assertEquals(listOf(null, null), now().agenda.open.map { it.endTime })
     }
 
     @Test

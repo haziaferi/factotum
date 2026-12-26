@@ -19,7 +19,7 @@ enum class Outcome { DONE, SKIPPED }
 /**
  * A task, an event (ADR 02) or a standalone reminder (ADR 03). A task's [start] and [at] are
  * when it is planned, and [due] is a separate deadline. With no [at] the item takes the whole day.
- * Only a task has [due], [capacityRank] and [parentId]; an event has no [status].
+ * Only a task has [due], [capacityRank] and [parentId], a subtask's task; an event has no [status].
  */
 data class Item(
     val id: String,
@@ -42,8 +42,9 @@ data class Item(
     /** A habit's pause; no end means until resumed. */
     val pauseFrom: LocalDate? = null,
     val pauseUntil: LocalDate? = null,
-    /** A habit's default time block and length (ADR 06, amended). */
+    /** A habit's default time block (ADR 06, amended). */
     val blockId: String? = null,
+    /** How many minutes a habit takes, or a task when the person said so (SPEC:R85, R229). */
     val durationMin: Long? = null,
     /** What a person wrote about the item (SPEC:R259), on any kind. */
     val notes: String? = null,
@@ -58,6 +59,18 @@ val ItemKind.whenLimits: WhenLimits
 
 /** The item's When sentence, or null when it has no start or the sentence cannot say its schedule (SPEC:R249). */
 fun Item.sentence(): When? = schedule()?.sentence()?.copy(limits = kind.whenLimits)
+
+/** Where task [itemId] was before a move, for Undo (SPEC:R51): under [parentId], at [order] there; [day] is the day the move gave it. */
+data class TaskMove(val itemId: String, val parentId: String?, val order: Double?, val day: LocalDate?)
+
+/** Why something picked cannot go in a bundle (SPEC:R263); GONE is deleted, or not here, since it was listed. */
+enum class BundleRefusal { GONE, NOT_A_TASK, DATABASE_ROW, REPEATS, HAS_SUBTASKS, NOT_OPEN }
+
+/** What gathering tasks into a bundle did (SPEC:R263): made it, with what Undo turns back, or nothing, as [Refused.why] says of each that cannot go in. */
+sealed interface Bundled {
+    data class Made(val itemId: String, val moves: List<TaskMove>) : Bundled
+    data class Refused(val why: Map<String, BundleRefusal>) : Bundled
+}
 
 /** A person's answer to a clash on an item's schedule (ADR 01). */
 enum class Answer { KEEP_MINE, TAKE_THEIRS, KEEP_BOTH }

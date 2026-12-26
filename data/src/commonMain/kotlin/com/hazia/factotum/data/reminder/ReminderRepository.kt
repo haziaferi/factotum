@@ -22,6 +22,7 @@ import com.hazia.factotum.data.item.OccurrenceEditEntity
 import com.hazia.factotum.data.item.toEdit
 import com.hazia.factotum.data.item.recurrenceValues
 import com.hazia.factotum.data.item.schedule
+import com.hazia.factotum.data.item.taskTree
 import com.hazia.factotum.data.page.pageOfRowTask
 import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.core.recurrence.Occurrence
@@ -232,7 +233,10 @@ internal class ReminderRepository(
      * (SPEC:R208). It reads the reminders' rows only, not when each fires, which [firings] works out
      * over up to years of a recurrence per row.
      */
-    suspend fun anySet(): Boolean = dao.firingSources().isNotEmpty()
+    suspend fun anySet(): Boolean = sources().isNotEmpty()
+
+    /** What can fire: not the reminder of a task under one deleted on another device, which reads as deleted with it (SPEC:R51). */
+    private suspend fun sources(): List<FiringSource> = items.taskTree().let { tree -> dao.firingSources().filterNot { tree.gone(it.itemId) } }
 
     /**
      * When each live reminder fires next, after [after] if given. A firing is an occurrence of the
@@ -244,7 +248,7 @@ internal class ReminderRepository(
      * firing leaves nothing to sync (SPEC:R36, requirement 1).
      */
     suspend fun firings(after: LocalDateTime? = null): List<Firing> {
-        val sources = dao.firingSources()
+        val sources = sources()
         // Logs from the moment searched from: a habit's earlier Logs no longer quiet anything.
         val since = after ?: sources.minOfOrNull { dtstartOf(it.startDate, it.startTime) } ?: return emptyList()
         return read(sources, since).mapNotNull { (s, f) -> f.next(after)?.let { (at, of, o) -> Firing(s.reminderId, s.itemId, at, of, o) } }
@@ -259,7 +263,7 @@ internal class ReminderRepository(
     suspend fun answered(rung: Collection<Firing>, now: LocalDateTime): Set<String> {
         val since = rung.minOfOrNull { it.of } ?: return emptySet()
         val firing = rung.associate { it.reminderId to it.of }
-        val sources = dao.firingSources().filter { it.reminderId in firing }
+        val sources = sources().filter { it.reminderId in firing }
         val live = sources.map { it.reminderId }.toSet()
         return goneOf(rung.filter { it.reminderId !in live }) +
             read(sources, since).filter { (s, f) -> f.answered(firing.getValue(s.reminderId), now) }.map { (s, _) -> s.reminderId }

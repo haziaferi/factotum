@@ -9,6 +9,8 @@ import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.EnergyFilter
 import com.hazia.factotum.core.habit.HabitTimes
 import com.hazia.factotum.data.item.Answer
+import com.hazia.factotum.data.item.BundleRefusal
+import com.hazia.factotum.data.item.Bundled
 import com.hazia.factotum.data.item.Captured
 import com.hazia.factotum.data.item.Clash
 import com.hazia.factotum.data.item.HabitIf
@@ -20,6 +22,7 @@ import com.hazia.factotum.data.item.LeaveConsent
 import com.hazia.factotum.data.item.Leaving
 import com.hazia.factotum.data.item.StepsWouldLeave
 import com.hazia.factotum.data.item.RemindersList
+import com.hazia.factotum.data.item.TaskMove
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.label.Carrier
@@ -357,6 +360,33 @@ class AndroidDataLayer internal constructor(
 
     /** Writes a When sentence's stored form to [id] in one change (SPEC:R249); null takes its date away, for Undo. */
     suspend fun setSchedule(id: String, schedule: Schedule?) = lock.withLock { app().items.setSchedule(id, schedule) }
+
+    /** Sets how many minutes task [id] takes, or with null that no one said (SPEC:R229). */
+    suspend fun setLength(id: String, minutes: Long?) = lock.withLock { app().items.setLength(id, minutes) }
+
+    /** The live subtasks of task [id], in their order (SPEC:R51). */
+    suspend fun subtasks(id: String): List<Item> = lock.withLock { app().items.subtasks(id) }
+
+    /** Adds a subtask [title] to task [id], last (SPEC:R51); its id. */
+    suspend fun addSubtask(id: String, title: String): String = lock.withLock {
+        require(title.isNotBlank()) { "a subtask has a title" }
+        app().items.createTask(title.trim(), parentId = id)
+    }
+
+    /**
+     * Moves task [id] under [parentId], or with null lets it stand on its own (SPEC:R51, R263); what [undoMoves] turns
+     * back, or null when it was there already.
+     */
+    suspend fun setParent(id: String, parentId: String?): TaskMove? = lock.withLock { app().items.setParent(id, parentId) }
+
+    /** Turns [moves] back, as Undo does, with the [bundle] made for them to the Trash (SPEC:R263). */
+    suspend fun undoMoves(moves: List<TaskMove>, bundle: String? = null) = lock.withLock { app().items.undoMoves(moves, bundle) }
+
+    /** Which of the picked [ids] cannot go in a bundle, and why (SPEC:R263). */
+    suspend fun bundleRefusals(ids: List<String>): Map<String, BundleRefusal> = lock.withLock { app().items.bundleRefusals(ids) }
+
+    /** Gathers the tasks [ids] under a new one [title] on [day], the screen's, or null from a list of several days (SPEC:R263). */
+    suspend fun bundle(title: String, ids: List<String>, day: LocalDate?): Bundled = lock.withLock { app().items.bundle(title, ids, day) }
 
     /** The personal day it is now (SPEC:R94), which a capture line's words count from (SPEC:R247). */
     suspend fun personalDay(): LocalDate = lock.withLock { app().today.personalDay(localNow()) }
