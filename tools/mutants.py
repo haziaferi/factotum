@@ -1529,7 +1529,7 @@ SLICES = {
          ":data:desktopTest", {"trackerAndReadingRulesHold"}),
         ("a CHOICE tracker takes a default", TRIGGERS, "NEW.default_number IS NULL OR NEW.type = 'NUMBER'", "NEW.default_number IS NULL OR NEW.type IN ('NUMBER', 'CHOICE')",
          ":data:desktopTest", {"trackerAndReadingRulesHold"}),
-        ("an explicit no is Logged as a yes", HABITS, "at, yes = yes, occurrence = occurrence)", "at, yes = true, occurrence = occurrence)",
+        ("an explicit no is Logged as a yes", HABITS, "yes = yes.takeIf { yesNo }", "yes = true.takeIf { yesNo }",
          ":data:desktopTest", {"aYesNoHabitLoggedWithAnExplicitValueKeepsIt"}),
         ("a habit's details ask", ITEMTABLES, "ASK_GROUPS = setOf(SCHEDULE)", "ASK_GROUPS = setOf(SCHEDULE, DETAILS)",
          ":data:desktopTest", {"habitColumnsChangedOnTwoDevicesAskOnlyForTheSchedule"}),
@@ -2983,7 +2983,7 @@ SLICES = {
          "near.toSet().takeIf", "near.take(1).toSet().takeIf",
          ":core:desktopTest", {"aColourCloseForBothKindsOfColourBlindnessNamesBoth_SPEC_R252"}),
     ],
-    # The owner's answers of 2026-12-26 on habits, labels, settings and sleep: R82, R83, R84, R88, R109, R119, R123, R139, R221, R251.
+    # The owner's answers of 2026-12-26 on habits, labels, settings and sleep: R82, R83, R86, R109, R119, R123, R139, R221, R251.
     "fe_answers_habits": [
         ("a habit takes a number or a rating tracker", HABITS,
          "given.type == TrackerType.BOOLEAN.name)", "given.type != TrackerType.CHOICE.name)",

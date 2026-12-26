@@ -358,8 +358,8 @@ internal class HabitRepository(
      */
     suspend fun log(habitId: String, at: LocalDateTime, yes: Boolean = true, occurrence: LocalDateTime? = null): String {
         val tracker = habitAndTracker(habitId).second
-        if (tracker.type == TrackerType.BOOLEAN.name) return trackers.log(tracker.id, at, yes = yes, occurrence = occurrence)
-        return trackers.log(tracker.id, at, number = tracker.defaultNumber.takeIf { yes }, occurrence = occurrence)
+        val yesNo = tracker.type == TrackerType.BOOLEAN.name
+        return trackers.log(tracker.id, at, yes = yes.takeIf { yesNo }, number = tracker.defaultNumber.takeIf { yes && !yesNo }, occurrence = occurrence)
     }
 
     suspend fun presence(habitId: String, today: LocalDate): HabitPresence = presenceOf(logsOf(habitId), today, personal.dayStart())
