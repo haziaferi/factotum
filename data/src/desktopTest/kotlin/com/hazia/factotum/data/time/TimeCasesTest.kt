@@ -356,6 +356,40 @@ class TimeCasesTest {
         assertEquals(stamp, runBlocking { db.timeDao().spans(listOf(span)) }.single().endHlc, "one already running is left as it is")
     }
 
+    /** An edit is of the parts it is given: what another device wrote to the others, held here or still to come, stands. */
+    @Test
+    fun anEditLeavesThePartsItIsNotGiven_SPEC_R99() {
+        val w = World(tmp.root, 41)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            val reading = runBlocking { a.activities.create("Reading") }
+            val span = runBlocking { a.time.logManual(reading, at(5, 20), at(5, 21)) }
+            w.settle(listOf(a, b))
+            fun says(start: String, end: String, comment: String?) {
+                w.settle(listOf(a, b))
+                for (d in listOf(a, b)) {
+                    val s = runBlocking { d.db.timeDao().spans(listOf(span)) }.single()
+                    assertEquals(listOf("2026-10-05T$start", "2026-10-05T$end", comment), listOf(s.startedAt, s.endedAt, s.comment), d.name)
+                }
+            }
+
+            runBlocking { a.time.edit(span, comment = "chapter 3") }
+            says("20:00", "21:00", "chapter 3")
+            runBlocking { b.time.edit(span, start = at(5, 19, 30)) }
+            says("19:30", "21:00", "chapter 3")
+            runBlocking { a.time.edit(span, comment = "chapters 3 and 4") }
+            says("19:30", "21:00", "chapters 3 and 4")
+            runBlocking { b.time.edit(span, end = at(5, 22)) }
+            says("19:30", "22:00", "chapters 3 and 4")
+            assertFailsWith<IllegalArgumentException>("an end before the start it has") { runBlocking { b.time.edit(span, end = at(5, 19)) } }
+            runBlocking { a.time.edit(span, comment = " ") }
+            says("19:30", "22:00", null)
+        } finally {
+            w.close()
+        }
+    }
+
     @Test
     fun aSpanOfAFinishedTaskOrADeletedOneIsNotSetRunningAgain_SPEC_R99() {
         val report = task()
@@ -450,6 +484,9 @@ class TimeCasesTest {
                 assertEquals("2026-10-05T21:00" to "2026-10-05T20:30", s.startedAt to s.endedAt, d.name)
                 assertEquals(10 * 60L, runBlocking { d.time.total(listOf(monday), at(6, 12)) }, d.name)
             }
+            // Its comment, which is no time, can still be written.
+            runBlocking { a.time.edit(span, comment = "chapter 3") }
+            assertEquals("chapter 3", runBlocking { a.db.timeDao().spans(listOf(span)) }.single().comment)
         } finally {
             w.close()
         }
@@ -571,6 +608,25 @@ class TimeCasesTest {
             runBlocking { b.time.reopen(tuesday) }
             w.settle(listOf(a, b))
             for (d in listOf(a, b)) assertEquals(listOf(tuesday), runBlocking { d.time.running() }.map { it.id }, d.name)
+
+            // A tick made before a timer, though it arrives after, is not about it; nor is one made before the person said to keep it.
+            val post = runBlocking { a.items.createTask("post", monday, recurrence = daily) }
+            w.settle(listOf(a, b))
+            w.syncthing.now += 60_000
+            runBlocking { a.items.resolve(post, at(6, 0), Outcome.DONE) }
+            w.syncthing.now += 60_000
+            val posting = runBlocking { b.time.start(post, at(6, 9)) }
+            w.settle(listOf(a, b))
+            val dishes = runBlocking { a.items.createTask("dishes", monday, recurrence = daily) }
+            w.settle(listOf(a, b))
+            val washing = runBlocking { b.time.start(dishes, at(6, 9)) }
+            w.syncthing.now += 60_000
+            runBlocking { a.items.resolve(dishes, at(6, 0), Outcome.DONE) }
+            w.syncthing.now += 60_000
+            runBlocking { b.time.keep(washing, at(6, 10)) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(setOf(tuesday, posting, washing), runBlocking { d.time.running() }.map { it.id }.toSet(), d.name)
+            runBlocking { listOf(posting, washing).forEach { b.time.stop(it, at(6, 11)) } }
 
             // A tick taken back before the timer is known ends nothing.
             val plants = runBlocking { a.items.createTask("plants", monday, recurrence = daily) }
