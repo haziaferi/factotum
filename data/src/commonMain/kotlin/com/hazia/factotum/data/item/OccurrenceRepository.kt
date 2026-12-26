@@ -52,6 +52,7 @@ internal class OccurrenceRepository(
     private val readings = db.trackerDao()
     private val clock = writes.clock
 
+    /** Skips the occurrence named [occurrence], with any added one at that date-time (SPEC:R72). */
     suspend fun skip(itemId: String, occurrence: LocalDateTime) =
         edit(itemId, EditScope.OCCURRENCE, EditChanges(skip = true), at = occurrence)
 
