@@ -332,6 +332,29 @@ class HabitCasesTest {
         assertEquals(at(11, 8), runBlocking { reminders.firings() }.single { it.reminderId == reminder }.at)
     }
 
+    /** SPEC:R86: both days of a pause are in it: the last is quiet and the day after is due, by the personal day. */
+    @Test
+    fun aHabitPausedUntilADayIsQuietOnItAndDueTheDayAfter_SPEC_R86() {
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        val pill = runBlocking { habits.create("pill", monday, LocalTime(8, 0), daily) }
+        val reminder = runBlocking { reminders.add(pill, 0) }
+        fun next(day: Int, hour: Int) = runBlocking { reminders.firings(after = at(day, hour)) }.single { it.reminderId == reminder }.at
+        fun listed(day: Int) = runBlocking { habits.day(LocalDate(2026, 10, day), Energy.HIGH) }.open.size
+
+        runBlocking { habits.pause(pill, LocalDate(2026, 10, 12), LocalDate(2026, 10, 14)) }
+
+        assertEquals(listOf(at(10, 8), at(11, 8), at(15, 8), at(16, 8)), shown(pill, from = 10, to = 17))
+        assertEquals(at(11, 8), next(10, 9))
+        assertEquals(at(15, 8), next(11, 9))
+        assertEquals(listOf(1, 0, 0, 1), listOf(11, 12, 14, 15).map(::listed))
+
+        // 01:00 is the day before's when a day starts at 04:00.
+        val writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 2_000 } })
+        val late = OccurrenceRepository(db, writes, { "late" }, FixedSettings(LocalTime(4, 0)))
+        runBlocking { items.reschedule(pill, monday, LocalTime(1, 0)) }
+        assertEquals(listOf(at(12, 1), at(16, 1)), runBlocking { late.occurrences(pill, at(12, 0), at(17, 0)) }.map { it.at })
+    }
+
     @Test
     fun anOpenEndedPauseHoldsUntilResumed() {
         val water = runBlocking { habits.create("water", monday, LocalTime(8, 0), everyTwoDays()) }

@@ -3012,6 +3012,8 @@ SLICES = {
         ("of two colours worn least the last is taken", COLOURS,
          "return GUIDED_SWATCHES.minBy", "return GUIDED_SWATCHES.reversed().minBy",
          ":core:desktopTest", {"aNewLabelTakesTheFirstOfTheEightNoneWearsOrTheOneWornLeast_SPEC_R109"}),
+        ("a pause ends before its last day", HABITS, "(pauseUntil == null || day <= pauseUntil)", "(pauseUntil == null || day < pauseUntil)",
+         ":data:desktopTest", {"aHabitPausedUntilADayIsQuietOnItAndDueTheDayAfter_SPEC_R86"}),
         ("a time no block holds stands at any time", HABITS, "p.minute?.let(::placeAt) ?: anyTime", "anyTime",
          ":data:desktopTest", {"aTimeNoBlockHoldsStandsAmongTheBlocksWhereItFalls_SPEC_R251"}),
         ("an if with no step left is not offered", HABITS,
