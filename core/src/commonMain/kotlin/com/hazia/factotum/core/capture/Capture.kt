@@ -4,6 +4,7 @@ import com.hazia.factotum.core.schedule.Schedule
 import com.hazia.factotum.core.schedule.When
 import com.hazia.factotum.core.schedule.WhenTime
 import com.hazia.factotum.core.schedule.WhenUnit
+import com.hazia.factotum.core.schedule.next
 import com.hazia.factotum.core.schedule.schedule
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
@@ -19,12 +20,14 @@ data class Piece(val range: IntRange, val text: String)
 
 /**
  * A capture line as read (SPEC:R247): what M1 makes of it, the title left once the understood pieces are
- * taken out, and the [pieces] to highlight. [kind] is null for a plain line, which makes a task.
+ * taken out, and the [pieces] to highlight. [kind] is null for a plain line, which makes a task. [nextDate] is whether
+ * [date] is the one after the line's personal day, whose last hours its [time] is in (SPEC:R94).
  */
 data class Capture(
     val kind: CaptureKind?,
     val title: String,
     val date: LocalDate,
+    val nextDate: Boolean,
     val time: LocalTime?,
     val label: String?,
     val repeat: Repeat?,
@@ -106,8 +109,9 @@ fun readCapture(line: String, today: LocalDate, kept: Set<IntRange> = emptySet()
         append(line, at, line.length)
     }.split(Regex("""\s+""")).filter { it.isNotEmpty() }.joinToString(" ")
     val named = date ?: today
-    val on = if (named == today && time != null && time < dayStart) today.plus(DatePeriod(days = 1)) else named
-    return Capture(kind, title, on, time, label, repeat, pieces.sortedBy { it.range.first })
+    val nextDate = named == today && time != null && time < dayStart
+    val on = if (nextDate) today.plus(DatePeriod(days = 1)) else named
+    return Capture(kind, title, on, nextDate, time, label, repeat, pieces.sortedBy { it.range.first })
 }
 
 /**
@@ -122,7 +126,11 @@ fun Capture.schedule(): Schedule {
         Repeat.DAILY -> line.copy(unit = WhenUnit.DAY)
         Repeat.MONTHLY -> line.copy(unit = WhenUnit.MONTH)
         Repeat.YEARLY -> line.copy(unit = WhenUnit.YEAR)
-        Repeat.WEEKDAYS -> line.copy(start = generateSequence(date) { it.plus(DatePeriod(days = 1)) }.first { it.dayOfWeek in WEEKDAYS }, days = WEEKDAYS)
+        Repeat.WEEKDAYS -> {
+            // Monday to Friday are personal days, so a line in the last hours of one repeats on the dates after each.
+            val days = if (nextDate) WEEKDAYS.map { it.next() }.toSet() else WEEKDAYS
+            line.copy(start = generateSequence(date) { it.plus(DatePeriod(days = 1)) }.first { it.dayOfWeek in days }, days = days)
+        }
     }.schedule()
 }
 

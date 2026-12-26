@@ -127,6 +127,22 @@ class CaptureTest {
         assertEquals(Schedule(saturday, LocalTime(9, 0)), readCapture("dentist 9am", saturday).schedule())
     }
 
+    /** Monday to Friday are personal days: 01:00 at the end of Friday is Saturday's date, and the last of the week's. */
+    @Test
+    fun weekdaysBeforeTheDayStartAreTheEndOfMondayToFriday_SPEC_R94() {
+        val four = LocalTime(4, 0)
+        fun Schedule.first(n: Int): List<LocalDateTime> = LocalDateTime(start, at!!).let { recurrence!!.occurrences("", it, it, LocalDateTime(2027, 1, 1, 0, 0)).take(n) }
+        fun at(day: Int, hour: Int) = LocalDateTime(2026, 12, day, hour, 0)
+        val friday = LocalDate(2026, 12, 11)
+        val typed = readCapture("meds 1am *weekdays", friday, dayStart = four).schedule()
+        assertEquals(listOf(at(12, 1), at(15, 1), at(16, 1), at(17, 1), at(18, 1), at(19, 1), at(22, 1)), typed.first(7))
+        assertNotNull(typed.sentence(), "it reads back as a sentence")
+        assertEquals(listOf(at(15, 1)), readCapture("meds 1am *weekdays", LocalDate(2026, 12, 12), dayStart = four).schedule().first(1), "Saturday's end is no weekday's")
+        // Another day named is a date, and so are its weekdays.
+        assertEquals(listOf(at(11, 1), at(14, 1)), readCapture("taxi fri 1am *weekdays", wednesday, dayStart = four).schedule().first(2))
+        assertEquals(listOf(at(11, 7), at(14, 7)), readCapture("gym 7am *weekdays", friday, dayStart = four).schedule().first(2))
+    }
+
     @Test
     fun aRepeatOnAMonthsLastDaysKeepsTheShorterMonths_SPEC_R249() {
         fun dates(line: String, day: LocalDate, n: Int): List<LocalDate> {
