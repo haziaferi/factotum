@@ -113,9 +113,10 @@ internal class ItemRepository(
         tasksUnder(id, dao.taskTree()).sortedWith(compareBy({ it.sortOrder ?: 0.0 }, { it.id })).map { it.toItem() }
 
     /**
-     * Moves task [id] under the task [parentId], last there, or with null lets it stand on its own (SPEC:R51, R263), in
-     * one write. Let out, it keeps its own day; one with none gets the day of the task it was under, so it is not lost
-     * from sight. Returns what [undoMoves] turns back, or null when it was there already and nothing was written.
+     * Moves task [id] under the task [parentId], last in a bundle's order, or with null lets it stand on its own
+     * (SPEC:R51, R263), in one write. Let out, it keeps its own day, planned or due; one with neither gets the day of
+     * the task it was under, so it is not lost from sight. Returns what [undoMoves] turns back, or null when it was
+     * there already and nothing was written.
      */
     suspend fun setParent(id: String, parentId: String?): TaskMove? {
         var made: TaskMove? = null
@@ -131,7 +132,7 @@ internal class ItemRepository(
                 requireParent(parentId, tree)
                 order = lastUnder(parentId, tree)
             }
-            val day = if (parentId == null && item.startDate == null) tree.top(id)?.let { dayOfTask(it.id) } else null
+            val day = if (parentId == null && item.startDate == null && item.dueDate == null) tree.top(id)?.let { dayOfTask(it.id) } else null
             made = TaskMove(id, item.parentId, item.sortOrder, day)
             mapOf(ITEM to listOf(id))
         }) { store, _ -> made?.let { move(store, id, parentId, order, it.day?.let { day -> mapOf("start_date" to day.toString()) }, clock.tick()) } }
@@ -204,7 +205,8 @@ internal class ItemRepository(
 
     /**
      * Turns [moves] back in one write, as Undo does: each task to where it was, without the day its move gave it, and
-     * the [bundle] made for them to the Trash. One whose parent is gone since stands on its own.
+     * the [bundle] made for them to the Trash. One whose parent is gone since stands on its own,
+     * on the day it was given.
      */
     suspend fun undoMoves(moves: List<TaskMove>, bundle: String? = null) {
         val back = mutableMapOf<String, Pair<String?, Boolean>>()
@@ -214,7 +216,7 @@ internal class ItemRepository(
             for (m in moves) {
                 val item = rows[m.itemId] ?: continue
                 val parent = m.parentId?.takeIf { rows[it]?.deletedAt == null && it in rows && !tree.gone(it) }
-                val given = m.day != null && item.startDate == m.day.toString() && item.startTime == null && reminders.remindersOf(item.id).isEmpty()
+                val given = parent != null && m.day != null && item.startDate == m.day.toString() && item.startTime == null && reminders.remindersOf(item.id).isEmpty()
                 back[item.id] = parent to given
             }
             val gone = bundle?.takeIf { rows[it]?.deletedAt == null && it in rows }?.let { b -> listOf(b) + tree.liveUnder(b).map { it.id }.filter { it !in back } }.orEmpty()

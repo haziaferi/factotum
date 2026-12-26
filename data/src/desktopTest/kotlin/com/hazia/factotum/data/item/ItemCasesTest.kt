@@ -366,6 +366,9 @@ class ItemCasesTest {
         assertEquals(listOf(MONDAY, null), moves.map { it.day })
         assertEquals(emptyList(), runBlocking { items.subtasks(trip) })
         assertNull(runBlocking { items.setParent(map, null) })
+        // One with a day it is due is seen on that, so it is given no other.
+        val visa = runBlocking { items.createTask("visa", due = sunday, parentId = trip) }
+        assertEquals(null to null, runBlocking { items.setParent(visa, null)!!.day to items.item(visa)!!.start })
 
         runBlocking { items.undoMoves(moves) }
         assertEquals(listOf(null, sunday), starts())
@@ -378,6 +381,13 @@ class ItemCasesTest {
         runBlocking { items.undoMoves(listOf(out)) }
         assertEquals(MONDAY to null, runBlocking { items.item(map) }!!.let { it.start to it.parentId })
         assertEquals(listOf(false, true), listOf(map, bags).map { runBlocking { items.item(it) }!!.deleted })
+        // Nor does one lose the day it was given: it would be in no list then.
+        val tour = runBlocking { items.createTask("tour", MONDAY) }
+        val tickets = runBlocking { items.createTask("tickets", parentId = tour) }
+        val alone = requireNotNull(runBlocking { items.setParent(tickets, null) })
+        runBlocking { items.delete(tour) }
+        runBlocking { items.undoMoves(listOf(alone)) }
+        assertEquals(MONDAY to null, runBlocking { items.item(tickets) }!!.let { it.start to it.parentId })
     }
 
     /** SPEC:R51: under a task with no day of its own it is seen on the day that is due; under one that repeats, on no day before today. */
