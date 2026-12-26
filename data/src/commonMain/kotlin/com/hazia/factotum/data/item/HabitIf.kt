@@ -163,9 +163,9 @@ data class Step(val habitId: String, val energy: Energy, val timing: StepTiming 
 /**
  * An if with the live habits that are its steps, in their order: a lone habit's if with one, a routine
  * with two or more or a window (SPEC:R221), running in its [window] when it has one, its steps at their
- * own times; with none it [isEmpty], kept for a habit to join or the person to delete. [outside] are the steps the window misses (SPEC:R246); [today], when asked for a day, the
- * steps with an occurrence its run that day holds (SPEC:R223); [overlaps], another routine shares its
- * time, as two devices apart can leave (SPEC:R243).
+ * own times. One with none is kept for a habit to join or the person to delete. [outside] are the steps
+ * the window misses (SPEC:R246); [today], when asked for a day, the steps with an occurrence its run that
+ * day holds (SPEC:R223); [overlaps], another routine shares its time, as two devices apart can leave (SPEC:R243).
  */
 data class HabitIf(
     val id: String,
