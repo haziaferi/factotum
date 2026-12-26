@@ -15,6 +15,7 @@ import com.hazia.factotum.data.label.labelKey
 import com.hazia.factotum.data.label.resolver
 import com.hazia.factotum.data.reminder.Firing
 import com.hazia.factotum.data.settings.SettingsRepository
+import com.hazia.factotum.data.sync.readChunked
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -110,10 +111,13 @@ internal class TodayRepository(
         }
 
         val outcomes = outcomesOf(repeating.map { it.id })
+        val lengths = readChunked(repeating.filter { it.kind == ItemKind.EVENT.name }.map { it.id }) { dao.liveEditsOfItems(it) }
+            .groupBy({ it.itemId }, { it.toEdit().changes.durationMin?.minutes })
         for (item in repeating) {
             val untimed = item.startTime == null
-            // An occurrence that started on an earlier day still shows on each later day it spans, as a one-off does.
-            val back = (item.length() ?: Duration.ZERO).inWholeDays + 1
+            // An occurrence that started on an earlier day still shows on each later day it spans, as a one-off does:
+            // the longest it may last is the series' own length, or one an edit gave.
+            val back = (lengths[item.id].orEmpty() + item.length()).maxOf { it ?: Duration.ZERO }.inWholeDays + 1
             val from = LocalDateTime(day.minus(DatePeriod(days = back.toInt())), LocalTime(0, 0))
             for (o in occurrences.occurrences(item.id, from, LocalDateTime(next.plus(DatePeriod(days = 1)), LocalTime(0, 0)))) {
                 val on = if (untimed && o.at.time == LocalTime(0, 0)) o.at.date else dayOf(o.at, dayStart)

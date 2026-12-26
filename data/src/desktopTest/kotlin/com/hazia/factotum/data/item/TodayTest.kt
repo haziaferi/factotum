@@ -2,6 +2,7 @@ package com.hazia.factotum.data.item
 
 import com.hazia.factotum.core.capture.CaptureKind
 import com.hazia.factotum.core.capture.readCapture
+import com.hazia.factotum.core.recurrence.EditChanges
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.settings.Settings
@@ -157,6 +158,19 @@ class TodayTest : TodayFixture() {
         assertEquals(LocalTime(1, 0), t.agenda.open[0].endTime)
         assertEquals(tomorrow, t.agenda.open[1].endDate)
         assertEquals(listOf("retreat"), go { today.today(tomorrow) }.agenda.titles())
+        assertTrue(go { today.today(LocalDate(2026, 12, 11)) }.agenda.open.isEmpty())
+    }
+
+    @Test
+    fun anOccurrenceAnEditMadeLongerShowsOnEachDayItNowSpans_SPEC_R248() {
+        val occurrences = OccurrenceRepository(db, writes, { "edit" }, settings)
+        go {
+            val class1 = items.createEvent("class", LocalDate(2026, 12, 1), LocalTime(10, 0), endTime = LocalTime(11, 0), recurrence = Recurrence.Rule(RRule.parse("FREQ=WEEKLY")!!))
+            occurrences.change(class1, LocalDateTime(2026, 12, 1, 10, 0), EditChanges(durationMin = 9 * 24 * 60L))
+        }
+        // From Tuesday 1 to Thursday 10 December; the 8th's own hour is over.
+        assertEquals(listOf(LocalDate(2026, 12, 1)), now().agenda.open.map { it.day })
+        assertEquals(listOf(LocalDate(2026, 12, 1)), go { today.today(tomorrow) }.agenda.open.map { it.day })
         assertTrue(go { today.today(LocalDate(2026, 12, 11)) }.agenda.open.isEmpty())
     }
 
