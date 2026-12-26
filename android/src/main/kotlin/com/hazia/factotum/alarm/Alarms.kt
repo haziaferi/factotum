@@ -77,7 +77,7 @@ object Alarms {
         val plan = AlarmPlan.of(missed + unwritten, data.coming(after = from, through = ahead(from)) + unwritten, now, zone, handled) { BeforeUnlock.rang(context, it) }
         takeDown(context, data, plan.coming, from)
         val pictures = ReminderPictures.ofAll(data, plan.late)
-        plan.late.forEach { if (BeforeUnlock.claim(context, it)) Notifier.post(context, it, pictures[it], now = now) }
+        plan.late.forEach { BeforeUnlock.ring(context, it) { Notifier.post(context, it, pictures[it], now = now) } }
         Notifier.postMissed(context, plan.silent, now, zone)
         BeforeUnlock.forget(context, until)
         Sounding.prune(context)
@@ -102,7 +102,7 @@ object Alarms {
         val kept = BeforeUnlock.coming(context)
         val gone = kept.filter { it.at.toInstant(zone) <= now }.groupBy { it.reminderId }.values.map { of -> of.maxBy { it.at } }
         val plan = AlarmPlan.of(gone, kept, now, zone) { BeforeUnlock.rang(context, it) }
-        plan.late.forEach { if (BeforeUnlock.claim(context, it)) Notifier.post(context, it, now = now) }
+        plan.late.forEach { BeforeUnlock.ring(context, it) { Notifier.post(context, it, now = now) } }
         setAll(context, plan.upcoming, now)
         plan
     }

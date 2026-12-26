@@ -388,6 +388,22 @@ class AlarmsTest {
         assertEquals(emptyList(), reminderNotifications(), "the missed firing rang a second time, or was listed again")
     }
 
+    /** SPEC:R60: a firing whose notification could not be posted has not rung: the next refresh rings it, as one missed. */
+    @Test
+    fun aFiringThatCouldNotBePostedRingsAtTheNextRefresh_SPEC_R60() = withData { data ->
+        data.bins(recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        val ring = data.firings(LocalDateTime(monday, LocalTime(6, 0))).single()
+        val noNotifications = object : android.content.ContextWrapper(context) {
+            override fun getSystemService(name: String): Any? = if (name == NOTIFICATION_SERVICE) error("no answer") else super.getSystemService(name)
+        }
+
+        assertFailsWith<IllegalStateException> { AlarmReceiver.handle(noNotifications, AlarmReceiver.FIRE, ring, CompletableDeferred(data), now = at(monday, 8), zone = zone) }
+
+        Alarms.refresh(context, data, now = at(monday, 8, 1), zone = zone)
+        assertEquals(setOf("Take the bins out"), ringing())
+    }
+
     /**
      * SPEC:R56, R60: a reminder showing goes at the next refresh once its occurrence is done, here or on another device,
      * and stays until then, a refresh for anything else included.

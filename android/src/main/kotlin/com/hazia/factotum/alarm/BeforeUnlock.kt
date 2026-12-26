@@ -64,15 +64,26 @@ internal object BeforeUnlock {
     fun setLength(context: Context, minutes: Int): Unit = change(context) { putInt(LENGTH, minutes) }
 
     /**
-     * Takes [ring]'s firing to ring it: false when it has rung already. Its own alarm, a refresh and a start before the
-     * unlock can each find it due, and only the first of them rings it (SPEC:R60).
+     * Rings [ring]'s firing with [post], unless it has rung already: its own alarm, a refresh and a start before the unlock
+     * can each find it due, and only the first of them rings it (SPEC:R60). One that could not be posted has not rung, so
+     * the next refresh finds it missed.
      */
-    fun claim(context: Context, ring: Ring): Boolean = change(context) { prefs ->
-        val rang = prefs.getStringSet(RANG, emptySet()).orEmpty()
-        (nameOf(ring) !in rang).also { if (it) putStringSet(RANG, rang + nameOf(ring)) }
+    fun ring(context: Context, ring: Ring, post: () -> Unit) {
+        val name = nameOf(ring)
+        val first = change(context) { prefs -> (name !in rung(prefs)).also { if (it) putStringSet(RANG, rung(prefs) + name) } }
+        if (!first) return
+        try {
+            post()
+        } catch (e: Throwable) {
+            val up = runCatching { Notifier.shows(context, ring) }.getOrDefault(false)
+            if (!up) change(context) { prefs -> putStringSet(RANG, rung(prefs) - name) }
+            throw e
+        }
     }
 
-    fun rang(context: Context, ring: Ring): Boolean = nameOf(ring) in prefs(context).getStringSet(RANG, emptySet()).orEmpty()
+    fun rang(context: Context, ring: Ring): Boolean = nameOf(ring) in rung(prefs(context))
+
+    private fun rung(prefs: SharedPreferences): Set<String> = prefs.getStringSet(RANG, emptySet()).orEmpty()
 
     /**
      * Forgets the firings that rang more than a day before [now], which nothing reads again, and those after it: a clock
@@ -81,7 +92,7 @@ internal object BeforeUnlock {
     fun forget(context: Context, now: LocalDateTime): Unit = change(context) { prefs ->
         // By the clock's face, as firings are named. A clock put right by some seconds is not one set back.
         val lately = now.toInstant(TimeZone.UTC).let { it - 1.days..it + 1.minutes }
-        putStringSet(RANG, prefs.getStringSet(RANG, emptySet()).orEmpty().filter { name -> timeOf(name)?.let { it.toInstant(TimeZone.UTC) in lately } ?: false }.toSet())
+        putStringSet(RANG, rung(prefs).filter { name -> timeOf(name)?.let { it.toInstant(TimeZone.UTC) in lately } ?: false }.toSet())
     }
 
     /** Keeps the snooze of [ring] until [until], chosen before the unlock: it holds here at once, and the first refresh after the unlock writes it (SPEC:R57, R60). */

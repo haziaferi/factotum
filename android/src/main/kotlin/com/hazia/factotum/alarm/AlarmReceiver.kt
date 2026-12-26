@@ -124,7 +124,7 @@ class AlarmReceiver : BroadcastReceiver() {
             if (rings) {
                 val shown = picture()
                 // A refresh may have rung it late while its own alarm, held back by the phone, was still on its way.
-                if (BeforeUnlock.claim(context, ring)) Notifier.post(context, ring, shown, now = now)
+                BeforeUnlock.ring(context, ring) { Notifier.post(context, ring, shown, now = now) }
             }
             if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)
             val moment = until ?: snoozeUntil(ring.snoozeMin, now, zone)
