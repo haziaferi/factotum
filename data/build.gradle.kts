@@ -80,3 +80,26 @@ ksp {
 tasks.matching { it.name == "kspKotlinDesktop" }.configureEach {
     mustRunAfter("kspAndroidMain")
 }
+
+// SPEC:R14: Gradle does not know of the schema file, and the folder cannot be named an output: it is both
+// targets', and holds files that never change. So a target whose version has no file is neither up to date
+// nor taken from the build cache, and Room writes the file again.
+tasks.matching { it.name == "kspKotlinDesktop" || it.name == "kspAndroidMain" }.configureEach {
+    val database = file("src/commonMain/kotlin/com/hazia/factotum/data/FactotumDatabase.kt").readText()
+    val version = Regex("const val SCHEMA_VERSION = (\\d+)").find(database)?.groupValues?.get(1)
+        ?: error("no SCHEMA_VERSION in FactotumDatabase.kt")
+    val schema = file("schemas/com.hazia.factotum.data.FactotumDatabase/$version.json")
+    outputs.upToDateWhen { schema.exists() }
+    outputs.doNotCacheIf("its schema file is missing") { !schema.exists() }
+}
+
+// Files the desktop tests read from the repository (AndroidBackupRulesTest, OldSchema): without them here,
+// a change to one of them alone leaves the tests up to date, or green from the build cache.
+tasks.named<Test>("desktopTest") {
+    inputs.files(
+        "../android/src/main/AndroidManifest.xml",
+        "../android/src/main/res/xml/backup_rules.xml",
+        "../android/src/main/res/xml/data_extraction_rules.xml",
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("schemas").withPathSensitivity(PathSensitivity.RELATIVE)
+}
