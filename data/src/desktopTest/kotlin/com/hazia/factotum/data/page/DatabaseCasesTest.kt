@@ -981,6 +981,31 @@ class DatabaseCasesTest {
         assertEquals(1, found("harbour").size)
     }
 
+    /** SPEC:R125: two options of one name became one, so a cell that picked the other shows, and is found by, the name the one left has now. */
+    @Test
+    fun aCellWhoseOptionWasMergedIsFoundByTheNameOfTheOneLeft_SPEC_R125() = two(24) { a, b ->
+        syncthing.now = 1_000
+        val trips = go { a.databases.create("Trips") }
+        val status = go { a.databases.addProperty(trips, "Status", PropertyType.SELECT) }
+        val rome = go { a.pages.create("Rome", parentId = trips) }
+        settle(listOf(a, b))
+        val first = go { a.databases.addOption(status, "Booked") }
+        syncthing.now = 2_000
+        val second = go { b.databases.addOption(status, "booked") }
+        go { b.databases.setOption(rome, status, second) }
+        settle(listOf(a, b))
+        syncthing.now = 3_000
+        go { a.databases.setType(status, PropertyType.TEXT) }
+        go { a.databases.renameOption(first, "Reserved") }
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertEquals("Reserved", go { d.databases.cells(trips, rome) }.getValue(status).text, d.name)
+            assertEquals(listOf("Reserved"), found("reserved", d.db).map { it.text }, d.name)
+            assertEquals(emptyList(), found("booked", d.db), d.name)
+        }
+    }
+
     /** SPEC:R125, R126: a merge can write a cell before its column, and a column's new type reaches the cells already here. */
     @Test
     fun aCellFromAnotherDeviceIsFoundWhicheverOfItAndItsColumnIsWrittenFirst_SPEC_R125() {
