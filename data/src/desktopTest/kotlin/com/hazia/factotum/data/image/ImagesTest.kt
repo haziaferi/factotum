@@ -12,7 +12,11 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.awt.Color
+import java.awt.Transparency
+import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
+import java.awt.image.ComponentColorModel
+import java.awt.image.DataBuffer
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
@@ -68,6 +72,9 @@ class ImagesTest {
         // An RGBA picture with no transparent pixel, as most screenshots are, is stored as a JPEG too.
         val opaque = BufferedImage(10, 10, BufferedImage.TYPE_INT_ARGB).apply { createGraphics().apply { color = Color.GREEN; fillRect(0, 0, 10, 10); dispose() } }
         assertEquals("jpg", scaler.scale(encode(opaque, "png")).format)
+        // A 16-bit PNG's opaque is 65535: half of it is see-through, though well past an 8-bit picture's 255.
+        assertEquals("png", scaler.scale(encode(deep(alpha = 32_768), "png")).format)
+        assertEquals("jpg", scaler.scale(encode(deep(alpha = 65_535), "png")).format)
         assertFailsWith<IllegalArgumentException> { scaler.scale("not a picture".toByteArray()) }
         Unit
     }
@@ -411,6 +418,14 @@ class ImagesTest {
             assertFailsWith<IllegalArgumentException> { bad.toRow().toBlockEntity() }
         }
         Unit
+    }
+
+    /** A 10 by 10 RGBA picture of 16 bits a channel, green, all of it at [alpha] of 65535. */
+    private fun deep(alpha: Int): BufferedImage {
+        val model = ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_sRGB), true, false, Transparency.TRANSLUCENT, DataBuffer.TYPE_USHORT)
+        val raster = model.createCompatibleWritableRaster(10, 10)
+        for (y in 0 until 10) for (x in 0 until 10) raster.setPixel(x, y, intArrayOf(0, 50_000, 0, alpha))
+        return BufferedImage(model, raster, false, null)
     }
 
     private fun picture(w: Int, h: Int, color: Color) = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).apply {
