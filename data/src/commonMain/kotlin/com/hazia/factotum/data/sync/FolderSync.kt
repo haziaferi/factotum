@@ -123,7 +123,7 @@ internal class FolderSync(
         var report = ImportReport(0, 0)
         for (owner in folder.list(FolderLayout.DEVICES)) {
             val dir = FolderLayout.dir(owner)
-            val names = folder.list(dir)
+            val names = if (owner == device) folder.listOwn(dir) else folder.list(dir)
             // A clash in this device's own files means another device writes under the same id: the
             // winning side of the clash is then not this device's writing, so read all of it.
             val shared = owner == device && names.any(FolderLayout::isConflictCopy)
@@ -332,7 +332,7 @@ internal class FolderSync(
         val pending = dao.outbox()
         if (pending.isEmpty()) return
         val dir = FolderLayout.dir(device)
-        val names = folder.list(dir)
+        val names = folder.listOwn(dir)
         names.filter { it.startsWith(TEMP_PREFIX) }.forEach { folder.delete("$dir/$it") }
         val segments = names.mapNotNull(FolderLayout::segmentSeq).sorted()
         val snapshots = names.mapNotNull(FolderLayout::snapshotSeq)
@@ -378,7 +378,7 @@ internal class FolderSync(
      */
     private suspend fun publishAllUnderNewId() {
         val dir = FolderLayout.dir(device)
-        val names = folder.list(dir)
+        val names = folder.listOwn(dir)
         names.filter { it.startsWith(TEMP_PREFIX) }.forEach { folder.delete("$dir/$it") }
         val seq = (names.mapNotNull(FolderLayout::segmentSeq) + names.mapNotNull(FolderLayout::snapshotSeq)).maxOrNull()?.plus(1) ?: 0
         val upTo = dao.outbox().maxOfOrNull { it.n }
