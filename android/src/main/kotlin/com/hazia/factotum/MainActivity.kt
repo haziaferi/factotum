@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                         clashes = { app.readOrNull { it.clashes() } },
                         answerClash = { clash, answer -> app.writeOrNull { it.answerClash(clash, answer) } == true },
                         background = app.scope,
+                        outliving = { change -> app.outliving { change() } },
                     )
                 }
                 val reminders = remember { RemindersActions(load = { app.readOrNull { it.remindersList() } }) }

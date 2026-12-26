@@ -2,6 +2,10 @@ package com.hazia.factotum.ui
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,9 +19,15 @@ import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.ReminderRow
 import com.hazia.factotum.data.item.RemindersList
 import com.hazia.factotum.data.item.TaskStatus
+import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
+import com.hazia.factotum.data.item.TodayZone
 import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.ItemReminder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -156,6 +166,39 @@ class RemindersScreenTest {
         compose.waitForIdle()
         assertEquals(listOf("edit-1"), unskipped)
     }
+
+    private val two = listOf(row("bank", "Call the bank", dec9, LocalTime(10, 30)), row("fine", "Pay the fine", dec9, LocalTime(11, 0)))
+
+    /** Ticks both rows of [screen], taps "Undo all", and leaves while the first is still being unticked: both are. */
+    private fun undoAllIsWhole(screen: @Composable (TodayActions) -> Unit) {
+        val gate = CompletableDeferred<Unit>()
+        val background = CoroutineScope(Dispatchers.Unconfined)
+        val unticked = mutableListOf<String>()
+        val actions = TodayActions(
+            load = { Today(dec9, TodayZone(emptyList(), emptyList()), TodayZone(two, emptyList()), LocalDateTime(dec10, LocalTime(0, 0))) },
+            tick = { true }, untick = { gate.await(); unticked += it.itemId },
+            outliving = { change -> background.launch { change() }.join() },
+        )
+        var shown by mutableStateOf(true)
+        compose.setContent { MaterialTheme { if (shown) screen(actions) } }
+        for (tag in listOf("done:bank", "done:fine", "toast:undo")) {
+            compose.onNodeWithTag(tag).performClick()
+            compose.waitForIdle()
+        }
+        shown = false
+        compose.waitForIdle()
+        compose.runOnUiThread { gate.complete(Unit) }
+        compose.waitForIdle()
+        assertEquals(listOf("bank", "fine"), unticked)
+    }
+
+    @Test
+    fun undoAllUnticksEveryRowThoughTheListIsLeft_SPEC_R257() = undoAllIsWhole {
+        RemindersScreen(refresh = 0, actions = RemindersActions(load = { remindersList(two, emptyList()) }), items = it)
+    }
+
+    @Test
+    fun undoAllUnticksEveryRowThoughTodayIsLeft_SPEC_R248() = undoAllIsWhole { TodayScreen(refresh = 0, actions = it, onCapture = { }) }
 
     @Test
     fun aReminderRemovedFromAListRowsPageComesBackWithUndoButAStandalonesLastIsNotRemoved() {
