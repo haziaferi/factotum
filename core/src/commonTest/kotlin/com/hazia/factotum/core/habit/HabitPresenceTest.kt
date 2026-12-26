@@ -1,8 +1,13 @@
 package com.hazia.factotum.core.habit
 
+import com.hazia.factotum.core.recurrence.EditChanges
+import com.hazia.factotum.core.recurrence.EditScope
+import com.hazia.factotum.core.recurrence.OccurrenceEdit
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.RollUnit
 import com.hazia.factotum.core.recurrence.occurrences
+import com.hazia.factotum.core.recurrence.occurrencesWithEdits
+import com.hazia.factotum.core.sync.Stamp
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -100,6 +105,9 @@ class HabitPresenceTest {
         assertEquals(at(8, 1), next(threeDays, LocalTime(1, 0), monday, null))
         // A month on from 30 January is 28 February, whose end is on 1 March.
         assertEquals(LocalDateTime(2026, 3, 1, 1, 0), next(Recurrence.Rolling(1, RollUnit.MONTH), LocalTime(1, 0), LocalDate(2026, 1, 30), four))
+        // A time an edit gives is on the date it was due.
+        val atOne = OccurrenceEdit("e", EditScope.FROM, date = LocalDate(2026, 10, 1), changes = EditChanges(time = LocalTime(1, 0)), created = Stamp(1, "A"))
+        assertEquals(at(8, 1), threeDays.occurrencesWithEdits("h", LocalDateTime(2026, 1, 5, 9, 0), "Filter", null, listOf(atOne), at(6, 0), at(20, 0), monday, four).first().at)
     }
 
     @Test
