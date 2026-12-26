@@ -1384,7 +1384,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | it was snoozed on another device (R57), or moved to a time still to come | it goes, and rings again then |
 | a repeating item's occurrence moved, or its series given another time, one already gone too | it goes, and the next firing of the item as changed rings at its time |
 | a one-off moved to a time already gone | it stays, as nothing would ring for it again |
-| this database holds neither the reminder nor a purge that took it, as after a damaged one was set aside (R13) | it stays until it is answered |
+| this database holds neither the reminder nor a purge of its item or of its row's page, as after a damaged one was set aside (R13) | it stays until it is answered, also when its item went for good with its parent or its tracker |
 
 **Evidence:** The record of rung firings is built on Android: up to when they were read, in the `alarms` preferences (`Alarms`, R60). The skipped hour is read from `Alarms.apply` and not run (2026-12-25). Not built: the Windows shell's.
 
