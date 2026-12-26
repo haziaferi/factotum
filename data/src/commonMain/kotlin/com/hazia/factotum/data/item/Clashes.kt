@@ -13,7 +13,6 @@ import com.hazia.factotum.core.schedule.moment
 import com.hazia.factotum.core.schedule.patternText
 import com.hazia.factotum.core.schedule.placeText
 import com.hazia.factotum.core.schedule.text
-import com.hazia.factotum.core.schedule.weekday
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
@@ -159,7 +158,7 @@ private val Recurrence.until: LocalDateTime?
 
 /** A rule the sentence cannot say, by what sets it apart: a planned habit's times, or the rule as iCalendar writes it. */
 private fun Recurrence.ownText(): String = when (this) {
-    is Recurrence.Planned -> "$n ${if (n == 1) "time" else "times"} a ${per.name.lowercase()} on ${days.sorted().joinToString(", ", transform = ::weekday)}"
+    is Recurrence.Planned -> text()
     is Recurrence.Rule -> rule.format()
     is Recurrence.RuleSet -> rules.joinToString(" and ") { it.format() }
     else -> toString()

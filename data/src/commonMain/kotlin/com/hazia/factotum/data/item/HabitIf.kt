@@ -8,6 +8,8 @@ import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.RoutineWindow
 import com.hazia.factotum.core.habit.StepTiming
 import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.schedule.LeaveQuestion
+import com.hazia.factotum.core.schedule.leaveQuestion
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
@@ -71,7 +73,10 @@ data class ScheduleShown(val at: LocalTime?, val rule: Recurrence?)
  * One step a write would leave (SPEC:R242): [habitId] (a habit being made under [NEW_HABIT]) in the
  * routine [ifId], whose [window] would miss every occurrence of its [schedule].
  */
-data class Leaving(val ifId: String, val habitId: String, val schedule: ScheduleShown, val window: RoutineWindow)
+data class Leaving(val ifId: String, val habitId: String, val schedule: ScheduleShown, val window: RoutineWindow) {
+    /** What the question says of it, [routine] being the routine's name as its screen shows it. */
+    fun question(routine: String): LeaveQuestion = leaveQuestion(schedule.at, schedule.rule, routine, window)
+}
 
 /** A [Leaving] as the consent holds it: the step's days and times (TIMES) as they were when asked. */
 internal data class Loss(val ifId: String, val habitId: String, val times: Map<String, Any?>, val window: RoutineWindow)
