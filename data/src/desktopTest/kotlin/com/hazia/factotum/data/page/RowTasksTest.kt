@@ -406,7 +406,7 @@ class RowTasksTest {
 
     /** SPEC:R166: however long its interval, a repeating row has a next occurrence: eight years ahead held none of these. */
     @Test
-    fun aRowRepeatingLessOftenThanEveryEightYearsStillShowsItsNextOccurrence_SPEC_R166() = two(16) { a, _ ->
+    fun aRowRepeatingLessOftenThanEveryEightYearsStillShowsItsNextOccurrence_SPEC_R166(): Unit = two(16) { a, _ ->
         val c = a.chores()
         fun next() = go { a.databases.cells(c.db, c.bins) }.getValue(c.date).date
         go { a.rowTasks.setInterval(c.bins, Interval(120, IntervalUnit.MONTH)) }
@@ -558,7 +558,7 @@ class RowTasksTest {
 
     /** SPEC:R156: a database in the Trash is not edited, its task fields included. */
     @Test
-    fun aColumnOfATrashedDatabaseOrOneInTheTrashKeepsItsTaskField_SPEC_R156() = two(17) { a, _ ->
+    fun aColumnOfATrashedDatabaseOrOneInTheTrashKeepsItsTaskField_SPEC_R156(): Unit = two(17) { a, _ ->
         val c = a.chores()
         go { a.databases.deleteProperty(c.due) }
         assertFailsWith<IllegalArgumentException> { go { a.rowTasks.unbind(c.due) } }

@@ -20,8 +20,11 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.datetime.LocalDate
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
+import kotlinx.datetime.todayIn
 import org.junit.After
 import org.junit.Before
 import org.junit.runner.RunWith
@@ -36,6 +39,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** The process's data layer, what a start says about it, and a screen's writes, over the real application. */
 @RunWith(RobolectricTestRunner::class)
@@ -74,6 +78,8 @@ class FactotumApplicationTest {
      */
     @Test
     fun aWriteIsMadeThoughItsScreenIsLeftBeforeItEnds() = runBlocking {
+        // Near enough to be set: a firing is looked for eight years ahead.
+        val aMonthOn = Clock.System.todayIn(TimeZone.currentSystemDefault()).plus(30, DateTimeUnit.DAY)
         val pass = CompletableDeferred<Unit>()
         val waiting = CompletableDeferred<Unit>()
         val made = CompletableDeferred<String>()
@@ -82,7 +88,7 @@ class FactotumApplicationTest {
                 waiting.complete(Unit)
                 pass.await()
                 val item = (it.capture("call the bank") as Captured.Made).itemId
-                it.setSchedule(item, Schedule(LocalDate(2090, 1, 2), LocalTime(8, 0)))
+                it.setSchedule(item, Schedule(aMonthOn, LocalTime(8, 0)))
                 it.addReminder(item, ItemReminder("", 0, null, AlertKind.ALARM, 10))
                 made.complete(item)
             }
