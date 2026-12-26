@@ -836,8 +836,9 @@ internal class DatabaseRepository(
             formula = formula, rollupRelation = relation, rollupTarget = target, rollupAggregation = aggregation, formulaHlc = s.hlc, formulaDevice = s.device).toRow()
 
     /**
-     * Writes a cell under one of [types]. A cell cleared where picks left from a Multi-select would
-     * still show takes them out too, as [unpick] does: the type change kept them, the person did not.
+     * Writes a cell under one of [types]. Where a cell would show the picks a Multi-select left, a new
+     * value takes them out too, and so does clearing it, as [unpick] does: they would show again once
+     * the value was gone. The type change kept them, the person did not.
      */
     private suspend fun setCell(pageId: String, propertyId: String, types: Set<PropertyType>, value: suspend () -> String?) {
         pages.snapshotIfDue(pageId)
@@ -847,7 +848,7 @@ internal class DatabaseRepository(
             member(pageId, p, types)
             require(bindingsOf(db, p.databaseId).values.none { it.id == propertyId }) { "a column showing a task field is set through the row's task" }
             v = value()
-            val left = if (v != null || PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()
+            val left = if (PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()
             else dao.picksOfPages(listOf(pageId)).filter { it.propertyId == propertyId && it.deletedAt == null }.map { it.id }
             mapOf(PROPERTY_VALUE to listOf(valueId(pageId, propertyId)), VALUE_PICK to left)
         }) { store, targets ->
@@ -936,7 +937,7 @@ private fun checkedName(name: String): String = nfc(name.trim()).also { require(
 
 
 /** The types, besides a Multi-select, whose cell with no stored value reads the picks a Multi-select left ([cellOf]). */
-private val SHOWS_PICKS = setOf(PropertyType.SELECT, PropertyType.TEXT, PropertyType.URL, PropertyType.EMAIL, PropertyType.PHONE, PropertyType.INTERVAL)
+private val SHOWS_PICKS = setOf(PropertyType.SELECT, PropertyType.TEXT, PropertyType.URL, PropertyType.EMAIL, PropertyType.PHONE)
 
 private fun parsedFormulas(properties: List<PropertyEntity>): Map<String, FormulaAst?> =
     properties.filter { it.formula != null }.associate { it.id to runCatching { parseFormula(requireNotNull(it.formula)) }.getOrNull() }
@@ -973,7 +974,8 @@ private fun optionResolver(options: List<OptionEntity>): (String?) -> String? {
 /**
  * One cell under [type]. A stored text is read for what it can be: an option's id or name for a
  * Select (so text changed into a Select reads as picked), a number, a date, `true`; a text type
- * reads an option id as its name. A Multi-select is its picks and any options its text names.
+ * reads an option id as its name. A Multi-select is its picks and any options its text names, and only
+ * what [SHOWS_PICKS] lists reads the picks one left: a number or a date has nothing to show of them.
  */
 private fun cellOf(type: PropertyType, raw: String?, picks: List<String>, options: List<OptionEntity>, resolve: (String?) -> String?): Cell {
     val names = options.associate { it.id to it.name }
@@ -987,7 +989,7 @@ private fun cellOf(type: PropertyType, raw: String?, picks: List<String>, option
     val text = when (type) {
         PropertyType.SELECT, PropertyType.MULTI_SELECT -> picked.joinToString(", ") { names.getValue(it) }.ifEmpty { null }
         else -> raw?.let { if (it in names) resolve(it)?.let(names::getValue) else it }
-            ?: picks.mapNotNull(resolve).distinct().joinToString(", ") { names.getValue(it) }.ifEmpty { null }
+            ?: picks.takeIf { type in SHOWS_PICKS }.orEmpty().mapNotNull(resolve).distinct().joinToString(", ") { names.getValue(it) }.ifEmpty { null }
     }
     return Cell(
         text = text,

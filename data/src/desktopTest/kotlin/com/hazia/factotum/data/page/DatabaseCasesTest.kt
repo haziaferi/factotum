@@ -710,6 +710,47 @@ class DatabaseCasesTest {
         }
     }
 
+    /** SPEC:R151, R154: a value written over what a Multi-select left takes its picks out too, so an old one does not show again once the new option is deleted. */
+    @Test
+    fun aValueWrittenOverAMultiSelectsPicksLeavesNoneUnderIt_SPEC_R151() {
+        val trips = go { databases.create("Trips") }
+        val tags = go { databases.addProperty(trips, "Tags", PropertyType.MULTI_SELECT) }
+        val red = go { databases.addOption(tags, "Red") }
+        val blue = go { databases.addOption(tags, "Blue") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        fun cell() = go { databases.cells(trips, rome) }.getValue(tags)
+        go { databases.pick(rome, tags, red) }
+        go { databases.setType(tags, PropertyType.SELECT) }
+        assertEquals(listOf(red), cell().options)
+
+        go { databases.setOption(rome, tags, blue) }
+        go { databases.deleteOption(blue) }
+
+        assertEquals(emptyList(), cell().options)
+        go { databases.setType(tags, PropertyType.MULTI_SELECT) }
+        assertEquals(emptyList(), cell().options)
+    }
+
+    /** SPEC:R151: a type that can show nothing of a Multi-select's picks has no text of them either, so a filter finds no row by what no cell shows. */
+    @Test
+    fun aColumnThatShowsNoneOfAMultiSelectsPicksIsNotFilteredOnThem_SPEC_R151() {
+        val trips = go { databases.create("Trips") }
+        val tags = go { databases.addProperty(trips, "Tags", PropertyType.MULTI_SELECT) }
+        val red = go { databases.addOption(tags, "Red") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.pick(rome, tags, red) }
+        val view = go { databases.views(trips) }.single().id
+        go { databases.setFilter(view, tags, FilterOp.CONTAINS, "red") }
+
+        for (type in listOf(PropertyType.NUMBER, PropertyType.DATE, PropertyType.CHECKBOX, PropertyType.INTERVAL)) {
+            go { databases.setType(tags, type) }
+            assertNull(go { databases.cells(trips, rome) }.getValue(tags).text, type.name)
+            assertEquals(emptyList(), go { databases.rows(view) }.map { it.pageId }, type.name)
+        }
+        go { databases.setType(tags, PropertyType.TEXT) }
+        assertEquals(listOf(rome), go { databases.rows(view) }.map { it.pageId })
+    }
+
     /** SPEC:R151: a cell cleared under another type takes out the picks a Multi-select left there, which it would go on showing; History has them. */
     @Test
     fun aCellClearedAfterAMultiSelectBecameAnotherTypeIsEmptyAndStaysEmpty_SPEC_R151() {
