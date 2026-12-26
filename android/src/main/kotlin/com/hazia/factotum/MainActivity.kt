@@ -241,6 +241,7 @@ private fun FolderSettingsHere(app: FactotumApplication, last: Any?) {
             chooseSync = { app.data.await().chooseSyncFolder(it) },
             chooseBackup = { app.data.await().chooseBackupFolder(it) },
             setPassphrase = { typed -> app.outliving { app.data.await().setBackupPassphrase(typed) }.also { refresh++ } },
+            setNewPassphrase = { typed -> app.outliving { app.data.await().setBackupPassphrase(typed, asNew = true) }.also { refresh++ } },
             syncNow = app::syncNow,
             backUpNow = { app.outliving { app.data.await().backUpNow() } },
             folders = { app.data.await().let { it.get(Settings.SYNC_FOLDER) to it.get(Settings.BACKUP_FOLDER) } },

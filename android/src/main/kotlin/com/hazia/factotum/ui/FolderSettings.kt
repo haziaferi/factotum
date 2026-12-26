@@ -51,6 +51,8 @@ class FolderActions(
     val folders: suspend () -> Pair<String, String> = { "" to "" },
     /** Where a folder choice runs: one the screen's leaving does not cancel, so a saved choice gives back the old grant. */
     val background: CoroutineScope? = null,
+    /** Sets a new passphrase in place of a lost one, on purpose (SPEC:R235). */
+    val setNewPassphrase: suspend (String) -> Unit = {},
 )
 
 /** The folder grants Android keeps for the app across restarts, 512 at most. */
@@ -372,13 +374,18 @@ fun FolderSettings(
         Text("Backup passphrase", style = MaterialTheme.typography.titleMedium)
         Text(if (state.passphraseSet) "Set" else NOT_SET, modifier = Modifier.testTag("passphrase"))
         if (state.lastPass?.backup == BackupOutcome.PassphraseLost) Text(NEW_PASSPHRASE_WARNING, modifier = Modifier.testTag("new-passphrase-warning"))
-        OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Backup passphrase") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        Button({
+        OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Backup passphrase") }, modifier = Modifier.testTag("passphrase-field"), visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        val set = { save: suspend (String) -> Unit ->
             scope.launch {
-                error = runCatching { actions.setPassphrase(passphrase) }.exceptionOrNull()?.message
+                error = runCatching { save(passphrase) }.exceptionOrNull()?.message
                 passphrase = ""
             }
-        }, enabled = passphrase.isNotEmpty()) { Text("Set passphrase") }
+            Unit
+        }
+        Button({ set(actions.setPassphrase) }, enabled = passphrase.isNotEmpty()) { Text("Set passphrase") }
+        if (state.lastPass?.backup == BackupOutcome.PassphraseLost) {
+            Button({ set(actions.setNewPassphrase) }, enabled = passphrase.isNotEmpty()) { Text("Set as a new passphrase") }
+        }
 
         // Never greyed out: it says what is missing instead (owner, 2026-11-30).
         Button({

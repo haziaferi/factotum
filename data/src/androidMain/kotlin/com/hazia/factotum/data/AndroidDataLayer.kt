@@ -174,8 +174,8 @@ class AndroidDataLayer internal constructor(
     /** Saves the tree as this device's backup folder, refusing the sync folder, one inside it and one holding it (SPEC:R215). */
     suspend fun chooseBackupFolder(tree: String) = lock.withLock { backups().chooseFolder(tree) }
 
-    /** Sets the passphrase this device's backups are sealed with, once (SPEC:R218). */
-    suspend fun setBackupPassphrase(passphrase: String) = lock.withLock { backups().setPassphrase(passphrase) }
+    /** Sets the passphrase this device's backups are sealed with, once (SPEC:R218); in place of a lost one, only the same unless [asNew] (SPEC:R235). */
+    suspend fun setBackupPassphrase(passphrase: String, asNew: Boolean = false) = lock.withLock { backups().setPassphrase(passphrase, asNew) }
 
     /** Whether this device's backup passphrase is set (SPEC:R218), without handing it out. */
     suspend fun hasBackupPassphrase(): Boolean = lock.withLock { app().settings.get(Settings.BACKUP_PASSPHRASE).isNotEmpty() }

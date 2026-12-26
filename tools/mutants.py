@@ -2537,6 +2537,13 @@ SLICES = {
     ],
     # The fresh-eyes review of 2026-12-25: sync, backups, pictures, the Trash and the Windows pass.
     "fe_store": [
+        # SPEC:R235: what is entered for a lost passphrase is checked against the last backup.
+        ("a slip in the lost passphrase becomes the new one", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
+         "!asNew && !opensLast(passphrase)", "!asNew && passphrase.isBlank()",
+         ":data:desktopTest", {"aSlipInTheLostPassphraseIsRefusedAndNotTakenAsANewOne_SPEC_R235", "aBackupFromBeforeKeyIdsKeepsItsPictures"}),
+        ("a backup that cannot be read lets any passphrase in", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
+         "val header = headerOf(cipher, dir, path) ?: continue", "val header = headerOf(cipher, dir, path) ?: return true",
+         ":data:desktopTest", {"aSlipInTheLostPassphraseIsRefusedAndNotTakenAsANewOne_SPEC_R235"}),
         # SPEC:R42: lines that wait, and lines a constraint refuses.
         ("a waiting parent among the refused taken as here", FOLDER,
          "sortByParents(refused, together = false)", "sortByParents(refused)",

@@ -832,7 +832,7 @@ class BackupTest {
         go { a.images.insert(page, picture(Color.BLUE)) }
         val old = made(go { ab.backupIfDue() })
         go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
-        go { ab.setPassphrase("new horse") }
+        go { ab.setPassphrase("new horse", asNew = true) }
         syncthing.now += day
         go { a.create() }
         val new = made(go { ab.backupIfDue() })
@@ -842,6 +842,37 @@ class BackupTest {
             val restored = assertIs<RestoreOutcome.Restored>(go { backups(Device(name), folder = "bak-a", passphrase = null).restore(backup, passphrase) })
             assertEquals(1 to 0, restored.pictures to restored.picturesMissing, "restoring $backup")
         }
+    }
+
+    /**
+     * SPEC:R235: what is entered for a lost passphrase is refused, and nothing kept, when it does not
+     * open this device's last backup; set as a new one it is taken, and from then on it is the one asked.
+     */
+    @Test
+    fun aSlipInTheLostPassphraseIsRefusedAndNotTakenAsANewOne_SPEC_R235() = world(18) {
+        val a = Device("a")
+        val ab = backups(a)
+        go { a.create() }
+        val path = made(go { ab.backupIfDue() })
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        assertFailsWith<PassphraseNotTheLast> { go { ab.setPassphrase("corect horse") } }
+        assertEquals("", go { a.settings.get(Settings.BACKUP_PASSPHRASE) }, "a slip was kept")
+        // A later file of this device's that cannot be read says nothing: the backup before it is asked.
+        syncthing.now += day
+        val broken = BackupName(automatic = true, a.id, syncthing.now).path
+        folder(a).replace(broken, "not a backup".encodeToByteArray())
+        assertFailsWith<PassphraseNotTheLast> { go { ab.setPassphrase("corect horse") } }
+        go { ab.setPassphrase("correct horse") }
+
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        go { ab.setPassphrase("new horse", asNew = true) }
+        folder(a).delete(broken)
+        go { a.create() }
+        made(go { ab.backupIfDue() })
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        assertFailsWith<PassphraseNotTheLast> { go { ab.setPassphrase("correct horse") } }
+        go { ab.setPassphrase("new horse") }
+        assertTrue(path in folder(a).list(""), "the earlier backup is gone")
     }
 
     /** SPEC:R235: a backup written before key ids keeps its pictures, named by their hash alone: restored, and not collected while it is kept. */
@@ -862,6 +893,11 @@ class BackupTest {
         dir.replace(path, cipher.seal("correct horse", JsonObject(header - "key").toString().encodeToByteArray(), requireNotNull(cipher.open("correct horse", sealed))))
         dir.replace(Backups.picturePath(a.id, name), requireNotNull(dir.read(Backups.picturePath(a.id, keyed))))
         dir.delete(Backups.picturePath(a.id, keyed))
+
+        // Its header names no key, so a passphrase entered for a lost one is tried on the file itself.
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        assertFailsWith<PassphraseNotTheLast> { go { ab.setPassphrase("corect horse") } }
+        go { ab.setPassphrase("correct horse") }
 
         go { a.create() }
         made(go { ab.backupIfDue() })

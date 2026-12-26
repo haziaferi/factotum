@@ -42,6 +42,9 @@ sealed interface BackupOutcome {
     data object PassphraseLost : BackupOutcome
 }
 
+/** What was entered as the lost passphrase does not open this device's last backup (SPEC:R235). */
+class PassphraseNotTheLast : Exception("That passphrase doesn't open your last backup. Try again, or set a new one.")
+
 /** This device could not keep what a restore merged, as with its storage full: the backup folder is not at fault (SPEC:R219). */
 class RestoreNotSaved(cause: Exception) : Exception("this device could not keep what the backup holds", cause)
 
@@ -121,12 +124,32 @@ internal class Backups(
      * Sets the passphrase this device's backups are sealed with, once (SPEC:R218); it stays in the
      * secret store. A different one later is refused: a picture is sealed once and named by every
      * later backup, so under a new passphrase those backups would restore without it.
+     *
+     * With none held after earlier backups of this device, the passphrase was lost: one that does not
+     * open the last of them is a slip and is refused, unless the person sets it [asNew] (SPEC:R235).
      */
-    suspend fun setPassphrase(passphrase: String) {
+    suspend fun setPassphrase(passphrase: String, asNew: Boolean = false) {
         require(passphrase.isNotEmpty()) { "a passphrase cannot be empty" }
         val held = settings.get(Settings.BACKUP_PASSPHRASE)
         check(held.isEmpty() || held == passphrase) { "this device's backup passphrase is set; changing it is not ruled" }
+        if (held.isEmpty() && !asNew && !opensLast(passphrase)) throw PassphraseNotTheLast()
         settings.set(Settings.BACKUP_PASSPHRASE, passphrase)
+    }
+
+    /**
+     * Whether [passphrase] opens this device's last backup in its folder: told by the key id in the
+     * header, or by opening one written before key ids. One that cannot be read says nothing, so the
+     * one before it is asked; true when none is left to ask.
+     */
+    private suspend fun opensLast(passphrase: String): Boolean {
+        val dir = folder(settings.get(Settings.BACKUP_FOLDER).ifEmpty { return true })
+        val cipher = newCipher()
+        for ((_, path) in own(dir).sortedByDescending { it.first.madeAt }) {
+            val header = headerOf(cipher, dir, path) ?: continue
+            val id = keyIdOf(header) ?: return dir.read(path)?.let { cipher.open(passphrase, it) } != null
+            return id == cipher.keyId(passphrase, device)
+        }
+        return true
     }
 
     /**
