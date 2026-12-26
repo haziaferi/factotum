@@ -84,6 +84,99 @@ class ReminderCasesTest {
         assertEquals(LocalDateTime(LocalDate(2026, 10, 4), LocalTime(9, 0)), firesAt(reminder))
     }
 
+    /** SPEC:R56: 09:00 stands in for the time an item no longer has, so its reminder stays in the morning, not the night before. */
+    @Test
+    fun aReminderOfAnItemWhoseTimeWasTakenOffCountsFromNine_SPEC_R56() {
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        val before = runBlocking { reminders.add(task, -10) }
+        val atTheTime = runBlocking { reminders.add(task, 0) }
+        val own = runBlocking { reminders.add(task, 0, anchor = LocalTime(18, 0)) }
+
+        runBlocking { items.reschedule(task, MONDAY) }
+
+        assertEquals(LocalDateTime(MONDAY, LocalTime(8, 50)), firesAt(before))
+        assertEquals(LocalDateTime(MONDAY, LocalTime(9, 0)), firesAt(atTheTime))
+        assertEquals(LocalDateTime(MONDAY, LocalTime(18, 0)), firesAt(own), "its own time of day was passed over")
+    }
+
+    /** SPEC:R53, R250: a reminder made without saying how it alerts is of the kind this device's setting gives; one that says is as it says. */
+    @Test
+    fun aNewReminderIsOfTheKindTheSettingGives_SPEC_R53() {
+        val w = World(tmp.newFolder("world"), 1)
+        try {
+            val a = w.Device("A")
+            fun kindOf(id: String) = runBlocking { a.reminders.alertOf(id) }?.kind
+            val task = runBlocking { a.items.createTask("call", MONDAY, LocalTime(14, 0)) }
+            assertEquals(AlertKind.NOTIFICATION, kindOf(runBlocking { a.reminders.add(task, -5) }), "as it comes")
+
+            runBlocking { a.settings.set(Settings.DEFAULT_ALERT_KIND, "ALARM") }
+
+            val alarm = runBlocking { a.reminders.add(task, -10) }
+            assertEquals(AlertKind.ALARM, kindOf(alarm))
+            assertEquals(true, runBlocking { a.reminders.upcomingOf(alarm) }?.on, "a new ALARM's notice is on")
+            val pills = runBlocking { a.reminders.createStandalone("pills", MONDAY, LocalTime(8, 0)) }
+            assertEquals(AlertKind.ALARM, kindOf(runBlocking { a.reminders.remindersOf(pills) }.single()))
+            assertEquals(AlertKind.NOTIFICATION, kindOf(runBlocking { a.reminders.add(task, 0, alert = Alert()) }))
+        } finally {
+            w.close()
+        }
+    }
+
+    /**
+     * SPEC:R60: of the firings a phone missed, each reminder's latest counts: one done, skipped or silenced is not one,
+     * and one snoozed counts at its snooze, or not yet while that is still to come.
+     */
+    @Test
+    fun ofTheFiringsMissedEachRemindersLatestCounts_SPEC_R60() {
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        fun on(day: Int, h: Int, m: Int = 0) = LocalDateTime(MONDAY.plus(day, DateTimeUnit.DAY), LocalTime(h, m))
+        val pills = runBlocking { items.createTask("pills", MONDAY, LocalTime(8, 0), recurrence = daily) }
+        val r = runBlocking { reminders.add(pills, 0) }
+        val once = runBlocking { reminders.add(items.createTask("call", MONDAY, LocalTime(14, 0)), -5) }
+        fun missed(after: LocalDateTime, until: LocalDateTime) = runBlocking { reminders.missed(after, until) }.associate { it.reminderId to (it.at to it.of) }
+        fun at(t: LocalDateTime) = t to t
+
+        assertEquals(mapOf(r to at(on(4, 8)), once to at(on(0, 13, 55))), missed(on(0, 7), on(4, 13)))
+        assertEquals(mapOf(r to at(on(400, 8)), once to at(on(0, 13, 55))), missed(on(0, 7), on(400, 8)), "the end counts")
+        assertEquals(emptyMap(), missed(on(4, 8), on(4, 13)), "one already read was missed again")
+
+        runBlocking { items.resolve(pills, on(4, 8), Outcome.DONE) }
+        runBlocking { reminders.silence(r, on(3, 8)) }
+        assertEquals(at(on(2, 8)), missed(on(0, 7), on(4, 13))[r], "one done or silenced was missed")
+
+        runBlocking { reminders.snooze(r, on(2, 8), on(2, 8, 10)) }
+        assertEquals(on(2, 8, 10) to on(2, 8), missed(on(0, 7), on(4, 13))[r], "the snoozed firing does not count at its snooze")
+        assertEquals(null, missed(on(0, 7), on(2, 8, 5))[r], "the snoozed firing's day before was missed while the snooze is still to come")
+    }
+
+    /**
+     * SPEC:R60, R225: the firings a phone sets ahead: each reminder's through a day, and the first beyond it; of an
+     * item's reminders, those of one occurrence together, however far their offsets lie apart. Each names its
+     * occurrence's day, the personal one (SPEC:R94).
+     */
+    @Test
+    fun theFiringsToComeHoldEveryReminderOfAnOccurrence_SPEC_R225() {
+        val writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 1_000 } })
+        var n = 0
+        val early = ReminderRepository(db, writes, { "early-${n++}" }, FixedSettings(start = LocalTime(4, 0)))
+        fun on(day: Int, h: Int, m: Int = 0) = LocalDateTime(MONDAY.plus(day, DateTimeUnit.DAY), LocalTime(h, m))
+        val weekly = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=WEEKLY")))
+        val bins = runBlocking { items.createTask("bins", MONDAY.plus(1, DateTimeUnit.DAY), LocalTime(1, 0), recurrence = weekly) }
+        val ahead = runBlocking { early.add(bins, -3 * 1440) }
+        val atTheTime = runBlocking { early.add(bins, 0) }
+
+        // From Tuesday night, after this week's: next week's reminder is on Saturday, four days on, and its time on Tuesday, seven.
+        val coming = runBlocking { early.coming(after = on(1, 2), through = on(6, 0)) }
+
+        assertEquals(listOf(on(5, 1), on(12, 1)), coming.filter { it.reminderId == ahead }.map { it.at })
+        assertEquals(listOf(on(8, 1), on(15, 1)), coming.filter { it.reminderId == atTheTime }.map { it.at }, "the occurrence's own time is missing")
+        assertEquals(coming.sortedBy { it.at }, coming)
+        // 01:00 on Tuesday, before the day starts at 04:00, is still Monday's.
+        assertEquals(setOf(MONDAY.plus(7, DateTimeUnit.DAY)), coming.filter { it.occurrence?.at == on(8, 1) }.map { it.day }.toSet())
+        val form = runBlocking { early.add(items.createTask("tax form", MONDAY), -1440) }
+        assertEquals(MONDAY, runBlocking { early.firings() }.single { it.reminderId == form }.day, "a whole day is its own date")
+    }
+
     @Test
     fun aRestoredStandaloneReminderFiresAgainWithTheReminderItsDeletionTook() {
         val pills = runBlocking { reminders.createStandalone("pills", MONDAY, LocalTime(8, 0)) }

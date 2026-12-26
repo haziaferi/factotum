@@ -44,7 +44,7 @@ class RemindersListTest : TodayFixture() {
     @Test
     fun aFiringAtTheMomentTheDayStartsIsTheDaysOwn() {
         go {
-            reminders.add(items.createTask("vitamins", dec1, recurrence = daily), 0)
+            reminders.add(items.createTask("vitamins", dec1, recurrence = daily), 0, anchor = LocalTime(0, 0))
             reminders.add(items.createTask("backup", dec1, LocalTime(0, 0), recurrence = daily), 0)
         }
         for (title in listOf("vitamins", "backup")) {

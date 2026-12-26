@@ -3,6 +3,7 @@ package com.hazia.factotum.data
 import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.DEFAULT_SNOOZE_MINUTES
 import com.hazia.factotum.data.reminder.Upcoming
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -12,8 +13,9 @@ import kotlinx.datetime.LocalDateTime
  *
  * [upcoming] is its reminder's upcoming notice (SPEC:R225); [occurrence] the item's occurrence it fires
  * for, as a skip names it (SPEC:R71), null for a one-off; [repeats] whether the item repeats, so its
- * notice offers "Skip for today" rather than "Open"; [keptApart] whether its notice is kept apart from those
- * of its item's other reminders with their notice on, so it offers "Skip this alarm".
+ * notice offers a skip rather than "Open"; [keptApart] whether its notice is kept apart from those
+ * of its item's other reminders with their notice on, so it offers "Skip this alarm"; [day] the personal day the
+ * occurrence is on, which a notice posted on another day names, or null where the ring was not read from the data.
  */
 data class Ring(
     val reminderId: String,
@@ -27,4 +29,5 @@ data class Ring(
     val occurrence: LocalDateTime? = null,
     val repeats: Boolean = false,
     val keptApart: Boolean = false,
+    val day: LocalDate? = null,
 )
