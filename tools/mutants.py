@@ -2608,6 +2608,9 @@ SLICES = {
         ("every kept version read for its pictures", PAGE_KT,
          " WHERE blocks_json LIKE '%\\\"image\\\":\\\"%'\"", "\"",
          ":data:desktopTest", {"aPassReadsOnlyTheKeptVersionsThatNameAPicture_SPEC_R171"}),
+        ("a version read for its pictures by a word in its text", PAGE_KT,
+         "LIKE '%\\\"image\\\":\\\"%'", "LIKE '%image%'",
+         ":data:desktopTest", {"aPassReadsOnlyTheKeptVersionsThatNameAPicture_SPEC_R171"}),
         # SPEC:R167: rows' tasks follow a local write, and wait for their turn in an import.
         ("a row's task waits for the next sync", FACTOTUM,
          "if (!settling && touched.any { it in ROW_TABLES }) rowTasks.settleIfOn()", "",

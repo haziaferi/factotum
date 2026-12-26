@@ -306,6 +306,8 @@ class ImagesTest {
         syncthing.now = day
         val words = go { a.pages.create("Notes") }
         go { a.pages.addBlock(words, content = """an "image":"here", in words""") }
+        // Ten minutes on, or the only version kept would be the empty page's, from before the block.
+        syncthing.now += 11 * 60 * 1000L
         go { a.pages.snapshotIfDue(words) }
         val page = go { a.pages.create("Garden") }
         val block = go { a.images.insert(page, encode(picture(8, 8, Color.BLUE), "jpg")) }
@@ -313,7 +315,8 @@ class ImagesTest {
         go { a.pages.snapshotIfDue(page) }
         val first = requireNotNull(go { a.pages.outline(page) }.single().image)
         go { a.images.replace(block, encode(picture(8, 8, Color.RED), "jpg")) }
-        assertTrue(go { a.pages.revisions(words) }.isNotEmpty())
+        val kept = go { a.pages.revisions(words).map { a.db.pageDao().revision(it.id)!!.blocksJson } }
+        assertTrue(kept.any { "in words" in it }, "$kept")
 
         val read = go { a.db.pageDao().revisionBlocks() }
 
