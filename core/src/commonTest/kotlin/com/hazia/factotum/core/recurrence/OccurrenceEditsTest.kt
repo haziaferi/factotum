@@ -273,6 +273,9 @@ class OccurrenceEditsTest {
         assertEquals(listOf(6, 14, 20), dates(report(listOf(skip(13), skip(14), edit(EditScope.EXTRA, EditChanges(), at = at(14))))))
         val retime = edit(EditScope.OCCURRENCE, EditChanges(time = LocalTime(10, 0)), at = at(13))
         assertEquals(listOf(at(6), at(13), LocalDateTime(day(13), LocalTime(10, 0)), at(14), at(20)), report(listOf(alone, beside, retime)).map { it.at }, "only a skip reaches them")
+        val moved = edit(EditScope.OCCURRENCE, EditChanges(movedTo = day(15)), at = at(13))
+        assertEquals(listOf(6, 13, 15, 20), dates(report(listOf(beside, moved))))
+        assertEquals(listOf(6, 20), dates(report(listOf(beside, moved, skip(13)))), "one moved from there has the same name")
     }
 
     @Test
