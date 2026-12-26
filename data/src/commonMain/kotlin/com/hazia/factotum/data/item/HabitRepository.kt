@@ -475,12 +475,14 @@ internal class HabitRepository(
 
         /** How far into the personal day [minute] of the clock is (SPEC:R94); none comes after them all. */
         fun inDay(minute: Int?) = minute?.let { (it - dayStart.hour * 60 - dayStart.minute).mod(MINUTES_A_DAY) } ?: MINUTES_A_DAY
-        // The day's places in order: the blocks by their start at the odd numbers, what falls between them at the even ones, and any time last.
-        val blocks = plan.blocks.map { it.block }.sortedBy { inDay(it.start) }
+        /** Where [block] opens in the personal day: at its head when the day starts within it, as a Morning from 06:30 does in a day from 07:00. */
+        fun opens(block: TimeBlock) = if (dayStart.hour * 60 + dayStart.minute in block.start until block.end) 0 else inDay(block.start)
+        // The day's places in order: the blocks as they open at the odd numbers, what falls between them at the even ones, and any time last.
+        val blocks = plan.blocks.map { it.block }.sortedBy(::opens)
         val anyTime = blocks.size * 2 + 1
         fun placeOf(blockId: String) = blocks.indexOfFirst { it.id == blockId } * 2 + 1
         fun placeAt(minute: Int) = plan.blocks.firstOrNull { minute >= it.block.start && minute < it.block.end }?.let { placeOf(it.block.id) }
-            ?: (blocks.count { inDay(it.start) <= inDay(minute) } * 2)
+            ?: (blocks.count { opens(it) <= inDay(minute) } * 2)
 
         // Every occurrence of the day and where it goes: a place and, held by a run, a routine.
         class Spot(val habitId: String, val o: Occurrence, val minute: Int?, val place: Int, val order: Int, val routine: String?)

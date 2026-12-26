@@ -3016,6 +3016,8 @@ SLICES = {
          ":data:desktopTest", {"aHabitPausedUntilADayIsQuietOnItAndDueTheDayAfter_SPEC_R86"}),
         ("a time no block holds stands at any time", HABITS, "p.minute?.let(::placeAt) ?: anyTime", "anyTime",
          ":data:desktopTest", {"aTimeNoBlockHoldsStandsAmongTheBlocksWhereItFalls_SPEC_R251"}),
+        ("a block the day starts within comes last", HABITS, ".sortedBy(::opens)", ".sortedBy { inDay(it.start) }",
+         ":data:desktopTest", {"aBlockTheDayStartsWithinIsAtItsHead_SPEC_R251"}),
         ("an if with no step left is not offered", HABITS,
          "filter { it.id in stepsOf || it.id !in stepped }", "filter { it.id in stepsOf }",
          ":data:desktopTest", {"anEmptyIfStaysUntilAHabitJoinsItOrThePersonDeletesIt_SPEC_R221"}),

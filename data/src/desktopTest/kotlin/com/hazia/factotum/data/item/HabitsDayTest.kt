@@ -108,6 +108,20 @@ class HabitsDayTest {
         assertEquals("any time" to listOf("Clean", "Floss"), places.last())
     }
 
+    /** SPEC:R251, R94: Morning starts at 06:30; in a day that starts at 07:00 it is still the first, and 01:00 comes after Night. */
+    @Test
+    fun aBlockTheDayStartsWithinIsAtItsHead_SPEC_R251() {
+        val a = device()
+        runBlocking { a.settings.set(Settings.DAY_START, LocalTime(7, 0)) }
+        a.habit("Night cream", listOf(LocalTime(1, 0)))
+        a.habit("Read 10 pages", listOf(LocalTime(22, 0)))
+        a.habit("Take vitamins", listOf(LocalTime(8, 30)))
+        assertEquals(
+            listOf("block-morning" to listOf("Take vitamins"), "block-night" to listOf("Read 10 pages"), null to listOf("Night cream")),
+            a.habitsDay().places(),
+        )
+    }
+
     @Test
     fun aRoutinesStepsSitUnderItsHeaderInTheBlockItsWindowStartsIn() {
         val a = device()
