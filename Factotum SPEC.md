@@ -3800,7 +3800,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A database's blocked-by is a relation within it; a row is blocked while a linked row is live and, where the database's rows are tasks, neither done nor skipped (a repeating one is done only when no occurrence of it is left, R166; the builder's); a trashed blocker does not block. Choosing it is a schema edit for revive.
 
-**Evidence:** Owner, 2026-10-03 and 2026-12-26; `DatabaseRepository.blocked`. Not built: freeing a row once its blocker is done or skipped, as only whether the blocker's page is live is read.
+**Evidence:** Owner, 2026-10-03 and 2026-12-26; `DatabaseRepository.blocked`, `finishedRows`.
 
 **Acceptance:** `JournalLinksTemplatesTest` blocks a row, and unblocks it by trashing the blocker and, where rows are tasks, by ticking or skipping it; unticking it blocks the row again, and a repeating blocker with an occurrence left goes on blocking.
 

@@ -1843,7 +1843,7 @@ SLICES = {
          "val anchor = maxOf(start, resolved.maxOrNull() ?: start)", "val anchor = start",
          ":data:desktopTest", {"aRowTickedPastEightYearsStillShowsItsNextOccurrence"}),
         ("a view reads no row's ticks", ROWT,
-         "edits[task.id].orEmpty(), ticks[task.id].orEmpty()", "edits[task.id].orEmpty(), emptyList()",
+         "edits[t.id].orEmpty(), ticks[t.id].orEmpty()", "edits[t.id].orEmpty(), emptyList()",
          ":data:desktopTest", {"aRepeatingRowShowsItsNextOpenOccurrenceAndTickingResolvesIt"}),
         ("a remembered directory trusted on a miss", SAF,
          "look(dirs[parts])?.let { return it }", "return look(dirs[parts])",

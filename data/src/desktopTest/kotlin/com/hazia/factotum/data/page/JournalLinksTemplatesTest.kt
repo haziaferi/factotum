@@ -280,6 +280,51 @@ class JournalLinksTemplatesTest {
         assertEquals(emptySet(), go { databases.blocked(tasks) })
     }
 
+    /** SPEC:R180: where the rows are tasks, a blocker done or skipped frees the row; a repeating one does once no occurrence of it is left. */
+    @Test
+    fun aBlockerDoneOrSkippedFreesTheRowWhereTheRowsAreTasks_SPEC_R180(): Unit = two(11) { a, _ ->
+        val tasks = go { a.databases.create("Tasks") }
+        val blockedBy = go { a.databases.addRelation(tasks, "Blocked by", tasks) }
+        val (paint, sand, wash) = listOf("Paint", "Sand", "Wash").map { go { a.pages.create(it, parentId = tasks) } }
+        go { a.databases.link(paint, blockedBy, sand) }
+        go { a.databases.setBlockedBy(tasks, blockedBy) }
+        go { a.rowTasks.setRowsAsTasks(tasks, true) }
+        fun blocked() = go { a.databases.blocked(tasks) }
+        assertEquals(setOf(paint), blocked())
+
+        go { a.rowTasks.setDone(sand, true) }
+        assertEquals(emptySet(), blocked())
+        // One blocker still open is enough.
+        go { a.databases.link(paint, blockedBy, wash) }
+        assertEquals(setOf(paint), blocked())
+        go { a.databases.unlink(paint, blockedBy, wash) }
+        go { a.rowTasks.setDone(sand, false) }
+        assertEquals(setOf(paint), blocked())
+        val task = requireNotNull(go { a.rowTasks.taskOf(sand) })
+        go { a.items.setStatus(task, TaskStatus.SKIPPED) }
+        assertEquals(emptySet(), blocked())
+        go { a.items.setStatus(task, TaskStatus.PENDING) }
+
+        go { a.rowTasks.setInterval(sand, Interval(1, IntervalUnit.WEEK)) }
+        go { a.rowTasks.setDone(sand, true) }
+        assertEquals(setOf(paint), blocked())
+        // Made to end with the occurrence just done, none is left.
+        go { a.items.setRecurrence(task, Recurrence.Rule(RRule(Frequency.DAILY, count = 1))) }
+        assertEquals(emptySet(), blocked())
+
+        // With the rows no tasks, only whether the blocker is live says.
+        go { a.rowTasks.setRowsAsTasks(tasks, false) }
+        assertEquals(setOf(paint), blocked())
+        // Nor does a task the blocker has in another database.
+        val chores = go { a.databases.create("Chores") }
+        val chore = go { a.labels.create("chore") }
+        go { a.labels.labelPage(sand, chore) }
+        go { a.databases.setDoorway(chores, chore) }
+        go { a.rowTasks.setRowsAsTasks(chores, true) }
+        assertEquals(task, go { a.rowTasks.taskOf(sand) })
+        assertEquals(setOf(paint), blocked())
+    }
+
     @Test
     fun aRelationNeverChangesTypeAndGoesWithItsPair() {
         val trips = go { databases.create("Trips") }
