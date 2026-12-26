@@ -24,10 +24,10 @@ internal const val TIME_SPAN = "time_span"
  * has not yet seen another's change never writes over it: when it started (with its owner, planned
  * run and limit, written once), when it ended, whether it is deleted, when a long run was last kept,
  * and its comment. A stop on one device and a comment, a start time or a "keep" on another all
- * survive the merge. Only a person's own request sets a stopped span running again
- * (`TimeRepository.reopen`), and nothing revives a deleted one. A rule across groups (an end before
- * the start, after two such edits merge) is therefore not a database rule: writes refuse it, and
- * totals count such a span as nothing.
+ * survive the merge. Only the person's own request sets a stopped span running again
+ * (`TimeRepository.reopen`) or brings a deleted one back (its activity's restore). A rule across
+ * groups (an end before the start, after two such edits merge) is therefore not a database rule:
+ * writes refuse it, and totals count such a span as nothing.
  *
  * The limit sits in the start group (SPEC:R107): it is written with `started_at` and never apart, as
  * the planned run is, and an edit of the start copies it unchanged. A line from a version before
