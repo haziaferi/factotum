@@ -913,7 +913,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R33 · The composition root
 
-**Rule:** `com.hazia.factotum.data.Factotum` builds every repository over one database and sync over one folder, and runs the after-import rules in the order below. It publishes pictures before an export and fetches them after an import (R170), and offers `rowsChanged()` (R167).
+**Rule:** `com.hazia.factotum.data.Factotum` builds every repository over one database and sync over one folder, and runs the after-import rules in the order below. It publishes pictures before an export and fetches them after an import (R170), and has rows' tasks follow a local write that can change which pages are rows (R167).
 
 **Values:**
 
@@ -930,7 +930,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** Every two-device test runs through `Factotum` (`World.Device` delegates to it).
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-04 · builder · migrated
+**Since:** 2026-12-26 · builder · rows' tasks follow a local write without a call; the rest 2026-12-15 · builder · to be confirmed by the owner
 
 ### D-R34 · Recovery re-reads its own files
 
@@ -3393,13 +3393,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R167 · Rows changed
 
-**Rule:** The composition root's `rowsChanged()` runs after a local write that changes which pages are rows, and the screens call it. A row's own edits seed its task first, so nothing is refused meanwhile.
+**Rule:** A local write to a table that says which pages are rows (pages, their labels, the labels themselves, databases) is followed at once by the rows' tasks (R163): the data layer does it, and no screen has to ask. What the after-import rules write is left to the rows' own rule there (R33), which runs after them. A row's own edits seed its task first, so nothing is refused meanwhile.
 
-**Evidence:** Not checked: no screen calls `rowsChanged()` yet.
+**Evidence:** `LocalWrites.afterWrite`, set by `Factotum`, calls `RowTaskRepository.settleIfOn`, which does nothing while no database has rows as tasks on. A stop between the write and the tasks is made good by the next such write or the next import.
 
-**Acceptance:** A write that adds a page to a database through the screens is followed by `rowsChanged()`, and the new row has its task.
+**Acceptance:** `RowTasksTest.aWriteThatChangesWhichPagesAreRowsIsFollowedByTheirTasks_SPEC_R167` makes, moves, labels and unlabels a page, sets and clears a doorway, and deletes and restores a label and the database. `aRowBroughtBackByALaterEditKeepsItThoughLabelsMergeInTheSameImport_SPEC_R167` holds the order after an import (mutants `a row's task waits for the next sync`, `a deleted label leaves its rows' tasks` and `tasks follow in the middle of an import`, slice `fe_store`).
 
-**Since:** 2026-10-04 · builder · migrated
+**Not:** `rowsChanged()`, called by each screen after such a write: no screen called it, and one that forgot would leave a row without its task until the next sync.
+
+**Since:** 2026-12-26 · builder · the data layer matches the tasks itself
 
 ### D-R168 · Pictures in pages
 
