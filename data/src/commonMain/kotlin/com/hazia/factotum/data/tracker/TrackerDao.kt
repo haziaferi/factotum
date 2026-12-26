@@ -167,12 +167,12 @@ internal interface TrackerDao {
     @Query("SELECT * FROM tracker_reading WHERE tracker_id IN (:trackerIds) AND deleted_at IS NULL AND at >= :from AND at < :to ORDER BY at, id")
     suspend fun liveReadingsBetween(trackerIds: List<String>, from: String, to: String): List<TrackerReadingEntity>
 
-    /** The latest presence Log of each tracker: a "yes", a rating, or a number above 0 (owner, 2026-10-02). */
+    /** The latest presence Log of each tracker, or its latest before [before]: a "yes", a rating, or a number above 0 (owner, 2026-10-02). */
     @Query(
         "SELECT tracker_id AS trackerId, MAX(at) AS at FROM tracker_reading WHERE tracker_id IN (:trackerIds) AND deleted_at IS NULL " +
-            "AND (bool_value = 1 OR rating_value IS NOT NULL OR number_value > 0) GROUP BY tracker_id",
+            "AND (:before IS NULL OR at < :before) AND (bool_value = 1 OR rating_value IS NOT NULL OR number_value > 0) GROUP BY tracker_id",
     )
-    suspend fun lastPresence(trackerIds: List<String>): List<TrackerTime>
+    suspend fun lastPresence(trackerIds: List<String>, before: String?): List<TrackerTime>
 
     @Query(
         "SELECT * FROM tracker_reading WHERE tracker_id IN (:trackerIds) AND deleted_at IS NULL AND at >= :from AND at < :to " +

@@ -99,6 +99,23 @@ class PlannerTest {
         assertEquals(listOf("afternoon" to "nap", "afternoon" to "walk", "nap" to "walk"), plan.on(5).overlaps)
     }
 
+    /** SPEC:R94: with the day starting at 04:00, 01:00 is the end of the day before, and the week ends at 04:00 on Monday. */
+    @Test
+    fun aTimeBeforeTheDayStartIsPlacedLastOnTheDayBefore_SPEC_R94() {
+        val next = LocalDateTime(monday.plus(7, DateTimeUnit.DAY), LocalTime(4, 0))
+        fun plan(id: String, at: LocalTime?) = PlanHabit(
+            id, (0..7).map { monday.plus(it, DateTimeUnit.DAY) }.associateWith { daily() }, null, 0, setTime = at != null,
+            occurrences = daily().occurrencesWithEdits(id, LocalDateTime(monday, at ?: LocalTime(0, 0)), id, null, emptyList(), from, next),
+            pool = emptyList(), confirmed = false,
+        )
+        val week = planWeek(monday, blocks, listOf(plan("cream", LocalTime(1, 0)), plan("journal", LocalTime(23, 45)), plan("floss", null)), LocalTime(4, 0))
+
+        fun outside(d: Int) = week.on(d).outside.map { it.itemId to it.occurrence.at }
+        assertEquals(listOf("journal" to LocalDateTime(day(5), LocalTime(23, 45)), "cream" to LocalDateTime(day(6), LocalTime(1, 0))), outside(5))
+        assertEquals(listOf("journal" to LocalDateTime(day(11), LocalTime(23, 45)), "cream" to LocalDateTime(day(12), LocalTime(1, 0))), outside(11), "Sunday runs to 04:00 on Monday")
+        assertEquals((5..11).toList(), week.days.filter { d -> d.anyTime.singleOrNull()?.occurrence?.at?.date == d.date }.map { it.date.day }, "one without a time keeps its date")
+    }
+
     @Test
     fun aWeekdayTimeMovesTheBlockOnThatDayOnlyAndALaterOneWins() {
         val saturdays = TimeBlock(

@@ -35,6 +35,7 @@ import com.hazia.factotum.data.tracker.TrackerRepository
 import com.hazia.factotum.data.tracker.toLog
 import com.hazia.factotum.data.tracker.TrackerType
 import com.hazia.factotum.data.sync.StagedStore
+import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.tracker.TrackerDao
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
@@ -378,24 +379,28 @@ internal class HabitRepository(
      * occurrences, edits applied and paused days gone, placed in the day's time blocks, with the
      * days suggested for each "n a week" habit whose week is not confirmed yet. A habit whose rule
      * this version cannot read is left out, not the whole plan. An occurrence a routine's window holds
-     * is left to the routine (SPEC:R221): the routine is the block it runs in.
+     * is left to the routine (SPEC:R221): the routine is the block it runs in. Its days are personal ones
+     * (SPEC:R94), so the last one's hours past midnight are read too.
      */
-    suspend fun planWeek(day: LocalDate): PlanWeek {
+    suspend fun planWeek(day: LocalDate): PlanWeek = planWeek(day, rolledBefore = null)
+
+    /** [planWeek], in which a habit that rolls rolls from its last Log before [rolledBefore], when that is given. */
+    private suspend fun planWeek(day: LocalDate, rolledBefore: LocalDateTime?): PlanWeek {
+        val dayStart = personal.dayStart()
         val monday = mondayOf(day)
         val week = (0 until 7).map { monday.plus(it, DateTimeUnit.DAY) }
         val from = LocalDateTime(monday, MIDNIGHT)
-        val to = LocalDateTime(monday.plus(7, DateTimeUnit.DAY), MIDNIGHT)
+        val to = LocalDateTime(monday.plus(7, DateTimeUnit.DAY), dayStart)
         val habits = items.liveHabits()
         val edits = items.liveEdits().groupBy({ it.itemId }, { it.toEdit() })
-        val dayStart = personal.dayStart()
-        val states = habitStates(readings, habits.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, dayStart, from, to)
+        val states = habitStates(readings, habits.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, dayStart, from, to, rolledBefore)
         val routines = routineWindows(habits.map { it.id }.toSet())
         val plan = habits.mapNotNull { h ->
             val recurrence = runCatching { h.recurrence() }.getOrElse { return@mapNotNull null }
             val start = requireNotNull(h.dtstart())
             val state = states.getValue(h.id)
             val mine = edits[h.id].orEmpty()
-            val rules = week.associateWith { recurrence.inForceOn(it, mine) }
+            val rules = (week + to.date).associateWith { recurrence.inForceOn(it, mine) }
             PlanHabit(
                 itemId = h.id,
                 rules = rules,
@@ -413,7 +418,7 @@ internal class HabitRepository(
                 sortOrder = h.sortOrder ?: 0.0,
             )
         }
-        return planWeek(monday, blocks(), plan)
+        return planWeek(monday, blocks(), plan, dayStart)
     }
 
     /** For each of [live], the routines with a window it is a step of, with those windows (SPEC:R221). */
@@ -424,9 +429,9 @@ internal class HabitRepository(
     }
 
     /**
-     * For each routine with a window, the occurrences of [live] steps its run on [day] holds
-     * (SPEC:R223): the run is filed on the day its window starts (SPEC:R232), so a run past midnight
-     * holds the next morning's occurrences up to its end.
+     * For each routine with a window, the occurrences of [live] steps its run on the personal day [day]
+     * holds (SPEC:R223), those Logged that day too: the run is filed on the personal day its window
+     * starts (SPEC:R232), so a run past midnight holds the next morning's occurrences up to its end.
      */
     private suspend fun heldOn(day: LocalDate, live: Map<String, ItemEntity>, steps: List<RoutineStepEntity>, windows: Map<String, RoutineWindow>): Map<String, List<Held>> {
         val routines = steps.filter { it.ifId in windows }.groupBy({ it.habitId }, { it.ifId to windows.getValue(it.ifId) })
@@ -434,7 +439,10 @@ internal class HabitRepository(
         val from = LocalDateTime(day, MIDNIGHT)
         val to = LocalDateTime(day.plus(2, DateTimeUnit.DAY), MIDNIGHT)
         val edits = items.liveEdits().groupBy({ it.itemId }, { it.toEdit() })
-        val states = habitStates(readings, habits.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, personal.dayStart(), from, to)
+        val dayStart = personal.dayStart()
+        val states = habitStates(
+            readings, habits.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, dayStart, from, to, rolledBefore = LocalDateTime(day, dayStart),
+        )
         val held = mutableMapOf<String, MutableList<Held>>()
         habits.forEach { h ->
             val recurrence = runCatching { h.recurrence() }.getOrElse { return@forEach }
@@ -443,8 +451,9 @@ internal class HabitRepository(
             recurrence.occurrencesWithEdits(h.id, requireNotNull(h.dtstart()), h.title, h.durationMin, mine, from, to, state.lastDone).forEach { o ->
                 val timed = recurrence.timed(o, mine, h.startTime != null)
                 val owner = ownerOf(o, timed, routines.getValue(h.id)) ?: return@forEach
-                val at = if (timed) o.at.time else null
-                val run = if (windows.getValue(owner).runDay(o.at.dayOfWeek, at) == o.at.dayOfWeek) o.at.date else o.at.date.plus(-1, DateTimeUnit.DAY)
+                val window = windows.getValue(owner)
+                val opened = if (window.runDay(o.at.dayOfWeek, o.at.time.takeIf { timed }) == o.at.dayOfWeek) o.at.date else o.at.date.plus(-1, DateTimeUnit.DAY)
+                val run = if (timed) dayOf(LocalDateTime(opened, window.start ?: o.at.time), dayStart) else opened
                 if (run == day && !state.paused(o, timed)) held.getOrPut(owner) { mutableListOf() } += Held(h.id, o, timed)
             }
         }
@@ -452,16 +461,18 @@ internal class HabitRepository(
     }
 
     /**
-     * [day]'s habits as Habits lists them (SPEC:R251): each time block's, then those outside every block or at
+     * The personal day [day]'s habits as Habits lists them (SPEC:R251): each time block's, then those outside every block or at
      * any time. A routine's steps sit under its header, in the block its window starts in or, with no window,
-     * where its first step falls; a lone habit's if is on its row; a number habit is one row for the day. Rows
+     * where its first step falls; a lone habit's if is on its row; a number habit is one row for the day; one that
+     * rolls is due by its Logs of the days before, so the day's own Log marks it done and leaves it there. Rows
      * [filter] hides are left out, a routine keeping its header while it hides any (SPEC:R223), and Logged rows
      * are folded into [HabitsDay.done].
      */
     suspend fun day(day: LocalDate, filter: Energy): HabitsDay {
-        val plan = planWeek(day).days.single { it.date == day }
+        val dayStart = personal.dayStart()
+        val plan = planWeek(day, rolledBefore = LocalDateTime(day, dayStart)).days.single { it.date == day }
         val live = items.liveHabits().associateBy { it.id }
-        val trackerOf = readings.trackers(live.values.mapNotNull { it.trackerId }.distinct()).associateBy { it.id }
+        val trackerOf = readChunked(live.values.mapNotNull { it.trackerId }.distinct()) { readings.trackers(it) }.associateBy { it.id }
         val names = items.liveBlocks().associate { it.id to it.name }
         val ifs = ifs()
         val windows = ifs.mapNotNull { f -> f.window?.let { f.id to it } }.toMap()
@@ -485,10 +496,12 @@ internal class HabitRepository(
             .groupBy({ it.first }, { it.second }).mapValues { (_, f) -> f.min() }
         val cueOf = ifs.filter { !it.isRoutine }.flatMap { f -> f.steps.map { it.habitId to Cue(f.connective, f.premise) } }.toMap()
         val states = habitStates(
-            readings, live.values.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, personal.dayStart(),
+            readings, live.values.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, dayStart,
             LocalDateTime(day, MIDNIGHT), LocalDateTime(day.plus(1, DateTimeUnit.DAY), MIDNIGHT),
         )
-        fun sorted(of: List<Spot>) = of.sortedWith(compareBy({ sections.indexOf(it.section) }, { it.minute ?: MINUTES_A_DAY }, { it.order }))
+        /** How far into the personal day [minute] of the clock is (SPEC:R94); none comes after them all. */
+        fun inDay(minute: Int?) = minute?.let { (it - dayStart.hour * 60 - dayStart.minute).mod(MINUTES_A_DAY) } ?: MINUTES_A_DAY
+        fun sorted(of: List<Spot>) = of.sortedWith(compareBy({ sections.indexOf(it.section) }, { inDay(it.minute) }, { it.order }))
 
         class Placed(val line: HabitLine, val spot: Spot, val routine: String?)
         val placed = spots.groupBy { it.habitId }.flatMap { (id, mine) ->
@@ -514,7 +527,7 @@ internal class HabitRepository(
         val shown = placed.filter { it.line.energy.shownUnder(filter) }
 
         val entries = mutableMapOf<String?, MutableList<Pair<Int, HabitEntry>>>()
-        fun key(s: Spot) = (s.minute ?: MINUTES_A_DAY) * spots.size + s.order
+        fun key(s: Spot) = inDay(s.minute) * spots.size + s.order
         placed.filter { it.routine == null && it.line.energy.shownUnder(filter) && !it.line.done }.forEach { p ->
             entries.getOrPut(p.spot.section) { mutableListOf() } += key(p.spot) to HabitEntry.Single(p.line)
         }
@@ -525,9 +538,11 @@ internal class HabitRepository(
             val visible = mine.filter { it.line.energy.shownUnder(filter) }
             val steps = sorted(visible.filter { !it.line.done }.map { it.spot }).map { s -> visible.first { it.spot == s }.line.copy(cue = null) }
             if (steps.isEmpty() && visible.size == mine.size) return@forEach
-            val at = f.window?.start?.let { it.hour * 60 + it.minute } ?: first.minute ?: MINUTES_A_DAY
+            val at = inDay(f.window?.start?.let { it.hour * 60 + it.minute } ?: first.minute)
+            // A step is a habit, however many of its times the routine holds (SPEC:R221).
+            fun List<Placed>.steps() = distinctBy { it.spot.habitId }.size
             entries.getOrPut(first.section) { mutableListOf() } += at * spots.size + first.order to
-                HabitEntry.Routine(ifId, f.name, Cue(f.connective, f.premise), steps, visible.size, mine.size)
+                HabitEntry.Routine(ifId, f.name, Cue(f.connective, f.premise), steps, visible.steps(), mine.steps())
         }
         return HabitsDay(
             day, filter,
@@ -654,7 +669,8 @@ internal class HabitRef(val id: String, val trackerId: String, val pauseFrom: St
 /**
  * The [HabitState] of each of [habits] over `[from, to)`, by habit id: the last presence from one
  * query, and only the Logs of that window (a day either side, for the personal day). Habits that
- * share a tracker share its Logs, each with its own pause.
+ * share a tracker share its Logs, each with its own pause. Given [rolledBefore], the last presence is
+ * the one before it: what a rolling habit was due by when that day began.
  */
 internal suspend fun habitStates(
     dao: TrackerDao,
@@ -662,10 +678,11 @@ internal suspend fun habitStates(
     dayStart: LocalTime,
     from: LocalDateTime,
     to: LocalDateTime,
+    rolledBefore: LocalDateTime? = null,
 ): Map<String, HabitState> {
     val ids = habits.map { it.trackerId }.distinct()
     if (ids.isEmpty()) return emptyMap()
-    val last = ids.chunked(StagedStore.CHUNK).flatMap { dao.lastPresence(it) }.associate { it.trackerId to dayOf(LocalDateTime.parse(it.at), dayStart) }
+    val last = ids.chunked(StagedStore.CHUNK).flatMap { dao.lastPresence(it, rolledBefore?.toString()) }.associate { it.trackerId to dayOf(LocalDateTime.parse(it.at), dayStart) }
     val lo = LocalDateTime(from.date.plus(-1, DateTimeUnit.DAY), from.time).toString()
     val hi = LocalDateTime(to.date.plus(1, DateTimeUnit.DAY), to.time).toString()
     val logs = ids.chunked(StagedStore.CHUNK).flatMap { dao.presenceBetween(it, lo, hi) }.groupBy { it.trackerId }

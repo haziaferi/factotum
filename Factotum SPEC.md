@@ -2186,9 +2186,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R94 · Timed and whole-day occurrences
 
-**Rule:** The personal day of a whole-day occurrence is its own date; only a timed one moves to the day before when the day starts after midnight. An occurrence is timed when the item has a set time, its day's rule sets a time, or an edit gave it one, and this one rule serves the planner, pause, Logs and reminders.
+**Rule:** The personal day of a whole-day occurrence is its own date; only a timed one moves to the day before when the day starts after midnight. An occurrence is timed when the item has a set time, its day's rule sets a time, or an edit gave it one, and this one rule serves the planner, the lists of a day, a routine's run (R223), pause, Logs and reminders. Times within a personal day are in order from its start, so 01:00 comes after 23:00 when the day starts at 04:00.
 
-**Evidence:** Not checked: the planner's placement and a Log of a timed occurrence before the day start.
+**Acceptance:** `PlannerCasesTest.aWholeDayOccurrenceIsPausedOnItsOwnDateWhenTheDayStartsLater` and `aTimedOccurrenceBeforeTheDayStartBelongsToTheDayBefore` (a pause and its reminder read an occurrence before the day start as the day before's), `PlannerTest.aTimeBeforeTheDayStartIsPlacedLastOnTheDayBefore_SPEC_R94` (the week ends at 04:00 on Monday), `HabitsDayTest.habitsAfterMidnightAreTheEndOfTheirPersonalDay_SPEC_R94` (the list, two routines and a Log), `HabitCasesTest.aDaysProgressAndUndoReachItsHoursPastMidnight_SPEC_R94`, and `TodayTest` and `TodayOrderTest` (Today's rows) pass.
 
 **Acceptance:** `PlannerCasesTest.aWholeDayOccurrenceIsPausedOnItsOwnDateWhenTheDayStartsLater` and `aTimedOccurrenceBeforeTheDayStartBelongsToTheDayBefore` (a pause and its reminder read an occurrence before the day start as the day before's) pass.
 
@@ -2366,7 +2366,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | Choice | Value | Provisional |
 |---|---|---|
 | a habit's place | the block its time falls in, the rest under "Any time"; a lone habit's if above its title | no: T3a.1 |
-| a routine's place | its name over its if, its open steps under it, in the block its window starts in, or with no window where its first step falls; "2 of 3 steps" while the filter hides some | no: T3a.1c |
+| the order within a place | by time from the start of the personal day (R94), then the habits without one | yes |
+| a habit due after its last Log (R87) | due by its Logs of the days before, so the day's own Log folds it into Done today | yes |
+| a routine's place | its name over its if, its open steps under it, in the block its window starts in, or with no window where its first step falls; "2 of 3 steps" while the filter hides some, a habit being one step however many of its times the run holds | no: T3a.1c |
 | a default block's name | Morning, Midday, Afternoon, Evening, Night | yes |
 | the sheet's sentence | "If [something] then [the habit], every day, no set time, energy.", its blanks typed in place, Undo and Redo at its foot | no: T3a.2 |
 | a number habit's row | one a day, "Water · 3 glasses today", no fraction or bar (T3a.2: Tendril's rule); Log adds its tracker's amount again; done once the day reaches its goal | done at the goal: yes |
@@ -2376,11 +2378,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the sheet's words | "Available ifs · n", "Joins “…” as step n", "A new if, with this one habit", "+ time", "Add anyway", "Habit added", "Logged", "Add a habit", "No habits yet." | yes |
 | reorder in Edit, the label filter row, a habit's page | later in M1 | yes |
 
-**Evidence:** T3a.1 and T3a.2 (`decisions/19-screens-t3.md`) and M1's Habits (`docs/m1-phone-app.md`, `docs/screens/m1/habits-m3-light-412.png`, `new-habit-m3-light-412.png`, `today-bottom-light-412.png`). Built 2026-12-12: `HabitRepository.day` (`HabitsDay`), `unlog`, `HabitsScreen`, `NewHabitSheet`, Today's Routines zone, the Hub sheet's Habits. A routine's question names its first routine. Not checked: a phone; a habit whose times cross the personal day's start.
+**Evidence:** T3a.1 and T3a.2 (`decisions/19-screens-t3.md`) and M1's Habits (`docs/m1-phone-app.md`, `docs/screens/m1/habits-m3-light-412.png`, `new-habit-m3-light-412.png`, `today-bottom-light-412.png`). Built 2026-12-12: `HabitRepository.day` (`HabitsDay`), `unlog`, `HabitsScreen`, `NewHabitSheet`, Today's Routines zone, the Hub sheet's Habits. A routine's question names its first routine. Not checked: a phone.
 
-**Acceptance:** `HabitsDayTest` places habits by block and the rest at any time; a routine's steps under its header in the block its window starts in, and a windowless routine's where its first step falls; folds a Logged occurrence into Done and takes back only its own Log; takes every Log naming an occurrence, and an unnamed Log for the occurrence it counted; takes back a moved occurrence by a Log naming where it was moved to, and by an unnamed Log of that day; makes a number habit one row, done at its goal; and hides habits above the filter, the routine saying how many show. `HabitsScreenTest` names the default blocks, shows a routine's name over its if and "2 of 3 steps", Logs a number habit again, Logs and takes back with Undo and from Done today, sets the filter, adds under a new if and joins a chosen one, steps the sentence back and forward, adds after the routine's question on a yes and keeps the sheet on a no, makes one habit from a second tap on Add while the first saves, keeps the sheet when an Add did not save, and lists Today's Routines zone.
+**Acceptance:** `HabitsDayTest` places habits by block and the rest at any time; a routine's steps under its header in the block its window starts in, and a windowless routine's where its first step falls; folds a Logged occurrence into Done and takes back only its own Log; takes every Log naming an occurrence, and an unnamed Log for the occurrence it counted; takes back a moved occurrence by a Log naming where it was moved to, and by an unnamed Log of that day; makes a number habit one row, done at its goal; hides habits above the filter, the routine saying how many show, a habit taken twice as one step; keeps a habit due after its last Log on the day it is Logged; and lists a habit at 01:00 last on the day before when the day starts at 04:00. `HabitsScreenTest` names the default blocks, shows a routine's name over its if and "2 of 3 steps", Logs a number habit again, Logs and takes back with Undo and from Done today, sets the filter, adds under a new if and joins a chosen one, steps the sentence back and forward, adds after the routine's question on a yes and keeps the sheet on a no, makes one habit from a second tap on Add while the first saves, keeps the sheet when an Add did not save, and lists Today's Routines zone.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-12 · builder · M1 step 4, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · a rolling habit on the day of its Log, a step's count and the order by the personal day; M1 step 4 of 2026-12-12, to be confirmed by the owner
 
 ### O-R243 · Routines never share time
 
