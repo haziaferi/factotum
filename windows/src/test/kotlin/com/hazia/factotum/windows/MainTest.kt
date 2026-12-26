@@ -1,11 +1,13 @@
 package com.hazia.factotum.windows
 
+import com.hazia.factotum.data.PASS_LOCK
 import com.hazia.factotum.data.SyncPassReport
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
+import java.io.RandomAccessFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -51,6 +53,33 @@ class MainTest {
 
         assertEquals(line, app(sync.path + "\"").out)
         assertEquals(line, app(sync.path + "\" ").out)
+    }
+
+    /** `"D:\"` arrives as `D:"`: a drive's own top, never the folder that drive was last left in. */
+    @Test
+    fun aDrivesLostBackslashIsPutBack() {
+        for (given in listOf("D:\"", "D:\" ", "D:")) assertEquals("D:\\", folderGiven(arrayOf(given)), given)
+        assertEquals("d:\\", folderGiven(arrayOf("d:\\")))
+        assertEquals("D:\\Sync", folderGiven(arrayOf("D:\\Sync\"")))
+        assertEquals(null, folderGiven(emptyArray()))
+    }
+
+    @Test
+    fun aPassWhileAnotherRunsOrItsLockFileIsHeldIsRefused() {
+        val sync = tmp.newFolder("sync")
+        val lock = File(tmp.newFolder("Factotum"), PASS_LOCK)
+
+        val running = RandomAccessFile(lock, "rw").use { file -> file.channel.lock().use { app(sync.path) } }
+        lock.delete()
+        // Windows refuses to open a file another program holds, as it does a folder in the file's place.
+        lock.mkdirs()
+        val held = app(sync.path)
+
+        assertEquals(Ran(1, "", "Another sync pass is running.").text(), running.text())
+        assertEquals(Ran(1, "", "Another program holds ${lock.path} open.").text(), held.text())
+        assertEquals(emptyList(), sync.list()!!.toList(), "a refused pass wrote to the sync folder")
+        lock.delete()
+        assertEquals("Synced with ${sync.absolutePath}: 0 rows changed.", app(sync.path).out)
     }
 
     @Test

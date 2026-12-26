@@ -6,13 +6,19 @@ import com.hazia.factotum.data.page.BlockEntity
 import com.hazia.factotum.data.page.BlockImage
 import com.hazia.factotum.data.page.toBlockEntity
 import com.hazia.factotum.data.page.toRow
+import com.hazia.factotum.data.sync.SafDocuments
+import com.hazia.factotum.data.sync.SafSyncFolder
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.awt.Color
+import java.awt.Transparency
+import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
+import java.awt.image.ComponentColorModel
+import java.awt.image.DataBuffer
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
@@ -68,6 +74,9 @@ class ImagesTest {
         // An RGBA picture with no transparent pixel, as most screenshots are, is stored as a JPEG too.
         val opaque = BufferedImage(10, 10, BufferedImage.TYPE_INT_ARGB).apply { createGraphics().apply { color = Color.GREEN; fillRect(0, 0, 10, 10); dispose() } }
         assertEquals("jpg", scaler.scale(encode(opaque, "png")).format)
+        // A 16-bit PNG's opaque is 65535: half of it is see-through, though well past an 8-bit picture's 255.
+        assertEquals("png", scaler.scale(encode(deep(alpha = 32_768), "png")).format)
+        assertEquals("jpg", scaler.scale(encode(deep(alpha = 65_535), "png")).format)
         assertFailsWith<IllegalArgumentException> { scaler.scale("not a picture".toByteArray()) }
         Unit
     }
@@ -243,6 +252,82 @@ class ImagesTest {
         assertEquals(listOf("blobs/${image.name}"), syncthing.paths("A").filter { it.startsWith("blobs/") })
     }
 
+    /** SPEC:R170: a folder copy damaged at its own size is no copy a holder would notice: the device that finds it takes it away, and the holder publishes a good one. */
+    @Test
+    fun aFolderCopyDamagedAtItsOwnSizeIsPublishedAgain_SPEC_R170() = two(8) { a, b ->
+        syncthing.now = day
+        val page = go { a.pages.create("Garden") }
+        go { a.images.insert(page, encode(picture(8, 8, Color.BLUE), "jpg")) }
+        a.export()
+        val image = requireNotNull(go { a.pages.outline(page) }.single().image)
+        val path = "blobs/${image.name}"
+        val folder = syncthing.folder("A")
+        folder.replace(path, ByteArray(requireNotNull(folder.size(path)).toInt()) { 7 })
+        syncthing.session("A", "B")
+
+        b.import()
+
+        assertNull(b.images.bytes(image))
+        assertFalse(path in syncthing.paths("B"), "the damaged copy stays in the folder")
+        // One round carries the deletion to A, and the next what A then publishes.
+        repeat(2) { settle(listOf(a, b)) }
+        assertContentEquals(a.blobs.read(image.name), b.images.bytes(image))
+    }
+
+    /**
+     * SPEC:R45: a phone stopped before the last step of putting a good copy in place of a cut one leaves the cut one set
+     * aside, and nobody writes that picture again. The next pass clears it; a swap whose file is not in place yet is left.
+     */
+    @Test
+    fun aPassClearsTheCopySetAsideForAPictureInItsPlace_SPEC_R45() = two(10) { a, _ ->
+        syncthing.now = day
+        go { a.images.insert(a.pages.create("Garden"), encode(picture(8, 8, Color.BLUE), "jpg")) }
+        val name = a.blobs.files.keys.single()
+        val docs = SafDocuments()
+        val folder = SafSyncFolder(docs)
+        val pass = { go { BlobSync(a.db, folder, a.blobs) { syncthing.now }.exchange() } }
+        folder.replace("blobs/$name", "cut".toByteArray())
+        docs.stopAt = docs.changesSoFar() + 5
+        assertFailsWith<java.io.IOException> { pass() }
+        docs.stopAt = null
+        assertEquals(setOf("blobs/.old-$name", "blobs/$name"), docs.paths().toSet())
+        val theirs = "${"0".repeat(64)}.jpg"
+        folder.replace("blobs/.old-$theirs", "theirs".toByteArray())
+
+        pass()
+
+        assertEquals(setOf("blobs/.old-$theirs", "blobs/$name"), docs.paths().toSet())
+        assertContentEquals(a.blobs.read(name), folder.read("blobs/$name"))
+    }
+
+    /** SPEC:R171: a pass reads only the kept versions of a page that name a picture, and still keeps each of those pictures. */
+    @Test
+    fun aPassReadsOnlyTheKeptVersionsThatNameAPicture_SPEC_R171() = two(9) { a, _ ->
+        syncthing.now = day
+        val words = go { a.pages.create("Notes") }
+        go { a.pages.addBlock(words, content = """an "image":"here", in words""") }
+        // Ten minutes on, or the only version kept would be the empty page's, from before the block.
+        syncthing.now += 11 * 60 * 1000L
+        go { a.pages.snapshotIfDue(words) }
+        val page = go { a.pages.create("Garden") }
+        val block = go { a.images.insert(page, encode(picture(8, 8, Color.BLUE), "jpg")) }
+        syncthing.now += day
+        go { a.pages.snapshotIfDue(page) }
+        val first = requireNotNull(go { a.pages.outline(page) }.single().image)
+        go { a.images.replace(block, encode(picture(8, 8, Color.RED), "jpg")) }
+        val kept = go { a.pages.revisions(words).map { a.db.pageDao().revision(it.id)!!.blocksJson } }
+        assertTrue(kept.any { "in words" in it }, "$kept")
+
+        val read = go { a.db.pageDao().revisionBlocks() }
+
+        assertTrue(read.isNotEmpty() && read.all { first.name in it }, "$read")
+        a.export()
+        syncthing.now = 40 * day
+        a.export()
+        assertNotNull(a.images.bytes(first), "a picture History names was dropped")
+        Unit
+    }
+
     @Test
     fun aPassReadsNoPictureAlreadyInTheFolderAndRepublishesOneWhoseFolderCopyIsCut() = two(7) { a, b ->
         syncthing.now = day
@@ -389,6 +474,14 @@ class ImagesTest {
             assertFailsWith<IllegalArgumentException> { bad.toRow().toBlockEntity() }
         }
         Unit
+    }
+
+    /** A 10 by 10 RGBA picture of 16 bits a channel, green, all of it at [alpha] of 65535. */
+    private fun deep(alpha: Int): BufferedImage {
+        val model = ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_sRGB), true, false, Transparency.TRANSLUCENT, DataBuffer.TYPE_USHORT)
+        val raster = model.createCompatibleWritableRaster(10, 10)
+        for (y in 0 until 10) for (x in 0 until 10) raster.setPixel(x, y, intArrayOf(0, 50_000, 0, alpha))
+        return BufferedImage(model, raster, false, null)
     }
 
     private fun picture(w: Int, h: Int, color: Color) = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).apply {

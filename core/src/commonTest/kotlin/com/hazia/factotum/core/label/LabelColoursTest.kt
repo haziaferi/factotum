@@ -44,15 +44,25 @@ class LabelColoursTest {
 
     @Test
     fun aColourCloseOnlyForColourBlindEyesNamesTheLabelAndTheVision() {
-        // The draft's Red and Orange: 13.7 apart for normal vision, 7.7 for protan, 2.7 for deutan.
-        val close = closeLabels(0xFFC62828.toInt(), listOf("Home" to 0xFFB34700.toInt()), listOf(asStored))
-        assertEquals(listOf("Home" to Vision.PROTAN), close)
+        // A yellow and Orange: 24.3 apart for normal vision, 6.9 for protan, 8.3 for deutan, 12.9 for tritan.
+        val redGreen = closeLabels(0xFFB6A500.toInt(), listOf("Home" to 0xFFFFA659.toInt()), listOf(asStored))
+        assertEquals(listOf("Home" to setOf(Vision.PROTAN, Vision.DEUTAN)), redGreen)
+        // A crimson and Rust: 5.7 for tritan, 17 and more for the others.
+        val blueYellow = closeLabels(0xFFC10261.toInt(), listOf("Home" to 0xFFA14206.toInt()), listOf(asStored))
+        assertEquals(listOf("Home" to setOf(Vision.TRITAN)), blueYellow)
     }
 
     @Test
-    fun aColourCloseForEveryoneSaysSoFirst() {
+    fun aColourCloseForBothKindsOfColourBlindnessNamesBoth_SPEC_R252() {
+        // The draft's Red and Orange: 13.7 apart for normal vision, 7.7 for protan, 2.7 for deutan, 5.3 for tritan.
+        val close = closeLabels(0xFFC62828.toInt(), listOf("Home" to 0xFFB34700.toInt()), listOf(asStored))
+        assertEquals(listOf("Home" to setOf(Vision.PROTAN, Vision.DEUTAN, Vision.TRITAN)), close)
+    }
+
+    @Test
+    fun aColourCloseForEveryoneIsCloseForNormalVisionToo() {
         val close = closeLabels(0xFF2E7D32.toInt(), listOf("Health" to 0xFF2F7E33.toInt()), listOf(asStored))
-        assertEquals(listOf("Health" to Vision.NORMAL), close)
+        assertEquals(listOf("Health" to Vision.entries.toSet()), close)
     }
 
     @Test
@@ -66,6 +76,6 @@ class LabelColoursTest {
         val grey = 0xFF808080.toInt()
         val otherMode: (Int) -> Int = { grey }
         val close = closeLabels(0xFF212F82.toInt(), listOf("Home" to 0xFFFFA659.toInt()), listOf(asStored, otherMode))
-        assertEquals(listOf("Home" to Vision.NORMAL), close)
+        assertEquals(listOf("Home" to Vision.entries.toSet()), close)
     }
 }

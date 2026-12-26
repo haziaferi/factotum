@@ -575,6 +575,195 @@ class BackupTest {
         assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
     }
 
+    /** SPEC:R216: seven backups made while the clock ran ahead are the oldest once it is right again: the day's own is kept, and each day's then takes the place of one. */
+    @Test
+    fun sevenBackupsDatedAheadOfTheClockDoNotPushOutTheDaysOwn_SPEC_R216() = world(18) {
+        val a = Device("a")
+        val ab = backups(a)
+        syncthing.now = start + 365 * day
+        repeat(7) {
+            go { a.create() }
+            made(go { ab.backupIfDue() })
+            syncthing.now += day
+        }
+        syncthing.now = start
+        go { a.create() }
+
+        val today = made(go { ab.backupIfDue() })
+
+        assertTrue(today in folder(a).list(""), "the backup just made was deleted")
+        assertEquals(BackupOutcome.NotDue, go { ab.backupIfDue() })
+        repeat(6) {
+            syncthing.now += day
+            go { a.create() }
+            made(go { ab.backupIfDue() })
+        }
+        val dated = folder(a).list("").mapNotNull(BackupName::parse).map { it.madeAt }
+        assertEquals((0..6).map { start + it * day }.toSet(), dated.toSet())
+    }
+
+    /**
+     * SPEC:R217: a picture is sealed once for every later backup, so a copy damaged on this device is not sealed; once
+     * sync has brought a good one, the next backup seals that, and the earlier backup brings it back too.
+     */
+    @Test
+    fun aPictureDamagedHereIsSealedOnlyOnceAGoodCopyIsBack_SPEC_R217() = world(19) {
+        val a = Device("a")
+        val b = Device("b")
+        go { a.images.insert(a.pages.create("Garden"), picture(Color.BLUE)) }
+        settle(listOf(a, b))
+        val name = a.blobs.files.keys.single()
+        a.blobs.files[name] = "garbage".encodeToByteArray()
+        val ab = backups(a)
+
+        val first = made(go { ab.export() })
+        assertEquals(emptyList(), folder(a).list(Backups.pictureDir(a.id)), "a damaged picture was sealed")
+        settle(listOf(a, b))
+        syncthing.now += 1_000
+        made(go { ab.export() })
+
+        val c = Device("c")
+        assertEquals(1, assertIs<RestoreOutcome.Restored>(go { backups(c, folder = "bak-a").restore(first) }).pictures)
+        assertEquals(b.blobs.read(name)?.toList(), c.blobs.read(name)?.toList())
+    }
+
+    /**
+     * SPEC:R216, R217: a backup that had to leave a damaged picture out does not count it as carried: once sync has
+     * brought a good copy the next day's backup is made, though nothing else changed, and seals it.
+     */
+    @Test
+    fun aPictureTheLastBackupLeftOutMakesTheNextOneDue_SPEC_R216() = world(23) {
+        val a = Device("a")
+        val b = Device("b")
+        go { a.images.insert(a.pages.create("Garden"), picture(Color.BLUE)) }
+        settle(listOf(a, b))
+        a.blobs.files[a.blobs.files.keys.single()] = "garbage".encodeToByteArray()
+        val ab = backups(a)
+        val first = made(go { ab.backupIfDue() })
+        assertEquals(emptyList(), folder(a).list(Backups.pictureDir(a.id)), "a damaged picture was sealed")
+
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() }, "the picture is not back yet")
+        settle(listOf(a, b))
+        syncthing.now += day
+        made(go { ab.backupIfDue() })
+
+        assertEquals(1, folder(a).list(Backups.pictureDir(a.id)).size)
+        val c = Device("c")
+        assertEquals(1, assertIs<RestoreOutcome.Restored>(go { backups(c, folder = "bak-a").restore(first) }).pictures)
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+    }
+
+    /**
+     * SPEC:R217: a picture sealed before its copy here was lost is still named by each later backup, or the week's
+     * rotation would delete the last good copy, and a restore of any of them would come back without it.
+     */
+    @Test
+    fun aPictureSealedBeforeItsCopyHereWasLostStaysInLaterBackups_SPEC_R217() = world(24) {
+        val a = Device("a")
+        go { a.images.insert(a.pages.create("Garden"), picture(Color.BLUE)) }
+        val ab = backups(a)
+        made(go { ab.backupIfDue() })
+        a.blobs.files.clear()
+
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+        val later = List(Backups.KEEP + 1) {
+            syncthing.now += day
+            go { a.create() }
+            made(go { ab.backupIfDue() })
+        }
+
+        val c = Device("c")
+        assertEquals(1, assertIs<RestoreOutcome.Restored>(go { backups(c, folder = "bak-a").restore(later.last()) }).pictures)
+    }
+
+    /** SPEC:R217, R170: the picture a sync replaced, which an open notice still offers, is carried by a backup and comes back with the notice. */
+    @Test
+    fun aPictureOnlyAnOpenNoticeNamesIsCarriedByABackup_SPEC_R217() = world(20) {
+        val a = Device("a")
+        val b = Device("b")
+        val page = go { a.pages.create("Garden") }
+        val block = go { a.images.insert(page, picture(Color.BLUE)) }
+        settle(listOf(a, b))
+        syncthing.now += 1_000
+        go { a.images.replace(block, picture(Color.RED)) }
+        syncthing.now += 1
+        go { b.images.replace(block, picture(Color.GREEN)) }
+        settle(listOf(a, b))
+        val lost = assertNotNull(go { a.pages.notices(page) }.single().lostImage)
+
+        val path = made(go { backups(a).export() })
+
+        val c = Device("c")
+        go { backups(c, folder = "bak-a").restore(path) }
+        val back = assertNotNull(go { c.pages.notices(page) }.single().lostImage)
+        assertEquals(lost, back)
+        assertEquals(a.blobs.read(lost.name)?.toList(), c.images.bytes(back)?.toList())
+    }
+
+    /**
+     * SPEC:R217: what a backup the app was stopped in left beside the others, as large as a backup and read by nothing,
+     * goes before the next is written, so a full folder has its room back; another device's, and any other file, stay.
+     */
+    @Test
+    fun whatAStoppedBackupLeftIsClearedBeforeTheNextIsWritten_SPEC_R217() = world(21) {
+        val a = Device("a")
+        go { a.create() }
+        backups(a)
+        val dir = folder(a)
+        val mine = listOf(BackupName(true, a.id, start - day), BackupName(false, a.id, start - 2 * day)).map { ".tmp-${it.path}" }
+        val others = listOf(".tmp-${BackupName(true, "b", start).path}", ".tmp-notes.txt", "notes.txt")
+        for (name in mine + others) dir.replace(name, ByteArray(64))
+        val full = object : SyncFolder by dir {
+            override fun replace(path: String, bytes: ByteArray) = throw java.io.IOException("No space left on device")
+        }
+
+        assertFailsWith<java.io.IOException> { go { Backups(a.app, a.id, { full }, { PassphraseCipher(1_000) }, { syncthing.now }, BackupCheck()).backupIfDue() } }
+
+        assertEquals(others.toSet(), dir.list("").toSet())
+        val made = made(go { backups(a).backupIfDue() })
+        assertEquals((others + made).toSet(), dir.list("").toSet())
+    }
+
+    /**
+     * SPEC:R216, R217: a check for a change, and the look for pictures no backup names after each new one, read the plain
+     * header at a backup's start and never the rest: exports are kept forever. A length a header claims is never trusted.
+     */
+    @Test
+    fun noBackupIsReadWholeToLookAtItsHeader() = world(22) {
+        val a = Device("a")
+        go { a.images.insert(a.pages.create("Garden"), picture(Color.BLUE)) }
+        backups(a)
+        val dir = folder(a)
+        val read = mutableListOf<String>()
+        val asked = mutableListOf<Int>()
+        val watched = object : SyncFolder by dir {
+            override fun read(path: String) = dir.read(path).also { read += path }
+            override fun start(path: String, count: Int) = dir.start(path, count).also { asked += count }
+        }
+        val ab = Backups(a.app, a.id, { watched }, { PassphraseCipher(1_000) }, { syncthing.now }, BackupCheck())
+
+        val export = made(go { ab.export() })
+        syncthing.now += day
+        val auto = made(go { ab.backupIfDue() })
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+        val sealed = requireNotNull(dir.read(auto))
+        assertTrue(asked.max() < sealed.size - 16, "a backup of ${sealed.size} bytes was asked for ${asked.max()}")
+
+        // A header claiming two gigabytes, in a file under this device's own name: no header, and so no picture is collected.
+        dir.replace(BackupName(false, a.id, start - day).path, sealed.copyOf().also { java.nio.ByteBuffer.wrap(it).putInt(37, Int.MAX_VALUE) })
+        dir.delete(export)
+        dir.delete(auto)
+        syncthing.now += 1_000
+        made(go { ab.export() })
+        assertTrue(asked.max() < sealed.size, "a claimed length was asked for: ${asked.max()}")
+        assertEquals(1, dir.list(Backups.pictureDir(a.id)).size)
+        assertEquals(emptyList(), read)
+    }
+
     /** SPEC:R218: a file asking for more than ten times this version's iterations is no backup, refused before any key is derived. */
     @Test
     fun aFileAskingForTooManyIterationsIsNoBackup() = world(14) {
@@ -643,7 +832,7 @@ class BackupTest {
         go { a.images.insert(page, picture(Color.BLUE)) }
         val old = made(go { ab.backupIfDue() })
         go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
-        go { ab.setPassphrase("new horse") }
+        go { ab.setPassphrase("new horse", asNew = true) }
         syncthing.now += day
         go { a.create() }
         val new = made(go { ab.backupIfDue() })
@@ -653,6 +842,37 @@ class BackupTest {
             val restored = assertIs<RestoreOutcome.Restored>(go { backups(Device(name), folder = "bak-a", passphrase = null).restore(backup, passphrase) })
             assertEquals(1 to 0, restored.pictures to restored.picturesMissing, "restoring $backup")
         }
+    }
+
+    /**
+     * SPEC:R235: what is entered for a lost passphrase is refused, and nothing kept, when it does not
+     * open this device's last backup; set as a new one it is taken, and from then on it is the one asked.
+     */
+    @Test
+    fun aSlipInTheLostPassphraseIsRefusedAndNotTakenAsANewOne_SPEC_R235() = world(18) {
+        val a = Device("a")
+        val ab = backups(a)
+        go { a.create() }
+        val path = made(go { ab.backupIfDue() })
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        assertFailsWith<PassphraseNotTheLast> { go { ab.setPassphrase("corect horse") } }
+        assertEquals("", go { a.settings.get(Settings.BACKUP_PASSPHRASE) }, "a slip was kept")
+        // A later file of this device's that cannot be read says nothing: the backup before it is asked.
+        syncthing.now += day
+        val broken = BackupName(automatic = true, a.id, syncthing.now).path
+        folder(a).replace(broken, "not a backup".encodeToByteArray())
+        assertFailsWith<PassphraseNotTheLast> { go { ab.setPassphrase("corect horse") } }
+        go { ab.setPassphrase("correct horse") }
+
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        go { ab.setPassphrase("new horse", asNew = true) }
+        folder(a).delete(broken)
+        go { a.create() }
+        made(go { ab.backupIfDue() })
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        assertFailsWith<PassphraseNotTheLast> { go { ab.setPassphrase("correct horse") } }
+        go { ab.setPassphrase("new horse") }
+        assertTrue(path in folder(a).list(""), "the earlier backup is gone")
     }
 
     /** SPEC:R235: a backup written before key ids keeps its pictures, named by their hash alone: restored, and not collected while it is kept. */
@@ -673,6 +893,11 @@ class BackupTest {
         dir.replace(path, cipher.seal("correct horse", JsonObject(header - "key").toString().encodeToByteArray(), requireNotNull(cipher.open("correct horse", sealed))))
         dir.replace(Backups.picturePath(a.id, name), requireNotNull(dir.read(Backups.picturePath(a.id, keyed))))
         dir.delete(Backups.picturePath(a.id, keyed))
+
+        // Its header names no key, so a passphrase entered for a lost one is tried on the file itself.
+        go { a.settings.set(Settings.BACKUP_PASSPHRASE, "") }
+        assertFailsWith<PassphraseNotTheLast> { go { ab.setPassphrase("corect horse") } }
+        go { ab.setPassphrase("correct horse") }
 
         go { a.create() }
         made(go { ab.backupIfDue() })

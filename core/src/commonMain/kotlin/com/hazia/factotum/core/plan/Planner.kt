@@ -1,5 +1,7 @@
 package com.hazia.factotum.core.plan
 
+import com.hazia.factotum.core.habit.dayOf
+import com.hazia.factotum.core.habit.sinceDayStart
 import com.hazia.factotum.core.recurrence.Occurrence
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.ownTime
@@ -7,6 +9,7 @@ import com.hazia.factotum.core.recurrence.setsTimes
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 
@@ -46,7 +49,7 @@ object Overrides {
 
 /**
  * A habit as the planner reads it: [occurrences] are this week's, edits applied and paused days
- * gone; [rules], the rule each day of the week follows (its own, or one a FROM edit set). An
+ * gone; [rules], the rule each day of the week, and the one after it, follows (its own, or one a FROM edit set). An
  * occurrence keeps its time when the habit has a [setTime], its day's rule sets times, or an edit
  * gave it one; the others sit in a block. [pool] and [confirmed] matter to "n a week" alone: the
  * days it may fall on this week, and whether the person has confirmed this week's days.
@@ -95,9 +98,10 @@ fun spread(k: Int, n: Int): List<Int> = (0 until n).map { i -> minOf(k - 1, ((i 
  * overlapping blocks, and the suggestions for unconfirmed "n a week" habits. A suggestion is the
  * evenly spaced pick of the pool, rotated to the offset that keeps the busiest day lightest, then
  * the spread of load lowest, then the first offset (Tendril). Habits are suggested in their order,
- * each on the load the earlier ones left.
+ * each on the load the earlier ones left. A day is the personal one that starts at [dayStart]: a
+ * timed occurrence before it on the clock is the day before's, its last (SPEC:R94).
  */
-fun planWeek(monday: LocalDate, blocks: List<TimeBlock>, habits: List<PlanHabit>): PlanWeek {
+fun planWeek(monday: LocalDate, blocks: List<TimeBlock>, habits: List<PlanHabit>, dayStart: LocalTime = LocalTime(0, 0)): PlanWeek {
     val days = (0 until 7).map { monday.plus(it, DateTimeUnit.DAY) }
     val order = blockOrder(blocks)
     val placed = habits.associate { h -> h.itemId to h.occurrences.map { o -> placed(h, o, order) } }
@@ -106,8 +110,8 @@ fun planWeek(monday: LocalDate, blocks: List<TimeBlock>, habits: List<PlanHabit>
     fun weeklyOn(h: PlanHabit, d: LocalDate) = (h.rules[d] as? Recurrence.Planned)?.per == Recurrence.Planned.Per.WEEK
     val load = days.associateWith { 0L }.toMutableMap()
     fun addLoad(h: PlanHabit, weekly: Boolean) = placed.getValue(h.itemId).forEach { p ->
-        val d = p.occurrence.at.date
-        load[d]?.let { if (weeklyOn(h, p.occurrence.original?.date ?: d) == weekly) load[d] = it + p.durationMin }
+        val d = p.day(dayStart)
+        load[d]?.let { if (weeklyOn(h, p.occurrence.original?.date ?: p.occurrence.at.date) == weekly) load[d] = it + p.durationMin }
     }
     habits.forEach { addLoad(it, weekly = false) }
     val suggestions = mutableListOf<WeekSuggestion>()
@@ -128,9 +132,12 @@ fun planWeek(monday: LocalDate, blocks: List<TimeBlock>, habits: List<PlanHabit>
         suggestions += WeekSuggestion(h.itemId, pick)
     }
 
-    val byDay = placed.values.flatten().groupBy { it.occurrence.at.date }
-    return PlanWeek(monday, days.map { d -> placeDay(d, blocks.map { it.on(d.dayOfWeek) }, byDay[d].orEmpty()) }, suggestions)
+    val byDay = placed.values.flatten().groupBy { it.day(dayStart) }
+    return PlanWeek(monday, days.map { d -> placeDay(d, blocks.map { it.on(d.dayOfWeek) }, byDay[d].orEmpty(), dayStart) }, suggestions)
 }
+
+/** The personal day it falls on: its time's when it has one, else its own date (SPEC:R94). */
+private fun Placed.day(dayStart: LocalTime): LocalDate = if (minute != null) dayOf(occurrence.at, dayStart) else occurrence.at.date
 
 /** The order blocks are listed in and an "n a day" habit is spread over: by position, then id. */
 fun blockOrder(blocks: List<TimeBlock>): List<String> = blocks.sortedWith(compareBy({ it.position }, { it.id })).map { it.id }
@@ -155,7 +162,7 @@ private fun placed(h: PlanHabit, o: Occurrence, order: List<String>): Placed {
     return Placed(h.itemId, o, minute, blockOf(o, rule, h.blockId, order), (o.durationMin ?: h.durationMin.toLong()).toInt(), h.sortOrder)
 }
 
-private fun placeDay(d: LocalDate, blocks: List<TimeBlock>, entries: List<Placed>): PlanDay {
+private fun placeDay(d: LocalDate, blocks: List<TimeBlock>, entries: List<Placed>, dayStart: LocalTime): PlanDay {
     val timed = blocks.associate { it.id to mutableListOf<Placed>() }
     val flexible = blocks.associate { it.id to mutableListOf<Placed>() }
     val outside = mutableListOf<Placed>()
@@ -171,13 +178,13 @@ private fun placeDay(d: LocalDate, blocks: List<TimeBlock>, entries: List<Placed
     }
     // Habits in their manual order, then by id; a habit's own occurrences in their order, an added one after them.
     val byOrder = compareBy<Placed>({ it.sortOrder }, { it.itemId }, { it.occurrence.original == null }, { it.occurrence.original }, { it.occurrence.at })
-    val byTime = compareBy<Placed> { it.minute }.then(byOrder)
+    val byTime = compareBy<Placed> { p -> p.minute?.let { p.occurrence.at.time.sinceDayStart(dayStart) } }.then(byOrder)
     val ordered = blocks.sortedBy { it.start }
     return PlanDay(
         date = d,
         blocks = blocks.map { b -> PlacedBlock(b, timed.getValue(b.id).sortedWith(byTime), flexible.getValue(b.id).sortedWith(byOrder)) },
         outside = outside.sortedWith(byTime),
         anyTime = anyTime.sortedWith(byOrder),
-        overlaps = ordered.zipWithNext().filter { (a, b) -> b.start < a.end }.map { (a, b) -> a.id to b.id },
+        overlaps = ordered.flatMapIndexed { i, a -> ordered.drop(i + 1).filter { it.start < a.end }.map { a.id to it.id } },
     )
 }

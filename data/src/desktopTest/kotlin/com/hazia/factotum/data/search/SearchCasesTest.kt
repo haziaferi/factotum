@@ -4,6 +4,9 @@ import androidx.room.execSQL
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import androidx.sqlite.execSQL
+import com.hazia.factotum.core.recurrence.Frequency
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.FixedSettings
 import com.hazia.factotum.data.LocalWrites
@@ -22,6 +25,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -175,6 +180,101 @@ class SearchCasesTest {
         runBlocking { items.setStatus(done, TaskStatus.DONE) }
 
         assertEquals(mapOf(done to true, open to false), find("quantum").associate { it.id to it.done })
+    }
+
+    /** SPEC:R127: a skipped task is finished as a done one is; a habit whose tracker is in the Trash is not found, though its own row is live. */
+    @Test
+    fun aSkippedTaskIsMarkedAndAHabitWhoseTrackerIsInTheTrashIsNotFound_SPEC_R127() {
+        val skipped = runBlocking { items.createTask("Quantum skipped", monday) }
+        runBlocking { items.setStatus(skipped, TaskStatus.SKIPPED) }
+        assertEquals(listOf(skipped to true), find("quantum").map { it.id to it.done })
+
+        val w = World(tmp.root, 3)
+        try {
+            val a = w.Device("A")
+            val habit = runBlocking { a.habits.create("Harbour swim", monday, recurrence = Recurrence.Rule(RRule(Frequency.DAILY))) }
+            // Its tracker carries its name, so both are found until the tracker goes.
+            assertEquals(setOf("ITEM", "TRACKER"), runBlocking { a.search("harbour") }.map { it.kind }.toSet())
+            // As when another device trashed the tracker before this habit reached it.
+            runBlocking { a.db.useWriterConnection { it.execSQL("UPDATE tracker SET deleted_at = 1 WHERE id = (SELECT tracker_id FROM item WHERE id = '$habit')") } }
+            assertEquals(emptyList(), runBlocking { a.search("harbour") }.map { it.id })
+        } finally {
+            w.close()
+        }
+    }
+
+    /**
+     * SPEC:R128: text found inside a page or a checklist has its own time, so the newest comes first:
+     * a block's journal day, or, on any other page, when it was made. A page's name has none.
+     */
+    @Test
+    fun aBlockIsDatedByItsJournalDayOrWhenItWasMadeAndTheNewestComesFirst_SPEC_R128() {
+        val w = World(tmp.root, 2)
+        try {
+            val a = w.Device("A")
+            fun on(day: Int, hour: Int) { w.syncthing.now = at(day, hour).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds() }
+            on(1, 9)
+            val notes = runBlocking { a.pages.create("Harbour notes") }
+            val old = runBlocking { a.pages.addBlock(notes, content = "harbour old") }
+            on(4, 9)
+            val list = runBlocking { a.checklists.create("Bag") }
+            val packed = runBlocking { a.checklists.addItem(list, "harbour map") }
+            on(6, 9)
+            val fifth = runBlocking { a.journal.day(LocalDate(2026, 10, 5)) }
+            val third = runBlocking { a.journal.day(LocalDate(2026, 10, 3)) }
+            val early = runBlocking { a.pages.addBlock(fifth, content = "harbour in the morning") }
+            on(6, 10)
+            // Written last, on an older day.
+            val older = runBlocking { a.pages.addBlock(third, content = "harbour the day before") }
+            val late = runBlocking { a.pages.addBlock(fifth, after = early, content = "harbour at night") }
+            val untitled = runBlocking { a.pages.create("") }
+            val last = runBlocking { a.pages.addBlock(untitled, content = "harbour last") }
+
+            val hits = runBlocking { a.search("harbour") }
+            assertEquals(
+                listOf(notes to null, last to at(6, 10), late to at(5, 0), early to at(5, 0), packed to at(4, 9), older to at(3, 0), old to at(1, 9)),
+                hits.map { it.id to it.at?.let { t -> LocalDateTime(t.date, LocalTime(t.hour, t.minute)) } },
+            )
+            assertEquals(listOf("Untitled", "2026-10-05"), hits.filter { it.id == last || it.id == late }.map { it.owner })
+        } finally {
+            w.close()
+        }
+    }
+
+    /** SPEC:R128: a hit found inside something with no name says "Untitled" for it, whatever it is, as a page's block does. */
+    @Test
+    fun aSessionOfATaskWithNoNameIsShownUnderUntitled_SPEC_R128() {
+        val task = runBlocking { items.createTask("") }
+        val span = runBlocking { time.logManual(task, at(5, 7), at(5, 8), "quantum park") }
+
+        assertEquals(listOf(span to "Untitled"), find("quantum").map { it.id to it.owner })
+    }
+
+    private suspend fun World.Device.search(query: String) = SearchRepository(db).search(query, this@SearchCasesTest.now)
+
+    /**
+     * SPEC:R126: an index as large as it should be may still hold old text: an upgrade drops the
+     * triggers, and its migration, or an older version's triggers, may have left other words. It is
+     * made again then, and only then.
+     */
+    @Test
+    fun anIndexKeptByOtherTriggersIsRebuiltOnOpenThoughItMissesNoRow_SPEC_R126() {
+        val task = runBlocking { items.createTask("Quantum one", monday) }
+        fun sql(vararg statements: String) = runBlocking { db.useWriterConnection { c -> statements.forEach { c.execSQL(it) } } }
+        fun reopen() { db.close(); open() }
+
+        sql("DROP TRIGGER item_search_update", "UPDATE item SET title = 'Harbour' WHERE id = '$task'")
+        reopen()
+        assertEquals(emptyList<String>() to listOf(task), ids("quantum") to ids("harbour"))
+
+        sql("DROP TRIGGER item_search_update", "CREATE TRIGGER item_search_update AFTER UPDATE OF deleted_at ON item BEGIN SELECT 1; END", "UPDATE item SET title = 'Lantern' WHERE id = '$task'")
+        reopen()
+        assertEquals(emptyList<String>() to listOf(task), ids("harbour") to ids("lantern"))
+
+        // With this version's own triggers it is left as it is: a word put in by hand is still there.
+        sql("UPDATE search_fts SET text = 'Compass'")
+        reopen()
+        assertEquals(listOf(task), ids("compass"))
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.hazia.factotum.data.FixedSettings
 import com.hazia.factotum.data.isConstraintViolation
 import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.ItemRepository
+import com.hazia.factotum.data.item.Outcome
 import com.hazia.factotum.data.item.TaskStatus
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.sync.loadClock
@@ -25,7 +26,10 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -34,6 +38,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -118,6 +123,35 @@ class ReminderCasesTest {
         runBlocking { items.setStatus(task, TaskStatus.DONE) }
 
         assertEquals(null, firesAt(reminder))
+    }
+
+    @Test
+    fun aSkippedTasksReminderNoLongerFires_SPEC_R56() {
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        val reminder = runBlocking { reminders.add(task, -5) }
+
+        runBlocking { items.setStatus(task, TaskStatus.SKIPPED) }
+        assertEquals(null, firesAt(reminder))
+
+        runBlocking { items.setStatus(task, TaskStatus.PENDING) }
+        assertEquals(LocalDateTime(MONDAY, LocalTime(13, 55)), firesAt(reminder))
+    }
+
+    /** SPEC:R56: the offset is wall-clock minutes, on the days the clocks change too. In Rome they skip 02:00 to 03:00 on 29 March 2026 and repeat it on 25 October. */
+    @Test
+    fun anOffsetIsWallClockMinutesOnTheDaysTheClocksChange_SPEC_R56() {
+        val spring = LocalDate(2026, 3, 29)
+        val autumn = LocalDate(2026, 10, 25)
+        fun fires(day: LocalDate, at: LocalTime, offset: Long) = requireNotNull(firesAt(runBlocking { reminders.add(items.createTask("call", day, at), offset) }))
+        for (day in listOf(spring, autumn)) {
+            assertEquals(LocalDateTime(day, LocalTime(13, 55)), fires(day, LocalTime(14, 0), -5))
+            assertEquals(LocalDateTime(day, LocalTime(0, 30)), fires(day, LocalTime(4, 30), -4 * 60), "four hours by the clock's face")
+        }
+        // A time in the hour skipped is read as an hour later: after the start it announces.
+        val skipped = fires(spring, LocalTime(3, 0), -5)
+        assertEquals(LocalDateTime(spring, LocalTime(2, 55)), skipped)
+        val rome = TimeZone.of("Europe/Rome")
+        assertEquals(LocalDateTime(spring, LocalTime(3, 55)), skipped.toInstant(rome).toLocalDateTime(rome))
     }
 
     /** SPEC:R208: a reminder counts as set while it and its item are live and the item is pending, as firings count it. */
@@ -310,6 +344,60 @@ class ReminderCasesTest {
 
         assertEquals(LocalDateTime(MONDAY, LocalTime(14, 10)), firesAt(reminder))
         assertEquals(LocalTime(14, 0), runBlocking { items.item(task) }?.at)
+    }
+
+    /** SPEC:R57: a snooze made on one device holds on the other, and the item's new time, set there, replaces it on both. */
+    @Test
+    fun aSnoozeReachesThePeerAndANewTimeThereReplacesItOnBoth_SPEC_R57() {
+        val w = World(tmp.newFolder("world"), 1)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            val task = runBlocking { a.items.createTask("pills", MONDAY, LocalTime(8, 0)) }
+            val reminder = runBlocking { a.reminders.add(task, 0) }
+            w.settle(listOf(a, b))
+            fun World.Device.at() = runBlocking { reminders.firings() }.single { it.reminderId == reminder }.at
+
+            runBlocking { a.reminders.snooze(reminder, LocalDateTime(MONDAY, LocalTime(8, 0)), LocalDateTime(MONDAY, LocalTime(8, 10))) }
+            w.settle(listOf(a, b))
+            assertEquals(LocalDateTime(MONDAY, LocalTime(8, 10)), b.at(), "the snooze did not reach B")
+            assertEquals(LocalTime(8, 0), runBlocking { b.items.item(task) }?.at)
+
+            w.syncthing.now = 10
+            runBlocking { b.items.reschedule(task, MONDAY, LocalTime(9, 0)) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(LocalDateTime(MONDAY, LocalTime(9, 0)), d.at(), d.name)
+        } finally {
+            w.close()
+        }
+    }
+
+    /** SPEC:R58: a reminder added on one device while the item lost its date on another is kept on both, silent until the item has a date again. */
+    @Test
+    fun aReminderWhoseItemLostItsDateElsewhereIsKeptSilent_SPEC_R58() {
+        val w = World(tmp.newFolder("world"), 1)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            val task = runBlocking { a.items.createTask("pills", MONDAY, LocalTime(8, 0)) }
+            w.settle(listOf(a, b))
+            w.syncthing.now = 10
+            runBlocking { a.items.reschedule(task, null) }
+            val reminder = runBlocking { b.reminders.add(task, 0) }
+            w.settle(listOf(a, b))
+
+            for (d in listOf(a, b)) {
+                assertNull(runBlocking { d.items.item(task) }?.start, d.name)
+                assertEquals(listOf(reminder), runBlocking { d.reminders.of(task) }.map { it.id }, d.name)
+                assertEquals(emptyList(), runBlocking { d.reminders.firings() }, d.name)
+            }
+            w.syncthing.now = 20
+            runBlocking { a.items.reschedule(task, MONDAY, LocalTime(9, 0)) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(LocalDateTime(MONDAY, LocalTime(9, 0)), runBlocking { d.reminders.firings() }.single().at, d.name)
+        } finally {
+            w.close()
+        }
     }
 
     /**
@@ -545,6 +633,131 @@ class ReminderCasesTest {
 
         runBlocking { reminders.snooze(dayBefore, tuesday, LocalDateTime(tuesday.date, LocalTime(7, 10))) }
         assertEquals(LocalDateTime(tuesday.date.plus(1, DateTimeUnit.DAY), tuesday.time), next(dayBefore), "a snooze of the silenced firing rang")
+    }
+
+    /** What [ReminderRepository.answered] says of [id], which rang for [firing], at [now]. */
+    private fun ReminderRepository.isAnswered(id: String, firing: LocalDateTime, now: LocalDateTime = LocalDateTime(MONDAY, LocalTime(14, 5)), item: String = "unsaid"): Boolean =
+        runBlocking { answered(listOf(Firing(id, item, firing)), now) } == setOf(id)
+
+    /**
+     * SPEC:R56: a one-off's reminder that has rung has nothing left to say once its item is done, skipped or deleted, or
+     * the reminder removed, or moved to a time still to come, where it rings again. Until then it has, snoozed or renamed
+     * too; and so has one moved to a time already gone, as nothing would ring for it again.
+     */
+    @Test
+    fun aRungOneOffIsAnsweredOnceItsItemIsDoneSkippedOrDeleted_SPEC_R56() {
+        val fired = LocalDateTime(MONDAY, LocalTime(14, 0))
+        fun rung(): Pair<String, String> = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)).let { it to reminders.add(it, 0) } }
+
+        val (kept, k) = rung()
+        assertEquals(false, reminders.isAnswered(k, fired), "it has only just rung")
+        runBlocking { items.rename(kept, "call the bank") }
+        assertEquals(false, reminders.isAnswered(k, fired), "renaming its item answered it")
+        runBlocking { reminders.snooze(k, fired, LocalDateTime(MONDAY, LocalTime(14, 10))) }
+        assertEquals(false, reminders.isAnswered(k, fired, LocalDateTime(MONDAY, LocalTime(14, 11))), "a snoozed alarm ringing again was taken as answered")
+
+        for (status in listOf(TaskStatus.DONE, TaskStatus.SKIPPED)) {
+            val (task, r) = rung()
+            runBlocking { items.setStatus(task, status) }
+            assertEquals(true, reminders.isAnswered(r, fired), status.name)
+        }
+        val (deleted, d) = rung()
+        runBlocking { items.delete(deleted) }
+        assertEquals(true, reminders.isAnswered(d, fired), "its item was deleted")
+        val (_, removed) = rung()
+        runBlocking { reminders.delete(removed) }
+        assertEquals(true, reminders.isAnswered(removed, fired), "the reminder was removed")
+
+        val (moved, m) = rung()
+        runBlocking { items.reschedule(moved, MONDAY, LocalTime(16, 0)) }
+        assertEquals(true, reminders.isAnswered(m, fired), "it rings again at 16:00")
+        runBlocking { items.reschedule(moved, MONDAY, LocalTime(13, 0)) }
+        assertEquals(false, reminders.isAnswered(m, fired), "moved to a time already gone, it would never ring again")
+    }
+
+    /**
+     * SPEC:R56: a reminder this database never held, as after a damaged one was set aside (SPEC:R13), is not answered: its
+     * alarm rings on. One it knows was deleted for good, with its item or with the page whose row's task that was, is.
+     */
+    @Test
+    fun anUnknownReminderIsNotAnsweredAndAPurgedOneIs_SPEC_R56() {
+        val fired = LocalDateTime(MONDAY, LocalTime(14, 0))
+        assertEquals(false, reminders.isAnswered("another database's", fired, item = "another database's item"))
+
+        val (call, r) = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)).let { it to reminders.add(it, 0) } }
+        runBlocking { items.delete(call); items.purge(call) }
+        assertEquals(null, runBlocking { reminders.alertOf(r) })
+        assertEquals(true, reminders.isAnswered(r, fired, item = call), "its item was deleted for good")
+
+        val w = World(tmp.newFolder("rows"), 1)
+        try {
+            val a = w.Device("A")
+            val chores = runBlocking { a.databases.create("Chores") }
+            val bins = runBlocking { a.pages.create("Bins", parentId = chores) }
+            runBlocking { a.rowTasks.setRowsAsTasks(chores, true) }
+            val task = requireNotNull(runBlocking { a.rowTasks.taskOf(bins) })
+            runBlocking { a.items.reschedule(task, MONDAY, LocalTime(14, 0)) }
+            val rowReminder = runBlocking { a.reminders.add(task, 0) }
+            assertEquals(false, a.reminders.isAnswered(rowReminder, fired, item = task), "it has only just rung")
+            runBlocking { a.pages.trash(bins); a.pages.purge(bins) }
+            assertEquals(null, runBlocking { a.reminders.alertOf(rowReminder) })
+            assertEquals(true, a.reminders.isAnswered(rowReminder, fired, item = task), "its page was deleted for good")
+        } finally {
+            w.close()
+        }
+    }
+
+    /**
+     * SPEC:R56: a repeating item's reminder that has rung is answered by its own occurrence done, skipped, Logged or
+     * silenced, and by no other; each is told apart when several are asked about at once.
+     */
+    @Test
+    fun aRungOccurrenceIsAnsweredByItsOwnResolutionOnly_SPEC_R56() {
+        val w = World(tmp.newFolder("world"), 1)
+        try {
+            val a = w.Device("A")
+            val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+            val today = LocalDateTime(MONDAY, LocalTime(8, 0))
+            val tomorrow = LocalDateTime(MONDAY.plus(1, DateTimeUnit.DAY), LocalTime(8, 0))
+            val now = LocalDateTime(MONDAY, LocalTime(8, 5))
+            fun rung(): Pair<String, String> = runBlocking { a.items.createTask("pills", MONDAY, LocalTime(8, 0), recurrence = daily).let { it to a.reminders.add(it, 0) } }
+
+            val (done, dr) = rung()
+            runBlocking { a.items.resolve(done, tomorrow, Outcome.DONE) }
+            assertEquals(false, a.reminders.isAnswered(dr, today, now), "tomorrow's done answered today's")
+            runBlocking { a.items.resolve(done, today, Outcome.DONE) }
+            assertEquals(true, a.reminders.isAnswered(dr, today, now), "done")
+
+            val (skipped, sr) = rung()
+            runBlocking { a.occurrences.skip(skipped, today) }
+            assertEquals(true, a.reminders.isAnswered(sr, today, now), "skipped")
+
+            val (_, silenced) = rung()
+            runBlocking { a.reminders.silence(silenced, today) }
+            assertEquals(true, a.reminders.isAnswered(silenced, today, now), "silenced")
+
+            val water = runBlocking { a.habits.create("water", MONDAY, LocalTime(8, 0), daily) }
+            val hr = runBlocking { a.reminders.add(water, 0) }
+            assertEquals(false, a.reminders.isAnswered(hr, today, now), "not Logged yet")
+            runBlocking { a.habits.log(water, now) }
+            assertEquals(true, a.reminders.isAnswered(hr, today, now), "Logged")
+
+            val (_, open) = rung()
+            val asked = listOf(dr, sr, open, hr).map { Firing(it, "unsaid", today) }
+            assertEquals(setOf(dr, sr, hr), runBlocking { a.reminders.answered(asked, now) })
+            assertEquals(emptySet(), runBlocking { a.reminders.answered(emptyList(), now) })
+
+            // Moved, or its series given another time, even one just gone: what rang is no firing any more, and the next rings at its time.
+            fun next(id: String) = runBlocking { a.reminders.firings(after = now) }.single { it.reminderId == id }.at
+            val (moved, mr) = rung()
+            runBlocking { a.occurrences.move(moved, today, MONDAY, LocalTime(9, 0)) }
+            assertEquals(true to LocalDateTime(MONDAY, LocalTime(9, 0)), a.reminders.isAnswered(mr, today, now) to next(mr), "moved to 09:00")
+            val (retimed, tr) = rung()
+            runBlocking { a.items.reschedule(retimed, MONDAY, LocalTime(7, 30)) }
+            assertEquals(true to LocalDateTime(tomorrow.date, LocalTime(7, 30)), a.reminders.isAnswered(tr, today, now) to next(tr), "the series at 07:30")
+        } finally {
+            w.close()
+        }
     }
 
     /**

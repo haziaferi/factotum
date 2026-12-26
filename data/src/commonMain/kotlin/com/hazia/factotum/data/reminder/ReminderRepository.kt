@@ -20,6 +20,8 @@ import com.hazia.factotum.data.item.OccurrenceEditEntity
 import com.hazia.factotum.data.item.toEdit
 import com.hazia.factotum.data.item.recurrenceValues
 import com.hazia.factotum.data.item.schedule
+import com.hazia.factotum.data.page.pageOfRowTask
+import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.core.recurrence.Occurrence
 import com.hazia.factotum.core.recurrence.OccurrenceEdit
 import com.hazia.factotum.core.recurrence.Recurrence
@@ -49,6 +51,7 @@ internal class ReminderRepository(
     private val dao = db.reminderDao()
     private val items = db.itemDao()
     private val readings = db.trackerDao()
+    private val sync = db.syncDao()
     private val clock = writes.clock
 
     /** A standalone reminder: an item of kind REMINDER, firing at [date] [at] and as [recurrence] repeats. Returns the item's id. */
@@ -238,17 +241,48 @@ internal class ReminderRepository(
      */
     suspend fun firings(after: LocalDateTime? = null): List<Firing> {
         val sources = dao.firingSources()
-        val editsByItem = items.liveEdits().groupBy { it.itemId }
         // Logs from the moment searched from: a habit's earlier Logs no longer quiet anything.
         val since = after ?: sources.minOfOrNull { dtstartOf(it.startDate, it.startTime) } ?: return emptyList()
-        val habits = sources.mapNotNull { s -> s.trackerId?.let { HabitRef(s.itemId, it, s.pauseFrom, s.pauseUntil) } }.distinctBy { it.id }
-        val states = habitStates(readings, habits, personal.dayStart(), LocalDateTime(since.date.plus(-2, DateTimeUnit.DAY), since.time), FAR)
-        val blocks = items.liveBlocks().map { it.toBlock() }
-        return sources.mapNotNull { s -> firing(s, editsByItem[s.itemId].orEmpty(), states[s.itemId] ?: HabitState.NONE, blocks, after) }
+        return read(sources, since).mapNotNull { (s, f) -> f.next(after)?.let { (at, of, o) -> Firing(s.reminderId, s.itemId, at, of, o) } }
             .sortedWith(compareBy({ it.at }, { it.reminderId }))
     }
 
-    private suspend fun firing(s: FiringSource, editRows: List<OccurrenceEditEntity>, habit: HabitState, blocks: List<TimeBlock>, after: LocalDateTime?): Firing? {
+    /**
+     * Of [rung], the firings that have rung, one a reminder, the reminders with nothing left to say at [now] (SPEC:R56):
+     * the reminder removed, or its item done, skipped or deleted; that occurrence done, skipped, Logged or moved; or that
+     * firing silenced (SPEC:R225). A one-off moved to a time already gone is not one: nothing would ring for it again.
+     */
+    suspend fun answered(rung: Collection<Firing>, now: LocalDateTime): Set<String> {
+        val since = rung.minOfOrNull { it.of } ?: return emptySet()
+        val firing = rung.associate { it.reminderId to it.of }
+        val sources = dao.firingSources().filter { it.reminderId in firing }
+        val live = sources.map { it.reminderId }.toSet()
+        return goneOf(rung.filter { it.reminderId !in live }) +
+            read(sources, since).filter { (s, f) -> f.answered(firing.getValue(s.reminderId), now) }.map { (s, _) -> s.reminderId }
+    }
+
+    /**
+     * Of [quiet], reminders that fire no more, those this database can say so of: it holds the row, or a purge of its
+     * item, or of the page whose row's task the item was. One it never held is no answer: the database started again
+     * after a damaged one (SPEC:R13) knows nothing of an alarm still ringing.
+     */
+    private suspend fun goneOf(quiet: List<Firing>): Set<String> {
+        val held = readChunked(quiet.map { it.reminderId }) { dao.reminders(it) }.map { it.id }.toSet()
+        val purged = readChunked(quiet.flatMap { listOfNotNull(it.itemId, pageOfRowTask(it.itemId)) }) { sync.purges(it) }.map { it.id }.toSet()
+        return quiet.filter { it.reminderId in held || it.itemId in purged || pageOfRowTask(it.itemId) in purged }.map { it.reminderId }.toSet()
+    }
+
+    /** Each of [sources] with what its firings are computed from, a habit's Logs from two days before [since] on. */
+    private suspend fun read(sources: List<FiringSource>, since: LocalDateTime): List<Pair<FiringSource, Firings>> {
+        val editsByItem = items.liveEdits().groupBy { it.itemId }
+        val habits = sources.mapNotNull { s -> s.trackerId?.let { HabitRef(s.itemId, it, s.pauseFrom, s.pauseUntil) } }.distinctBy { it.id }
+        val dayStart = personal.dayStart()
+        val states = habitStates(readings, habits, dayStart, LocalDateTime(since.date.plus(-2, DateTimeUnit.DAY), since.time), FAR)
+        val blocks = items.liveBlocks().map { it.toBlock() }
+        return sources.mapNotNull { s -> firingsOf(s, editsByItem[s.itemId].orEmpty(), states[s.itemId] ?: HabitState.NONE, blocks, dayStart)?.let { s to it } }
+    }
+
+    private suspend fun firingsOf(s: FiringSource, editRows: List<OccurrenceEditEntity>, habit: HabitState, blocks: List<TimeBlock>, dayStart: LocalTime): Firings? {
         // A row this version cannot read (a rule from a newer peer) silences its own reminder, not all of them.
         val recurrence = try {
             s.repeat.recurrence()
@@ -256,7 +290,7 @@ internal class ReminderRepository(
             return null
         }
         val resolved = if (recurrence == null) emptySet() else items.completionsOf(s.itemId).map { LocalDateTime.parse(it.occurrence) }.toSet()
-        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks).next(after)?.let { (at, of, o) -> Firing(s.reminderId, s.itemId, at, of, o) }
+        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks, dayStart)
     }
 
     /** One reminder's firings, from its item's start, [recurrence] and occurrence [edits] (ADR 11), less the [resolved] occurrence dates. */
@@ -267,6 +301,7 @@ internal class ReminderRepository(
         private val resolved: Set<LocalDateTime>,
         private val habit: HabitState,
         private val blocks: List<TimeBlock>,
+        private val dayStart: LocalTime,
     ) {
         private val dtstart = dtstartOf(s.startDate, s.startTime)
         private val order = blockOrder(blocks)
@@ -280,7 +315,7 @@ internal class ReminderRepository(
             val from = after?.let { LocalDateTime(it.date.plus(-back, DateTimeUnit.DAY), MIDNIGHT) } ?: dtstart
             for (days in SEARCH_DAYS) {
                 val to = LocalDateTime(from.date.plus(days, DateTimeUnit.DAY), from.time)
-                habit.unlogged(recurrence.occurrencesWithEdits(s.itemId, dtstart, "", null, edits, from, to, habit.lastDone), ::timed)
+                habit.unlogged(recurrence.occurrencesWithEdits(s.itemId, dtstart, "", null, edits, from, to, habit.lastDone, dayStart.takeIf { s.startTime != null }), ::timed)
                     .asSequence()
                     .filter { (it.original ?: it.at) !in resolved && !habit.paused(it, timed(it)) }
                     .map { fire(it) to it }
@@ -316,6 +351,10 @@ internal class ReminderRepository(
 
         /** Whether [at] is still one of this reminder's firings: a reschedule or a retime makes an old snooze stale. */
         private fun isDue(at: LocalDateTime): Boolean = first(after = secondBefore(at))?.first == at
+
+        /** Whether the firing [rung], which has rung, has nothing left to say at [now] ([ReminderRepository.answered]). */
+        fun answered(rung: LocalDateTime, now: LocalDateTime): Boolean =
+            rung == s.silenced?.let(LocalDateTime::parse) || (!isDue(rung) && (recurrence != null || first(now) != null))
 
         private fun timed(o: Occurrence) = recurrence.timed(o, edits, s.startTime != null)
 
@@ -378,7 +417,7 @@ private fun shift(date: LocalDate, time: LocalTime, offsetMin: Long): LocalDateT
     return LocalDateTime(date.plus(day, DateTimeUnit.DAY), LocalTime.fromSecondOfDay(total.mod(SECONDS_PER_DAY).toInt()))
 }
 
-private fun secondBefore(t: LocalDateTime): LocalDateTime =
+internal fun secondBefore(t: LocalDateTime): LocalDateTime =
     if (t.time.toSecondOfDay() > 0) LocalDateTime(t.date, LocalTime.fromSecondOfDay(t.time.toSecondOfDay() - 1))
     else LocalDateTime(t.date.plus(-1, DateTimeUnit.DAY), LocalTime(23, 59, 59))
 

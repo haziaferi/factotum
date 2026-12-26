@@ -21,7 +21,7 @@ Imports are hybrid (R16): port self-contained units, naming the source path from
 
 Agents and nested `claude -p`: model set explicitly, `claude-opus-5-5` or above. Check build exit codes from a file, not a pipe.
 
-Landing (`CLAUDE.md`): one commit per task on a branch, then a pull request against `main`; the owner reviews and merges. Never push to `main`. Before each commit: `python tools/schema_check.py`, which compares the schema files with HEAD, so it says nothing once they are committed. Before the pull request: the checks in `.github/workflows/tests.yml` (its Gradle tasks and `tools/apicheck.py`), and `python tools/mutants.py` with each slice that holds a mutant of the code changed.
+Landing (`CLAUDE.md`): one commit per task on a branch, then a pull request against `main`; the owner reviews and merges. Never push to `main`. Before each commit: `python tools/schema_check.py`, which compares the schema files with HEAD, with the commit where the branch left `main`, and with each commit since that added one. Before the pull request: the checks in `.github/workflows/tests.yml` (its Gradle tasks and `tools/apicheck.py`), and `python tools/mutants.py` with each slice that holds a mutant of the code changed.
 ```
 
 Waiting for the owner at commit 3f9f1ce: the two open rules, R192 (palette, type, shapes and density) and R209 (the Hub's groups, its switch and the icons), and every rule whose Since says "to be confirmed by the owner". The first two block only screens.

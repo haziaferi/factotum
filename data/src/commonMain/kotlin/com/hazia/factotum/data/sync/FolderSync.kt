@@ -123,7 +123,7 @@ internal class FolderSync(
         var report = ImportReport(0, 0)
         for (owner in folder.list(FolderLayout.DEVICES)) {
             val dir = FolderLayout.dir(owner)
-            val names = folder.list(dir)
+            val names = if (owner == device) folder.listOwn(dir) else folder.list(dir)
             // A clash in this device's own files means another device writes under the same id: the
             // winning side of the clash is then not this device's writing, so read all of it.
             val shared = owner == device && names.any(FolderLayout::isConflictCopy)
@@ -190,22 +190,8 @@ internal class FolderSync(
                 ReadEntity(it, end.toLong(), hash)
             }
             val sorted = sortByParents(readable)
-            var dropped = sorted.dropped.size
-            val changed = try {
-                apply(sorted.ready.map { it.second }, position, waiting = sorted.waiting, own = own)
-            } catch (e: Exception) {
-                if (!isConstraintViolation(e)) throw e
-                // A backstop: some line was refused although its parents seemed here. Apply the
-                // lines one by one; a refused one either lost its parent in this chunk, and waits,
-                // or breaks its table's rules, and is dropped.
-                var applied = 0
-                val refused = mutableListOf<Pair<String, Record>>()
-                for (line in sorted.ready) applyOne(line.second, own)?.let { applied += it } ?: run { refused += line }
-                val again = sortByParents(refused)
-                dropped += again.dropped.size + again.ready.size
-                applied + apply(emptyList(), position, waiting = sorted.waiting + again.waiting)
-            }
-            report += ImportReport(changed, chunk.size - readable.size + dropped)
+            val done = applyAll(sorted.ready, position, waiting = sorted.waiting, own = own)
+            report += ImportReport(done.changed, chunk.size - readable.size + sorted.dropped.size + done.dropped)
         }
         return report
     }
@@ -213,9 +199,10 @@ internal class FolderSync(
     /** Lines whose parents are all here or among [lines], lines still waiting for one, and lines whose parent was purged. */
     private class ByParents(val ready: List<Pair<String, Record>>, val waiting: List<String>, val dropped: List<String>)
 
-    private suspend fun sortByParents(lines: List<Pair<String, Record>>): ByParents {
+    /** Sorts [lines] by whether their parents are here, or among the lines themselves when they are about to go in [together]. */
+    private suspend fun sortByParents(lines: List<Pair<String, Record>>, together: Boolean = true): ByParents {
         val parentsOf = lines.associate { (text, r) -> text to (if (r is RowRecord) tables.getValue(r.row.table).parents(r.row) else emptyList()) }
-        val inBatch = lines.mapNotNull { (it.second as? RowRecord)?.row?.id }.toSet()
+        val inBatch = if (together) lines.mapNotNull { (it.second as? RowRecord)?.row?.id }.toSet() else emptySet()
         val wanted = parentsOf.values.flatten().filter { it.second !in inBatch }.distinct()
         val here = wanted.groupBy({ it.first }, { it.second })
             .flatMap { (t, ids) -> ids.chunked(StagedStore.CHUNK).flatMap { tables.getValue(t).load(it) } }
@@ -269,6 +256,30 @@ internal class FolderSync(
         }
     }
 
+    /** What [applyAll] did: rows changed, lines that now wait, and lines dropped. */
+    private class Applied(val changed: Int, val waiting: List<String>, val dropped: Int)
+
+    /** Applies [ready] in one transaction with [position] and the [waiting] lines, or line by line when a constraint refuses it. */
+    private suspend fun applyAll(ready: List<Pair<String, Record>>, position: ReadEntity?, waiting: List<String>, own: Boolean = false): Applied = try {
+        Applied(apply(ready.map { it.second }, position, waiting, own), waiting, 0)
+    } catch (e: Exception) {
+        if (!isConstraintViolation(e)) throw e
+        // A backstop: some line was refused although its parents seemed here. Apply the lines one by
+        // one, and the refused ones again while that lets one in, since a line can come before its
+        // parent. One still refused waits when a parent is not here (it may be another refused line,
+        // or wait itself); with every parent here it breaks its table's rules, and is dropped.
+        var changed = 0
+        var refused = ready
+        while (refused.isNotEmpty()) {
+            val again = refused.filter { line -> applyOne(line.second, own)?.let { changed += it } == null }
+            if (again.size == refused.size) break
+            refused = again
+        }
+        val left = sortByParents(refused, together = false)
+        changed += apply(emptyList(), position, waiting + left.waiting)
+        Applied(changed, waiting + left.waiting, left.dropped.size + left.ready.size)
+    }
+
     /** Merges one [record] in its own transaction; null when a constraint refuses it. */
     private suspend fun applyOne(record: Record, own: Boolean = false): Int? = try {
         apply(listOf(record), position = null, own = own)
@@ -278,27 +289,28 @@ internal class FolderSync(
     }
 
     /**
-     * Applies the waiting lines whose parents have arrived, until a pass applies none. A line that
-     * can no longer be read, whose parent was purged, or that a rule refuses, stops waiting.
+     * Applies the waiting lines whose parents have arrived, until a pass lets none go. A line that can
+     * no longer be read, whose parent was purged, or that a rule refuses, stops waiting; one refused
+     * because its parent still waits goes on waiting with it.
      */
     private suspend fun retryWaiting(): ImportReport {
-        var changed = 0
-        var dropped = 0
+        var report = ImportReport(0, 0)
         while (true) {
-            val waiting = dao.waiting()
-            val parsed = waiting.map { it to readable(it.line) }
-            val sorted = sortByParents(parsed.mapNotNull { (w, r) -> r?.let { w.line to it } })
-            val gone = parsed.filter { it.second == null }.map { it.first.line } + sorted.dropped
-            if (sorted.ready.isEmpty() && gone.isEmpty()) break
-            val n = waiting.associate { it.line to it.n }
-            for ((line, record) in sorted.ready) {
-                applyOne(record)?.let { changed += it } ?: dropped++
-                dao.stopWaiting(n.getValue(line))
+            val held = dao.waiting()
+            val readable = held.mapNotNull { w -> readable(w.line)?.let { w.line to it } }
+            val sorted = sortByParents(readable)
+            val waiting = sorted.waiting.toMutableSet()
+            report += ImportReport(0, held.size - readable.size + sorted.dropped.size)
+            for (ready in sorted.ready.chunked(MERGE_LINES)) {
+                val done = applyAll(ready, position = null, waiting = emptyList())
+                waiting += done.waiting
+                report += ImportReport(done.changed, done.dropped)
             }
-            gone.forEach { dao.stopWaiting(n.getValue(it)) }
-            dropped += gone.size
+            val gone = held.filter { it.line !in waiting }
+            if (gone.isEmpty()) break
+            gone.forEach { dao.stopWaiting(it.n) }
         }
-        return ImportReport(changed, dropped)
+        return report
     }
 
     /** A record this version can apply, or null: unreadable, or not a row of any table it has. */
@@ -320,7 +332,7 @@ internal class FolderSync(
         val pending = dao.outbox()
         if (pending.isEmpty()) return
         val dir = FolderLayout.dir(device)
-        val names = folder.list(dir)
+        val names = folder.listOwn(dir)
         names.filter { it.startsWith(TEMP_PREFIX) }.forEach { folder.delete("$dir/$it") }
         val segments = names.mapNotNull(FolderLayout::segmentSeq).sorted()
         val snapshots = names.mapNotNull(FolderLayout::snapshotSeq)
@@ -366,7 +378,7 @@ internal class FolderSync(
      */
     private suspend fun publishAllUnderNewId() {
         val dir = FolderLayout.dir(device)
-        val names = folder.list(dir)
+        val names = folder.listOwn(dir)
         names.filter { it.startsWith(TEMP_PREFIX) }.forEach { folder.delete("$dir/$it") }
         val seq = (names.mapNotNull(FolderLayout::segmentSeq) + names.mapNotNull(FolderLayout::snapshotSeq)).maxOrNull()?.plus(1) ?: 0
         val upTo = dao.outbox().maxOfOrNull { it.n }

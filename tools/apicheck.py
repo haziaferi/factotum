@@ -1,7 +1,7 @@
 """Fails when our Android code calls a platform API that the app's minSdk does not have.
 
-Android lint checks the app's own sources and the data layer's androidMain, but not the code the data
-layer shares with the desktop (jvmCommon, commonMain): there a Java 11 call such as
+Android lint (a CI job of its own) checks the app's own sources, but not the code the data layer
+shares with the desktop (jvmCommon, commonMain): there a Java 11 call such as
 Files.writeString compiled, passed every test on a recent phone, and crashed the app at its first
 start on Android 11, a OnePlus 6T (2026-12-01). So this reads the bytecode the APK is built from instead.
 
@@ -11,7 +11,8 @@ makes on itself (`registerReceiver`) or through an androidx class reaches the pl
 declares it. A platform member is looked up in the SDK's api-versions.xml, and the level that counts
 is the later of its own and its class's. It fails on:
 - a platform member above minSdk, unless allowed below;
-- a java, javax or android class or member Android does not have at all.
+- a java, javax or android class or member Android does not have at all;
+- a call it cannot follow, its class being on no classpath: such a call has not been checked.
 
 A call kept behind a Build.VERSION.SDK_INT check is listed in tools/apicheck-allowed.txt with the
 class that makes it, so the same call made anywhere else still fails. Run after
@@ -175,7 +176,11 @@ def main():
     cp_file = os.path.join(ROOT, CLASSPATH)
     if not os.path.exists(cp_file):
         sys.exit(f"apicheck: {CLASSPATH} is missing; run ./gradlew :android:apicheckClasspath first")
-    classpath = [os.path.join(ROOT, s) for s in SOURCES] + [p for p in open(cp_file, encoding="utf-8").read().splitlines() if p]
+    jars = [p for p in open(cp_file, encoding="utf-8").read().splitlines() if p]
+    gone = [p for p in jars if not os.path.exists(p)]
+    if gone:
+        sys.exit(f"apicheck: {len(gone)} of the {len(jars)} files {CLASSPATH} lists are gone ({gone[0]}); run ./gradlew :android:apicheckClasspath again")
+    classpath = [os.path.join(ROOT, s) for s in SOURCES] + jars
 
     # Every (owner, member, caller) our classes reference.
     refs = set()
@@ -202,7 +207,7 @@ def main():
     def resolve(owner, member, seen):
         """Where [member], reached from [owner], is declared: (level, platform class); LIBRARY when in
         our code or a library's; MISSING when a platform class and its supertypes lack it; UNKNOWN
-        when the class is on no classpath (a compile-only annotation)."""
+        when the class, or a supertype it may come from, is on no classpath."""
         if owner in seen:
             return UNKNOWN
         seen.add(owner)
@@ -239,12 +244,14 @@ def main():
         hierarchy.load(sorted(pending))
         pending = {s for n in pending if hierarchy.known.get(n) for s in hierarchy.known[n][1] if not s.startswith(PLATFORM) and s not in hierarchy.known}
 
-    above, missing = {}, {}
+    above, missing, unknown = {}, {}, {}
     for owner, member, caller in refs:
         found = resolve(owner, member, set())
         key = owner if member is None else f"{owner}.{member}"
         if found == MISSING:
             missing.setdefault(key, set()).add(caller)
+        elif found == UNKNOWN:
+            unknown.setdefault(key, set()).add(caller)
         elif isinstance(found, tuple) and found[0] > floor:
             # Named by the platform class called, or, through our or a library's class, the one declaring it.
             named = owner if owner.startswith(PLATFORM) else found[1]
@@ -255,6 +262,9 @@ def main():
     for key, callers in sorted(missing.items()):
         bad += 1
         print(f"not on Android: {key}\n    called in {', '.join(sorted(c.replace('/', '.') for c in callers)[:5])}")
+    for key, callers in sorted(unknown.items()):
+        bad += 1
+        print(f"not followed, its class is on no classpath: {key}\n    called in {', '.join(sorted(c.replace('/', '.') for c in callers)[:5])}")
     for key, (level, callers) in sorted(above.items(), key=lambda kv: -kv[1][0]):
         unallowed = {c.replace("/", ".") for c in callers} - allowed.get(key, set())
         if unallowed:
@@ -263,7 +273,7 @@ def main():
     stale = [(k, c) for k, cs in allowed.items() for c in cs if c not in {x.replace("/", ".") for x in above.get(k, [0, set()])[1]}]
     for key, caller in stale:
         print(f"allowed but no longer called above minSdk {floor}: {key} in {caller} (remove it from tools/apicheck-allowed.txt)")
-    print(f"apicheck: {len(ours)} classes, {len(refs)} references, {len(above)} members above minSdk {floor}, {bad} failing, {len(stale)} stale allowances")
+    print(f"apicheck: {len(ours)} classes, {len(refs)} references, {len(above)} members above minSdk {floor}, {len(unknown)} not followed, {bad} failing, {len(stale)} stale allowances")
     return 1 if bad or stale else 0
 
 

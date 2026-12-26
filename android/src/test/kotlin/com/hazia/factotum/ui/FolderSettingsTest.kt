@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import com.hazia.factotum.data.FolderUnavailable
 import com.hazia.factotum.data.PassReport
 import android.app.Activity
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityOptionsCompat
 import com.hazia.factotum.data.backup.BackupOutcome
+import com.hazia.factotum.data.backup.PassphraseNotTheLast
 import com.hazia.factotum.data.backup.RestoreNotSaved
 import com.hazia.factotum.data.backup.RestoreOutcome
 import androidx.compose.ui.test.performTextInput
@@ -48,8 +50,8 @@ class FolderSettingsTest {
 
     @get:Rule val compose = createComposeRule()
 
-    private fun report(folder: String? = "content://tree/Sync", unavailable: FolderUnavailable? = null, renewed: Boolean = false) =
-        PassReport("D1", folder, 3, renewed, unavailable, BackupOutcome.NotDue, null)
+    private fun report(folder: String? = "content://tree/Sync", unavailable: FolderUnavailable? = null, renewed: Boolean = false, backup: BackupOutcome = BackupOutcome.NotDue) =
+        PassReport("D1", folder, 3, renewed, unavailable, backup, null)
 
     @Test
     fun thePassIsSaidInPlainWords() {
@@ -82,6 +84,25 @@ class FolderSettingsTest {
         compose.onNodeWithTag("backup-folder").assertTextEquals("Not set")
         compose.onNodeWithTag("passphrase").assertTextEquals("Not set")
         compose.onNodeWithTag("last-pass").assertTextEquals("Synced: 3 rows changed. Backup: NotDue")
+    }
+
+    /** SPEC:R235: with the passphrase lost, a slip is said and nothing is set; a new one is set only by its own button. */
+    @Test
+    fun aSlipInTheLostPassphraseIsSaidAndANewOneHasItsOwnButton_SPEC_R235() {
+        val set = mutableListOf<String>()
+        val actions = FolderActions({}, {}, { throw PassphraseNotTheLast() }, {}, setNewPassphrase = { set += it })
+        compose.setContent { MaterialTheme { FolderSettings(FolderState(syncTree, syncTree, report(backup = BackupOutcome.PassphraseLost)), actions) } }
+
+        compose.onNodeWithTag("passphrase-field").performScrollTo().performTextInput("corect horse")
+        compose.onNodeWithText("Set passphrase").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("folder-message").performScrollTo().assertTextEquals("That passphrase doesn't open your last backup. Try again, or set a new one.")
+        assertEquals(emptyList<String>(), set)
+
+        compose.onNodeWithTag("passphrase-field").performScrollTo().performTextInput("new horse")
+        compose.onNodeWithText("Set as a new passphrase").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("new horse"), set)
     }
 
     /** "Back up now" stays enabled and says what is missing (owner, 2026-11-30). */

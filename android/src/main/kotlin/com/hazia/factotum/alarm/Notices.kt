@@ -1,6 +1,7 @@
 package com.hazia.factotum.alarm
 
 import com.hazia.factotum.data.Ring
+import com.hazia.factotum.ui.hhmm
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
@@ -61,5 +62,5 @@ object Notices {
     fun times(notice: UpcomingNotice): String = notice.rings.joinToString(", ") { r -> clock(r.at, notice.first.at) }
 
     private fun clock(at: LocalDateTime, first: LocalDateTime): String =
-        if (at.date == first.date) at.time.toString() else "${at.date} ${at.time}"
+        if (at.date == first.date) at.time.hhmm() else "${at.date} ${at.time.hhmm()}"
 }

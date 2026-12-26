@@ -63,8 +63,21 @@ class WhenTest {
         every(45, WhenUnit.MINUTE).copy(days = setOf(MONDAY, TUESDAY), time = WhenTime.Span(t(9), t(12))),
         every(2, WhenUnit.HOUR).copy(days = DayOfWeek.entries.take(5).toSet(), time = WhenTime.Span(t(9), t(17)), end = WhenEnd.Until(LocalDate(2027, 1, 31))),
         every(4, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet()),
+        // Windows in which no two times share a minute past the hour, on any day and on named ones.
+        every(45, WhenUnit.MINUTE).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(9), t(10, 30))),
+        every(45, WhenUnit.MINUTE).copy(days = DayOfWeek.entries.take(5).toSet(), time = WhenTime.Span(t(9), t(10, 30)), end = WhenEnd.Until(LocalDate(2027, 1, 31))),
+        every(3, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(9), t(12))),
+        // Windows past midnight: ending at midnight or just after it, on named days, and with an end.
+        every(1, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(20), t(0))),
+        every(30, WhenUnit.MINUTE).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(22), t(0, 30))),
+        every(45, WhenUnit.MINUTE).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(23), t(0, 30))),
+        every(20, WhenUnit.MINUTE).copy(days = setOf(MONDAY), time = WhenTime.Span(t(22), t(1))),
+        every(1, WhenUnit.HOUR).copy(days = setOf(SATURDAY, SUNDAY), time = WhenTime.Span(t(22), t(2)), end = WhenEnd.Until(LocalDate(2026, 12, 13))),
+        every(1, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(23), t(0)), end = WhenEnd.Until(LocalDate(2026, 12, 13))),
         every(1, WhenUnit.DAY).copy(time = WhenTime.Random(1, t(9), t(17))),
         every(1, WhenUnit.WEEK).copy(days = setOf(MONDAY, THURSDAY), time = WhenTime.Random(3, t(22), t(2)), end = WhenEnd.Count(30)),
+        every(1, WhenUnit.DAY).copy(time = WhenTime.Random(2, t(22), t(2)), end = WhenEnd.Until(LocalDate(2027, 3, 1))),
+        every(1, WhenUnit.DAY).copy(random = 2..4, time = WhenTime.Span(t(22), t(0)), end = WhenEnd.Until(LocalDate(2027, 3, 1))),
         every(1, WhenUnit.DAY).copy(random = 2..4, time = at(t(9))),
         every(1, WhenUnit.DAY).copy(random = 2..4, time = WhenTime.Span(t(9), t(12)), end = WhenEnd.Until(LocalDate(2027, 3, 1))),
         every(1, WhenUnit.MINUTE).copy(random = 20..40, time = WhenTime.Span(t(9), t(17)), end = WhenEnd.Count(50)),
@@ -192,6 +205,83 @@ class WhenTest {
         )
     }
 
+    /** The dates and times of [this] sentence from its start to the end of [last]. */
+    private fun When.upTo(last: LocalDate): List<LocalDateTime> {
+        val s = schedule()
+        val dtstart = LocalDateTime(s.start, s.at ?: t(0))
+        return s.recurrence!!.occurrences(id, dtstart, dtstart, LocalDateTime(last, t(23, 59)))
+    }
+
+    @Test
+    fun aNightWindowOnNamedDaysRunsIntoTheDayAfterEach_SPEC_R249() {
+        val mon = LocalDate(2026, 12, 7)
+        val tue = LocalDate(2026, 12, 8)
+        val night = every(1, WhenUnit.HOUR).copy(days = setOf(MONDAY), time = WhenTime.Span(t(22), t(1)))
+        val monday = listOf(LocalDateTime(mon, t(22)), LocalDateTime(mon, t(23)), LocalDateTime(tue, t(0)), LocalDateTime(tue, t(1)))
+        assertEquals(monday, night.upTo(LocalDate(2026, 12, 13)))
+        assertEquals(monday, night.copy(start = mon).upTo(LocalDate(2026, 12, 13)), "from a Monday, nothing before its own night opens")
+        assertEquals("Every hour on Mon between 22:00 and 01:00 the next day, forever", assertNotNull(night.schedule().sentence()).text())
+    }
+
+    @Test
+    fun aWindowPastMidnightRunsItsLastNightWhole_SPEC_R249() {
+        val until = LocalDate(2026, 12, 2)
+        val after = LocalDate(2026, 12, 3)
+        fun lastOf(w: When) = w.copy(end = WhenEnd.Until(until)).upTo(LocalDate(2026, 12, 20)).last()
+        assertEquals(LocalDateTime(after, t(1)), lastOf(every(1, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(22), t(1)))))
+        assertEquals(LocalDateTime(until, t(23)), lastOf(every(1, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(22), t(23)))))
+        // Random times too: the last night's second half falls past midnight, and the night after never opens.
+        val random = every(1, WhenUnit.DAY).copy(time = WhenTime.Random(4, t(22), t(2)), end = WhenEnd.Until(until)).upTo(LocalDate(2026, 12, 20))
+        assertEquals(8, random.size)
+        assertEquals(after, random.last().date)
+        val gaps = every(30, WhenUnit.MINUTE).copy(random = 30..30, time = WhenTime.Span(t(22), t(1)), end = WhenEnd.Until(until)).upTo(LocalDate(2026, 12, 20))
+        assertEquals(LocalDateTime(after, t(0, 30)), gaps.last())
+        assertEquals("Every day at 4 random times between 22:00 and 02:00 the next day, until 2 Dec", every(1, WhenUnit.DAY).copy(time = WhenTime.Random(4, t(22), t(2)), end = WhenEnd.Until(until)).schedule().sentence()?.text())
+    }
+
+    @Test
+    fun aWindowItsStepDoesNotFillReadsBackToItsLastTime_SPEC_R249() {
+        val now = LocalDateTime(dec1, t(8))
+        val uneven = every(2, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(9), t(18)))
+        // While it is being chosen the end stays as typed, so another step still reaches it; the readout says the last time.
+        assertEquals("Every 2 hours on any day between 09:00 and 18:00, forever", uneven.text())
+        assertEquals("Next: Tue 1 Dec 09:00 · each day's last at 17:00", uneven.readout(id, now))
+        assertEquals("Next: Tue 1 Dec 09:00", uneven.copy(every = 3).readout(id, now))
+        val read = assertNotNull(uneven.schedule().sentence())
+        assertEquals("Every 2 hours on any day between 09:00 and 17:00, forever", read.text())
+        assertEquals(uneven.schedule(), read.schedule())
+        assertEquals("Next: Tue 1 Dec 09:00", read.readout(id, now))
+        assertEquals("Next: Tue 1 Dec 22:00 · each day's last at 00:30", every(50, WhenUnit.MINUTE).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(22), t(1))).readout(id, now))
+    }
+
+    @Test
+    fun aWindowHoldingOneTimeReadsAsThatTimeADay_SPEC_R249() {
+        val short = every(2, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(9), t(10)))
+        assertEquals("Every day at 09:00, forever", assertNotNull(short.schedule().sentence()).text())
+        assertEquals("Next: Tue 1 Dec 09:00 · once a day", short.readout(id, LocalDateTime(dec1, t(8))))
+        val named = short.copy(days = setOf(MONDAY, FRIDAY), end = WhenEnd.Until(LocalDate(2027, 1, 31)))
+        assertEquals("Every week on Mon, Fri at 09:00, until 31 Jan", assertNotNull(named.schedule().sentence()).text())
+        assertEquals("Every day at 00:00, forever", assertNotNull(every(24, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet()).schedule().sentence()).text())
+    }
+
+    @Test
+    fun setTimesReadBackAsSetTimesHoweverEvenlyTheyFall_SPEC_R249() {
+        for (w in listOf(every(1, WhenUnit.DAY), every(1, WhenUnit.WEEK).copy(days = setOf(MONDAY, FRIDAY)))) {
+            val even = w.copy(time = at(t(9), t(9, 45), t(10, 30)))
+            assertEquals(even.text(), assertNotNull(even.schedule().sentence()).text())
+        }
+    }
+
+    @Test
+    fun randomTimesNeverOutnumberTheirWindowsMinutes_SPEC_R249() {
+        val six = every(1, WhenUnit.DAY).copy(time = WhenTime.Random(6, t(9), t(9, 5)))
+        assertEquals(WhenTime.Random(5, t(9), t(9, 5)), six.normalised().time)
+        assertNotNull(six.schedule())
+        assertTrue(six.readout(id, LocalDateTime(dec1, t(8))).startsWith("Next: Tue 1 Dec"))
+        assertEquals(WhenTime.Random(6, t(9), t(10)), six.copy(time = WhenTime.Random(6, t(9), t(9))).normalised().time, "equal ends are an hour apart, room for six")
+        assertEquals(WhenTime.Random(6, t(23, 58), t(0, 4)), six.copy(time = WhenTime.Random(6, t(23, 58), t(0, 4))).normalised().time)
+    }
+
     @Test
     fun aScheduleTheGrammarCannotSayReadsAsItsOwnRule_SPEC_R249() {
         assertNull(Schedule(dec1, recurrence = Recurrence.Planned(2, Recurrence.Planned.Per.DAY)).sentence())
@@ -295,6 +385,13 @@ class WhenTest {
             "Next: Tue 1 Dec 12:00 · last: Mon 7 Dec",
             every(30, WhenUnit.MINUTE).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(9), t(17)), end = WhenEnd.ForDays(7)).readout(id, now),
         )
+        // The last night runs past midnight, into the day after the end.
+        assertEquals(
+            "Next: Tue 1 Dec 22:00 · last: Thu 3 Dec",
+            every(1, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(22), t(1)), end = WhenEnd.Until(LocalDate(2026, 12, 2))).readout(id, now),
+        )
+        val mondays = When(true, LocalDate(2026, 11, 30), 1, WhenUnit.WEEK, time = WhenTime.Random(1, t(22), t(2)), end = WhenEnd.Until(LocalDate(2026, 12, 14)))
+        assertEquals("last: Tue 15 Dec", mondays.readout(id, now).substringAfter(" · "))
         assertEquals("Next: Thu 31 Dec · the last day in shorter months", every(1, WhenUnit.MONTH).copy(monthDay = MonthDay.Day(31)).readout(id, now))
         assertEquals("Next: Tue 29 Feb · 28 Feb in other years", every(1, WhenUnit.YEAR, LocalDate(2028, 2, 29)).readout(id, now))
         assertEquals("Random gaps of 2–4 days at 09:00", every(1, WhenUnit.DAY).copy(random = 2..4, time = at(t(9))).readout(id, now))

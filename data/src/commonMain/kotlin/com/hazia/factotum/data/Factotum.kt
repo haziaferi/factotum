@@ -16,10 +16,14 @@ import com.hazia.factotum.data.item.HabitRepository
 import com.hazia.factotum.data.item.ItemRepository
 import com.hazia.factotum.data.item.OccurrenceRepository
 import com.hazia.factotum.data.item.TodayRepository
+import com.hazia.factotum.data.label.LABEL
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.page.CanvasRepository
 import com.hazia.factotum.data.page.DatabaseRepository
 import com.hazia.factotum.data.page.JournalRepository
+import com.hazia.factotum.data.page.PAGE
+import com.hazia.factotum.data.page.PAGE_DATABASE
+import com.hazia.factotum.data.page.PAGE_LABEL
 import com.hazia.factotum.data.page.PageRepository
 import com.hazia.factotum.data.page.RelationRepository
 import com.hazia.factotum.data.page.RowTaskRepository
@@ -47,9 +51,9 @@ import kotlinx.datetime.LocalDateTime
  * - [export] publishes the pictures the logs will name, then writes the logs (SPEC:R170).
  * - [import] reads the logs and settles what peers wrote, then fetches and collects pictures.
  * - [newIdOwed] says this device's id was found cloned and must be replaced (SPEC:R37).
- * - [rowsChanged] runs after a local write that changes which pages are rows of a database (a page
- *   made, moved, trashed or restored, a label put on or taken off, a doorway set), so their tasks
- *   follow at once (rows as tasks).
+ * - A local write that can change which pages are rows of a database (a page made, moved, trashed or
+ *   restored, a label put on, taken off or deleted, a doorway set) is followed at once by their tasks
+ *   (SPEC:R167): no caller has to ask.
  */
 internal class Factotum(
     val db: FactotumDatabase,
@@ -108,16 +112,28 @@ internal class Factotum(
      * tasks follow their rows; standalone reminders settle (SPEC:R59).
      */
     val sync = FolderSync(db, folder, device, clock, tables, segmentBytes, snapshotEvery, schemaVersion, afterImport = {
-        labels.mergeDuplicates()
-        trackers.settleChoices()
-        time.endFinished(now())
-        rowTasks.settleClashes()
-        pages.settle()
-        databases.settle()
-        canvases.settle()
+        settling = true
+        try {
+            labels.mergeDuplicates()
+            trackers.settleChoices()
+            time.endFinished(now())
+            rowTasks.settleClashes()
+            pages.settle()
+            databases.settle()
+            canvases.settle()
+        } finally {
+            settling = false
+        }
         rowTasks.settle()
         reminders.settleStandalones()
     })
+
+    /** True while the rules before [rowTasks]' own run after an import: what they write leaves the tasks to it, in its order. */
+    @kotlin.concurrent.Volatile private var settling = false
+
+    init {
+        writes.afterWrite = { touched -> if (!settling && touched.any { it in ROW_TABLES }) rowTasks.settleIfOn() }
+    }
 
     suspend fun export() {
         blobSync.exchange()
@@ -133,5 +149,8 @@ internal class Factotum(
      */
     suspend fun newIdOwed(): Boolean = sync.newIdOwed()
 
-    suspend fun rowsChanged() = rowTasks.settle()
+    private companion object {
+        /** The tables that say which pages are a database's rows: its pages, the labels they carry, and its doorway. */
+        val ROW_TABLES = setOf(PAGE, PAGE_LABEL, LABEL, PAGE_DATABASE)
+    }
 }

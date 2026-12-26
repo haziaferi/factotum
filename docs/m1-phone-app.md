@@ -96,7 +96,7 @@ Then the screens are built on track A's scaffold, one approved screen at a time.
 
 Not chosen: "3 glasses today · next block 14:00" (2026-10-13). The block start was shown twice, once in the left column, and the second line made the row taller than its neighbours. The same wording applies on Habits, by the consistency rule.
 
-**Capture sheet: v4 in Material 3, owner 2026-11-30.** T1.3 v4 and the shorthand rules (`docs/screens/t1/shorthand-cases.jsonl`, 48 cases), as a bottom sheet over the keyboard:
+**Capture sheet: v4 in Material 3, owner 2026-11-30.** T1.3 v4 and the shorthand rules (`docs/screens/t1/shorthand-cases.jsonl`, 51 cases), as a bottom sheet over the keyboard:
 
 | Part | Ruling |
 |---|---|

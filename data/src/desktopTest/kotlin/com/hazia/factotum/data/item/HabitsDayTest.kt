@@ -4,6 +4,9 @@ import com.hazia.factotum.core.habit.Connective
 import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.HabitTimes
 import com.hazia.factotum.core.habit.RoutineWindow
+import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.recurrence.RollUnit
+import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.tracker.TrackerType
 import kotlinx.coroutines.runBlocking
@@ -82,6 +85,87 @@ class HabitsDayTest {
         assertTrue(header.steps.all { it.cue == null }, "a step's if is its routine's header")
         assertEquals(2 to 2, header.shown to header.total)
         assertEquals(listOf("Take vitamins"), entries.drop(1).flatMap { it.titles() })
+    }
+
+    @Test
+    fun aStepTakenTwiceInARoutineIsOneStep_SPEC_R251() {
+        val a = device()
+        val window = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(6, 45), LocalTime(8, 0))
+        a.habit("Take meds", listOf(LocalTime(7, 0), LocalTime(7, 45)), IfChoice.New(Connective.AFTER, "waking", "Morning routine", window))
+        val routine = runBlocking { a.habits.ifs() }.single()
+        a.habit("Run", listOf(LocalTime(7, 10)), IfChoice.Existing(routine.id), Energy.HIGH)
+        fun header(filter: Energy) = a.habitsDay(filter = filter).section("block-morning").entries.single() as HabitEntry.Routine
+        assertEquals(listOf("Take meds", "Run", "Take meds"), header(Energy.HIGH).titles(), "each dose is a row")
+        assertEquals(2 to 2, header(Energy.HIGH).let { it.shown to it.total })
+        assertEquals(1 to 2, header(Energy.MID).let { it.shown to it.total }, "2 steps, 1 shown")
+    }
+
+    @Test
+    fun aHabitDueAfterItsLastLogStaysOnTheDayItIsLogged_SPEC_R251() {
+        val a = device()
+        val threeDays = Recurrence.Rolling(3, RollUnit.DAY)
+        val plants = runBlocking { a.habits.create("Water the plants", day, recurrence = threeDays) }
+        val water = runBlocking { a.habits.create("Descale", day, recurrence = threeDays, type = TrackerType.NUMBER, amountPerLog = 1.0) }
+        val first = a.habitsDay().open.single { it.habitId == plants }
+        runBlocking { a.habits.log(plants, LocalDateTime(day, LocalTime(10, 0)), occurrence = first.occurrence) }
+        runBlocking { a.habits.log(water, LocalDateTime(day, LocalTime(10, 0))) }
+        val logged = a.habitsDay()
+        assertEquals(setOf("Water the plants", "Descale"), logged.done.map { it.title }.toSet())
+        assertTrue(logged.open.isEmpty())
+        // The days after are due by that Log.
+        assertTrue(a.habitsDay(day.plus(1, DateTimeUnit.DAY)).let { it.open + it.done }.isEmpty())
+        assertEquals(setOf("Water the plants", "Descale"), a.habitsDay(day.plus(3, DateTimeUnit.DAY)).open.map { it.title }.toSet())
+        assertTrue(runBlocking { a.habits.unlog(plants, first.occurrence!!, timed = false) })
+        assertEquals(listOf("Water the plants"), a.habitsDay().open.map { it.title })
+    }
+
+    /** SPEC:R94: its last Log is of a personal day, so one at 01:00 is due the third night after, its reminder and its routine's run with it. */
+    @Test
+    fun aHabitAfterMidnightDueAfterItsLastLogCountsPersonalDays_SPEC_R94() {
+        val a = device()
+        runBlocking { a.settings.set(Settings.DAY_START, LocalTime(4, 0)) }
+        val one = LocalTime(1, 0)
+        val half = LocalTime(0, 30)
+        val threeDays = Recurrence.Rolling(3, RollUnit.DAY)
+        val night = IfChoice.New(Connective.AFTER, "supper", "Night routine", RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(22, 0), LocalTime(1, 30)))
+        val filter = runBlocking { a.habits.create("Clean the filter", day, at = one, recurrence = threeDays) }
+        val pads = runBlocking { a.habits.create("Change the pads", day, at = half, recurrence = threeDays, takes = night) }
+        val reminder = runBlocking { a.reminders.add(filter, 0) }
+        fun date(n: Int) = day.plus(n, DateTimeUnit.DAY)
+        // Both Logged at 01:05 on Tuesday, the end of Monday.
+        for ((habit, at) in listOf(filter to one, pads to half)) {
+            runBlocking { a.habits.log(habit, LocalDateTime(date(1), LocalTime(1, 5)), occurrence = LocalDateTime(date(1), at)) }
+            val open = (1..3).associateWith { n -> a.habitsDay(date(n)).open.singleOrNull { it.habitId == habit }?.occurrence }
+            assertEquals(mapOf(1 to null, 2 to null, 3 to LocalDateTime(date(4), at)), open)
+        }
+        assertEquals(LocalDateTime(date(4), one), runBlocking { a.reminders.firings(after = LocalDateTime(date(1), LocalTime(9, 0))) }.single { it.reminderId == reminder }.at)
+        assertEquals(LocalDateTime(date(4), one), runBlocking { a.occurrences.occurrences(filter, LocalDateTime(date(1), LocalTime(9, 0)), LocalDateTime(date(6), one)) }.first().at)
+    }
+
+    /** SPEC:R94: with the day starting at 04:00, a habit at 01:00 is the last of the day before, in its week, its list and its routine's run. */
+    @Test
+    fun habitsAfterMidnightAreTheEndOfTheirPersonalDay_SPEC_R94() {
+        val a = device()
+        runBlocking { a.settings.set(Settings.DAY_START, LocalTime(4, 0)) }
+        val cream = a.habit("Night cream", listOf(LocalTime(1, 0)))
+        a.habit("Journal", listOf(LocalTime(23, 45)))
+        val night = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(22, 0), LocalTime(1, 30))
+        a.habit("Take meds", listOf(LocalTime(0, 30)), IfChoice.New(Connective.AFTER, "supper", "Night routine", night))
+        val late = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(2, 0), LocalTime(3, 0))
+        a.habit("Lock up", listOf(LocalTime(2, 30)), IfChoice.New(Connective.AFTER, "the last film", "Closing", late))
+
+        val next = day.plus(1, DateTimeUnit.DAY)
+        for (d in listOf(day, day.plus(6, DateTimeUnit.DAY))) {
+            val after = d.plus(1, DateTimeUnit.DAY)
+            assertEquals(
+                listOf("Take meds" to LocalDateTime(after, LocalTime(0, 30)), "Journal" to LocalDateTime(d, LocalTime(23, 45)), "Night cream" to LocalDateTime(after, LocalTime(1, 0)), "Lock up" to LocalDateTime(after, LocalTime(2, 30))),
+                a.habitsDay(d).open.map { it.title to it.occurrence }, "$d",
+            )
+        }
+        runBlocking { a.habits.log(cream, LocalDateTime(next, LocalTime(1, 5)), occurrence = LocalDateTime(next, LocalTime(1, 0))) }
+        assertEquals(listOf("Night cream"), a.habitsDay().done.map { it.title })
+        assertEquals(3, a.habitsDay().open.size)
+        assertEquals(4, a.habitsDay(next).open.size, "the next night's is still to do")
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.hazia.factotum.data.page
 import androidx.room.execSQL
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
+import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.label.LabelRepository
@@ -675,7 +676,218 @@ class DatabaseCasesTest {
         assertFailsWith<IllegalArgumentException> { go { databases.addView(trips, " ", ViewType.TABLE) } }
         go { databases.addView(trips, "Board", ViewType.BOARD) }
         go { databases.deleteView(table) }
+        val board = go { databases.views(trips) }.single().id
         go { pages.trash(trips) }
         assertFailsWith<IllegalArgumentException> { go { databases.renameProperty(status, "State") } }
+        // Taking a sort or a filter off is an edit of the view too, though it names no column.
+        assertFailsWith<IllegalArgumentException> { go { databases.setSort(board, null) } }
+        assertFailsWith<IllegalArgumentException> { go { databases.setFilter(board, null) } }
+    }
+
+    /** SPEC:R157, R146: two devices that each delete one of a database's last two views leave none; the one deleted last comes back, the same row on both. */
+    @Test
+    fun theLastTwoViewsDeletedOnTwoDevicesLeaveTheOneDeletedLast_SPEC_R157() = two(20) { a, b ->
+        syncthing.now = 1_000
+        val trips = go { a.databases.create("Trips") }
+        val table = go { a.databases.views(trips) }.single().id
+        val board = go { a.databases.addView(trips, "Board", ViewType.BOARD) }
+        val other = go { a.databases.create("Films") }
+        val list = go { a.databases.addView(other, "Board", ViewType.BOARD) }
+        settle(listOf(a, b))
+        syncthing.now = 2_000
+        go { a.databases.deleteView(table) }
+        go { a.databases.deleteView(list) }
+        syncthing.now = 3_000
+        go { b.databases.deleteView(board) }
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(board), go { d.databases.views(trips) }.map { it.id }, d.name)
+            assertEquals(listOf(table), go { d.databases.trashedViews(trips) }.map { it.id }, d.name)
+            assertEquals(Stamp(3_000, "B~"), go { d.db.databaseDao().views(listOf(board)) }.single().let { Stamp(it.goneHlc, it.goneDevice) }, d.name)
+            // A database that still has a view keeps the other in the Trash.
+            assertEquals(listOf(list), go { d.databases.trashedViews(other) }.map { it.id }, d.name)
+        }
+    }
+
+    /** SPEC:R149: no version holds a relation's links, so linking two rows or parting them keeps none of either; a rename then does. */
+    @Test
+    fun aRelationsLinksKeepNoVersionOfEitherPage_SPEC_R149() {
+        val trips = go { databases.create("Trips") }
+        val cities = go { databases.create("Cities") }
+        val stops = go { databases.addRelation(trips, "Stops", cities) }
+        val may = go { pages.create("May", parentId = trips) }
+        val rome = go { pages.create("Rome", parentId = cities) }
+        for (page in listOf(may, rome)) go { pages.addBlock(page, content = "Notes") }
+        // More than ten minutes on, any change a version holds would keep one.
+        go { db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        fun kept() = listOf(may, rome).map { go { pages.revisions(it) }.size }
+        val before = kept()
+
+        go { databases.link(may, stops, rome) }
+        go { databases.unlink(may, stops, rome) }
+
+        assertEquals(before, kept())
+        for (page in listOf(may, rome)) go { pages.rename(page, "Later") }
+        assertEquals(before.map { it + 1 }, kept())
+    }
+
+    /** SPEC:R157, R146: two devices that each delete one of a database's last two views forever leave none to give back: each makes the same Table on opening it, again if that one went so too. */
+    @Test
+    fun aDatabaseWhoseLastTwoViewsAreDeletedForeverGetsOneTableTheSameEverywhere_SPEC_R157() = two(21) { a, b ->
+        syncthing.now = 1_000
+        val trips = go { a.databases.create("Trips") }
+        settle(listOf(a, b))
+        // The second time, the view that goes is the one made here.
+        val made = (1..2).map { round ->
+            syncthing.now += 1_000
+            val table = go { a.databases.views(trips) }.single().id
+            val board = go { a.databases.addView(trips, "Board", ViewType.BOARD) }
+            settle(listOf(a, b))
+            syncthing.now += 1_000
+            go { a.databases.deleteView(table) }
+            go { a.databases.purgeView(table) }
+            go { b.databases.deleteView(board) }
+            go { b.databases.purgeView(board) }
+            settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(emptyList(), go { d.db.databaseDao().viewsOf(trips) }, "${d.name}, time $round")
+
+            val (here, there) = listOf(a, b).map { go { it.databases.views(trips) } }
+            assertEquals(listOf("Table" to ViewType.TABLE), here.map { it.name to it.type }, "time $round")
+            assertEquals(here, there, "time $round")
+            settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(here, go { d.databases.views(trips) }, "${d.name}, time $round")
+            here.single().id
+        }
+        // A device that joins later reads it too, not only the deletion before it.
+        val c = Device("C")
+        settle(listOf(a, b, c))
+        assertEquals(listOf(made.last()), go { c.db.databaseDao().viewsOf(trips) }.map { it.id })
+    }
+
+    /** SPEC:R157: a database that was in the Trash when its last two views' deletions met shows, once restored, the one deleted last, with no sync in between. */
+    @Test
+    fun aRestoredDatabaseWithAllItsViewsDeletedShowsTheOneDeletedLast_SPEC_R157() = two(22) { a, b ->
+        syncthing.now = 1_000
+        val trips = go { a.databases.create("Trips") }
+        val table = go { a.databases.views(trips) }.single().id
+        val board = go { a.databases.addView(trips, "Board", ViewType.BOARD) }
+        settle(listOf(a, b))
+        syncthing.now = 2_000
+        go { a.databases.deleteView(table) }
+        syncthing.now = 3_000
+        go { b.databases.deleteView(board) }
+        syncthing.now = 4_000
+        go { a.pages.trash(trips) }
+        settle(listOf(a, b))
+        assertEquals(emptyList(), go { a.databases.views(trips) })
+        syncthing.now = 5_000
+
+        go { a.pages.restore(trips) }
+
+        assertEquals(listOf(board), go { a.databases.views(trips) }.map { it.id })
+        settle(listOf(a, b))
+        for (d in listOf(a, b)) assertEquals(listOf(board), go { d.databases.views(trips) }.map { it.id }, d.name)
+    }
+
+    /** SPEC:R151, R154: a value written over what a Multi-select left takes its picks out too, so an old one does not show again once the new option is deleted. */
+    @Test
+    fun aValueWrittenOverAMultiSelectsPicksLeavesNoneUnderIt_SPEC_R151() {
+        val trips = go { databases.create("Trips") }
+        val tags = go { databases.addProperty(trips, "Tags", PropertyType.MULTI_SELECT) }
+        val red = go { databases.addOption(tags, "Red") }
+        val blue = go { databases.addOption(tags, "Blue") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        fun cell() = go { databases.cells(trips, rome) }.getValue(tags)
+        go { databases.pick(rome, tags, red) }
+        go { databases.setType(tags, PropertyType.SELECT) }
+        assertEquals(listOf(red), cell().options)
+
+        go { databases.setOption(rome, tags, blue) }
+        go { databases.deleteOption(blue) }
+
+        assertEquals(emptyList(), cell().options)
+        go { databases.setType(tags, PropertyType.MULTI_SELECT) }
+        assertEquals(emptyList(), cell().options)
+    }
+
+    /** SPEC:R149, R151: a version that held a cell by its picks alone shows them again, not the value written over them since; a cell it never held stays. */
+    @Test
+    fun aVersionsPicksComeBackInPlaceOfAValueWrittenSince_SPEC_R149() {
+        val trips = go { databases.create("Trips") }
+        val tags = go { databases.addProperty(trips, "Tags", PropertyType.MULTI_SELECT) }
+        val note = go { databases.addProperty(trips, "Note", PropertyType.TEXT) }
+        val red = go { databases.addOption(tags, "Red") }
+        val blue = go { databases.addOption(tags, "Blue") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.pick(rome, tags, red) }
+        go { databases.setType(tags, PropertyType.SELECT) }
+        // The version kept before the next change, ten minutes on, shows Red.
+        go { db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        go { databases.setOption(rome, tags, blue) }
+        go { databases.setText(rome, note, "By train") }
+
+        go { pages.restoreRevision(pages.revisions(rome).first().id) }
+
+        val cells = go { databases.cells(trips, rome) }
+        assertEquals(listOf(red), cells.getValue(tags).options)
+        assertEquals("By train", cells.getValue(note).text)
+    }
+
+    /** SPEC:R151: a type that can show nothing of a Multi-select's picks has no text of them either, so a filter finds no row by what no cell shows. */
+    @Test
+    fun aColumnThatShowsNoneOfAMultiSelectsPicksIsNotFilteredOnThem_SPEC_R151() {
+        val trips = go { databases.create("Trips") }
+        val tags = go { databases.addProperty(trips, "Tags", PropertyType.MULTI_SELECT) }
+        val red = go { databases.addOption(tags, "Red") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.pick(rome, tags, red) }
+        val view = go { databases.views(trips) }.single().id
+        go { databases.setFilter(view, tags, FilterOp.CONTAINS, "red") }
+
+        for (type in listOf(PropertyType.NUMBER, PropertyType.DATE, PropertyType.CHECKBOX, PropertyType.INTERVAL)) {
+            go { databases.setType(tags, type) }
+            assertNull(go { databases.cells(trips, rome) }.getValue(tags).text, type.name)
+            assertEquals(emptyList(), go { databases.rows(view) }.map { it.pageId }, type.name)
+        }
+        go { databases.setType(tags, PropertyType.TEXT) }
+        assertEquals(listOf(rome), go { databases.rows(view) }.map { it.pageId })
+    }
+
+    /** SPEC:R151: a cell cleared under another type takes out the picks a Multi-select left there, which it would go on showing; History has them. */
+    @Test
+    fun aCellClearedAfterAMultiSelectBecameAnotherTypeIsEmptyAndStaysEmpty_SPEC_R151() {
+        val trips = go { databases.create("Trips") }
+        val tags = go { databases.addProperty(trips, "Tags", PropertyType.MULTI_SELECT) }
+        val red = go { databases.addOption(tags, "Red") }
+        val blue = go { databases.addOption(tags, "Blue") }
+        val (rome, milan) = listOf("Rome", "Milan").map { go { pages.create(it, parentId = trips) } }
+        for (row in listOf(rome, milan)) { go { databases.pick(row, tags, red) }; go { databases.pick(row, tags, blue) } }
+        fun cell(row: String) = go { databases.cells(trips, row) }.getValue(tags)
+
+        go { databases.setType(tags, PropertyType.SELECT) }
+        val board = go { databases.addView(trips, "Board", ViewType.BOARD) }
+        go { databases.setLayout(board, ViewType.BOARD, groupBy = tags) }
+        assertEquals(listOf(red), cell(rome).options)
+        go { db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        go { databases.setOption(rome, tags, null) }
+        assertEquals(emptyList(), cell(rome).options)
+        assertEquals(listOf(null to listOf(rome), red to listOf(milan), blue to emptyList()), go { databases.board(board) }!!.map { it.optionId to it.rows.map { r -> r.pageId } })
+        go { databases.setType(tags, PropertyType.MULTI_SELECT) }
+        assertEquals(emptyList(), cell(rome).options)
+        assertEquals(setOf(red, blue), cell(milan).options.toSet())
+        go { pages.restoreRevision(pages.revisions(rome).first().id) }
+        assertEquals(setOf(red, blue), cell(rome).options.toSet())
+
+        // A text column shows them by name; a number shows none, so clearing it takes nothing out.
+        go { databases.setType(tags, PropertyType.TEXT) }
+        assertEquals("Red, Blue", cell(rome).text)
+        go { databases.setText(rome, tags, null) }
+        assertNull(cell(rome).text)
+        go { databases.setType(tags, PropertyType.NUMBER) }
+        go { databases.setNumber(milan, tags, null) }
+        go { databases.setType(tags, PropertyType.MULTI_SELECT) }
+        assertEquals(emptyList(), cell(rome).options)
+        assertEquals(setOf(red, blue), cell(milan).options.toSet())
     }
 }

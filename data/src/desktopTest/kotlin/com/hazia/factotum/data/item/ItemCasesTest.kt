@@ -3,14 +3,32 @@ package com.hazia.factotum.data.item
 import androidx.room.execSQL
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
+import com.hazia.factotum.core.checkin.Direction
+import com.hazia.factotum.core.checkin.MaskedLevel
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.checkin.CHECK_IN
+import com.hazia.factotum.data.checkin.MASKING_ENTRY
+import com.hazia.factotum.data.checkin.REGULATION_EVENT
+import com.hazia.factotum.data.checkin.SENSORY_LOG
 import com.hazia.factotum.data.isConstraintViolation
+import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
+import com.hazia.factotum.data.reminder.REMINDER
+import com.hazia.factotum.data.settings.MemorySecretStore
+import com.hazia.factotum.data.settings.SettingsRepository
 import com.hazia.factotum.data.sync.AskEntity
+import com.hazia.factotum.data.sync.FolderLayout
 import com.hazia.factotum.data.sync.RecordCodec
+import com.hazia.factotum.data.sync.RowRecord
+import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import com.hazia.factotum.data.syncedTables
+import com.hazia.factotum.data.time.TIME_SPAN
+import com.hazia.factotum.data.tracker.TRACKER_READING
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -23,6 +41,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -34,13 +53,18 @@ class ItemCasesTest {
 
     private lateinit var db: FactotumDatabase
     private lateinit var items: ItemRepository
+    private lateinit var today: TodayRepository
     private var now = 1_000L
 
     @Before fun open() {
         db = openFactotumDatabase(File(tmp.root, "items.db")).database
         var n = 0
         val clock = runBlocking { db.syncDao().loadClock("A") { now } }
-        items = ItemRepository(db, LocalWrites(db, clock), newId = { "id-$now-${n++}" })
+        val writes = LocalWrites(db, clock)
+        val newId = { "id-$now-${n++}" }
+        items = ItemRepository(db, writes, newId = newId)
+        val settings = SettingsRepository(db, writes, MemorySecretStore())
+        today = TodayRepository(db, writes, items, OccurrenceRepository(db, writes, newId, settings), LabelRepository(db, writes, newId), settings)
     }
 
     @After fun close() = db.close()
@@ -60,10 +84,74 @@ class ItemCasesTest {
     @Test
     fun tendrilTimeline_timedItemsInTimeOrderThenWholeDayOnes() {
         val m = monday()
+        // A recurring task from two weeks before, due at noon on this Monday too.
+        val meds = runBlocking { items.createTask("meds", LocalDate(2026, 9, 21), LocalTime(12, 0), recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=WEEKLY")))) }
 
-        val day = runBlocking { items.day(MONDAY, showReminders = false) }.map { it.id }
+        val day = runBlocking { today.today(MONDAY) }.agenda.open
 
-        assertEquals(listOf(m.event, m.call, m.tax, m.plants), day)
+        assertEquals(listOf(m.event, meds, m.call, m.tax, m.plants), day.map { it.itemId })
+        assertEquals(LocalDateTime(MONDAY, LocalTime(12, 0)), day[1].occurrence)
+    }
+
+    /** SPEC:R55: the rows of one date as they are stored, the timed ones first; a series is its start date's alone. */
+    @Test
+    fun theStoredRowsOfADateComeInTimeOrder() {
+        val m = monday()
+
+        assertEquals(listOf(m.event, m.call, m.tax, m.plants), runBlocking { items.day(MONDAY, showReminders = false) }.map { it.id })
+    }
+
+    /** SPEC:R41: every reader parses these texts, so a row holding one that is no date or time is refused as it arrives. */
+    @Test
+    fun aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41() {
+        val w = World(tmp.root, 1)
+        try {
+            val a = w.Device("A")
+            val meds = runBlocking { a.habits.create("meds", MONDAY, LocalTime(8, 0)) }
+            val call = runBlocking { a.items.createTask("call", MONDAY, LocalTime(14, 0)) }
+            val reminder = runBlocking { a.reminders.add(call, -5) }
+            runBlocking { a.items.resolve(call, LocalDateTime(MONDAY, LocalTime(14, 0)), Outcome.DONE) }
+            runBlocking { a.habits.log(meds, LocalDateTime(MONDAY, LocalTime(8, 5)), occurrence = LocalDateTime(MONDAY, LocalTime(8, 0))) }
+            val span = runBlocking { a.time.start(call, LocalDateTime(MONDAY, LocalTime(14, 0))) }
+            val noon = LocalDateTime(MONDAY, LocalTime(12, 0))
+            runBlocking {
+                val calm = a.checkIns.record(noon, energy = 0.2, pleasantness = 0.8)
+                a.regulation.record(calm, Direction.UP, "walk", com.hazia.factotum.core.checkin.Outcome.HELPED, noon)
+                a.ledger.logSensory(noon, 0.1, 0.2, 0.3, 0.4, 0.5)
+                a.ledger.setMasked(MONDAY, MaskedLevel.entries.first())
+            }
+            val tables = a.db.syncedTables()
+            fun row(table: String, id: String? = null) = runBlocking { tables.getValue(table).all() }.first { id == null || it.id == id }
+            fun with(row: Row, group: String, field: String, value: Any?) =
+                row.copy(groups = row.groups + (group to row.groups.getValue(group).let { it.copy(values = it.values + (field to value)) }))
+            val texts = listOf(
+                row(ITEM, call) to (SCHEDULE to listOf("start_date", "start_time", "end_date", "end_time", "due_date", "pause_from", "pause_until")),
+                row(COMPLETION) to (WHOLE to listOf("occurrence")),
+                row(TRACKER_READING) to (WHOLE to listOf("at", "occurrence")),
+                row(REMINDER, reminder) to ("alert" to listOf("anchor_time")),
+                row(REMINDER, reminder) to (STATUS to listOf("snoozed_until", "snoozed_from")),
+                row(TIME_SPAN, span) to ("kept" to listOf("kept_at")),
+                row(CHECK_IN) to ("said" to listOf("at", "day")),
+                row(SENSORY_LOG) to ("said" to listOf("at")),
+                row(MASKING_ENTRY) to ("made" to listOf("day")),
+                row(REGULATION_EVENT) to ("said" to listOf("at")),
+            )
+            for ((row, fields) in texts) {
+                val table = tables.getValue(row.table)
+                assertTrue(table.fits(row), row.table)
+                for (field in fields.second) assertFalse(table.fits(with(row, fields.first, field, "2026-13-01")), "${row.table}.$field")
+            }
+
+            // From a peer's file, the bad line is counted and left out, and what it would have broken still reads.
+            val bad = with(row(ITEM, call).copy(id = "bad"), SCHEDULE, "start_date", "2026-13-01")
+            val b = w.Device("B")
+            w.syncthing.folder("B").replace(FolderLayout.segment("X", 0), "${RecordCodec.encode(RowRecord(bad))}\n".encodeToByteArray())
+            assertEquals(1, b.import().skipped)
+            assertNull(b.rows()["bad"])
+            assertEquals(emptyList(), runBlocking { b.reminders.firings() })
+        } finally {
+            w.close()
+        }
     }
 
     @Test

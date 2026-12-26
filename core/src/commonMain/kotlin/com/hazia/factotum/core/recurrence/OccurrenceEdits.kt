@@ -11,7 +11,7 @@ import kotlinx.datetime.plus
 
 /** What an occurrence edit covers (ADR 11). */
 enum class EditScope {
-    /** One occurrence, named by the date-time the series gave it. */
+    /** One occurrence, named by the date-time the series gave it; a skip takes the added ones at that date-time too. */
     OCCURRENCE,
 
     /** Every occurrence now on one date. */
@@ -116,6 +116,7 @@ data class Occurrence(val original: LocalDateTime?, val at: LocalDateTime, val t
  * ones too, as `tools/occurrence_sim.py` applies them. Each occurrence shows the series' current
  * [title] and [durationMin] except where an edit sets them, so renaming a series renames its moved
  * occurrences. A moved occurrence is one occurrence, so two concurrent moves still leave one.
+ * [lastDone] and [dayStart] are [occurrences]'.
  */
 fun Recurrence?.occurrencesWithEdits(
     itemId: String,
@@ -126,6 +127,7 @@ fun Recurrence?.occurrencesWithEdits(
     from: LocalDateTime,
     to: LocalDateTime,
     lastDone: LocalDate? = null,
+    dayStart: LocalTime? = null,
 ): List<Occurrence> {
     val ordered = edits.sortedBy { it.created }
     val patterns = patternsOf(ordered)
@@ -137,7 +139,7 @@ fun Recurrence?.occurrencesWithEdits(
             val lo = maxOf(a, begin)
             val hi = minOf(b, end ?: b)
             if (lo >= hi) emptyList()
-            else rule?.occurrences(itemId, begin, lo, hi, lastDone) ?: listOf(begin).filter { it >= lo && it < hi }
+            else rule?.occurrences(itemId, begin, lo, hi, lastDone, dayStart) ?: listOf(begin).filter { it >= lo && it < hi }
         }.distinct().sorted()
     }
 
@@ -173,7 +175,11 @@ fun Recurrence?.occurrencesWithEdits(
         val c = edit.changes
         val at = edit.at
         when {
-            edit.scope == EditScope.OCCURRENCE && at != null -> shown[at]?.let { shown[at] = change(it, c) }
+            edit.scope == EditScope.OCCURRENCE && at != null -> {
+                shown[at]?.let { shown[at] = change(it, c) }
+                // An added occurrence has no name but its date-time, by which one Done is for it too (SPEC:R72).
+                if (c.skip) shown.entries.filter { (_, o) -> o != null && o.original == null && o.at == at }.forEach { shown[it.key] = null }
+            }
             edit.scope == EditScope.EXTRA && at != null -> shown[edit.id] = if (c.skip) null else Occurrence(null, at, c.title ?: title, c.durationMin ?: durationMin, c.block)
             // A new pattern from a date was laid out by series(); its other fields apply like any FROM edit.
             else -> for ((key, o) in shown.entries.toList()) {

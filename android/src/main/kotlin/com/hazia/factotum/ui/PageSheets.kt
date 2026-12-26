@@ -87,6 +87,19 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
         }
     }
 
+    /**
+     * Runs [change], several writes that are one change to the person, to its end though the screen is left between two
+     * of them; the toast it gives shows only while the screen is still there.
+     */
+    private fun whole(change: suspend () -> PageSaved?) {
+        scope.launch {
+            var done: PageSaved? = null
+            actions.outliving { done = change() }
+            done?.let { saved = it }
+            changed()
+        }
+    }
+
     /** Opens the label picker on [item], carrying the label [current]; a failed read opens nothing. */
     fun onLabel(item: Item, current: String?) {
         scope.launch { actions.labels()?.let { labelling = PageLabelling(item.id, current, it) } }
@@ -95,11 +108,10 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
     /** Puts what [pick] gives on the item, null for none (SPEC:R258); a label that could not be made changes nothing. */
     private fun label(open: PageLabelling, pick: suspend () -> Result<String?>) {
         labelling = null
-        scope.launch {
-            pick().onSuccess { id ->
-                if (id != open.current && actions.setLabel(open.itemId, id)) saved = PageSaved(TodayWords.SAVED) { actions.setLabel(open.itemId, open.current) }
-            }
-            changed()
+        whole {
+            val picked = pick()
+            val id = picked.getOrNull()
+            if (picked.isSuccess && id != open.current && actions.setLabel(open.itemId, id)) PageSaved(TodayWords.SAVED) { actions.setLabel(open.itemId, open.current) } else null
         }
     }
 
@@ -123,19 +135,19 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
 
     /** Delete (SPEC:R256): the item to the Trash in one write, after what was typed on it, offered back with Undo; none after a failed write. */
     fun delete(item: Item) {
-        scope.launch {
-            writing?.join()
-            if (actions.deleteItem(item.id)) saved = PageSaved(ItemWords.DELETED) { actions.restoreItem(item.id) }
-            changed()
+        val typed = writing
+        whole {
+            typed?.join()
+            if (actions.deleteItem(item.id)) PageSaved(ItemWords.DELETED) { actions.restoreItem(item.id) } else null
         }
     }
 
     /** "Skip for today" (SPEC:R257): skips [row]'s occurrence (SPEC:R71), offered back with Undo; none after a failed write. */
     fun skip(row: TodayRow) {
-        scope.launch {
-            writing?.join()
-            actions.skipToday(row)?.let { id -> saved = PageSaved(ItemWords.SKIPPED) { actions.unskip(id) } }
-            changed()
+        val typed = writing
+        whole {
+            typed?.join()
+            actions.skipToday(row)?.let { id -> PageSaved(ItemWords.SKIPPED) { actions.unskip(id) } }
         }
     }
 

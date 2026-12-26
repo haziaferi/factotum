@@ -12,7 +12,8 @@ import androidx.sqlite.execSQL
 /**
  * The search index (ADR 10): one FTS4 table of text, folded by `unicode61` (case and accents),
  * and beside it the key of what each entry came from. Both are this device's alone, kept by
- * triggers on the synced tables and rebuilt from them when their counts disagree: nothing here syncs.
+ * triggers on the synced tables and rebuilt from them when their counts disagree or those triggers
+ * were not this version's: nothing here syncs.
  */
 @Fts4(tokenizer = FtsOptions.TOKENIZER_UNICODE61, tokenizerArgs = ["remove_diacritics=2"])
 @Entity(tableName = "search_fts")
@@ -84,15 +85,19 @@ internal val searchTriggers: List<String> = SOURCES.flatMap { s ->
 }
 
 /**
- * Rebuilds the index from its sources when it does not hold as many entries as rows belong in it:
- * a new or upgraded database (whose triggers were dropped for the upgrade, and whose migration
- * copies rows unchanged), a restore, a recovery (ADR 10). Within that, the triggers keep the text
- * current; a crash mid-rebuild leaves counts that differ, so the next open rebuilds again.
+ * Rebuilds the index from its sources when it does not hold as many entries as rows belong in it
+ * (a restore, a recovery), or when the triggers that kept it until now are not the ones this
+ * version makes (ADR 10): an upgrade drops them, and its migration may have changed the text, and
+ * another version may have indexed other text of the same rows. Within that, the triggers keep the
+ * text current. So it runs before [searchTriggers] are made again: an open cut short in the rebuild
+ * still finds the old ones, or counts that differ, and the next one rebuilds again.
  */
 internal fun rebuildSearchIfStale(connection: SQLiteConnection) {
+    val standing = connection.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger'").use { s -> buildSet { while (s.step()) add(s.getText(0)) } }
+    val asMade = searchTriggers.filter { it.startsWith("CREATE") }.all(standing::contains)
     val wanted = SOURCES.sumOf { s -> connection.count("SELECT count(*) FROM ${s.table} WHERE ${s.over(s.table, s.live)}") }
     val held = connection.count("SELECT count(*) FROM search_key")
-    if (wanted == held && held == connection.count("SELECT count(*) FROM search_fts")) return
+    if (asMade && wanted == held && held == connection.count("SELECT count(*) FROM search_fts")) return
     connection.execSQL("DELETE FROM search_fts")
     connection.execSQL("DELETE FROM search_key")
     for (s in SOURCES) {

@@ -2,6 +2,7 @@
 .gradle/
 .kotlin/
 build/
+build-logs/
 !gradle/wrapper/gradle-wrapper.jar
 
 # Android

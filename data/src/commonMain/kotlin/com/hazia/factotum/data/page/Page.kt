@@ -184,7 +184,7 @@ internal fun noticeId(rowId: String, lost: Stamp) = "notice:$rowId:${lost.hlc}:$
 /**
  * A page as it was (Tendril's History, ADR 12): this device's alone, never synced. EDIT before a
  * change, at most one each ten minutes; MERGE for a version a sync replaced, linked to its notice;
- * RESTORE when one is brought back. Fifty kept per page.
+ * RESTORE when one is brought back. Its [id] rises in the order versions are kept, whatever the clock says.
  */
 @Entity(
     tableName = "page_revision",
@@ -232,10 +232,16 @@ internal interface PageDao {
     @Upsert suspend fun putNotices(rows: List<PageNoticeEntity>)
     @Query("DELETE FROM page_notice WHERE id IN (:ids)") suspend fun deleteNotices(ids: List<String>)
 
-    @Query("SELECT * FROM block WHERE deleted_at IS NOT NULL") suspend fun deletedBlocks(): List<BlockEntity>
+    /** The deleted blocks with a part stamped no earlier than their deletion: the few a later edit may bring back, not every one ever deleted. */
+    @Query(
+        "SELECT * FROM block WHERE deleted_at IS NOT NULL " +
+            "AND (type_hlc >= gone_hlc OR text_hlc >= gone_hlc OR place_hlc >= gone_hlc OR attrs_hlc >= gone_hlc OR image_hlc >= gone_hlc)",
+    )
+    suspend fun blocksEditedSinceDeleted(): List<BlockEntity>
     @Query("SELECT * FROM block WHERE image IS NOT NULL") suspend fun pictured(): List<BlockEntity>
     @Query("SELECT lost_image FROM page_notice WHERE lost_image IS NOT NULL AND dismissed_at IS NULL") suspend fun lostImages(): List<String>
-    @Query("SELECT blocks_json FROM page_revision") suspend fun revisionBlocks(): List<String>
+    /** The blocks of the versions that name a picture; the others are left unread, as History can be large. */
+    @Query("SELECT blocks_json FROM page_revision WHERE blocks_json LIKE '%\"image\":\"%'") suspend fun revisionBlocks(): List<String>
     @Query("SELECT * FROM page WHERE parent_id = :parentId") suspend fun childrenOf(parentId: String): List<PageEntity>
     @Query("SELECT * FROM block WHERE page_id = :pageId") suspend fun blocksOf(pageId: String): List<BlockEntity>
     @Query("SELECT * FROM block WHERE page_id IN (:pageIds)") suspend fun blocksOfPages(pageIds: List<String>): List<BlockEntity>
@@ -244,9 +250,23 @@ internal interface PageDao {
     @Query("SELECT * FROM page_notice WHERE page_id = :pageId AND dismissed_at IS NULL ORDER BY id") suspend fun openNotices(pageId: String): List<PageNoticeEntity>
 
     @Insert suspend fun addRevision(row: PageRevisionEntity): Long
-    @Query("SELECT * FROM page_revision WHERE page_id = :pageId ORDER BY at DESC, id DESC") suspend fun revisionsOf(pageId: String): List<PageRevisionEntity>
+    /** What the list of History shows of each version, without its blocks and cells: only [revision] reads one whole. */
+    @Query("SELECT id, reason, title, block_count AS blockCount, at, notice_id AS noticeId FROM page_revision WHERE page_id = :pageId ORDER BY id DESC") suspend fun revisionsOf(pageId: String): List<Revision>
     @Query("SELECT * FROM page_revision WHERE id = :id") suspend fun revision(id: Long): PageRevisionEntity?
-    @Query("DELETE FROM page_revision WHERE page_id = :pageId AND id NOT IN (SELECT id FROM page_revision WHERE page_id = :pageId ORDER BY at DESC, id DESC LIMIT :keep)")
+    @Query("SELECT at FROM page_revision WHERE page_id = :pageId AND reason = 'EDIT' ORDER BY id DESC LIMIT 1") suspend fun lastEditKeptAt(pageId: String): Long?
+    @Query("SELECT EXISTS(SELECT 1 FROM page_revision WHERE page_id = :pageId AND notice_id = :noticeId)") suspend fun keptFor(pageId: String, noticeId: String): Boolean
+
+    /**
+     * Keeps a page's last [keep] EDIT and RESTORE versions and, apart from them, its last [keep] MERGE
+     * ones: many texts replaced by one sync never push out the edits. A MERGE goes only once its
+     * notice is dismissed (SPEC:R149); one whose notice is not written yet stays too.
+     */
+    @Query(
+        "DELETE FROM page_revision WHERE page_id = :pageId " +
+            "AND id NOT IN (SELECT id FROM page_revision WHERE page_id = :pageId AND reason <> 'MERGE' ORDER BY id DESC LIMIT :keep) " +
+            "AND id NOT IN (SELECT id FROM page_revision WHERE page_id = :pageId AND reason = 'MERGE' ORDER BY id DESC LIMIT :keep) " +
+            "AND (reason <> 'MERGE' OR EXISTS (SELECT 1 FROM page_notice n WHERE n.id = page_revision.notice_id AND n.dismissed_at IS NOT NULL))",
+    )
     suspend fun keepRevisions(pageId: String, keep: Int)
 }
 

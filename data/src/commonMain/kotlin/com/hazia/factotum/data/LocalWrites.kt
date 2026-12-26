@@ -20,6 +20,9 @@ internal class LocalWrites(private val db: FactotumDatabase, val clock: HybridCl
     private val sync = db.syncDao()
     private val tables = db.syncedTables()
 
+    /** Runs after each committed write, with the tables it loaded rows of; [Factotum] sets it, so rows' tasks follow their pages (SPEC:R167). */
+    var afterWrite: suspend (Set<String>) -> Unit = {}
+
     /** Writes the rows [ids] names, table by table, as [block] changes them. */
     suspend fun write(ids: Map<String, List<String>>, block: (StagedStore) -> Unit) = write({ ids }) { store, _ -> block(store) }
 
@@ -39,14 +42,16 @@ internal class LocalWrites(private val db: FactotumDatabase, val clock: HybridCl
 
     /** As [write], with the ids found by [ids] inside the transaction, so they cannot change before the write. */
     suspend fun write(ids: suspend () -> Map<String, List<String>>, block: (StagedStore, Map<String, List<String>>) -> Unit) {
-        db.useWriterConnection { connection ->
+        val touched = db.useWriterConnection { connection ->
             connection.immediateTransaction {
                 val targets = ids()
                 val store = StagedStore.load(sync, tables, targets)
                 block(store, targets)
                 store.flush(sync, tables)
                 sync.saveClock(clock)
+                targets.filterValues { it.isNotEmpty() }.keys
             }
         }
+        afterWrite(touched)
     }
 }

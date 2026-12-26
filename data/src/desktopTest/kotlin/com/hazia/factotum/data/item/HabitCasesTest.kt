@@ -85,6 +85,55 @@ class HabitCasesTest {
     }
 
     @Test
+    fun aHabitTakesOnlyALiveTrackerItCanLog_SPEC_R83() {
+        val mood = runBlocking { trackers.create("Mood", TrackerType.CHOICE) }
+        val steps = runBlocking { trackers.create("Steps", TrackerType.NUMBER) }
+        val old = runBlocking { trackers.create("Old", TrackerType.BOOLEAN).also { trackers.delete(it) } }
+        for (bad in listOf(mood, old, "nowhere")) {
+            assertFailsWith<IllegalArgumentException>(bad) { runBlocking { habits.create("walk", monday, trackerId = bad) } }
+        }
+        assertEquals(emptyList(), runBlocking { db.itemDao().liveHabits() }, "a refused habit is not made")
+        val walk = runBlocking { habits.create("walk", monday, trackerId = steps) }
+        assertEquals(steps, runBlocking { db.itemDao().items(listOf(walk)) }.single().trackerId)
+    }
+
+    /** SPEC:R83: two devices can each give a shared tracker a daily goal; both read the one edited last, as a chart's line does. */
+    @Test
+    fun ofTwoDailyGoalsMadeApartTheLastEditedCountsOnBothDevices_SPEC_R83() {
+        for (later in listOf("A", "B")) {
+            val w = World(tmp.root.resolve(later).also { it.mkdirs() }, 3)
+            try {
+                val a = w.Device("A")
+                val b = w.Device("B")
+                val water = runBlocking { a.trackers.create("Water", TrackerType.NUMBER) }
+                w.settle(listOf(a, b))
+                val (first, last) = if (later == "A") b to a else a to b
+                val habit = runBlocking { first.habits.create("water", monday, trackerId = water, dailyGoal = 8.0) }
+                w.syncthing.now += 60_000
+                runBlocking { last.habits.create("water at work", monday, trackerId = water, dailyGoal = 3.0) }
+                w.settle(listOf(a, b))
+                assertEquals(2, runBlocking { a.trackers.goalsOf(water) }.size)
+                for (d in listOf(a, b)) assertEquals(Progress(0.0, 3.0), runBlocking { d.habits.progress(habit, monday) }, "$later last, on ${d.name}")
+            } finally {
+                w.close()
+            }
+        }
+    }
+
+    /** SPEC:R94: a day's Logs are read from the two dates the personal day touches. */
+    @Test
+    fun aDaysProgressAndUndoReachItsHoursPastMidnight_SPEC_R94() {
+        var n = 0
+        val writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 1_000 } })
+        val owl = HabitRepository(db, writes, { "owl-${n++}" }, FixedSettings(LocalTime(4, 0)))
+        val water = runBlocking { owl.create("water", monday, type = TrackerType.NUMBER, amountPerLog = 1.0, dailyGoal = 8.0) }
+        runBlocking { listOf(at(5, 3), at(5, 4), at(5, 23), at(6, 3, 59), at(6, 4)).forEach { owl.log(water, it) } }
+        assertEquals(3.0, runBlocking { owl.progress(water, monday) }.amount)
+        runBlocking { owl.undo(water, monday) }
+        assertEquals(listOf(1.0, 2.0, 1.0), listOf(4, 5, 6).map { runBlocking { owl.progress(water, LocalDate(2026, 10, it)) }.amount })
+    }
+
+    @Test
     fun tendrilPauseWindow_noOccurrencesWhilePausedAndOnlyHabitsPause() {
         val water = runBlocking { habits.create("water", monday, LocalTime(8, 0), everyTwoDays()) }
 

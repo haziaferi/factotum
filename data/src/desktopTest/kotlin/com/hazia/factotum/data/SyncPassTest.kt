@@ -88,6 +88,32 @@ class SyncPassTest {
         assertEquals(setOf(first, second), items(b))
     }
 
+    /**
+     * SPEC:R45: between the first two renames of a phone's swap a log is here only under its set-aside name, which
+     * this folder does not read as the log: the pass brings nothing of it, loses nothing, and the next reads it whole.
+     */
+    @Test
+    fun aLogAPhoneHasSetAsideIsReadOnceItsSwapIsFinished_SPEC_R45() {
+        val folder = tmp.newFolder("sync")
+        val a = device("A")
+        val b = device("B")
+        val first = writeTask(a, "first")
+        val id = pass(a, folder).device
+        pass(b, folder)
+        val second = writeTask(a, "second")
+        pass(a)
+        val log = File(folder, "devices/$id/log-000000.jsonl")
+        val aside = File(log.parentFile, ".old-${log.name}")
+        assertTrue(log.renameTo(aside))
+
+        assertEquals(0, pass(b).changed)
+        assertEquals(setOf(first), items(b))
+        assertTrue(aside.renameTo(log))
+        pass(b)
+
+        assertEquals(setOf(first, second), items(b))
+    }
+
     @Test
     fun aFolderThatDoesNotExistIsRefusedNeitherMadeNorSaved() {
         val a = device("A")
