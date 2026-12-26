@@ -602,6 +602,79 @@ class BackupTest {
         assertEquals((0..6).map { start + it * day }.toSet(), dated.toSet())
     }
 
+    /**
+     * SPEC:R217: a picture is sealed once for every later backup, so a copy damaged on this device is not sealed; once
+     * sync has brought a good one, the next backup seals that, and the earlier backup brings it back too.
+     */
+    @Test
+    fun aPictureDamagedHereIsSealedOnlyOnceAGoodCopyIsBack_SPEC_R217() = world(19) {
+        val a = Device("a")
+        val b = Device("b")
+        go { a.images.insert(a.pages.create("Garden"), picture(Color.BLUE)) }
+        settle(listOf(a, b))
+        val name = a.blobs.files.keys.single()
+        a.blobs.files[name] = "garbage".encodeToByteArray()
+        val ab = backups(a)
+
+        val first = made(go { ab.export() })
+        assertEquals(emptyList(), folder(a).list(Backups.pictureDir(a.id)), "a damaged picture was sealed")
+        settle(listOf(a, b))
+        syncthing.now += 1_000
+        made(go { ab.export() })
+
+        val c = Device("c")
+        assertEquals(1, assertIs<RestoreOutcome.Restored>(go { backups(c, folder = "bak-a").restore(first) }).pictures)
+        assertEquals(b.blobs.read(name)?.toList(), c.blobs.read(name)?.toList())
+    }
+
+    /** SPEC:R217, R170: the picture a sync replaced, which an open notice still offers, is carried by a backup and comes back with the notice. */
+    @Test
+    fun aPictureOnlyAnOpenNoticeNamesIsCarriedByABackup_SPEC_R217() = world(20) {
+        val a = Device("a")
+        val b = Device("b")
+        val page = go { a.pages.create("Garden") }
+        val block = go { a.images.insert(page, picture(Color.BLUE)) }
+        settle(listOf(a, b))
+        syncthing.now += 1_000
+        go { a.images.replace(block, picture(Color.RED)) }
+        syncthing.now += 1
+        go { b.images.replace(block, picture(Color.GREEN)) }
+        settle(listOf(a, b))
+        val lost = assertNotNull(go { a.pages.notices(page) }.single().lostImage)
+
+        val path = made(go { backups(a).export() })
+
+        val c = Device("c")
+        go { backups(c, folder = "bak-a").restore(path) }
+        val back = assertNotNull(go { c.pages.notices(page) }.single().lostImage)
+        assertEquals(lost, back)
+        assertEquals(a.blobs.read(lost.name)?.toList(), c.images.bytes(back)?.toList())
+    }
+
+    /**
+     * SPEC:R217: what a backup the app was stopped in left beside the others, as large as a backup and read by nothing,
+     * goes before the next is written, so a full folder has its room back; another device's, and any other file, stay.
+     */
+    @Test
+    fun whatAStoppedBackupLeftIsClearedBeforeTheNextIsWritten_SPEC_R217() = world(21) {
+        val a = Device("a")
+        go { a.create() }
+        backups(a)
+        val dir = folder(a)
+        val mine = listOf(BackupName(true, a.id, start - day), BackupName(false, a.id, start - 2 * day)).map { ".tmp-${it.path}" }
+        val others = listOf(".tmp-${BackupName(true, "b", start).path}", ".tmp-notes.txt", "notes.txt")
+        for (name in mine + others) dir.replace(name, ByteArray(64))
+        val full = object : SyncFolder by dir {
+            override fun replace(path: String, bytes: ByteArray) = throw java.io.IOException("No space left on device")
+        }
+
+        assertFailsWith<java.io.IOException> { go { Backups(a.app, a.id, { full }, { PassphraseCipher(1_000) }, { syncthing.now }, BackupCheck()).backupIfDue() } }
+
+        assertEquals(others.toSet(), dir.list("").toSet())
+        val made = made(go { backups(a).backupIfDue() })
+        assertEquals((others + made).toSet(), dir.list("").toSet())
+    }
+
     /** SPEC:R218: a file asking for more than ten times this version's iterations is no backup, refused before any key is derived. */
     @Test
     fun aFileAskingForTooManyIterationsIsNoBackup() = world(14) {

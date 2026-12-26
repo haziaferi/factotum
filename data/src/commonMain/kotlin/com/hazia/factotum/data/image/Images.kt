@@ -82,7 +82,7 @@ internal class ImageRepository(
 }
 
 /** [name]'s bytes in [blobs] when they match their name; a damaged copy is deleted. */
-private fun verified(blobs: BlobStore, name: String): ByteArray? {
+internal fun verified(blobs: BlobStore, name: String): ByteArray? {
     val bytes = blobs.read(name) ?: return null
     if (sha256Hex(bytes) == BlobName.hashOf(name)) return bytes
     blobs.delete(name)

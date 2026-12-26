@@ -4,12 +4,14 @@ import com.hazia.factotum.core.image.BlobName
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.Factotum
 import com.hazia.factotum.data.image.sha256Hex
+import com.hazia.factotum.data.image.verified
 import com.hazia.factotum.data.settings.BackedUpSetting
 import com.hazia.factotum.data.settings.SettingsBackup
 import com.hazia.factotum.data.settings.VALUE
 import com.hazia.factotum.data.sync.RecordCodec
 import com.hazia.factotum.data.sync.RowRecord
 import com.hazia.factotum.data.sync.SyncFolder
+import com.hazia.factotum.data.sync.TEMP_PREFIX
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -260,7 +262,8 @@ internal class Backups(
         val prefs = settings.export().device.toSortedMap()
         // Every picture a synced row names that this device holds, a block's or an item's (SPEC:R220), the Trash's included; History is the device's own (SPEC:R149).
         val held = app.blobs.list().toSet()
-        val named = app.db.pageDao().pictured().mapNotNull { it.image } + app.db.itemDao().pictured().mapNotNull { it.picture }
+        // An open notice's too: the picture a sync replaced, which it still offers to put back (SPEC:R170).
+        val named = app.db.pageDao().pictured().mapNotNull { it.image } + app.db.pageDao().lostImages() + app.db.itemDao().pictured().mapNotNull { it.picture }
         val pictures = named.filter { it in held }.distinct().sorted()
         val digest = sha256Hex(JsonObject(mapOf(
             RECORDS_KEY to JsonArray(records.map { JsonPrimitive(it) }),
@@ -271,12 +274,15 @@ internal class Backups(
     }
 
     private fun write(cipher: BackupCipher, dir: SyncFolder, passphrase: String, content: Content, name: BackupName): BackupOutcome {
+        // What a write the app was stopped in left beside the backups: nothing reads it, and each is as large as a backup.
+        for (left in dir.list("")) if (left.startsWith(TEMP_PREFIX) && BackupName.parse(left.removePrefix(TEMP_PREFIX))?.device == device) dir.delete(left)
         // A picture is written once under each passphrase: one sealed under another stays for the backups that name it (SPEC:R235).
         val keyId = cipher.keyId(passphrase, device)
         for (picture in content.pictures) {
             val path = picturePath(device, pictureFile(picture, keyId))
             if (dir.size(path) != null) continue
-            val bytes = app.blobs.read(picture) ?: continue
+            // Never a copy damaged here: sealed once, it would stand for the picture in every later backup.
+            val bytes = verified(app.blobs, picture) ?: continue
             dir.replace(path, cipher.seal(passphrase, ByteArray(0), bytes))
         }
         val body = JsonObject(mapOf(
