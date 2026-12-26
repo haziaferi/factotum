@@ -147,6 +147,10 @@ class BundleTest : TodayFixture() {
         val several = bundle("Trip", groceries, jeans, on = null)
         assertEquals(yesterday, item(several.itemId).start)
         assertNull(go { labels.labelOf(several.itemId) })
+        // One with only a day it is due is seen on that, so its bundle is too (SPEC:R248), and none of them is lost from sight.
+        val (visa, form) = go { listOf(items.createTask("visa", due = day), items.createTask("form", tomorrow, due = yesterday)) }
+        assertEquals(day, item(bundle("Papers", form, visa, on = null).itemId).start)
+        assertEquals(listOf("Papers"), now().agenda.titles())
     }
 
     @Test

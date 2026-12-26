@@ -167,7 +167,7 @@ internal class TodayRepository(
         val tops = readChunked(alone.map { tree.top(it.id)!!.id }.distinct()) { dao.items(it) }.associateBy { it.id }
         return alone.mapNotNull { item ->
             val top = tops.getValue(tree.top(item.id)!!.id)
-            (top.personalDay(dayStart) ?: top.dueDate?.let(LocalDate::parse))?.let { item to it }
+            top.seenDay(dayStart)?.let { item to it }
         }.toMap()
     }
 

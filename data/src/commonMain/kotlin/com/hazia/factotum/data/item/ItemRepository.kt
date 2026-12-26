@@ -149,14 +149,15 @@ internal class ItemRepository(
     private suspend fun dayOfTask(id: String): LocalDate? {
         val item = dao.items(listOf(id)).single()
         val dayStart = db.dayStart()
-        val on = item.personalDay(dayStart) ?: item.dueDate?.let(LocalDate::parse) ?: return null
+        val on = item.seenDay(dayStart) ?: return null
         return if (item.repeat.kind == null) on else maxOf(on, dayOf(now(), dayStart))
     }
 
     /**
      * Gathers the tasks [ids], in that order, under a new task [title] (SPEC:R263), in one write; each keeps all that is
      * its own. The bundle is for [day], the screen's; null, from a list of several days, takes the earliest day among
-     * the tasks. It carries the label they all carry. When one cannot go in, nothing is written and each refusal says why.
+     * the tasks, planned or due. It carries the label they all carry. When one cannot go in, nothing is written and each
+     * refusal says why.
      */
     suspend fun bundle(title: String, ids: List<String>, day: LocalDate?): Bundled {
         require(title.isNotBlank() && ids.isNotEmpty()) { "a bundle has a name and tasks" }
@@ -172,7 +173,7 @@ internal class ItemRepository(
             val rows = readChunked(picked) { dao.items(it) }.associateBy { it.id }
             tasks = picked.map(rows::getValue)
             val dayStart = db.dayStart()
-            on = day ?: tasks.mapNotNull { it.personalDay(dayStart) }.minOrNull()
+            on = day ?: tasks.mapNotNull { it.seenDay(dayStart) }.minOrNull()
             val live = resolver(db.labelDao().allLabels())
             label = tasks.map { live(it.labelId) }.distinct().singleOrNull()
             mapOf(ITEM to picked + bundle)
@@ -594,6 +595,9 @@ internal fun ItemEntity.toItem() = Item(
 
 /** The personal day (SPEC:R94) a one-off's start falls on, or null when it has none. */
 internal fun ItemEntity.personalDay(dayStart: LocalTime): LocalDate? = dtstart()?.let { if (startTime == null) it.date else dayOf(it, dayStart) }
+
+/** The day a one-off is seen on (SPEC:R248): its personal day, else the day it is due; null when it has neither. */
+internal fun ItemEntity.seenDay(dayStart: LocalTime): LocalDate? = personalDay(dayStart) ?: dueDate?.let(LocalDate::parse)
 
 internal fun ItemEntity.dtstart(): LocalDateTime? = startDate?.let { dtstartOf(it, startTime) }
 
