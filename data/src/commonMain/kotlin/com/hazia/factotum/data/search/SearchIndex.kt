@@ -12,7 +12,8 @@ import androidx.sqlite.execSQL
 /**
  * The search index (ADR 10): one FTS4 table of text, folded by `unicode61` (case and accents),
  * and beside it the key of what each entry came from. Both are this device's alone, kept by
- * triggers on the synced tables and rebuilt from them when their counts disagree: nothing here syncs.
+ * triggers on the synced tables and rebuilt from them when their counts disagree or those triggers
+ * were not this version's: nothing here syncs.
  */
 @Fts4(tokenizer = FtsOptions.TOKENIZER_UNICODE61, tokenizerArgs = ["remove_diacritics=2"])
 @Entity(tableName = "search_fts")
