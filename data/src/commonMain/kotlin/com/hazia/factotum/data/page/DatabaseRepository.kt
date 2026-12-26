@@ -498,8 +498,12 @@ internal class DatabaseRepository(
     /** The cells of [pageId] for [databaseId]'s properties, read under their types now. */
     suspend fun cells(databaseId: String, pageId: String): Map<String, Cell> = read(databaseId, listOf(pageId)).single().cells
 
-    /** The live views, in order; a shown property deleted since is left out. */
+    /** The live views, in order; a shown property deleted since is left out. A live database found with none is given one first (SPEC:R157). */
     suspend fun views(databaseId: String): List<View> {
+        if (dao.viewsOf(databaseId).none { it.deletedAt == null } && shellOrNull(databaseId) != null) {
+            giveViewsBack()
+            makeView(databaseId)
+        }
         val properties = dao.propertiesOf(databaseId).map { it.id }.toSet()
         return dao.viewsOf(databaseId).filter { it.deletedAt == null }.sortedWith(compareBy({ it.sortKey }, { it.id }))
             .map { v -> v.toView().let { it.copy(shown = it.shown?.filter(properties::contains)) } }
@@ -619,7 +623,7 @@ internal class DatabaseRepository(
      * the merged option's own last stamp, not with a fresh tick: every device writes the same row, and
      * a merge is never an edit that would bring back a trashed database (ADR 12's revive). Last, a
      * live database whose views are all in the Trash, as two devices each deleting one can leave it,
-     * gets back the one deleted last (SPEC:R157).
+     * gets back the one deleted last ([giveViewsBack]).
      */
     suspend fun settle() {
         var revived = emptyMap<String, Stamp>()
@@ -674,6 +678,11 @@ internal class DatabaseRepository(
                 store.put(requireNotNull(store.row(id)).edit(GONE, automatic(last), mapOf("deleted_at" to last.hlc, "merged_into" to survivor)))
             }
         }
+        giveViewsBack()
+    }
+
+    /** Gives every live database whose views are all in the Trash the one deleted last, stamped just above its deletion (SPEC:R157). */
+    private suspend fun giveViewsBack() {
         var shown = emptyMap<String, Stamp>()
         writes.write({
             shown = dao.viewsWithNoneLive().groupBy { it.databaseId }.values
@@ -681,6 +690,31 @@ internal class DatabaseRepository(
             mapOf(PAGE_VIEW to shown.keys.toList())
         }) { store, _ ->
             for ((id, gone) in shown) store.put(requireNotNull(store.row(id)).edit(GONE, automatic(gone), mapOf("deleted_at" to null)))
+        }
+    }
+
+    /**
+     * Makes the live database [databaseId] one Table when it has no view at all, as two devices each deleting one of its
+     * last two forever leave it (SPEC:R157). Its id is the database's and its stamp the app's lowest, so every device makes
+     * the same row; one known to have been deleted for good is made again with a fresh stamp, as a journal day is. Made as
+     * the database is opened, never after an import, which may have read only part of what a peer wrote.
+     */
+    private suspend fun makeView(databaseId: String) {
+        val id = "view:$databaseId"
+        var none = false
+        var purged = false
+        writes.write({
+            none = shellOrNull(databaseId) != null && dao.viewsOf(databaseId).isEmpty()
+            purged = db.syncDao().purges(listOf(id)).isNotEmpty()
+            if (none) mapOf(PAGE_VIEW to listOf(id)) else emptyMap()
+        }) { store, _ ->
+            fun table(s: Stamp) = newView(id, databaseId, s, "Table", ViewType.TABLE, keyBetween(null, null))
+            if (none && purged) {
+                store.removePurge(id)
+                store.put(table(automatic(clock.tick())))
+            } else if (none) {
+                writes.merger.created(store, table(VIEW_STAMP))
+            }
         }
     }
 
@@ -836,8 +870,9 @@ internal class DatabaseRepository(
             formula = formula, rollupRelation = relation, rollupTarget = target, rollupAggregation = aggregation, formulaHlc = s.hlc, formulaDevice = s.device).toRow()
 
     /**
-     * Writes a cell under one of [types]. A cell cleared where picks left from a Multi-select would
-     * still show takes them out too, as [unpick] does: the type change kept them, the person did not.
+     * Writes a cell under one of [types]. Where a cell would show the picks a Multi-select left, a new
+     * value takes them out too, and so does clearing it, as [unpick] does: they would show again once
+     * the value was gone. The type change kept them, the person did not.
      */
     private suspend fun setCell(pageId: String, propertyId: String, types: Set<PropertyType>, value: suspend () -> String?) {
         pages.snapshotIfDue(pageId)
@@ -847,7 +882,7 @@ internal class DatabaseRepository(
             member(pageId, p, types)
             require(bindingsOf(db, p.databaseId).values.none { it.id == propertyId }) { "a column showing a task field is set through the row's task" }
             v = value()
-            val left = if (v != null || PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()
+            val left = if (PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()
             else dao.picksOfPages(listOf(pageId)).filter { it.propertyId == propertyId && it.deletedAt == null }.map { it.id }
             mapOf(PROPERTY_VALUE to listOf(valueId(pageId, propertyId)), VALUE_PICK to left)
         }) { store, targets ->
@@ -903,7 +938,9 @@ internal class DatabaseRepository(
         require(it.type == PropertyType.SELECT.name || it.type == PropertyType.MULTI_SELECT.name) { "${it.name} has no options" }
     }
 
-    private suspend fun shell(id: String) = requireNotNull(dao.databases(listOf(shellId(id))).singleOrNull()?.takeIf { pageDao.pages(listOf(id)).singleOrNull()?.deletedAt == null }) { "no database $id" }
+    private suspend fun shell(id: String) = requireNotNull(shellOrNull(id)) { "no database $id" }
+
+    private suspend fun shellOrNull(id: String) = dao.databases(listOf(shellId(id))).singleOrNull()?.takeIf { pageDao.pages(listOf(id)).singleOrNull()?.deletedAt == null }
 
     /** A live property of a live database: an edit to a trashed one's would bring it back (ADR 12's revive). */
     private suspend fun property(id: String) = requireNotNull(dao.properties(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no property $id" }.also { shell(it.databaseId) }
@@ -916,6 +953,9 @@ internal class DatabaseRepository(
 }
 
 internal const val DATABASE_KIND = "DATABASE"
+
+/** The stamp a view is made with for a database left with none: the lowest there is, and the app's, as the journal's pages have. */
+private val VIEW_STAMP = Stamp(0, "view~")
 
 /**
  * Writes [pageId]'s cell of [propertyId] as [value], stamped [s], when it differs; an empty cell
@@ -936,7 +976,7 @@ private fun checkedName(name: String): String = nfc(name.trim()).also { require(
 
 
 /** The types, besides a Multi-select, whose cell with no stored value reads the picks a Multi-select left ([cellOf]). */
-private val SHOWS_PICKS = setOf(PropertyType.SELECT, PropertyType.TEXT, PropertyType.URL, PropertyType.EMAIL, PropertyType.PHONE, PropertyType.INTERVAL)
+private val SHOWS_PICKS = setOf(PropertyType.SELECT, PropertyType.TEXT, PropertyType.URL, PropertyType.EMAIL, PropertyType.PHONE)
 
 private fun parsedFormulas(properties: List<PropertyEntity>): Map<String, FormulaAst?> =
     properties.filter { it.formula != null }.associate { it.id to runCatching { parseFormula(requireNotNull(it.formula)) }.getOrNull() }
@@ -973,7 +1013,8 @@ private fun optionResolver(options: List<OptionEntity>): (String?) -> String? {
 /**
  * One cell under [type]. A stored text is read for what it can be: an option's id or name for a
  * Select (so text changed into a Select reads as picked), a number, a date, `true`; a text type
- * reads an option id as its name. A Multi-select is its picks and any options its text names.
+ * reads an option id as its name. A Multi-select is its picks and any options its text names, and only
+ * what [SHOWS_PICKS] lists reads the picks one left: a number or a date has nothing to show of them.
  */
 private fun cellOf(type: PropertyType, raw: String?, picks: List<String>, options: List<OptionEntity>, resolve: (String?) -> String?): Cell {
     val names = options.associate { it.id to it.name }
@@ -987,7 +1028,7 @@ private fun cellOf(type: PropertyType, raw: String?, picks: List<String>, option
     val text = when (type) {
         PropertyType.SELECT, PropertyType.MULTI_SELECT -> picked.joinToString(", ") { names.getValue(it) }.ifEmpty { null }
         else -> raw?.let { if (it in names) resolve(it)?.let(names::getValue) else it }
-            ?: picks.mapNotNull(resolve).distinct().joinToString(", ") { names.getValue(it) }.ifEmpty { null }
+            ?: picks.takeIf { type in SHOWS_PICKS }.orEmpty().mapNotNull(resolve).distinct().joinToString(", ") { names.getValue(it) }.ifEmpty { null }
     }
     return Cell(
         text = text,

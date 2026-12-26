@@ -791,11 +791,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R25 · The clock never goes back
 
-**Rule:** The clock resumes from its stored high-water mark (table `clock`), so a wall clock set backwards cannot reissue an older stamp. Each write saves the clock in the same transaction. The phone's data layer, which holds the clock between passes, is built again from the stored mark after every pass, one an error stopped included.
+**Rule:** The clock resumes from its stored high-water mark (table `clock`), so a wall clock set backwards cannot reissue an older stamp. Each write saves the clock in the same transaction. The phone's data layer, which holds the clock between passes, is the one the last pass built; a pass an error stopped, or a sync folder chosen since, leaves none, and the next call builds one from the stored mark.
 
 **Acceptance:** `ClockAndIdTest` sets the wall clock back and gets a newer stamp. `AndroidDataLayerTest.aChangeAfterAPassThatStoppedIsStampedAfterWhatItMerged_SPEC_R25` stops a pass after its import and stamps the next change after the peer's (mutant `a stopped pass keeps the old clock`, slice `fe_store`).
 
-**Since:** 2026-12-26 · builder · a pass that stops by an error leaves no older clock in use
+**Since:** 2026-12-26 · builder · which data layer, and so which clock, stays after a pass that ends and one an error stops
 
 ### D-R26 · Old versions do not move the base
 
@@ -897,7 +897,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Choice | Value | Provisional |
 |---|---|---|
 | the groups | Items, Habits, Labels; then Trackers, Activities, Checklists, Pages, Charts | the last five: yes |
-| a row | its name, an unnamed journal day's its date ("2026-10-05"), then "Deleted today", "Deleted yesterday", "Deleted 28 Nov", by the day it went here; the year when not this one | the year: yes |
+| a row | its name, or with none a journal day's date ("2026-10-05") and "Untitled" for anything else, then "Deleted today", "Deleted yesterday", "Deleted 28 Nov", by the day it went here; the year when not this one | "Untitled", the year: yes |
 | Empty Trash | "Hold to empty Trash", top right of the list, held for 1 s | the time: yes |
 | selecting | press and hold a row, or the edit glyph; a header of the close glyph and "1 selected", Restore, and Delete forever held; under 360 dp the two on a second line | the width: yes |
 | the line | "Kept until you empty it. Restore or delete forever from a selection: press and hold a row, or" the edit glyph | no |
@@ -905,9 +905,9 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Evidence:** T1.8 and M1's Trash (`docs/m1-phone-app.md`, `docs/screens/m1/trash-m3-light-412.png`, `trash-select-m3-light-412.png`). Built 2026-12-13: `TrashRepository`, `TrashScreen`, `HoldButton`. Not checked: a phone; a Trash of thousands of rows; restoring a subtask whose parent is in the Trash, which R30 refuses and which stops a selection's restore at that row (no screen makes a subtask yet).
 
-**Acceptance:** `TrashTest` lists every kind by group and the latest first, a journal day with no name by its date, empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
+**Acceptance:** `TrashTest` lists every kind by group and the latest first, a journal day with no name by its date, a task, a page and a chart with none as "Untitled" (`whatHasNoNameIsListedAsUntitled_SPEC_R253`), empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
 
-**Since:** 2026-12-26 · builder · an unnamed journal day listed by its date; the rest 2026-12-15 · builder · to be confirmed by the owner
+**Since:** 2026-12-26 · builder · an unnamed journal day listed by its date, whatever else has no name as "Untitled"; the rest 2026-12-15 · builder · to be confirmed by the owner
 
 ### D-R32 · The device id
 
@@ -1092,18 +1092,27 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R45 · Folder implementations
 
-**Rule:** The folder is `DirectorySyncFolder` on Windows and in app storage, and `SafSyncFolder` on Android's shared storage, over a tree the system folder picker granted, whose read and write grant the app keeps across restarts. SAF cannot rename onto a name in use, so every file is written whole under a temporary name first; a file that exists is then set aside under an old name, the new one renamed into place and the old one deleted, and a swap a stop left part way is finished or undone by the device the directory belongs to when it next reads it, or by the next write of that file, while any other reader changes nothing and takes the file set aside for the missing one, so it meets one whole version or the other, never a file cut short. The Android app syncs at each start and each return to the foreground, and only once a folder is chosen.
+**Rule:** The folder is `DirectorySyncFolder` on Windows and in app storage, and `SafSyncFolder` on Android's shared storage, over a tree the system folder picker granted, whose read and write grant the app keeps across restarts. SAF cannot rename onto a name in use, so every file is written whole under a temporary name first; a file that exists is then set aside under an old name, the new one renamed into place and the old one deleted, and a swap a stop left part way is settled as the values say, so no reader meets a file cut short. The Android app syncs at each start and each return to the foreground, and only once a folder is chosen.
 
-**Evidence:** Built 2026-11-30: `SafSyncFolder` (`data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt`) over `Documents`, which `ContractDocuments` gives through `DocumentsContract` with the write mode `wt`; `AndroidDataLayer.syncPass` runs `devicePass` from `FactotumApplication` each time the app comes to the foreground, the first start included (`ProcessLifecycleOwner`). Android's external storage provider renames onto a name in use by taking a new one, `name (1)`; `SafSyncFolderTest` runs over `SafDocuments`, a model of that whose renamed documents take new ids, as path-named ones do, and whose writes can be stopped part way; `aReplaceStoppedAtAnyPointLeavesTheOldFileOrTheNewOneWhole` stops a replace at each of its changes and kills mutants `an existing file written in place` and `a swap stopped part way is not healed`; `anotherDevicesHalfDoneSwapIsReadWithoutTouchingItsFolder` and `aDeletedFileIsNotReadAgainFromItsOldCopy` kill `a reader heals another device's swap` and `a delete leaves the old copy` (slice `fe_store`), and the others kill `an existing file renamed over`, `the old copy deleted by its id before the rename` and `a temporary file left behind is doubled`; `DevicePassTest.aTaskWrittenOnOnePhoneReachesAnotherThroughTheFolder` kills `the phone's pass never exports`, and `anUnreachableSyncFolderIsReportedAndTheBackupStillRuns` kills `an unreachable sync folder stops the pass` (`tools/mutants.py`, slice `r45`). The pass takes a new id as R37 rules, at start and after the import (`aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne` kills `a clone the import finds keeps its id`); the backup folder is chosen with the same picker (R215) and saved through `AndroidDataLayer.chooseBackupFolder`, which is `Backups.chooseFolder`. On the OnePlus 9 Pro (Android 14), 2026-12-01: a folder made and chosen in the system folder picker was kept across a force-stop and a restart; a PC device's log pushed into it was imported (1 row changed), and the phone wrote its own log through SAF, then, after the swap replaced the write in place (2026-12-01), swapped it for one with a second row through the real provider's renames: two whole lines, and no `.old-`, `.tmp-` or `name (1)` file left; the PC read the phone's log back; the folder deleted, the next pass said it could not be reached, made nothing and went on. A task captured and ticked on the 9 Pro reached the PC's database through its log on 2026-12-13 (`docs/m1-phone-app.md`, the builder's check). Not checked: a grant revoked in Settings.
+**Values:**
 
-**Acceptance:** `DirectorySyncFolderTest`, `SafSyncFolderTest` and `DevicePassTest` pass; on the phone, a folder chosen with the system folder picker carries a change to the PC at the next pass.
+| Who meets a swap left part way | What it does |
+|---|---|
+| the device the directory belongs to, when it next reads it, or an Android device that next writes that file | finishes or undoes it |
+| another Android device | changes nothing, and takes the file set aside for the missing one |
+| a Windows device | leaves the set-aside copy as it is, and finds no file of that name: a log's lines are read once the phone's next pass has finished the swap, and a picture it holds is written again |
+| an Android device's pass, in the pictures' directory, which every device writes | deletes a copy set aside whose file is in its place, and leaves one whose file is missing |
+
+**Evidence:** Built 2026-11-30: `SafSyncFolder` (`data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt`) over `Documents`, which `ContractDocuments` gives through `DocumentsContract` with the write mode `wt`; `AndroidDataLayer.syncPass` runs `devicePass` from `FactotumApplication` each time the app comes to the foreground, the first start included (`ProcessLifecycleOwner`). Android's external storage provider renames onto a name in use by taking a new one, `name (1)`; `SafSyncFolderTest` runs over `SafDocuments`, a model of that whose renamed documents take new ids, as path-named ones do, and whose writes can be stopped part way; `aReplaceStoppedAtAnyPointLeavesTheOldFileOrTheNewOneWhole` stops a replace at each of its changes and kills mutants `an existing file written in place` and `a swap stopped part way is not healed`; `anotherDevicesHalfDoneSwapIsReadWithoutTouchingItsFolder` and `aDeletedFileIsNotReadAgainFromItsOldCopy` kill `a reader heals another device's swap` and `a delete leaves the old copy`, and `ImagesTest.aPassClearsTheCopySetAsideForAPictureInItsPlace_SPEC_R45` kills `an old copy left beside its picture` and `a swap another device has not finished cleared` (slice `fe_store`), and the others kill `an existing file renamed over`, `the old copy deleted by its id before the rename` and `a temporary file left behind is doubled`; `DevicePassTest.aTaskWrittenOnOnePhoneReachesAnotherThroughTheFolder` kills `the phone's pass never exports`, and `anUnreachableSyncFolderIsReportedAndTheBackupStillRuns` kills `an unreachable sync folder stops the pass` (`tools/mutants.py`, slice `r45`). The pass takes a new id as R37 rules, at start and after the import (`aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne` kills `a clone the import finds keeps its id`); the backup folder is chosen with the same picker (R215) and saved through `AndroidDataLayer.chooseBackupFolder`, which is `Backups.chooseFolder`. On the OnePlus 9 Pro (Android 14), 2026-12-01: a folder made and chosen in the system folder picker was kept across a force-stop and a restart; a PC device's log pushed into it was imported (1 row changed), and the phone wrote its own log through SAF, then, after the swap replaced the write in place (2026-12-01), swapped it for one with a second row through the real provider's renames: two whole lines, and no `.old-`, `.tmp-` or `name (1)` file left; the PC read the phone's log back; the folder deleted, the next pass said it could not be reached, made nothing and went on. A task captured and ticked on the 9 Pro reached the PC's database through its log on 2026-12-13 (`docs/m1-phone-app.md`, the builder's check). Not checked: a grant revoked in Settings.
+
+**Acceptance:** `DirectorySyncFolderTest`, `SafSyncFolderTest`, `DevicePassTest`, `ImagesTest.aPassClearsTheCopySetAsideForAPictureInItsPlace_SPEC_R45` and `SyncPassTest.aLogAPhoneHasSetAsideIsReadOnceItsSwapIsFinished_SPEC_R45` pass; on the phone, a folder chosen with the system folder picker carries a change to the PC at the next pass.
 
 **Not:**
 - Writing a file that exists in place: a write stopped part way leaves it cut short, the next export builds on what is left, the lines cut off reach no peer until a snapshot, and a peer that had read past the cut resumes mid-line (review, 2026-12-01).
 - Deleting the old file before renaming the new one in: a stop between the two would leave neither under its name. The swap sets the old one aside first, so whichever is whole can be put back. Between its first two renames the file is missing for a moment, which Syncthing may carry to peers as a deletion followed by the file again.
 - Finishing a swap found in another device's directory: Syncthing would carry the reader's renames and deletes back to the device still writing there.
 
-**Since:** 2026-12-26 · builder · a swap in another device's directory is read, never finished
+**Since:** 2026-12-26 · builder · what each device does with a swap left part way, on Windows and among the pictures too
 
 ## 5. Items
 
@@ -2773,14 +2782,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a row | "Items and habits · 6", "Items · 3", "Items and pages · 4" | no |
 | Carried by | "Dentist, Water, Stretch and 3 more" | no |
 | reordering | Move up and Move down on each row while the edit glyph is on | yes |
-| a page with no title | its journal day, "2026-10-04", or "Untitled" | yes |
+| what has no name | "Untitled", or for a page its journal day, "2026-10-04" | yes |
 | the other words | "Nothing yet", "No labels yet. A label is made where it is first put on something.", "Another label has this name.", "Label deleted" | yes |
 
 **Evidence:** `docs/screens/m1/labels-list-m3-light-412.png`, `label-page-m3-light-412.png`. Built 2026-12-13: `LabelsScreen`, `LabelPage`, `LabelRepository.carriers`, `move`, `nameFree`.
 
-**Acceptance:** `TrashTest` names a label's carriers by kind and counts them as `carrying` does, names a page with no title by its journal day or "Untitled" (`aPageWithNoTitleIsNamedByItsJournalDayAmongALabelsCarriers_SPEC_R254`), and moves a label before another, to the end, and between two sharing a place. `LabelScreensTest` says each row's carriers, opens a label's page, moves labels and not past the ends, names the colour and what carries it, refuses a taken name, saves a name left without Done, closes a page whose label went, closes the page on Delete, and restores with Undo.
+**Acceptance:** `TrashTest` names a label's carriers by kind and counts them as `carrying` does, names a page with no title by its journal day or "Untitled", and a task with none as "Untitled" (`aPageWithNoTitleIsNamedByItsJournalDayAmongALabelsCarriers_SPEC_R254`), and moves a label before another, to the end, and between two sharing a place. `LabelScreensTest` says each row's carriers, opens a label's page, moves labels and not past the ends, names the colour and what carries it, refuses a taken name, saves a name left without Done, closes a page whose label went, closes the page on Delete, and restores with Undo.
 
-**Since:** 2026-12-26 · builder · a page with no title named, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · a page, a task or anything else with no name shown as one, to be confirmed by the owner
 
 ## 12. Settings
 
@@ -3191,16 +3200,16 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 |---|---|
 | what a write brings with it, such as the lift of a deleted card's children, a carried card's move, a tidy, a deleted label taken off what carried it (R116), a live page moved to the top when the one above it is deleted for good (R147), a row's task renamed, trashed or restored with its page | the stamp of that write |
 | what undoes or replaces a version, such as a revival, a database's last view given back (R157), a merge of options or of a tracker's choices (R203), the items a list's deletion takes (R184) | the stamp of the version it undoes or replaces |
-| a row made ahead of any edit: a journal day (R177), a row's task (R162), a ledger day (R137) | one fixed stamp, the lowest there is; a day this device knows was deleted for good is made again with a fresh one, unmarked (R177) |
+| a row made ahead of any edit: a journal day (R177), a row's task (R162), a ledger day (R137), a Table for a database left with no view at all (R157) | one fixed stamp, the lowest there is; a day or such a Table this device knows was deleted for good is made again with a fresh one, the day's unmarked (R177) |
 | a row's task retired, brought back or retitled after an import or a change to which pages are rows, to match what its page has become (R163) | a fresh one on each device, so the later stands |
 | the parts that go to the Trash or come back with their whole: a page's sub-pages, an item's subtasks, a card's lines and frames, a tracker's habits | the whole's own, with no mark: it is the person's delete or restore |
 | a write revive and restore need not tell apart: duplicate labels merged (R113), a timer ended after an import (R105), a standalone reminder brought back (R59), the default time blocks (R89) | an ordinary one, or for the blocks one fixed stamp, with no mark |
 
 **Evidence:** `automatic` in `PageRepository.kt`; the fresh stamp in `RowTasks.kt` (`settle`); the unmarked writes in `Factotum.kt`'s `afterImport` and `HabitBlock.kt`. Not checked: one row's task retired on two devices.
 
-**Acceptance:** `CanvasCasesTest.aCardAndItsParentDeletedOnTwoDevicesBothStayDeleted` finds that neither comes back, and `CanvasCasesTest.aCardCarriedOrTidiedAfterItWasDeletedElsewhereStaysDeleted` that the app's own move brings no card back. `PageCasesTest.aMoveALabelOrASubPageMadeUnderItAfterTheTrashBringsAPageBackStampedJustAboveTheTrash_SPEC_R145` reads a revival's stamp as its deletion's with `~`, and `aDeleteForeverBringsBackNoPageTrashedElsewhereMeanwhile_SPEC_R146` keeps a page in the Trash though another device's "delete forever" moved it to the top. `RowTasksTest.aPageThatStopsBeingARowHasItsTaskTrashed` trashes a row's task and brings it back.
+**Acceptance:** `CanvasCasesTest.aCardAndItsParentDeletedOnTwoDevicesBothStayDeleted` finds that neither comes back, and `CanvasCasesTest.aCardCarriedOrTidiedAfterItWasDeletedElsewhereStaysDeleted` that the app's own move brings no card back. `PageCasesTest.aMoveALabelOrASubPageMadeUnderItAfterTheTrashBringsAPageBackStampedJustAboveTheTrash_SPEC_R145` reads a revival's stamp as its deletion's with `~`, and `aDeleteForeverBringsBackNoPageTrashedElsewhereMeanwhile_SPEC_R146` keeps a page in the Trash though another device's "delete forever" moved it to the top. `RowTasksTest.aPageThatStopsBeingARowHasItsTaskTrashed` trashes a row's task and brings it back. `DatabaseCasesTest.aDatabaseWhoseLastTwoViewsAreDeletedForeverGetsOneTableTheSameEverywhere_SPEC_R157` has two devices make one row.
 
-**Since:** 2026-12-26 · builder · the move to the top by a delete forever, and a view given back
+**Since:** 2026-12-26 · builder · the move to the top by a delete forever, a view given back, and one made for a database with none
 
 ### D-R147 · Trash, restore and delete forever for pages
 
@@ -3230,14 +3239,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Version | Written |
 |---|---|
-| EDIT | before a change to the page's title, to a block's text, kind, place, tick, indent or picture, to a cell, or to a card or line of its canvas; at most one every ten minutes, one dated ahead (kept before the clock was set back) holding up none |
+| EDIT | before a change to the page's title; before a block is added, deleted or moved, or its text, kind, picture or details change (a tick, a code block's language, a callout's look, the page or block it names, a toggle open or shut); before a change to a cell a version holds, or to a card, a line or the layout of its canvas; at most one every ten minutes, one dated ahead (kept before the clock was set back) holding up none |
 | MERGE | for a version a sync replaced, linked to its notice |
 | RESTORE | when a version is brought back, of the page as it was before |
-| none | for a change to the icon, the labels or the place in the tree, which no version holds, or to the title from its row's task (R162) |
+| none | for a change to the icon, the labels, the place in the tree, a relation's links or a cell showing a task field, which no version holds, or to the title from its row's task (R162) |
 
-**Acceptance:** `PageCasesTest.historyKeepsAnEditAtMostEveryTenMinutesFiftyKeptAndRestores` keeps fifty and restores one. `manyTextsReplacedByOneSyncAreAllKeptUntilTheirNoticesAreDismissed_SPEC_R149` has one sync replace sixty texts and finds all sixty and every edit kept, then only those past fifty with a dismissed notice gone; `aChangedKindOrTickKeepsThePageAsItWasFirst_SPEC_R149` and `aClockSetBackLeavesHistoryKeepingAVersionEveryTenMinutes_SPEC_R149` pass. `DatabaseCasesTest` and `CanvasCasesTest` restore cells, picks and cards.
+**Acceptance:** `PageCasesTest.historyKeepsAnEditAtMostEveryTenMinutesFiftyKeptAndRestores` keeps fifty and restores one. `manyTextsReplacedByOneSyncAreAllKeptUntilTheirNoticesAreDismissed_SPEC_R149` has one sync replace sixty texts and finds all sixty and every edit kept, then only those past fifty with a dismissed notice gone; `aChangedKindOrTickKeepsThePageAsItWasFirst_SPEC_R149` and `aClockSetBackLeavesHistoryKeepingAVersionEveryTenMinutes_SPEC_R149` pass. `DatabaseCasesTest` and `CanvasCasesTest` restore cells, picks and cards, `DatabaseCasesTest.aVersionsPicksComeBackInPlaceOfAValueWrittenSince_SPEC_R149` a cell's picks over a value written since. `DatabaseCasesTest.aRelationsLinksKeepNoVersionOfEitherPage_SPEC_R149` and `RowTasksTest.aCellShowingATaskFieldKeepsNoVersion_SPEC_R149` find none kept.
 
-**Since:** 2026-12-26 · builder · replaced versions counted apart, the clock's part, and what keeps a version
+**Since:** 2026-12-26 · builder · replaced versions counted apart, the clock's part, and every change that keeps a version or none
 
 ### D-R150 · Database tables
 
@@ -3327,7 +3336,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A view keeps Tendril's single sort and single filter, compared by type: numbers as numbers, dates as dates, a Select by its options' order, text ignoring case, an empty cell last either way. A filter naming an option merged since reads as the option it went into, and a setting naming a deleted property reads as none. A Board shows a column for no option first, then the live options in order, and is empty without a Select to group by; a database keeps at least one view, and a deleted view is restored or deleted forever from the Trash.
 
-**Evidence:** Text sorts compare in lower case (`DatabaseRepository.kt:978`), and "is" and "contains" ignore case (`:991`, `:1001`); the test kills mutants `a text sort minds case`, `a text filter minds case` and `a text contains filter minds case` (`tools/mutants.py`, slice `gapC`), 2026-11-24.
+**Evidence:** Text sorts compare in lower case (`compare` in `DatabaseRepository.kt`), and "is" and "contains" ignore case (`passes` there); the test kills mutants `a text sort minds case`, `a text filter minds case` and `a text contains filter minds case` (`tools/mutants.py`, slice `gapC`), 2026-11-24.
 
 **Acceptance:** `DatabaseCasesTest.aViewSortsByTypeWithEmptyLastAndFiltersByType`, `aSelectSortsByItsOptionsOrderTextIgnoresCaseAndADateFilterReadsDates_SPEC_R157` and `aDatabaseKeepsOneViewAndATrashedOnesSchemaIsNotEdited` pass; the second sorts text in mixed case and filters it with "is" and "contains" typed in capitals.
 
@@ -3367,11 +3376,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | an edit that breaks a formula naming it | nothing; the message names that formula |
 | a cycle a sync made among other formulas | nothing; the message gives the cycle |
 
-**Evidence:** `checkedFormula` in `DatabaseRepository.kt`. Not checked: where a cycle through itself points, and that the last three point at nothing.
+**Evidence:** `checkedFormula` in `DatabaseRepository.kt`. No screen says which formulas read a column before its type changes or it goes to the Trash. Not checked: where a cycle through itself points, and that the last three point at nothing.
 
 **Acceptance:** `FormulaColumnsTest.aFormulaWithAnErrorIsRefusedWithItsMessageInNames` is refused for each error, a cycle through itself and a shared name; `aFormulaReadsARollupAndAnErrorPointsAtWhatThePersonTyped` reads where two errors are; `aFormulaNamingItselfIsACycleInNamesAndAnEditMayNotBreakAFormulaNamingIt` is refused for the formula it breaks, by name; and `aCycleASyncMadeLeavesNothingToCheckAgainstSoANewFormulaIsRefused` for a cycle a sync made. `aFormulaReadsAColumnChangedOrTrashedSinceUnderWhatItIsNow_SPEC_R160` changes and trashes a column a formula names, and puts it back.
 
-**Since:** 2026-12-26 · builder · what a column changed or trashed since reads as
+**Since:** 2026-12-26 · builder · what a column changed or trashed since reads as, and that no screen names the formulas reading it
 
 ### D-R161 · Where formulas differ from Tendril
 

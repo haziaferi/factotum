@@ -146,7 +146,8 @@ internal class Backups(
         lastCheck.foundUnchanged?.let { (at, checked) -> if (newest != null && at == path && now >= checked && now - checked < RECHECK_MILLIS) return BackupOutcome.Unchanged }
         val cipher = newCipher()
         val content = content()
-        if (newest != null && digestOf(cipher, dir, newest.second) == content.digest) {
+        val last = newest?.let { headerOf(cipher, dir, it.second) }
+        if (last != null && digestOf(last) == content.digest(carried(content, dir, keyIdOf(last)))) {
             lastCheck.foundUnchanged = path to now
             return BackupOutcome.Unchanged
         }
@@ -254,23 +255,35 @@ internal class Backups(
     private fun noPassphrase(dir: SyncFolder): BackupOutcome =
         if (own(dir).isEmpty()) BackupOutcome.NoPassphrase else BackupOutcome.PassphraseLost
 
-    /** What a backup carries (SPEC:R217), and its digest, which leaves out when and how it was made. */
-    private class Content(val records: List<String>, val prefs: Map<String, String>, val pictures: List<String>, val digest: String)
+    /** What a backup carries (SPEC:R217): the pictures its rows name are [named], of which this device holds [held]. */
+    private class Content(val records: List<String>, val prefs: Map<String, String>, val named: List<String>, val held: Set<String>) {
+        /**
+         * The digest of it with only the pictures [sealed], leaving out when and how the backup was made: one
+         * the backup had to leave out makes the next backup due once a good copy is back (SPEC:R216).
+         */
+        fun digest(sealed: List<String>): String = sha256Hex(JsonObject(mapOf(
+            RECORDS_KEY to JsonArray(records.map { JsonPrimitive(it) }),
+            PREFS_KEY to JsonObject(prefs.mapValues { JsonPrimitive(it.value) }),
+            PICTURES_KEY to JsonArray(sealed.map { JsonPrimitive(it) }),
+        )).toString().encodeToByteArray())
+    }
 
     private suspend fun content(): Content {
         val records = app.sync.records().sorted()
         val prefs = settings.export().device.toSortedMap()
-        // Every picture a synced row names that this device holds, a block's or an item's (SPEC:R220), the Trash's included; History is the device's own (SPEC:R149).
-        val held = app.blobs.list().toSet()
+        // Every picture a synced row names, a block's or an item's (SPEC:R220), the Trash's included; History is the device's own (SPEC:R149).
         // An open notice's too: the picture a sync replaced, which it still offers to put back (SPEC:R170).
         val named = app.db.pageDao().pictured().mapNotNull { it.image } + app.db.pageDao().lostImages() + app.db.itemDao().pictured().mapNotNull { it.picture }
-        val pictures = named.filter { it in held }.distinct().sorted()
-        val digest = sha256Hex(JsonObject(mapOf(
-            RECORDS_KEY to JsonArray(records.map { JsonPrimitive(it) }),
-            PREFS_KEY to JsonObject(prefs.mapValues { JsonPrimitive(it.value) }),
-            PICTURES_KEY to JsonArray(pictures.map { JsonPrimitive(it) }),
-        )).toString().encodeToByteArray())
-        return Content(records, prefs, pictures, digest)
+        return Content(records, prefs, named.distinct().sorted(), app.blobs.list().toSet())
+    }
+
+    /**
+     * The pictures of [content] a backup under the key [keyId] names: those this device holds, and those sealed
+     * already whose copy here is gone since, or the rotation would collect what may be the last good copy.
+     */
+    private fun carried(content: Content, dir: SyncFolder, keyId: String?): List<String> {
+        val sealed = dir.list(pictureDir(device)).toSet()
+        return content.named.filter { it in content.held || pictureFile(it, keyId) in sealed }
     }
 
     private fun write(cipher: BackupCipher, dir: SyncFolder, passphrase: String, content: Content, name: BackupName): BackupOutcome {
@@ -278,12 +291,14 @@ internal class Backups(
         for (left in dir.list("")) if (left.startsWith(TEMP_PREFIX) && BackupName.parse(left.removePrefix(TEMP_PREFIX))?.device == device) dir.delete(left)
         // A picture is written once under each passphrase: one sealed under another stays for the backups that name it (SPEC:R235).
         val keyId = cipher.keyId(passphrase, device)
-        for (picture in content.pictures) {
+        val pictures = carried(content, dir, keyId)
+        val sealed = pictures.filter { picture ->
             val path = picturePath(device, pictureFile(picture, keyId))
-            if (dir.size(path) != null) continue
+            if (dir.size(path) != null) return@filter true
             // Never a copy damaged here: sealed once, it would stand for the picture in every later backup.
-            val bytes = verified(app.blobs, picture) ?: continue
+            val bytes = verified(app.blobs, picture) ?: return@filter false
             dir.replace(path, cipher.seal(passphrase, ByteArray(0), bytes))
+            true
         }
         val body = JsonObject(mapOf(
             FORMAT_KEY to JsonPrimitive(FORMAT),
@@ -291,13 +306,13 @@ internal class Backups(
             MADE_KEY to JsonPrimitive(name.madeAt),
             KIND_KEY to JsonPrimitive(if (name.automatic) "auto" else "export"),
             PREFS_KEY to JsonObject(content.prefs.mapValues { JsonPrimitive(it.value) }),
-            PICTURES_KEY to JsonArray(content.pictures.map { JsonPrimitive(it) }),
+            PICTURES_KEY to JsonArray(pictures.map { JsonPrimitive(it) }),
             RECORDS_KEY to JsonArray(content.records.map { Json.parseToJsonElement(it) }),
         ))
         val header = JsonObject(mapOf(
             FORMAT_KEY to JsonPrimitive(FORMAT),
-            DIGEST_KEY to JsonPrimitive(content.digest),
-            PICTURES_KEY to JsonArray(content.pictures.map { JsonPrimitive(it) }),
+            DIGEST_KEY to JsonPrimitive(content.digest(sealed)),
+            PICTURES_KEY to JsonArray(pictures.map { JsonPrimitive(it) }),
             KEY_ID_KEY to JsonPrimitive(keyId),
         ))
         dir.replace(name.path, cipher.seal(passphrase, header.toString().encodeToByteArray(), body.toString().encodeToByteArray()))
@@ -340,8 +355,7 @@ internal class Backups(
     private fun keyIdOf(header: JsonObject?): String? =
         (header?.get(KEY_ID_KEY) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { ONE_NAME.matches(it) }
 
-    private fun digestOf(cipher: BackupCipher, dir: SyncFolder, path: String): String? =
-        (headerOf(cipher, dir, path)?.get(DIGEST_KEY) as? JsonPrimitive)?.content
+    private fun digestOf(header: JsonObject): String? = (header[DIGEST_KEY] as? JsonPrimitive)?.content
 
     companion object {
         /** How many automatic backups a device keeps (SPEC:R216). */

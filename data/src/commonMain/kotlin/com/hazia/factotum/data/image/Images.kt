@@ -144,7 +144,7 @@ internal class BlobSync(
         val items = itemDao.pictured()
         val shared = (pictured.filter { it.deletedAt == null }.mapNotNull { it.image } + pageDao.lostImages() + items.filter { it.deletedAt == null }.mapNotNull { it.picture }).toSet()
         val kept = shared + pictured.mapNotNull { it.image } + items.mapNotNull { it.picture } + pageDao.revisionBlocks().flatMap(::revisionImages)
-        val listed = folder.list(BLOBS)
+        val listed = folder.listShared(BLOBS)
         listed.filter(FolderLayout::isConflictCopy).forEach { folder.delete("$BLOBS/$it") }
         val inFolder = listed.filter(BlobName::isValid).toMutableSet()
         val held = blobs.list().filter(BlobName::isValid).toMutableSet()

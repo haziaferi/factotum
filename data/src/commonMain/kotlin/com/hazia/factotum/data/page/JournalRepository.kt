@@ -17,7 +17,7 @@ internal fun journalDayId(date: LocalDate) = "journal:$date"
 fun journalDate(pageId: String): LocalDate? =
     pageId.takeIf { it.startsWith("journal:") && it != JOURNAL_ROOT }?.let { runCatching { LocalDate.parse(it.removePrefix("journal:")) }.getOrNull() }
 
-/** What the page [id] is called where it is named: its [title], or with none a journal day's date, or "Untitled". */
+/** What [id], a page or anything else a person names, is called where it is listed: its [title], or with none a journal day's date, or "Untitled". */
 internal fun shownTitle(id: String, title: String): String = title.ifBlank { journalDate(id)?.toString() ?: "Untitled" }
 
 /**

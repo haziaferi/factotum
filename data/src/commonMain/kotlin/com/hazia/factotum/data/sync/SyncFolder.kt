@@ -10,10 +10,16 @@ interface SyncFolder {
 
     /**
      * [list] of a directory only this device writes, once what a stopped [replace] left there is finished
-     * or undone. No other call may change a file the person's other devices write: Syncthing would carry
-     * the change to them, against their own writing.
+     * or undone. No other call but [listShared] may change a file the person's other devices write: Syncthing
+     * would carry the change to them, against their own writing.
      */
     fun listOwn(dir: String): List<String> = list(dir)
+
+    /**
+     * [list] of a directory every device writes, once the old copies a stopped [replace] left beside files that are
+     * in their place are deleted: whoever finds one clears it, as its own device may never write that file again.
+     */
+    fun listShared(dir: String): List<String> = list(dir)
 
     /** The file's length in bytes, or null when it does not exist. */
     fun size(path: String): Long?

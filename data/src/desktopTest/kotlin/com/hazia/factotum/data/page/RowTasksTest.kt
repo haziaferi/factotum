@@ -80,6 +80,21 @@ class RowTasksTest {
         assertEquals("Bins", go { a.items.item(task) }?.title)
     }
 
+    /** SPEC:R149: a cell that shows a task field is the task's, which no version holds, so a change to it keeps none. */
+    @Test
+    fun aCellShowingATaskFieldKeepsNoVersion_SPEC_R149() = two(32) { a, _ ->
+        val c = a.chores()
+        go { a.pages.rename(c.bins, "Bins out") }
+        go { a.db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        val before = go { a.pages.revisions(c.bins) }
+
+        go { a.rowTasks.setDone(c.bins, true) }
+        go { a.rowTasks.setDue(c.bins, oct5) }
+
+        assertTrue(before.isNotEmpty())
+        assertEquals(before, go { a.pages.revisions(c.bins) })
+    }
+
     @Test
     fun everyRowIsATaskWithOneTitleAndItsCellsShowTheTask() = two(1) { a, _ ->
         val c = a.chores()

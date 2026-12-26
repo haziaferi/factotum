@@ -627,6 +627,58 @@ class BackupTest {
         assertEquals(b.blobs.read(name)?.toList(), c.blobs.read(name)?.toList())
     }
 
+    /**
+     * SPEC:R216, R217: a backup that had to leave a damaged picture out does not count it as carried: once sync has
+     * brought a good copy the next day's backup is made, though nothing else changed, and seals it.
+     */
+    @Test
+    fun aPictureTheLastBackupLeftOutMakesTheNextOneDue_SPEC_R216() = world(23) {
+        val a = Device("a")
+        val b = Device("b")
+        go { a.images.insert(a.pages.create("Garden"), picture(Color.BLUE)) }
+        settle(listOf(a, b))
+        a.blobs.files[a.blobs.files.keys.single()] = "garbage".encodeToByteArray()
+        val ab = backups(a)
+        val first = made(go { ab.backupIfDue() })
+        assertEquals(emptyList(), folder(a).list(Backups.pictureDir(a.id)), "a damaged picture was sealed")
+
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() }, "the picture is not back yet")
+        settle(listOf(a, b))
+        syncthing.now += day
+        made(go { ab.backupIfDue() })
+
+        assertEquals(1, folder(a).list(Backups.pictureDir(a.id)).size)
+        val c = Device("c")
+        assertEquals(1, assertIs<RestoreOutcome.Restored>(go { backups(c, folder = "bak-a").restore(first) }).pictures)
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+    }
+
+    /**
+     * SPEC:R217: a picture sealed before its copy here was lost is still named by each later backup, or the week's
+     * rotation would delete the last good copy, and a restore of any of them would come back without it.
+     */
+    @Test
+    fun aPictureSealedBeforeItsCopyHereWasLostStaysInLaterBackups_SPEC_R217() = world(24) {
+        val a = Device("a")
+        go { a.images.insert(a.pages.create("Garden"), picture(Color.BLUE)) }
+        val ab = backups(a)
+        made(go { ab.backupIfDue() })
+        a.blobs.files.clear()
+
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+        val later = List(Backups.KEEP + 1) {
+            syncthing.now += day
+            go { a.create() }
+            made(go { ab.backupIfDue() })
+        }
+
+        val c = Device("c")
+        assertEquals(1, assertIs<RestoreOutcome.Restored>(go { backups(c, folder = "bak-a").restore(later.last()) }).pictures)
+    }
+
     /** SPEC:R217, R170: the picture a sync replaced, which an open notice still offers, is carried by a backup and comes back with the notice. */
     @Test
     fun aPictureOnlyAnOpenNoticeNamesIsCarriedByABackup_SPEC_R217() = world(20) {

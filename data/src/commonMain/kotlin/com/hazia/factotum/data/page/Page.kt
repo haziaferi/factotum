@@ -250,7 +250,8 @@ internal interface PageDao {
     @Query("SELECT * FROM page_notice WHERE page_id = :pageId AND dismissed_at IS NULL ORDER BY id") suspend fun openNotices(pageId: String): List<PageNoticeEntity>
 
     @Insert suspend fun addRevision(row: PageRevisionEntity): Long
-    @Query("SELECT * FROM page_revision WHERE page_id = :pageId ORDER BY id DESC") suspend fun revisionsOf(pageId: String): List<PageRevisionEntity>
+    /** What the list of History shows of each version, without its blocks and cells: only [revision] reads one whole. */
+    @Query("SELECT id, reason, title, block_count AS blockCount, at, notice_id AS noticeId FROM page_revision WHERE page_id = :pageId ORDER BY id DESC") suspend fun revisionsOf(pageId: String): List<Revision>
     @Query("SELECT * FROM page_revision WHERE id = :id") suspend fun revision(id: Long): PageRevisionEntity?
     @Query("SELECT at FROM page_revision WHERE page_id = :pageId AND reason = 'EDIT' ORDER BY id DESC LIMIT 1") suspend fun lastEditKeptAt(pageId: String): Long?
     @Query("SELECT EXISTS(SELECT 1 FROM page_revision WHERE page_id = :pageId AND notice_id = :noticeId)") suspend fun keptFor(pageId: String, noticeId: String): Boolean

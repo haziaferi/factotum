@@ -241,6 +241,15 @@ class SearchCasesTest {
         }
     }
 
+    /** SPEC:R128: a hit found inside something with no name says "Untitled" for it, whatever it is, as a page's block does. */
+    @Test
+    fun aSessionOfATaskWithNoNameIsShownUnderUntitled_SPEC_R128() {
+        val task = runBlocking { items.createTask("") }
+        val span = runBlocking { time.logManual(task, at(5, 7), at(5, 8), "quantum park") }
+
+        assertEquals(listOf(span to "Untitled"), find("quantum").map { it.id to it.owner })
+    }
+
     private suspend fun World.Device.search(query: String) = SearchRepository(db).search(query, this@SearchCasesTest.now)
 
     /**
