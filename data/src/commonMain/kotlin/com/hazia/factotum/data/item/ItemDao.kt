@@ -107,7 +107,10 @@ internal data class ItemEntity(
     @ColumnInfo(name = "notes_device") val notesDevice: String? = null,
 )
 
-/** One resolved occurrence of a recurring task (ADR 02): an append-only log, one group. */
+/**
+ * One resolved occurrence of a recurring task (ADR 02): an append-only log, one group. [occurrence] and
+ * [occurrenceDay] name it, as [com.hazia.factotum.core.recurrence.OccurrenceName] says (SPEC:R50).
+ */
 @Entity(
     tableName = "completion",
     foreignKeys = [ForeignKey(ItemEntity::class, ["id"], ["item_id"], onDelete = ForeignKey.CASCADE, deferred = true)],
@@ -121,6 +124,7 @@ internal data class CompletionEntity(
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
     val hlc: Long,
     val device: String,
+    @ColumnInfo(name = "occurrence_day") val occurrenceDay: String? = null,
 )
 
 /** Equipoise's G04 day: today's pending top-level tasks by capacity rank, at most N. Kept here so a test can read its plan. */

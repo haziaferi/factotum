@@ -252,7 +252,7 @@ internal class ItemRepository(
     /**
      * Records how one occurrence of a recurring task was resolved (ADR 02's completion log). The
      * occurrence is named by the date-time the series gave it, or an added one's own, so two
-     * occurrences on one day are told apart. The task's running timers stop (owner, 2026-10-02).
+     * occurrences on one day are told apart, and by its day, so it follows a changed time (SPEC:R50). The task's running timers stop (owner, 2026-10-02).
      */
     suspend fun resolve(itemId: String, occurrence: LocalDateTime, outcome: Outcome): String = resolve(itemId, outcome) { occurrence }
 
@@ -260,13 +260,17 @@ internal class ItemRepository(
     suspend fun resolve(itemId: String, outcome: Outcome, occurrence: suspend () -> LocalDateTime): String {
         val id = newId()
         var at = LocalDateTime(1, 1, 1, 0, 0)
+        var day: String? = null
         writes.write({
             at = occurrence()
+            day = dao.items(listOf(itemId)).singleOrNull()?.series(dao.liveEditsOf(itemId).map { it.toEdit() }, db.dayStart())?.name(at)?.day
             mapOf(COMPLETION to listOf(id), TIME_SPAN to times.runningOf(listOf(itemId)))
         }) { store, targets ->
             val s = clock.tick()
             merger.created(store, Row(COMPLETION, id, mapOf(
-                WHOLE to Group(s, mapOf("item_id" to itemId, "occurrence" to at.toString(), "status" to outcome.name, "deleted_at" to null)),
+                WHOLE to Group(s, mapOf(
+                    "item_id" to itemId, "occurrence" to at.toString(), "occurrence_day" to day, "status" to outcome.name, "deleted_at" to null,
+                )),
             )))
             endRunning(store, targets.getValue(TIME_SPAN), now(), s, occurrence = at.date)
         }
@@ -277,10 +281,11 @@ internal class ItemRepository(
      * Each occurrence's outcome. Two devices resolving one occurrence leave two log rows; the
      * later stamp is the answer.
      */
-    suspend fun outcomes(itemId: String): Map<LocalDateTime, Outcome> =
-        dao.completionsOf(itemId).groupBy { it.occurrence }
+    suspend fun outcomes(itemId: String): Map<LocalDateTime, Outcome> {
+        val series = dao.items(listOf(itemId)).singleOrNull()?.series(dao.liveEditsOf(itemId).map { it.toEdit() }, db.dayStart())
+        return dao.completionsOf(itemId).groupBy { c -> c.name().let { series?.now(it) ?: it.at } }
             .mapValues { (_, rows) -> Outcome.valueOf(rows.maxBy { Stamp(it.hlc, it.device) }.status) }
-            .mapKeys { LocalDateTime.parse(it.key) }
+    }
 
     suspend fun item(id: String): Item? = dao.items(listOf(id)).singleOrNull()?.toItem()
 

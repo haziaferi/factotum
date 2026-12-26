@@ -86,14 +86,17 @@ internal class ClashRepository(
 
     private fun versions(mine: Group, theirs: Group) = "${mine.stamp} ${theirs.stamp}"
 
-    /** One card a place, for the version made here when there is one. A question no answer to would change anything, on an occurrence skipped or gone, is left out. */
+    /**
+     * One card a place, for the version made here when there is one. A question no answer to would change anything, on an
+     * occurrence the series no longer has, is left out, and one on an item in the Trash until it is restored.
+     */
     private suspend fun ofOccurrences(): List<Waiting> {
         val asked = occurrences.questions().groupBy { it.itemId to it.clash.later.latest.place }.values
             .map { here -> here.firstOrNull { q -> made(q.clash.earlier) || made(q.clash.later) } ?: here.first() }
         val held = readChunked(asked.map { it.itemId }.distinct()) { dao.items(it) }.filter { it.deletedAt == null }.associateBy { it.id }
         return asked.mapNotNull { q ->
             val item = held[q.itemId] ?: return@mapNotNull null
-            val edits = dao.liveEditsOf(q.itemId).map { it.toEdit() }
+            val edits = occurrences.editsOf(item)
             val (mine, theirs) = if (made(q.clash.earlier)) q.clash.earlier to q.clash.later else q.clash.later to q.clash.earlier
             val here = edits.filter { it.place == mine.latest.place }
             // Each side as its answer leaves it, so the card never says what an answer does not do.
@@ -101,6 +104,7 @@ internal class ClashRepository(
                 val version = occurrences.version(item, edits, q.clash, side)
                 val first = side.latest.date
                 if (first != null) (here + side.latest.copy(changes = version.changes, created = Stamp(Long.MAX_VALUE, device))).schedule().patternText(first, item.dtstart()?.time.takeIf { item.startTime != null })
+                else if (version.skipped) SKIPPED
                 else version.result?.let { it.text(item.recurrence().timed(it, edits, item.startTime != null), item.durationMin) } ?: return@mapNotNull null
             }
             val place = mine.latest.placeText(item.startTime != null)
@@ -169,3 +173,6 @@ private fun Item.pauseText() = pauseFrom?.let { from -> "paused from ${day(from)
 /** Provisional (SPEC:R07): a version that deleted the item, as the toast after Delete reads. */
 internal const val IN_TRASH = "Moved to the Trash"
 internal const val NO_DATE = "No date"
+
+/** A version that skipped the occurrence (SPEC:R260). */
+internal const val SKIPPED = "Skipped"

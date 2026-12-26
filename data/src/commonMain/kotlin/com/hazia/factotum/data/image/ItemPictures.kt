@@ -8,6 +8,10 @@ import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.ItemEntity
 import com.hazia.factotum.data.item.OccurrenceRepository
 import com.hazia.factotum.data.item.PICTURE
+import com.hazia.factotum.data.item.completionsBy
+import com.hazia.factotum.data.item.name
+import com.hazia.factotum.data.item.series
+import com.hazia.factotum.data.item.toEdit
 import com.hazia.factotum.data.page.BlockImage
 import com.hazia.factotum.data.settings.PersonalSettings
 import kotlinx.datetime.DateTimeUnit
@@ -80,14 +84,14 @@ internal class ItemPictureRepository(
         val day = LocalDate.parse(requireNotNull(item.pictureDay))
         val written = Stamp(requireNotNull(item.pictureHlc), requireNotNull(item.pictureDevice))
         val dayStart = personal.dayStart()
-        val after = items.completionsOf(item.id).filter { Stamp(it.hlc, it.device) > written }.map { LocalDateTime.parse(it.occurrence) }
-        if (after.any { dayOf(it, dayStart) >= day }) return true
-        val earlier = after.toSet().ifEmpty { return false }
+        val after = items.completionsOf(item.id).filter { Stamp(it.hlc, it.device) > written }.ifEmpty { return false }
+        if (after.any { dayOf(it.name().at, dayStart) >= day }) return true
+        val earlier = completionsBy(item.series(items.liveEditsOf(item.id).map { it.toEdit() }, dayStart), after)
         // Moves into the picture's day or up to a week after today, so until the eighth day begins: one done
         // that far ahead is rare, and is read where the series put it.
         val from = LocalDateTime(day, dayStart)
         val to = LocalDateTime(dayOf(now(), dayStart).plus(MOVED_AHEAD_DAYS, DateTimeUnit.DAY), dayStart)
-        return occurrences.occurrences(item.id, from, to).any { it.original in earlier && dayOf(it.at, dayStart) >= day }
+        return occurrences.occurrences(item.id, from, to).any { it.original != null && earlier.has(it) && dayOf(it.at, dayStart) >= day }
     }
 
     private companion object {

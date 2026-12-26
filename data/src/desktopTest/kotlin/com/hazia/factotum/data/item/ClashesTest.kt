@@ -271,20 +271,50 @@ class ClashesTest {
         assertEquals(emptyList(), a.clashes() + b.clashes())
     }
 
-    /** Skipped by either side, or no longer in the series: no answer would change what shows. An undone skip asks again. */
+    /** Skipped on both sides, or no longer in the series: no answer would change what shows. A changed time takes the question along (SPEC:R72). */
     @Test
-    fun anOccurrenceSkippedOrGoneAsksNothing_SPEC_R260() {
-        var skip = ""
-        val (a, b, id) = apart({ report() },
-            { occurrences.move(it, eighth, LocalDate(2026, 12, 9)); skip = occurrences.skip(it, eighth) },
-            { occurrences.move(it, eighth, LocalDate(2026, 12, 10)) })
+    fun anOccurrenceSkippedOnBothOrGoneAsksNothing_SPEC_R260() {
+        val (a, b) = apart({ report() }, { occurrences.skip(it, eighth) }, { occurrences.move(it, eighth, wed); occurrences.skip(it, eighth) })
         assertEquals(emptyList(), a.clashes() + b.clashes())
-        runBlocking { a.occurrences.undo(skip) }
-        settle(a, b)
-        assertEquals(listOf(1, 1), listOf(a, b).map { it.clashes().size })
-        runBlocking { a.items.reschedule(id, tue, LocalTime(11, 0)) }
+        worlds.removeLast().close()
+        tmp.root.listFiles()?.forEach { it.deleteRecursively() }
+
+        val (x, y, id) = apart({ report() }, { occurrences.move(it, eighth, LocalDate(2026, 12, 9)) }, { occurrences.move(it, eighth, LocalDate(2026, 12, 10)) })
+        runBlocking { x.items.reschedule(id, tue, LocalTime(11, 0)) }
+        settle(x, y)
+        assertEquals(listOf("On Wed 9 Dec at 11:00", "On Thu 10 Dec at 11:00"), listOf(x, y).map { it.clashes().single().mine })
+        runBlocking { x.items.setRecurrence(id, Recurrence.Rule(requireNotNull(RRule.parse("FREQ=WEEKLY;BYDAY=FR")))) }
+        settle(x, y)
+        assertEquals(emptyList(), x.clashes() + y.clashes())
+    }
+
+    /** One device skipped it, the other moved it: the card reads "Skipped", offers no "Keep both", and each answer holds on both. */
+    @Test
+    fun aSkipAgainstAMoveIsAskedAbout_SPEC_R260() {
+        for ((answer, left) in listOf(Answer.KEEP_MINE to emptyList<LocalDateTime>(), Answer.TAKE_THEIRS to listOf(LocalDateTime(2026, 12, 10, 9, 0)))) {
+            val (a, b, id) = apart({ report() }, { occurrences.skip(it, eighth) }, { occurrences.move(it, eighth, LocalDate(2026, 12, 10)) })
+            val card = a.clashes().single()
+            assertEquals(listOf("Tue 8 Dec at 09:00", "Skipped", "On Thu 10 Dec at 09:00"), listOf(card.about, card.mine, card.theirs))
+            assertEquals("On Thu 10 Dec at 09:00" to "Skipped", b.clashes().single().let { it.mine to it.theirs })
+            assertFalse(card.canKeepBoth || b.clashes().single().canKeepBoth)
+            assertTrue(a.answer(card, answer))
+            settle(a, b)
+            for (d in listOf(a, b)) assertEquals(left to emptyList<Clash>(), d.week(id).map { it.at } to d.clashes(), "$answer on ${d.name}")
+            worlds.removeLast().close()
+            tmp.root.listFiles()?.forEach { it.deleteRecursively() }
+        }
+    }
+
+    /** A clash on an occurrence of an item in this device's Trash waits there, and is asked once the item is restored. */
+    @Test
+    fun aClashOnAnItemInTheTrashIsAskedOnceItIsRestored_SPEC_R260() {
+        val (a, b, id) = apart({ report() }, { occurrences.move(it, eighth, LocalDate(2026, 12, 9)) }, { occurrences.skip(it, eighth) })
+        runBlocking { a.items.delete(id) }
         settle(a, b)
         assertEquals(emptyList(), a.clashes() + b.clashes())
+        runBlocking { b.items.restore(id) }
+        settle(a, b)
+        assertEquals(listOf("On Wed 9 Dec at 09:00" to "Skipped", "Skipped" to "On Wed 9 Dec at 09:00"), listOf(a, b).map { d -> d.clashes().single().let { it.mine to it.theirs } })
     }
 
     /**
@@ -303,28 +333,32 @@ class ClashesTest {
             val weeks = (0 until 24).map { LocalDateTime(tue.plus(7 * it, DateTimeUnit.DAY), LocalTime(9, 0)) }
             for (round in 1..2) for (d in devices.shuffled(random)) for (at in weeks) runBlocking {
                 w.syncthing.now += 1
-                when (random.nextInt(5)) {
+                when (random.nextInt(6)) {
                     0, 1 -> d.occurrences.move(id, at, at.date.plus(random.nextInt(1, 5), DateTimeUnit.DAY), LocalTime(random.nextInt(7, 12), 0).takeIf { random.nextBoolean() })
                     2 -> d.occurrences.change(id, at, EditChanges(time = LocalTime(random.nextInt(7, 12), 30), title = "Report $round".takeIf { random.nextBoolean() }))
+                    4 -> d.occurrences.skip(id, at)
                     3 -> d.occurrences.thisDay(id, at.date.plus(random.nextInt(0, 5), DateTimeUnit.DAY), EditChanges(time = LocalTime(18, 0)))
                 }
             }
             w.settle(devices)
             var answered = 0
+            var skipped = 0
             var cards = a.clashes()
             while (cards.isNotEmpty()) {
                 for (card in cards) {
                     val at = weeks.single { "at=$it," in card.id }
                     assertTrue(a.answer(card, answer))
-                    val shown = runBlocking { a.occurrences.occurrences(id, LocalDateTime(at.date, LocalTime(0, 0)), LocalDateTime(at.date.plus(7, DateTimeUnit.DAY), LocalTime(0, 0))) }.single { it.original == at }
-                    assertEquals(if (answer == Answer.KEEP_MINE) card.mine else card.theirs, shown.text(true, null), card.id)
+                    val shown = runBlocking { a.occurrences.occurrences(id, LocalDateTime(at.date, LocalTime(0, 0)), LocalDateTime(at.date.plus(7, DateTimeUnit.DAY), LocalTime(0, 0))) }.singleOrNull { it.original == at }
+                    assertEquals(if (answer == Answer.KEEP_MINE) card.mine else card.theirs, shown?.text(true, null) ?: "Skipped", card.id)
                     answered++
+                    if ("Skipped" in listOf(card.mine, card.theirs)) skipped++
                     // Each device made one version a week at most, so more cards than that is a question asked again without end.
                     assertTrue(answered <= weeks.size * devices.size, "asked again: ${card.id}")
                 }
                 cards = a.clashes()
             }
             assertTrue(answered >= 12, "only $answered cards")
+            assertTrue(skipped >= 3, "only $skipped of them on a skip")
         }
     }
 

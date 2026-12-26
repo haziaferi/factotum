@@ -8,7 +8,7 @@ import com.hazia.factotum.core.recurrence.IntervalUnit
 import com.hazia.factotum.core.recurrence.Occurrence
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
-import com.hazia.factotum.core.recurrence.occurrencesWithEdits
+import com.hazia.factotum.core.recurrence.occurrences
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
@@ -26,11 +26,15 @@ import com.hazia.factotum.data.item.Outcome
 import com.hazia.factotum.data.item.SCHEDULE
 import com.hazia.factotum.data.item.STATUS
 import com.hazia.factotum.data.item.TaskStatus
+import com.hazia.factotum.data.item.completionsBy
+import com.hazia.factotum.data.item.dayStart
 import com.hazia.factotum.data.item.dtstart
 import com.hazia.factotum.data.item.itemRow
+import com.hazia.factotum.data.item.name
 import com.hazia.factotum.data.item.recurrence
 import com.hazia.factotum.data.item.recurrenceValues
 import com.hazia.factotum.data.item.schedule
+import com.hazia.factotum.data.item.series
 import com.hazia.factotum.data.item.toEdit
 import com.hazia.factotum.data.settings.PersonalSettings
 import com.hazia.factotum.data.sync.readChunked
@@ -359,11 +363,12 @@ internal suspend fun boundCells(db: FactotumDatabase, databaseId: String, pageId
     val repeating = tasks.values.filter { runCatching { it.recurrence() }.getOrNull() != null }.map { it.id }
     val edits = readChunked(repeating) { dao.liveEditsOfItems(it) }.groupBy { it.itemId }
     val ticks = readChunked(repeating) { dao.completionsOfItems(it) }.groupBy { it.itemId }
+    val dayStart = db.dayStart()
     val empty = Cell(null, null, null, false, emptyList())
     return pageIds.associateWith { page ->
         val task = tasks[page]
         val repeat = task?.let { runCatching { it.recurrence() }.getOrNull() }
-        val next = if (task != null && repeat != null) nextOpen(task, edits[task.id].orEmpty(), ticks[task.id].orEmpty()) else null
+        val next = if (task != null && repeat != null) nextOpen(task, edits[task.id].orEmpty(), ticks[task.id].orEmpty(), dayStart) else null
         bound.entries.associate { (role, p) ->
             p.id to if (task == null) empty else when (role) {
                 TaskRole.DONE -> empty.copy(checked = if (repeat == null) task.status == TaskStatus.DONE.name else next == null)
@@ -387,21 +392,22 @@ internal suspend fun boundCells(db: FactotumDatabase, databaseId: String, pageId
  */
 internal suspend fun nextOpen(db: FactotumDatabase, task: ItemEntity): Occurrence? {
     val dao = db.itemDao()
-    return nextOpen(task, dao.liveEditsOf(task.id), dao.completionsOf(task.id))
+    return nextOpen(task, dao.liveEditsOf(task.id), dao.completionsOf(task.id), db.dayStart())
 }
 
-private fun nextOpen(task: ItemEntity, liveEdits: List<OccurrenceEditEntity>, completions: List<CompletionEntity>): Occurrence? {
+private fun nextOpen(task: ItemEntity, liveEdits: List<OccurrenceEditEntity>, completions: List<CompletionEntity>, dayStart: LocalTime): Occurrence? {
     val repeat = runCatching { task.recurrence() }.getOrNull() ?: return null
     val start = task.dtstart() ?: return null
     val edits = liveEdits.map { it.toEdit() }
-    val resolved = completions.map { LocalDateTime.parse(it.occurrence) }.toSet()
+    val series = requireNotNull(task.series(edits, dayStart))
+    val resolved = completionsBy(series, completions)
     val from = (listOf(start) + edits.mapNotNull { it.at } + edits.mapNotNull { e -> e.changes.movedTo?.let { LocalDateTime(it, LocalTime(0, 0)) } }).min()
-    val anchor = maxOf(start, resolved.maxOrNull() ?: start)
+    val anchor = maxOf(start, completions.maxOfOrNull { it.name().at } ?: start)
     val rules = listOf(repeat) + edits.mapNotNull { it.changes.rule }
     for (days in SEARCH_DAYS + listOfNotNull(rules.maxOf { it.reach() }.takeIf { it > SEARCH_DAYS.last() })) {
         val to = LocalDateTime(anchor.date.plus(days, DateTimeUnit.DAY), start.time)
-        repeat.occurrencesWithEdits(task.id, start, task.title, task.durationMin, edits, from, to)
-            .filter { (it.original ?: it.at) !in resolved }.minByOrNull { it.at }?.let { return it }
+        series.occurrences(task.title, task.durationMin, from, to)
+            .filter { !resolved.has(it) }.minByOrNull { it.at }?.let { return it }
     }
     return null
 }

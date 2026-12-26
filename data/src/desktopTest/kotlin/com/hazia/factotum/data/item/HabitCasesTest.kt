@@ -4,6 +4,7 @@ import androidx.room.execSQL
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import androidx.sqlite.execSQL
+import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.RollUnit
@@ -396,6 +397,38 @@ class HabitCasesTest {
         // SPEC:R88: one dose of three Logged leaves the other two due, and the next day is untouched.
         assertEquals(at(5, 18), runBlocking { reminders.firings(after = at(5, 13)) }.single { it.reminderId == reminder }.at)
         assertEquals(at(6, 9), runBlocking { reminders.firings(after = at(5, 18)) }.single { it.reminderId == reminder }.at)
+    }
+
+    /** SPEC:R50, R88: a pill Logged at 08:00 and then set to 09:00 stays quiet that day, and its Log is still taken back. */
+    @Test
+    fun aLogStaysWithItsDayWhenTheTimeChanges_SPEC_R88() {
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        val pill = runBlocking { habits.create("pill", monday, LocalTime(8, 0), daily) }
+        val reminder = runBlocking { reminders.add(pill, 0) }
+        runBlocking { habits.log(pill, at(5, 8, 5), occurrence = at(5, 8)) }
+        runBlocking { items.reschedule(pill, monday, LocalTime(20, 0)) }
+        fun fires() = runBlocking { reminders.firings(after = at(5, 7)) }.single { it.reminderId == reminder }.at
+        assertEquals(at(6, 20), fires())
+        assertEquals(listOf(true), runBlocking { habits.day(monday, Energy.HIGH) }.done.map { it.done })
+        assertEquals(true, runBlocking { habits.unlog(pill, at(5, 20), timed = true) })
+        assertEquals(at(5, 20), fires())
+    }
+
+    /** Habits sharing a tracker share its Logs, but one's Log for its own time does not silence another's day (SPEC:R88). */
+    @Test
+    fun aLogFollowsADayOnlyForItsOwnHabit_SPEC_R88() {
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        val pills = runBlocking { trackers.create("Pills", TrackerType.BOOLEAN) }
+        val morning = runBlocking { habits.create("morning pill", monday, LocalTime(8, 0), daily, trackerId = pills) }
+        val evening = runBlocking { habits.create("evening pill", monday, LocalTime(20, 0), daily, trackerId = pills) }
+        val reminder = runBlocking { reminders.add(evening, 0) }
+        runBlocking { habits.log(morning, at(5, 8, 5), occurrence = at(5, 8)) }
+        fun fires() = runBlocking { reminders.firings(after = at(5, 9)) }.single { it.reminderId == reminder }.at
+        assertEquals(at(5, 20), fires())
+        // A Log from before Schema 37 does not say whose it is, and names its time alone.
+        runBlocking { db.useWriterConnection { it.execSQL("UPDATE tracker_reading SET habit_id = NULL, occurrence_day = NULL") } }
+        assertEquals(at(5, 20), fires())
+        assertEquals(false, runBlocking { habits.unlog(evening, at(5, 20), timed = true) })
     }
 
     // SPEC:R85

@@ -278,6 +278,110 @@ class OccurrenceEditsTest {
         assertEquals(listOf(6, 20), dates(report(listOf(beside, moved, skip(13)))), "one moved from there has the same name")
     }
 
+    private val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+    private val twiceADay = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY;BYHOUR=8,20;BYMINUTE=0")))
+
+    /** An edit of the occurrence at [at] as a device writes it: with the day it names in [series], as it was then. */
+    private fun named(series: Series, at: LocalDateTime, changes: EditChanges, device: String = "A") =
+        edit(EditScope.OCCURRENCE, changes, at = at, device = device).copy(day = series.name(at).day)
+
+    /** SPEC:R72: a daily item set from 08:00 to 20:00 keeps what was done to one day, on that day. */
+    @Test
+    fun anEditedDayStaysSoWhenTheTimeOfTheSeriesChanges_SPEC_R72() {
+        fun morning(d: Int) = LocalDateTime(day(d), LocalTime(8, 0))
+        fun evening(d: Int) = LocalDateTime(day(d), LocalTime(20, 0))
+        val was = Series("D", daily, morning(5), emptyList(), true, MIDNIGHT)
+        val skip = named(was, morning(6), EditChanges(skip = true))
+        val move = named(was, morning(8), EditChanges(movedTo = day(9)))
+        val rename = named(was, morning(10), EditChanges(title = "Slowly"))
+        assertEquals(listOf("2026-10-06", "2026-10-08", "2026-10-10"), listOf(skip, move, rename).map { it.day })
+
+        fun shown(edits: List<OccurrenceEdit>, at: LocalDateTime = evening(5), dayStart: LocalTime = MIDNIGHT, setTime: Boolean = true) =
+            daily.occurrencesWithEdits("D", at, "Walk", null, edits, from, LocalDateTime(day(12), LocalTime(0, 0)), null, dayStart, setTime)
+        val now = shown(listOf(skip, move, rename))
+        assertEquals(listOf(5, 7, 9, 9, 10, 11).map(::evening), now.map { it.at })
+        assertEquals(listOf(evening(10)), now.filter { it.title == "Slowly" }.map { it.at })
+        // One whose edit does not say, from an older device, is read as its day's.
+        assertEquals(now, shown(listOf(skip, move, rename).map { it.copy(day = null) }))
+        // Turned into a whole-day item, and set to an hour before the day starts: its personal day is the same.
+        assertEquals(listOf(5, 7, 9, 9, 10, 11), dates(shown(listOf(skip, move, rename), from, setTime = false)))
+        assertEquals(listOf(6, 8), dates(shown(listOf(skip), LocalDateTime(day(6), LocalTime(1, 0)), LocalTime(4, 0))).take(2), "the night of the 6th is skipped")
+    }
+
+    /** SPEC:R50: with several a day, before the change or after it, only the times that stay keep what was done to them. */
+    @Test
+    fun withTwoTimesADayOnlyEditsAtATimeThatStayedHold_SPEC_R72() {
+        fun at(d: Int, h: Int) = LocalDateTime(day(d), LocalTime(h, 0))
+        val was = Series("D", twiceADay, at(5, 0), emptyList(), false, MIDNIGHT)
+        val eight = named(was, at(6, 8), EditChanges(skip = true))
+        val twenty = named(was, at(7, 20), EditChanges(skip = true))
+        assertEquals(listOf<String?>("", ""), listOf(eight, twenty).map { it.day })
+        fun shown(rule: Recurrence, start: LocalDateTime, edits: List<OccurrenceEdit>, setTime: Boolean) =
+            rule.occurrencesWithEdits("D", start, "Pills", null, edits, from, LocalDateTime(day(8), LocalTime(0, 0)), null, MIDNIGHT, setTime).map { it.at }
+        assertEquals(listOf(at(5, 20), at(6, 20)), shown(daily, at(5, 20), listOf(eight, twenty), true), "the 8:00 skipped is gone with its time")
+
+        val once = named(Series("D", daily, at(5, 9), emptyList(), true, MIDNIGHT), at(6, 9), EditChanges(skip = true))
+        assertEquals(6, shown(twiceADay, at(5, 0), listOf(once), false).size, "which of the two was it?")
+    }
+
+    /** Two records of one occurrence, made before and after its time changed, are both its own; one of another day is not. */
+    @Test
+    fun recordsAreFoundByTheOccurrenceTheyName_SPEC_R50() {
+        fun at(d: Int, h: Int) = LocalDateTime(day(d), LocalTime(h, 0))
+        val extra = edit(EditScope.EXTRA, EditChanges(), at = at(7, 8))
+        val series = Series("D", daily, at(5, 20), listOf(extra), true, MIDNIGHT)
+        val records = listOf(
+            OccurrenceName(at(6, 8), "2026-10-06"), OccurrenceName(at(6, 20), "2026-10-06"), OccurrenceName(at(5, 8), ""),
+            OccurrenceName(at(7, 8)), OccurrenceName(at(8, 8)),
+        )
+        val by = OccurrenceRecords(series, records) { it }
+        assertEquals(listOf(records[1], records[0]), by.of(at(6, 20)))
+        assertEquals(emptyList(), by.of(at(5, 20)), "one of several that day names its time alone")
+        assertEquals(emptyList(), by.of(at(7, 20)), "the added one's is its own")
+        assertEquals(listOf(records[3]), by.of(at(7, 8)))
+        assertEquals(listOf(records[4]), by.of(at(8, 20)))
+        assertEquals("" to null, series.name(at(7, 8)).day to series.name(at(9, 8)).day)
+    }
+
+    /** SPEC:R73: a skip against a move is a question, and the later version applies until it is answered. */
+    @Test
+    fun aSkipAgainstAMoveAsksAndTheLaterApplies_SPEC_R73() {
+        val tuesday = LocalDateTime(day(13), LocalTime(9, 0))
+        fun skip(device: String, seen: Set<String> = emptySet()) = edit(EditScope.OCCURRENCE, EditChanges(skip = true), at = tuesday, device = device, seen = seen)
+        fun change(changes: EditChanges, seen: Set<String> = emptySet()) = edit(EditScope.OCCURRENCE, changes, at = tuesday, device = "B", seen = seen)
+
+        for (changes in listOf(EditChanges(movedTo = day(14)), EditChanges(time = LocalTime(10, 0)), EditChanges(durationMin = 30))) {
+            val first = skip("A")
+            val then = change(changes)
+            val last = skip("A")
+            assertEquals(listOf(first to then), asked(first, then))
+            assertEquals(3, report(listOf(first, then)).size, "$changes is the later")
+            assertEquals(listOf(then to last), asked(then, last))
+            assertEquals(2, report(listOf(then, last)).size, "the skip is the later")
+            assertEquals(emptyList(), asked(first, change(changes, seen = setOf(first.id))))
+            assertEquals(2, report(listOf(first, change(changes, seen = setOf(first.id)))).size, "made knowing of the skip")
+        }
+        assertEquals(emptyList(), asked(skip("A"), skip("B")), "both skipped it")
+        val alone = skip("A")
+        val renamed = change(EditChanges(title = "Report, short"))
+        assertEquals(emptyList(), asked(alone, renamed), "a title is no question")
+        assertEquals(2, report(listOf(alone, renamed)).size)
+    }
+
+    /** SPEC:R74: an answer that keeps the move says "not skipped", and the occurrence is back as the edits left it. */
+    @Test
+    fun anEditCanBringBackASkippedOccurrence_SPEC_R74() {
+        val tuesday = LocalDateTime(day(13), LocalTime(9, 0))
+        val beside = edit(EditScope.EXTRA, EditChanges(), at = tuesday)
+        val rename = edit(EditScope.OCCURRENCE, EditChanges(title = "Report, short"), at = tuesday)
+        val skip = edit(EditScope.OCCURRENCE, EditChanges(skip = true), at = tuesday)
+        val late = edit(EditScope.FROM, EditChanges(time = LocalTime(11, 0)), date = day(12))
+        val back = edit(EditScope.OCCURRENCE, EditChanges(skip = false), at = tuesday, seen = setOf(skip.id))
+        assertEquals(listOf(6, 20), dates(report(listOf(beside, rename, skip, late))))
+        val shown = report(listOf(beside, rename, skip, late, back)).filter { it.at.date == day(13) }
+        assertEquals(listOf("Report" to 11, "Report, short" to 11), shown.map { it.title to it.at.hour })
+    }
+
     @Test
     fun aNewRuleFromADateRepeatsDifferentlyFromThen() {
         val daily = edit(EditScope.FROM, EditChanges(rule = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))), date = day(19))

@@ -111,14 +111,16 @@ internal class TodayRepository(
             }
         }
 
-        val outcomes = outcomesOf(repeating.map { it.id })
-        val lengths = readChunked(repeating.filter { it.kind == ItemKind.EVENT.name }.map { it.id }) { dao.liveEditsOfItems(it) }
-            .groupBy({ it.itemId }, { it.toEdit().changes.durationMin?.minutes })
+        val completions = readChunked(repeating.map { it.id }) { dao.completionsOfItems(it) }.groupBy { it.itemId }
+        val edits = readChunked(repeating.map { it.id }) { dao.liveEditsOfItems(it) }.groupBy({ it.itemId }, { it.toEdit() })
         for (item in repeating) {
+            val mine = edits[item.id].orEmpty()
+            val resolved = completionsBy(item.series(mine, dayStart), completions[item.id].orEmpty())
             val untimed = item.startTime == null
             // An occurrence that started on an earlier day still shows on each later day it spans, as a one-off does:
             // the longest it may last is the series' own length, or one an edit gave.
-            val back = (lengths[item.id].orEmpty() + item.length()).maxOf { it ?: Duration.ZERO }.inWholeDays + 1
+            val lengths = if (item.kind == ItemKind.EVENT.name) mine.map { it.changes.durationMin?.minutes } else emptyList()
+            val back = (lengths + item.length()).maxOf { it ?: Duration.ZERO }.inWholeDays + 1
             val from = LocalDateTime(day.minus(DatePeriod(days = back.toInt())), LocalTime(0, 0))
             for (o in occurrences.occurrences(item.id, from, LocalDateTime(next.plus(DatePeriod(days = 1)), LocalTime(0, 0)))) {
                 val on = if (untimed && o.at.time == LocalTime(0, 0)) o.at.date else dayOf(o.at, dayStart)
@@ -126,8 +128,7 @@ internal class TodayRepository(
                 val spans = item.kind == ItemKind.EVENT.name && on < day && ends != null &&
                     reaches(ends.takeIf { !untimed }, ends.date, day, dayStart)
                 if (on != day && !spans) continue
-                val key = o.original ?: o.at
-                agenda += item.row(on, o, key in outcomes[item.id].orEmpty(), label, ends)
+                agenda += item.row(on, o, resolved.has(o), label, ends)
             }
         }
         return Today(day, zone(earlier, earlierOrder(settings.get(Settings.EARLIER_ORDER), dayStart)), zone(agenda, agendaOrder(day, dayStart)), LocalDateTime(next, dayStart))
@@ -193,7 +194,7 @@ internal class TodayRepository(
             if (dao.items(listOf(row.itemId)).singleOrNull()?.status != TaskStatus.PENDING.name) return false
             items.setStatus(row.itemId, TaskStatus.DONE)
         } else {
-            if (dao.completionsOf(row.itemId).any { LocalDateTime.parse(it.occurrence) == occurrence }) return false
+            if (completionsNaming(row.itemId, occurrence).isNotEmpty()) return false
             items.resolve(row.itemId, occurrence, Outcome.DONE)
         }
         return true
@@ -206,7 +207,7 @@ internal class TodayRepository(
     suspend fun untick(row: TodayRow) {
         val occurrence = row.occurrence ?: return items.setStatus(row.itemId, TaskStatus.PENDING)
         writes.write({
-            mapOf(COMPLETION to dao.completionsOf(row.itemId).filter { LocalDateTime.parse(it.occurrence) == occurrence }.map { it.id })
+            mapOf(COMPLETION to completionsNaming(row.itemId, occurrence).map { it.id })
         }) { store, targets ->
             val s = writes.clock.tick()
             for (id in targets.getValue(COMPLETION)) {
@@ -244,9 +245,11 @@ internal class TodayRepository(
         return { id -> live(id)?.let(byId::getValue)?.let { RowLabel(it.id, it.name, it.color) } }
     }
 
-    /** Each repeating item's resolved occurrences; two devices resolving one leave two rows, either counts. */
-    private suspend fun outcomesOf(ids: List<String>): Map<String, Set<LocalDateTime>> =
-        readChunked(ids) { dao.completionsOfItems(it) }.groupBy({ it.itemId }, { LocalDateTime.parse(it.occurrence) }).mapValues { it.value.toSet() }
+    /** The live completions of [itemId]'s occurrence at [occurrence], those made before its time changed too (SPEC:R50); two devices resolving one leave two. */
+    private suspend fun completionsNaming(itemId: String, occurrence: LocalDateTime): List<CompletionEntity> {
+        val item = requireNotNull(dao.items(listOf(itemId)).singleOrNull()) { "no item $itemId" }
+        return dao.completionsBy(item, settings.dayStart()).of(occurrence)
+    }
 
     /**
      * How long each occurrence of a repeating item lasts when no edit gives its own: the series' `duration_min`,

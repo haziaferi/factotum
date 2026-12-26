@@ -18,6 +18,7 @@ import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -150,6 +151,71 @@ class OccurrenceEditSyncTest {
             assertEquals(listOf(6, 14, 15, 20), d.shown(report).map { it.at.date.day }, d.name)
             assertEquals(emptyList(), runBlocking { d.occurrences.questions() }, d.name)
         }
+    }
+
+    /** SPEC:R73, R74: a skip on one device against a move on another is asked about once, and either answer holds on both. */
+    @Test
+    fun aSkipAgainstAMoveAsksOnceAndKeepingTheMoveUndoesTheSkip_SPEC_R73() {
+        val (a, b, report) = pair { weeklyReport() }
+        val reminder = runBlocking { a.reminders.add(report, 0) }
+        val skips = listOf(at(13, 9), at(20, 9)).map { runBlocking { a.occurrences.skip(report, it) } }
+        worlds.last().syncthing.now += 10
+        val moves = listOf(at(13, 9), at(20, 9)).map { runBlocking { b.occurrences.move(report, it, LocalDate(2026, 10, it.date.day + 1)) } }
+        settle(a, b)
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(6, 14, 21), d.shown(report).map { it.at.date.day }, "${d.name} goes on with the later version")
+            assertEquals(listOf(false, false), runBlocking { d.occurrences.questions() }.map { it.canKeepBoth }, d.name)
+        }
+        fun question(edit: String) = runBlocking { a.occurrences.questions() }.single { it.clash.later.latest.id == edit }
+        assertFailsWith<IllegalArgumentException> { runBlocking { a.occurrences.answer(question(moves[0]), OccurrenceAnswer.KeepBoth) } }
+        runBlocking { a.occurrences.answer(question(moves[0]), OccurrenceAnswer.Keep(moves[0])) }
+        runBlocking { a.occurrences.answer(question(moves[1]), OccurrenceAnswer.Keep(skips[1])) }
+        settle(a, b)
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(6, 14), d.shown(report).map { it.at.date.day }, d.name)
+            assertEquals(emptyList(), runBlocking { d.occurrences.questions() }, d.name)
+            assertEquals(at(14, 9), runBlocking { d.reminders.firings(after = at(7, 9)) }.single { it.reminderId == reminder }.at, d.name)
+        }
+    }
+
+    /** The skip is the later here: it holds until it is answered, and the move kept brings the occurrence back where it was moved to. */
+    @Test
+    fun aLaterSkipHoldsUntilTheMoveIsKept_SPEC_R74() {
+        val (a, b, report) = pair { weeklyReport() }
+        val move = runBlocking { b.occurrences.move(report, at(13, 9), LocalDate(2026, 10, 14), LocalTime(16, 0)) }
+        worlds.last().syncthing.now += 10
+        runBlocking { a.occurrences.skip(report, at(13, 9)) }
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(listOf(6, 20), d.shown(report).map { it.at.date.day }, d.name)
+        runBlocking { b.occurrences.answer(b.occurrences.questions().single(), OccurrenceAnswer.Keep(move)) }
+        settle(a, b)
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(at(6, 9), at(14, 16), at(20, 9)), d.shown(report).map { it.at }, d.name)
+            assertEquals(emptyList(), runBlocking { d.occurrences.questions() }, d.name)
+        }
+    }
+
+    /** SPEC:R72: an edit written before the series' time changed and one written after, on another device, are on one occurrence. */
+    @Test
+    fun editsOfOneOccurrenceMeetAcrossAChangeOfTime_SPEC_R72() {
+        val (a, b, report) = pair { weeklyReport() }
+        val move = runBlocking { a.occurrences.move(report, at(13, 9), LocalDate(2026, 10, 14)) }
+        runBlocking { a.occurrences.skip(report, at(20, 9)) }
+        worlds.last().syncthing.now += 10
+        runBlocking { b.items.reschedule(report, monday, LocalTime(20, 0)) }
+        runBlocking { b.occurrences.move(report, at(13, 20), LocalDate(2026, 10, 15)) }
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(listOf(at(6, 20), at(15, 20)), d.shown(report).map { it.at }, d.name)
+        runBlocking { b.occurrences.answer(b.occurrences.questions().single(), OccurrenceAnswer.Keep(move)) }
+        settle(a, b)
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(at(6, 20), at(14, 20)), d.shown(report).map { it.at }, d.name)
+            assertEquals(emptyList(), runBlocking { d.occurrences.questions() }, d.name)
+        }
+        // Moved again after the change, by a device that saw the first move: a correction, no question.
+        runBlocking { a.occurrences.move(report, at(13, 20), LocalDate(2026, 10, 16)) }
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(listOf(at(6, 20), at(16, 20)) to 0, d.shown(report).map { it.at } to runBlocking { d.occurrences.questions() }.size, d.name)
     }
 
     /** "Skip for today" on either of the two kept: the one skipped goes on every device, with its firing, and Undo brings it back. */
@@ -430,6 +496,8 @@ class OccurrenceEditSyncTest {
         val back = EditCodec.decode(EditCodec.encode(changes))
 
         assertEquals(changes, back)
+        val named = EditCodec.encode(changes.copy(skip = false), "2026-10-07")
+        assertEquals(changes.copy(skip = false) to "2026-10-07", EditCodec.decode(named) to EditCodec.day(named))
     }
 
     @Test

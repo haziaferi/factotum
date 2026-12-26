@@ -789,7 +789,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | a question no answer would change anything for | not shown: an item both sides deleted, an occurrence both sides skipped or the series no longer has. Nor is a clash on an occurrence of an item in this device's Trash, until the item is restored |
 | Undo after an answer | none |
 
-**Evidence:** Owner, 2026-12-03 (`docs/m1-phone-app.md`, "A sync clash") and 2026-12-26 (answer 13). In code: `ClashRepository`, `OccurrenceRepository.version`, `EditWords.kt`, `ClashCard`; mutants of slice `r260`. That a skip offers no "Keep both" is the builder's, to be confirmed by the owner. No screen moves one occurrence, so on a phone only whole items ask. Not built: a skip against a move (R73). Not built: a skip against a move, which asks nothing in the code. Not checked: a phone.
+**Evidence:** Owner, 2026-12-03 (`docs/m1-phone-app.md`, "A sync clash") and 2026-12-26 (answer 13). In code: `ClashRepository`, `OccurrenceRepository.version`, `EditWords.kt`, `ClashCard`; mutants of slice `r260`. That a skip offers no "Keep both" is the builder's, to be confirmed by the owner. No screen moves one occurrence, so on a phone only whole items ask. Not checked: a phone.
 
 **Acceptance:** `ClashesTest` reads each device's own version first, gives each answer on two devices and finds both agreed and no question left, changes nothing for an answer to a version that has been replaced or a question settled, words a deletion and a skip and offers no "Keep both" with either, asks nothing when both sides deleted the item or skipped the occurrence, reads a skip against a move as "Skipped" with no "Keep both" and gives either answer on both devices, holds back a clash on an occurrence while its item is in the Trash and asks once it is restored, names the occurrence of a clash on one (R73) and the first day of a pattern's, asks once about a side that moved it twice, asks about a third device's version after the first two, and tells apart versions the sentence reads alike; over 24 weeks of random edits on two and three devices, each card's words are what its answer leaves. `ClashCardTest` opens and folds the card under the capture line, sends each answer for the versions shown, offers "Keep both" only where it can be answered, and keeps the card open on the new versions when an answer did not hold.
 
@@ -1195,7 +1195,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | several times a day, before the change or after it | only the times that stay the same keep what was done, skipped or moved |
 | to be done again on the day of the change | the person puts today back by hand first |
 
-**Evidence:** Owner, 2026-12-26 (answer 8); going by the personal day and not the date is the builder's, to be confirmed by the owner. `ItemRepository.outcomes` takes the later stamp; Today and the reminders ask only whether an occurrence is resolved (`TodayRepository`, `ReminderRepository`). Not built: keeping it through a change of time. A completion, a Log or an edit counts only at the date-time it names, and none of them records how many times a day the series had, which the build has to settle.
+**Evidence:** Owner, 2026-12-26 (answer 8); going by the personal day and not the date is the builder's, to be confirmed by the owner. `ItemRepository.outcomes` takes the later stamp; Today and the reminders ask only whether an occurrence is resolved (`TodayRepository`, `ReminderRepository`). `Series` in `Series.kt` is the one place that matches a completion, a Log or an edit to an occurrence. From Schema 37 each says, beside its date-time, the personal day it was the series' only occurrence of, or that it was one of several (`occurrence_day`, and `day` in an edit's `changes`); a completion or an edit that does not say, from an older version, is read as the only one of its day.
 
 **Acceptance:** `FolderSyncTest.oneOccurrenceResolvedOnTwoDevicesReadsOneResultTheLater` resolves one occurrence on two devices, keeps two log rows and reads one result, the later. `TodayTest` ticks a daily task at 08:00, sets it to 20:00, finds it done today and puts it back, and does the same for one skipped and one moved; with two times a day it keeps only the time that stayed, and leaves that one open when the one done is taken away. `ReminderCasesTest` finds no firing before 20:00 the next day, and none that night for one done at 08:00 and set to 01:00 with the day starting at 04:00; `HabitCasesTest` finds the same after a Log.
 
@@ -2098,7 +2098,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | an added occurrence at the series' own time | both show, and one Done, Skip or Undo is for the two together: the completion log names an occurrence by its date-time (R50) |
 | an added occurrence where the series had put one that was moved since | the two stand apart but share that name, so one Done, Skip or Undo is for both |
 
-**Evidence:** Tendril's split series and its "weekly" move behave the same. `patternsOf` in `OccurrenceEdits.kt` (read 2026-12-25). No screen makes a FROM edit or adds an occurrence, but "Keep both" of a clash can (R74). A WEEK edit with `week_days` is no pattern: it confirms one week (R91). Not built: an OCCURRENCE edit following its date when the series' time changes; the engine finds it by its exact date-time alone.
+**Evidence:** Tendril's split series and its "weekly" move behave the same. `patternsOf` in `OccurrenceEdits.kt` (read 2026-12-25). No screen makes a FROM edit or adds an occurrence, but "Keep both" of a clash can (R74). A WEEK edit with `week_days` is no pattern: it confirms one week (R91). An OCCURRENCE edit is put on its day's occurrence by `Series.follow` before any edit applies, and before clashes are looked for.
 
 **Acceptance:** `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does: `fromNowOnReachesOccurrencesWhereTheyAreNow`, `aNewWeeklyPatternFromADate`, `aNewRuleFromADateRepeatsDifferentlyFromThen`, `aLaterCreatedRuleWithAnEarlierDateEndsTheEarlierCreatedOne`, `anAddedOccurrenceAtASeriesTimeKeepsBoth` and `aConfirmedWeekReplacesTheSeriesDaysAndKeepsWhatWasMovedOrAddedThere`. With the series' time changed from 08:00 to 20:00, a skipped, a moved and a renamed day stay so, and with two times a day only the edits at a time that stayed do. Its `aSkipTakesTheAddedOccurrencesAtItsDateTime_SPEC_R72` skips the added ones, which the simulator leaves. `OccurrenceEditSyncTest.eachOccurrenceKeptByKeepBothCanBeSkipped_SPEC_R72` and `anAddedOccurrenceAtTheSeriesTimeIsSkippedWithIt_SPEC_R72` skip one on two devices and undo it. `HabitsScreenTest.twoOccurrencesAtOneTimeAreTwoRowsOnTodayAndInHabits_SPEC_R72` draws the two. Not tested: `week_days` over a rule with an until or a count.
 
@@ -2108,7 +2108,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** Two live OCCURRENCE or FROM edits on one place, from two devices, neither having seen the other, that set a same schedule field to different values, or of which one skips an occurrence the other moves, retimes or gives another length, make a question, until an edit that has seen both settles it. The clash is computed from the ids of the edits on the same place each author had seen, live or undone, never stored.
 
-**Evidence:** ADR 11 (owner, 2026-10-01: a same-occurrence clash asks, like ADR 01); a skip against a move, owner 2026-12-26. `clashes` in `OccurrenceEdits.kt`. Not built: a skip against a move; the skip holds without a question.
+**Evidence:** ADR 11 (owner, 2026-10-01: a same-occurrence clash asks, like ADR 01); a skip against a move, owner 2026-12-26. `clashes` in `OccurrenceEdits.kt`. Until a skip against a move is answered the later of the two applies.
 
 **Acceptance:** `OccurrenceEditSyncTest` makes the clash on two devices and a third that saw only one, and asks exactly once; it asks the same way when one device skips an occurrence the other moves, and keeping the move undoes the skip on both.
 
@@ -2122,7 +2122,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** The card shows two versions (R260), and the one chosen must be the one kept.
 
-**Evidence:** `OccurrenceRepository.version` and `answer`. Not built: setting back a skip, which an edit cannot say yet (R73). Two devices answering differently make two corrections that clash in turn. A trigger refuses any change to an edit but the one undo.
+**Evidence:** `OccurrenceRepository.version` and `answer`. Setting back a skip is an edit with `skip` false, which a version before Schema 37 reads as no skip of its own, so there the occurrence stays skipped until it is updated. Two devices answering differently make two corrections that clash in turn. A trigger refuses any change to an edit but the one undo.
 
 **Acceptance:** `OccurrenceEditSyncTest` answers each way, keeps an edit without the other's day or time, keeps the earlier of two pattern changes, answers differently on two devices, and is refused an update. `ClashesTest` keeps an edit without the other's time on a whole-day item and without the other's length on a habit, and keeps both versions' lengths and titles.
 
@@ -2316,7 +2316,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A Log naming an occurrence silences that one, and when the time of a habit with one occurrence a day changes, a Log naming the old time silences the occurrence of the same date, as R50 says of a completion. A Log naming none silences the first other occurrence of its personal day, so one dose of three leaves two. Logs go by the personal day.
 
-**Evidence:** Owner, 2026-12-26 (answer 8 of `decisions/21-rule-answers.md`); that it holds for a habit's Log too is the builder's reading. Not built: a Log following a changed time.
+**Evidence:** Owner, 2026-12-26 (answer 8 of `decisions/21-rule-answers.md`); that it holds for a habit's Log too is the builder's reading. A Log from Schema 37 on says whose occurrence it names (`habit_id`), as habits can share a tracker (R83); an older one names its time alone.
 
 **Acceptance:** `HabitCasesTest.aLogNamingNoOccurrenceQuietsOnlyOneOfTheDays` Logs one dose of three, the other two still fire that day, and the next day's first fires as usual. A pill Logged at 08:00 and then set to 09:00 stays quiet that day.
 
