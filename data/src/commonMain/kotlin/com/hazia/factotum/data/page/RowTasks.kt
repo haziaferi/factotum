@@ -357,29 +357,47 @@ internal suspend fun bindingsOf(db: FactotumDatabase, databaseId: String): Map<T
 internal suspend fun boundCells(db: FactotumDatabase, databaseId: String, pageIds: List<String>): Map<String, Map<String, Cell>> {
     val bound = bindingsOf(db, databaseId)
     if (bound.isEmpty()) return emptyMap()
-    val dao = db.itemDao()
-    val tasks = readChunked(pageIds.map(::rowTaskId)) { dao.items(it) }.filter { it.deletedAt == null }.associateBy { requireNotNull(pageOfRowTask(it.id)) }
-    // The repeating rows' edits and ticks in one read per chunk, not two per row: this is every view's read.
-    val repeating = tasks.values.filter { runCatching { it.recurrence() }.getOrNull() != null }.map { it.id }
-    val edits = readChunked(repeating) { dao.liveEditsOfItems(it) }.groupBy { it.itemId }
-    val ticks = readChunked(repeating) { dao.completionsOfItems(it) }.groupBy { it.itemId }
-    val dayStart = db.dayStart()
+    val tasks = rowTasksOf(db, pageIds)
     val empty = Cell(null, null, null, false, emptyList())
     return pageIds.associateWith { page ->
-        val task = tasks[page]
-        val repeat = task?.let { runCatching { it.recurrence() }.getOrNull() }
-        val next = if (task != null && repeat != null) nextOpen(task, edits[task.id].orEmpty(), ticks[task.id].orEmpty(), dayStart) else null
+        val row = tasks[page]
         bound.entries.associate { (role, p) ->
-            p.id to if (task == null) empty else when (role) {
-                TaskRole.DONE -> empty.copy(checked = if (repeat == null) task.status == TaskStatus.DONE.name else next == null)
-                TaskRole.DATE -> (next?.at?.date ?: task.startDate?.let(LocalDate::parse)).let { empty.copy(text = it?.toString(), date = it) }
-                TaskRole.DUE -> task.dueDate?.let(LocalDate::parse).let { empty.copy(text = it?.toString(), date = it) }
-                TaskRole.RECURRENCE -> when (val interval = Interval.of(repeat)) {
-                    null -> if (repeat == null) empty else empty.copy(text = task.repeat.rrule, fixed = true)
+            p.id to if (row == null) empty else when (role) {
+                TaskRole.DONE -> empty.copy(checked = if (row.repeat == null) row.task.status == TaskStatus.DONE.name else row.next == null)
+                TaskRole.DATE -> (row.next?.at?.date ?: row.task.startDate?.let(LocalDate::parse)).let { empty.copy(text = it?.toString(), date = it) }
+                TaskRole.DUE -> row.task.dueDate?.let(LocalDate::parse).let { empty.copy(text = it?.toString(), date = it) }
+                TaskRole.RECURRENCE -> when (val interval = Interval.of(row.repeat)) {
+                    null -> if (row.repeat == null) empty else empty.copy(text = row.task.repeat.rrule, fixed = true)
                     else -> empty.copy(text = interval.stored())
                 }
             }
         }
+    }
+}
+
+/**
+ * Which of the rows [pageIds] have a finished task: one done or skipped, or, repeating, with no
+ * occurrence of it left open, as its Done cell reads it (SPEC:R166, R180).
+ */
+internal suspend fun finishedRows(db: FactotumDatabase, pageIds: List<String>): Set<String> =
+    rowTasksOf(db, pageIds).filterValues { if (it.repeat == null) it.task.status != TaskStatus.PENDING.name else it.next == null }.keys
+
+/** A row's live [task], how it repeats, if it does, and then its [next] open occurrence, or null when none is left. */
+private class RowTask(val task: ItemEntity, val repeat: Recurrence?, val next: Occurrence?)
+
+/** The live tasks of the rows [pageIds], by page; a row with none has no entry. */
+private suspend fun rowTasksOf(db: FactotumDatabase, pageIds: List<String>): Map<String, RowTask> {
+    val dao = db.itemDao()
+    val tasks = readChunked(pageIds.map(::rowTaskId)) { dao.items(it) }.filter { it.deletedAt == null }
+    // The repeating rows' edits and ticks in one read per chunk, not two per row: this is every view's read.
+    val repeats = tasks.associate { t -> t.id to runCatching { t.recurrence() }.getOrNull() }
+    val repeating = tasks.map { it.id }.filter { repeats[it] != null }
+    val edits = readChunked(repeating) { dao.liveEditsOfItems(it) }.groupBy { it.itemId }
+    val ticks = readChunked(repeating) { dao.completionsOfItems(it) }.groupBy { it.itemId }
+    val dayStart = db.dayStart()
+    return tasks.associate { t ->
+        val repeat = repeats[t.id]
+        requireNotNull(pageOfRowTask(t.id)) to RowTask(t, repeat, if (repeat == null) null else nextOpen(t, edits[t.id].orEmpty(), ticks[t.id].orEmpty(), dayStart))
     }
 }
 

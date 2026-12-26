@@ -5,9 +5,11 @@ import androidx.room.useWriterConnection
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.openFactotumDatabase
+import com.hazia.factotum.data.search.SearchRepository
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDateTime
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -401,5 +403,30 @@ class CanvasCasesTest {
         go { canvases.addPageCard(board, rome, 0.0, 0.0) }
         go { db.useWriterConnection { it.execSQL("DELETE FROM page WHERE id = '$rome'") } }
         assertEquals(PageState.ABSENT, go { canvases.nodes(board) }.single().pageState)
+    }
+
+    /** SPEC:R125: a card's and a frame's text is found under its canvas; SPEC:R127: neither once it, or the canvas, is in the Trash. */
+    @Test
+    fun aCardsAndAFramesTextAreFoundUnderTheirCanvas_SPEC_R125() {
+        val board = go { canvases.create("Plan") }
+        val card = go { canvases.addText(board, 0.0, 0.0, "book the harbour hotel") }
+        val frame = go { canvases.addFrame(board, 0.0, 0.0, 200.0, 200.0, "Harbour week") }
+        val rome = go { pages.create("Rome") }
+        go { canvases.addPageCard(board, rome, 0.0, 0.0) }
+        fun found(query: String) = go { SearchRepository(db).search(query, LocalDateTime(2026, 10, 5, 12, 0)) }.map { Triple(it.kind, it.id, it.owner) }.toSet()
+
+        assertEquals(setOf(Triple("CARD", card, "Plan"), Triple("CARD", frame, "Plan")), found("harbour"))
+        // A page card shows its page's title, which is the page's own hit.
+        assertEquals(setOf(Triple<String, String, String?>("PAGE", rome, null)), found("rome"))
+
+        go { canvases.setText(card, "book the old town") }
+        assertEquals(setOf(frame), found("harbour").map { it.second }.toSet())
+        assertEquals(setOf(card), found("town").map { it.second }.toSet())
+        go { canvases.deleteNode(card) }
+        assertEquals(emptySet(), found("town"))
+        go { canvases.restoreNode(card) }
+        assertEquals(1, found("town").size)
+        go { pages.trash(board) }
+        assertEquals(emptySet(), found("town") + found("harbour"))
     }
 }

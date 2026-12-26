@@ -259,12 +259,19 @@ internal class DatabaseRepository(
         mapOf(PAGE_DATABASE to listOf(shellId(databaseId)))
     }) { store, _ -> store.put(requireNotNull(store.row(shellId(databaseId))).set(BLOCKED, clock.tick(), mapOf("blocked_by" to propertyId))) }
 
-    /** The rows something live blocks: a blocker in the Trash, or deleted for good, does not block (owner, 2026-10-03). */
+    /**
+     * The rows something live blocks: a blocker in the Trash, or deleted for good, does not block
+     * (owner, 2026-10-03), nor, while the rows are tasks, one that is done or skipped (owner,
+     * 2026-12-26, SPEC:R180).
+     */
     suspend fun blocked(databaseId: String): Set<String> {
-        val by = shell(databaseId).blockedBy?.let { dao.properties(listOf(it)).singleOrNull() }?.takeIf { it.deletedAt == null } ?: return emptySet()
+        val shell = shell(databaseId)
+        val by = shell.blockedBy?.let { dao.properties(listOf(it)).singleOrNull() }?.takeIf { it.deletedAt == null } ?: return emptySet()
         val rows = read(databaseId, members(databaseId))
-        val states = pageStates(rows.flatMap { it.cells[by.id]?.pages.orEmpty() })
-        return rows.filter { row -> row.cells[by.id]?.pages.orEmpty().any { states[it] == PageState.LIVE } }.map { it.pageId }.toSet()
+        val blockers = rows.flatMap { it.cells[by.id]?.pages.orEmpty() }.distinct()
+        val states = pageStates(blockers)
+        val finished = if (shell.tasksOn == true) finishedRows(db, blockers) else emptySet()
+        return rows.filter { row -> (row.cells[by.id]?.pages.orEmpty() - finished).any { states[it] == PageState.LIVE } }.map { it.pageId }.toSet()
     }
 
     suspend fun properties(databaseId: String): List<Property> =

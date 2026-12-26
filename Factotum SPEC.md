@@ -1832,7 +1832,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | long notes | shown whole, the page growing with them | yes |
 | notes that arrive from elsewhere while some are typed | the typed ones stay and are saved over them, as a title's are (R258) | yes |
 
-**Evidence:** T2's item page (`docs/m1-phone-app.md`). Built 2026-12-20 (Schema 36): the item's `notes` group, `ItemRepository.setNotes`, `AndroidDataLayer.setNotes`, `NotesField` and `PageSheets.notes`; mutants of slice `r259`. Not checked: a phone. Not built: the notes in the routine runner (R232) and in Search, whose index takes an item's title alone (R125).
+**Evidence:** T2's item page (`docs/m1-phone-app.md`). Built 2026-12-20 (Schema 36): the item's `notes` group, `ItemRepository.setNotes`, `AndroidDataLayer.setNotes`, `NotesField` and `PageSheets.notes`; mutants of slice `r259`. Not checked: a phone. Not built: the notes in the routine runner (R232).
 
 **Acceptance:** `ItemNotesTest` trims notes and takes them away with a blank text, keeps them through the Trash and refuses them for an item in it, merges notes changed on one device with a title changed on another, lets the later of two notes stand with no question, keeps them through a line from a version before notes, copies them with "Keep both", and opens a database from before them (Schema 35) with its items. `ItemFieldsTest` saves notes typed by leaving the page and by going to the title or the label, offers Undo after notes written and after notes cleared, keeps what was typed and offers no Undo after a failed write, saves notes typed before Delete and before "Skip for today" does its work, lets notes put back during a write stand, reads only spaces as none, ends the screen above the keyboard, and saves notes from the Reminders list too (R257). `AndroidDataLayerTest.anItemsNotesAreChangedFromItsPage_SPEC_R259` writes, reads and clears them through the phone's layer.
 
@@ -3130,7 +3130,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a database's text cell (text, link, email or phone) | its text, shown under its row's title |
 | a checklist | its name, then its items' text |
 
-**Evidence:** Owner, 2026-10-03 and 2026-12-26; decision 14 (checklists); `SearchIndex.kt`. Not built: an item's notes, canvas cards and frames, text cells, and a journal day's date.
+**Evidence:** Owner, 2026-10-03 and 2026-12-26; decision 14 (checklists); `SearchIndex.kt`. Not built: a cell with nothing typed in it, which shows the picks its column left when it was a Multi-select.
 
 **Acceptance:** `SearchCasesTest`, `PageCasesTest`, `CanvasCasesTest`, `DatabaseCasesTest` and `ChecklistChartTest` find each source, and `JournalLinksTemplatesTest` finds a journal day by its date, renamed or not.
 
@@ -3150,7 +3150,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** Nothing deleted, or under something deleted, shows: a deleted tracker's Logs, a deleted task's sessions, a subtask under a deleted parent, a habit whose tracker is deleted, and a cell of a deleted column or of a database in the Trash are read as deleted when searching. A page, and a block, card or other cell on it, shows while the page itself is live, as in the tree, where a live page left under one in the Trash stands at the top (R148). Done or skipped tasks and reminders, and one-off events that have ended, show marked as finished, and templates are kept out (R181).
 
-**Evidence:** Owner, 2026-10-03 and 2026-12-26; `SearchRepository`. Not built: finding a live page left under one in the Trash, as a search still asks that every page above it is live.
+**Evidence:** Owner, 2026-10-03 and 2026-12-26; `SearchRepository`.
 
 **Acceptance:** `SearchCasesTest` and `PageCasesTest` search under each deleted parent and find nothing, find a live page left under one in the Trash, and find a done task marked.
 
@@ -3534,7 +3534,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A database's rows are its page's sub-pages and the live pages carrying its doorway label. Trashing a database trashes the rows made in it, its sub-pages; a page that only carries its label stays where it is. A revived page brings back the pages trashed with it, and a cell, a pick or an edit to the database's schema counts as an edit to its page; a trashed database's schema is not edited.
 
-**Evidence:** Owner, 2026-10-03 (what its rows are) and 2026-12-26 (a page that only carries its label stays); `DatabaseRepository.members`, `trashPage`. Not tested: the page that only carries its label, when the database is trashed.
+**Evidence:** Owner, 2026-10-03 (what its rows are) and 2026-12-26 (a page that only carries its label stays); `DatabaseRepository.members`, `trashPage`.
 
 **Acceptance:** `DatabaseCasesTest` and `PageCasesTest` read the members, trash and revive a database, and keep a page that only carries its label.
 
@@ -3688,7 +3688,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | Android | what `ImageDecoder` reads | what `ImageDecoder` cannot read; there is no limit on pixels |
 | both | | a file over 64 MB, before it is scaled |
 
-**Evidence:** Decision 14, answers 24, 33 and 34; `DesktopImageScaler`, `AndroidImageScaler`, `MAX_PICKED_BYTES` (64 MB); `ImagesTest`. A CMYK JPEG is refused because the JDK would store it black. Not built: on Android, a JPEG for a picture that could hold transparency but has no transparent pixel, which is stored as a PNG. Not checked: a file over 64 MB; on Android, a turned photo with a target size, and HEIF with transparency.
+**Evidence:** Decision 14, answers 24, 33 and 34; `DesktopImageScaler`, `AndroidImageScaler`, `MAX_PICKED_BYTES` (64 MB); `ImagesTest`. A CMYK JPEG is refused because the JDK would store it black. Not checked: on Android, a turned photo with a target size, and HEIF with transparency.
 
 **Acceptance:** `ImagesTest.aPictureIsScaledToAt2048TurnedUprightAndStrippedOfItsMetadata` and `aGifABmpAndAnAnimationAreReadWebpHeicAndCmykRefusedAndAJpegIsWrittenAtQuality85_SPEC_R169`, which also reads a TIFF and a WBMP, pass on the desktop; the device check passes on Android.
 
@@ -3766,7 +3766,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** The journal is one page, `journal:root` ("Journal"), with one page per personal day under it, `journal:<date>`, with an empty title of its own until renamed, for which every screen shows the date; a day is found by its id, whatever its title, and starts empty. Both are made with one fixed app stamp, the lowest there is, so two devices that open a day write the same rows and opening a day never outranks a trash, a move or a rename made elsewhere. A day this device knows was deleted for good is made again with a fresh stamp, and a purge it has not heard of holds against what it writes there meanwhile, as for any page.
 
-**Evidence:** Owner, 2026-10-03; `JournalRepository`. Writing in a day trashed elsewhere brings it back (R145); a day this device has in the Trash is restored from there, by the screen. Not built: the date in the Trash's list and in the list of what carries a label, which read the stored, empty title.
+**Evidence:** Owner, 2026-10-03; `JournalRepository`. Writing in a day trashed elsewhere brings it back (R145); a day this device has in the Trash is restored from there, by the screen.
 
 **Acceptance:** `JournalLinksTemplatesTest` opens one day on two devices and finds one page, and `TrashTest` lists a deleted day with no title of its own by its date.
 
@@ -3776,7 +3776,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A Road Map link is one undirected `page_relation` row per pair (`relation:<lower>:<higher>`), removed and made again by its deletion. A link made, or made again, counts for both pages in revive, so a link made to a trashed page brings it back; one taken off does not. A link to a page in the Trash shows it marked, and a page deleted forever takes its links with it.
 
-**Evidence:** Owner, 2026-10-03 and 2026-12-26; `RelationRepository`. Not built: showing a linked page in the Trash, as `related` gives live pages only.
+**Evidence:** Owner, 2026-10-03 and 2026-12-26; `RelationRepository.related`, which says of each linked page whether it is live or in the Trash. Not built: the map that marks it.
 
 **Acceptance:** `JournalLinksTemplatesTest` removes and remakes a link, links a trashed page, shows a linked page in the Trash marked, and finds its links gone once it is deleted forever.
 
@@ -3800,7 +3800,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A database's blocked-by is a relation within it; a row is blocked while a linked row is live and, where the database's rows are tasks, neither done nor skipped (a repeating one is done only when no occurrence of it is left, R166; the builder's); a trashed blocker does not block. Choosing it is a schema edit for revive.
 
-**Evidence:** Owner, 2026-10-03 and 2026-12-26; `DatabaseRepository.blocked`. Not built: freeing a row once its blocker is done or skipped, as only whether the blocker's page is live is read.
+**Evidence:** Owner, 2026-10-03 and 2026-12-26; `DatabaseRepository.blocked`, `finishedRows`.
 
 **Acceptance:** `JournalLinksTemplatesTest` blocks a row, and unblocks it by trashing the blocker and, where rows are tasks, by ticking or skipping it; unticking it blocks the row again, and a repeating blocker with an occurrence left goes on blocking.
 
@@ -3927,7 +3927,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a deleted source | nothing drawn |
 | a live recurring goal | a daily line, the goal edited last when there are several; not drawn on Review (owner, 2026-10-28) |
 
-**Evidence:** `com.hazia.factotum.data.chart`, `com.hazia.factotum.core.chart`; decision 19 (T3b.5d, T3c.1). Not built: whether a tracker's readings add up, so every number tracker is averaged; an empty day, as an activity's reads 0 and the moving average takes none out.
+**Evidence:** `com.hazia.factotum.data.chart`, `com.hazia.factotum.core.chart`; decision 19 (T3b.5d, T3c.1). Not built: whether a tracker's readings add up, so every number tracker is averaged.
 
 **Acceptance:** `ChecklistChartTest` and `ChartsTest` pass, with a counted tracker summed, a weight averaged and an empty day left empty.
 

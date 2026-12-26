@@ -576,6 +576,22 @@ class PageCasesTest {
         assertEquals(1, runBlocking { search.search("perche", now) }.size)
     }
 
+    /** SPEC:R127: a live page a sync left under one in the Trash is in the tree, at the top, so it is found, and what is on it too. */
+    @Test
+    fun aLivePageLeftUnderOneInTheTrashIsFound_SPEC_R127() {
+        val search = SearchRepository(db)
+        val now = LocalDateTime(2026, 10, 5, 12, 0)
+        val trip = runBlocking { pages.create("Viaggio a Roma") }
+        val rome = runBlocking { pages.create("Giorno a Roma", parentId = trip) }
+        val block = runBlocking { pages.addBlock(rome, content = "Il Colosseo a Roma") }
+
+        // As when another device trashed the page above before this one reached it.
+        runBlocking { db.useWriterConnection { it.execSQL("UPDATE page SET deleted_at = 1 WHERE id = '$trip'") } }
+
+        assertEquals(listOf(rome), runBlocking { pages.children() }.map { it.id })
+        assertEquals(listOf("PAGE" to rome, "BLOCK" to block), runBlocking { search.search("roma", now) }.map { it.kind to it.id })
+    }
+
     @Test
     fun aBlockStaysOnItsPage() {
         val page = runBlocking { pages.create("Trip") }
