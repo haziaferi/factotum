@@ -1,11 +1,13 @@
 package com.hazia.factotum
 
+import android.app.Activity
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -92,9 +94,13 @@ class FactotumApplication : Application() {
         Notifier.createChannels(this)
         openData()
         // ON_START for the process: the first activity started, and each return from the background.
-        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = cameToFront()
-        })
+        if (BeforeUnlock.unlocked(this)) {
+            ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) = cameToFront()
+            })
+        } else {
+            registerActivityLifecycleCallbacks(ComingToFront(::cameToFront))
+        }
     }
 
     internal fun cameToFront() {
@@ -258,4 +264,31 @@ class FactotumApplication : Application() {
         const val NOTICES = "notices"
         const val STARTED_AGAIN = "started_again"
     }
+}
+
+/**
+ * Says when the app comes to the front, in a process started before the phone's first unlock (SPEC:R60). There
+ * `ProcessLifecycleOwner` starts counting the screens only at the unlock, so that of an alarm still up then would leave
+ * its count one short: no later return to the app would sync (SPEC:R45). This counts from the process's start. A screen
+ * made again, as by a rotation, is no return.
+ */
+private class ComingToFront(private val came: () -> Unit) : Application.ActivityLifecycleCallbacks {
+    private var up = 0
+    private var remade = false
+
+    override fun onActivityStarted(activity: Activity) {
+        if (up++ == 0 && !remade) came()
+        remade = false
+    }
+
+    override fun onActivityStopped(activity: Activity) {
+        up--
+        remade = up == 0 && activity.isChangingConfigurations
+    }
+
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+    override fun onActivityResumed(activity: Activity) = Unit
+    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+    override fun onActivityDestroyed(activity: Activity) = Unit
 }
