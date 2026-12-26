@@ -144,10 +144,13 @@ class AlarmReceiver : BroadcastReceiver() {
 
         /**
          * A snooze not written within the receiver's budget: its work here stops, and [SnoozeJob] writes
-         * the same snooze (SPEC:R57). Stopped, it does not put the reminder back up, as the job takes it.
+         * the same snooze (SPEC:R57). Stopped, it does not put the reminder back up, as the job takes it. It is kept in
+         * [BeforeUnlock] too: a refresh that comes before the job, as after a restart, would read past a snooze it does
+         * not know of, and the alarm would never ring again.
          */
         fun handOff(context: Context, work: Job, ring: Ring, until: LocalDateTime) {
             work.cancel()
+            BeforeUnlock.snooze(context, ring, until)
             SnoozeJob.schedule(context, ring, until)
         }
 

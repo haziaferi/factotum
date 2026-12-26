@@ -1311,21 +1311,75 @@ class AlarmsTest {
         assertEquals(emptyList(), reminderNotifications(), "it rang again after the unlock")
     }
 
-    /** SPEC:R60, R57: snoozed again after the unlock, before anything wrote the first snooze, the alarm keeps the second. */
+    /**
+     * SPEC:R60, R57: a snooze from before the unlock that never rang, the phone off over its end, and the next day's alarm
+     * snoozed after the unlock before anything wrote the first: the alarm keeps the second.
+     */
     @Test
     fun aSnoozeAfterTheUnlockIsNotUndoneByOneBeforeIt_SPEC_R60() = withData { data ->
+        val (_, reminder) = data.bins()
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        bootedLocked(at(monday, 7))
+        ringLocked(reminder)
+        AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, Notifier.showing(context).single(), sealed, now = at(monday, 8, 1), zone = zone)
+
+        restart()
+        val tuesday = monday.plus(1, DateTimeUnit.DAY)
+        val ring = data.firings(LocalDateTime(tuesday, LocalTime(7, 0))).single { it.reminderId == reminder }
+        BeforeUnlock.ring(context, ring) { Notifier.post(context, ring, now = at(tuesday, 8)) }
+        AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, ring, CompletableDeferred(data), now = at(tuesday, 8, 1), zone = zone)
+
+        assertEquals(LocalDateTime(tuesday, LocalTime(8, 11)), next(data, reminder, LocalDateTime(tuesday, LocalTime(8, 1))))
+        assertEquals(emptyList(), reminderNotifications())
+    }
+
+    /**
+     * SPEC:R60, R57: a snooze that ended and rang before the unlock is not written after it: it would be the latest word on
+     * the alarm, and undo the snooze chosen on another device since, whose alarm would never ring.
+     */
+    @Test
+    fun aSnoozeOverBeforeTheUnlockDoesNotUndoALaterOne_SPEC_R60() = withData { data ->
         val (_, reminder) = data.bins(recurrence = null)
         Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
         bootedLocked(at(monday, 7))
         ringLocked(reminder)
         AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, Notifier.showing(context).single(), sealed, now = at(monday, 8, 1), zone = zone)
-        ringLocked(reminder)
+        assertEquals(at(monday, 8, 11), ringLocked(reminder))
+        Notifier.cancel(context, reminder)
+        // As the import of the other device's snooze writes it.
+        data.snooze(reminder, LocalDateTime(monday, LocalTime(8, 0)), LocalDateTime(monday, LocalTime(9, 0)))
 
-        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(true)
-        AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, Notifier.showing(context).single(), CompletableDeferred(data), now = at(monday, 8, 12), zone = zone)
+        unlock(data, at(monday, 8, 35))
 
-        assertEquals(LocalDateTime(monday, LocalTime(8, 22)), next(data, reminder, LocalDateTime(monday, LocalTime(8, 12))))
+        assertEquals(at(monday, 9).toEpochMilliseconds(), fireAlarm(reminder).first, "the later snooze was undone")
+        assertEquals(emptyList(), BeforeUnlock.snoozed(context), "it is still to be written")
         assertEquals(emptyList(), reminderNotifications())
+    }
+
+    /**
+     * SPEC:R57, R60: a snooze a sync pass kept from being written goes to a job. The phone restarted before the job ran, it
+     * holds before the unlock, and a refresh that comes first and after its end rings it, rather than reading past it. A
+     * NOTIFICATION's waits for the unlock, as every one does.
+     */
+    @Test
+    fun aSnoozeHandedToItsJobIsNotLostAtARestart_SPEC_R57() = withData { data ->
+        val (_, alarm) = data.bins(recurrence = null)
+        val (_, note) = data.bins(recurrence = null, kind = AlertKind.NOTIFICATION, title = "Water the plants")
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        for (reminder in listOf(alarm, note)) ringNext(data, reminder, at(monday, 6))
+        val rung = Notifier.showing(context)
+        assertEquals(setOf(alarm, note), rung.map { it.reminderId }.toSet())
+        for (ring in rung) {
+            AlarmReceiver.handOff(context, kotlinx.coroutines.Job(), ring, LocalDateTime(monday, LocalTime(8, 11)))
+        }
+
+        bootedLocked(at(monday, 8, 5))
+        assertEquals(at(monday, 8, 11).toEpochMilliseconds(), fireAlarm(alarm).first, "the snooze is not known before the unlock")
+        assertEquals(1, shadowOf(manager).scheduledAlarms.count { shadowOf(it.operation).savedIntent.action == AlarmReceiver.FIRE }, "a NOTIFICATION is set before the unlock")
+
+        restart()
+        booted(data, at(monday, 8, 30))
+        assertEquals(setOf(alarm, note), Notifier.showing(context).map { it.reminderId }.toSet(), "a snoozed reminder never rang again")
     }
 
     /**
@@ -1350,6 +1404,28 @@ class AlarmsTest {
 
         val sounding = org.json.JSONArray(BeforeUnlock.prefs(context).getString("sounding", null)).getJSONObject(0)
         assertTrue(sounding.getLong("stop") >= (free + 5.minutes).toEpochMilliseconds(), "it sounds for less than its length")
+    }
+
+    /**
+     * SPEC:R57, R60: a snooze can end as another firing of its reminder is due, as "Later" on the notice of an hourly one
+     * makes it. The two ring as one: dismissed before the refresh after it has read the data, it does not ring again.
+     */
+    @Test
+    fun aSnoozeThatEndsAtTheNextFiringRingsOnceWithIt_SPEC_R60() = withData { data ->
+        val (_, reminder) = data.bins(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=HOURLY"))))
+        Alarms.refresh(context, data, now = at(monday, 8, 1), zone = zone)
+        data.snooze(reminder, LocalDateTime(monday, LocalTime(8, 0)), LocalDateTime(monday, LocalTime(9, 0)))
+        Alarms.refresh(context, data, now = at(monday, 8, 2), zone = zone)
+
+        val (ms, intent) = fireAlarm(reminder)
+        assertEquals(at(monday, 9).toEpochMilliseconds(), ms)
+        val ring = assertNotNull(AlarmReceiver.ringOf(intent))
+        BeforeUnlock.ring(context, ring) { Notifier.post(context, ring, now = at(monday, 9)) }
+        Notifier.cancel(context, reminder)
+        Alarms.refresh(context, data, handled = ring, now = at(monday, 9) + 30.seconds, zone = zone)
+
+        assertEquals(emptyList(), reminderNotifications(), "it rang a second time")
+        assertEquals(at(monday, 10).toEpochMilliseconds(), fireAlarm(reminder).first)
     }
 
     /**

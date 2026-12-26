@@ -111,12 +111,14 @@ object Alarms {
     }
 
     /**
-     * Writes each snooze chosen before the unlock (SPEC:R57, R60), once, and answers those that could not be written:
-     * they are still to ring, and to write at the next refresh. One whose reminder has gone since is dropped with it.
+     * Writes each snooze [BeforeUnlock] still holds (SPEC:R57, R60), once, and answers those that could not be written:
+     * they are still to ring, and to write at the next refresh. One whose reminder has gone since is dropped with it, and
+     * so is one that has ended and rung: it has nothing left to say, and written now it would undo a snooze chosen after
+     * it on another device, whose alarm would never ring.
      */
     private suspend fun writeSnoozes(context: Context, data: AndroidDataLayer): List<Ring> = BeforeUnlock.snoozed(context).filterNot { ring ->
         try {
-            data.snooze(ring.reminderId, ring.of, ring.at)
+            if (!BeforeUnlock.rang(context, ring)) data.snooze(ring.reminderId, ring.of, ring.at)
             true
         } catch (e: CancellationException) {
             throw e

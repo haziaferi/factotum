@@ -412,11 +412,14 @@ internal class ReminderRepository(
             }
         }
 
-        /** The firings after [after] and no later than [through], and the first one beyond, each as [next] gives one. */
+        /**
+         * The firings after [after] and no later than [through], and the first one beyond, each as [next] gives one. A
+         * snooze that ends at another firing's time stands before it, as in [next] and [latest]: the two ring as one.
+         */
         fun coming(after: LocalDateTime, through: LocalDateTime): List<Triple<LocalDateTime, LocalDateTime, Occurrence?>> {
             val skip = setOfNotNull(snoozedFrom, silenced)
             val natural = within(after, through, skip) + listOfNotNull(first(through, skip))
-            return natural.map { (at, o) -> Triple(at, at, o) } + listOfNotNull(snoozed(after)?.let(::snoozedDue))
+            return listOfNotNull(snoozed(after)?.let(::snoozedDue)) + natural.map { (at, o) -> Triple(at, at, o) }
         }
 
         private val snoozedFrom = s.snoozedFrom?.let(LocalDateTime::parse)

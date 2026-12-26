@@ -18,7 +18,7 @@ import org.json.JSONObject
  * What ringing needs while the phone has not been unlocked since it started (SPEC:R60): until then the app's own files,
  * the database and the preferences among them, are sealed, and only device-protected storage can be read. Here are the
  * ALARMs to come, as the last refresh read them, how long an alarm sounds (SPEC:R262), which firings have rung, the
- * snoozes chosen before the unlock, and the alarms nobody has answered yet ([Sounding]).
+ * snoozes still to be written, and the alarms nobody has answered yet ([Sounding]).
  *
  * The names in it can be read without the unlock code, which the owner accepts (SPEC:R60); it stays on this device
  * (SPEC:R19) and out of every backup (SPEC:R214).
@@ -55,8 +55,9 @@ internal object BeforeUnlock {
         putString(COMING, ringsJson((next + (alarms - next.toSet())).take(Alarms.MOST)))
     }
 
-    /** The ALARMs kept, each snooze chosen since in it too, soonest first. */
-    fun coming(context: Context): List<Ring> = (ringsOf(prefs(context).getString(COMING, null)) + snoozed(context)).sortedBy { it.at }
+    /** The ALARMs kept, each one's snooze still to be written in it too, soonest first; a NOTIFICATION's waits for the unlock. */
+    fun coming(context: Context): List<Ring> =
+        (ringsOf(prefs(context).getString(COMING, null)) + snoozed(context).filter { it.kind == AlertKind.ALARM }).sortedBy { it.at }
 
     /** How long an alarm sounds unanswered, null for until it is answered (SPEC:R262): the setting, as the last refresh read it. */
     fun length(context: Context): Duration? = prefs(context).getInt(LENGTH, 0).takeIf { it > 0 }?.minutes
@@ -95,13 +96,16 @@ internal object BeforeUnlock {
         putStringSet(RANG, rung(prefs).filter { name -> timeOf(name)?.let { it.toInstant(TimeZone.UTC) in lately } ?: false }.toSet())
     }
 
-    /** Keeps the snooze of [ring] until [until], chosen before the unlock: it holds here at once, and the first refresh after the unlock writes it (SPEC:R57, R60). */
+    /**
+     * Keeps the snooze of [ring] until [until], chosen before the unlock, or after it and not written in time
+     * ([AlarmReceiver.handOff]): it holds here at once, and the first refresh that can write it does (SPEC:R57, R60).
+     */
     fun snooze(context: Context, ring: Ring, until: LocalDateTime): Unit = change(context) { prefs ->
         val others = ringsOf(prefs.getString(SNOOZED, null)).filter { it.reminderId != ring.reminderId }
         putString(SNOOZED, ringsJson(others + ring.copy(at = until)))
     }
 
-    /** The snoozes chosen before the unlock and not written yet, each as it rings when it ends. */
+    /** The snoozes not written yet, each as it rings when it ends. */
     fun snoozed(context: Context): List<Ring> = ringsOf(prefs(context).getString(SNOOZED, null))
 
     /** [snooze] is written: it is the data's from here on. One chosen since for the same reminder stays. */
