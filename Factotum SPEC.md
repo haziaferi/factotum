@@ -2242,7 +2242,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A habit is yes/no only: each of its occurrences is Logged or it is not. Anything counted or rated is a tracker of its own, never a habit, and the trackers the person wants in sight stand on Today as rows. A habit's presence is derived as in `HabitPresence`: the days this month, the last date, and the usual time, withheld below 3; it counts a "yes", and a "no" counts for nothing.
 
-**Evidence:** ADR 06; owner's answer 2026-10-02; owner, 2026-10-13 (`decisions/19-screens-t3.md`, T3a, answer 1: habits are yes/no only) and 2026-12-26; `HabitPresence`, from Chronicle. Not built: trackers on Today; the data layer still takes number and rating habits, and `HabitPresence` still counts their Logs.
+**Evidence:** ADR 06; owner's answer 2026-10-02; owner, 2026-10-13 (`decisions/19-screens-t3.md`, T3a, answer 1: habits are yes/no only) and 2026-12-26; `HabitPresence`, from Chronicle. A number or rating habit an older version made is still read, any Log of a day marking that day's occurrences done, and none of its Logs is deleted (`HabitCasesTest.aHabitMadeOnANumberOrARatingBeforeIsDoneOnceItHasALogThatDay_SPEC_R82`). Not built: trackers on Today.
 
 **Acceptance:** `HabitPresenceTest` counts a habit's "yes" Logs and none of its "no" ones, for the days this month, the last date and the usual time; `HabitCasesTest` refuses a habit on any tracker but a yes/no one (R83).
 
@@ -2252,7 +2252,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A habit is a yes/no habit (R82): the app makes one only on a live yes/no tracker, its own or one it shares, and a Log must be of its tracker's kind. A habit's Log with no value is a "yes". A number tracker's daily amount is Chronicle's recurring, automatic DAY goal, one per tracker; of two made on devices apart, the one edited last counts, as it does for a chart's line.
 
-**Evidence:** Owner, 2026-10-13 and 2026-12-26 (R82); `HabitRepository.create` and `log`. Not built: refusing a number or a rating tracker, or a choice tracker made before.
+**Evidence:** Owner, 2026-10-13 and 2026-12-26 (R82); `HabitRepository.create` and `log`; `TrackerRepository.addDailyGoal` and `progress`. A number habit an older version made still Logs its tracker's own amount per Log.
 
 **Acceptance:** `HabitCasesTest` Logs a yes/no habit without a value and refuses a habit on a number and a rating tracker, and `aYesNoHabitLoggedWithAnExplicitValueKeepsIt` keeps an explicit no and an explicit yes; `aHabitTakesOnlyALiveTrackerItCanLog_SPEC_R83` refuses a choice tracker, a deleted one and one that does not exist; `ofTwoDailyGoalsMadeApartTheLastEditedCountsOnBothDevices_SPEC_R83` reads one goal on both devices.
 
@@ -2452,7 +2452,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a database from before shared steps (Schema 31) | each habit's if becomes its step row, in its order, under the stamp its if was set with; every device makes the same rows |
 | a habit's if set or cleared by a device still on a version before 32 | read as its step joining that routine and leaving any other, under the if's stamp; a step written later stands |
 
-**Evidence:** Owner, 2026-10-13 (`decisions/19-screens-t3.md`), 2026-12-03, 2026-12-06 and 2026-12-26; the fold "Empty · n" and its question are the builder's. `HabitIf.kt`, `RoutineStep.kt`, `RoutineWindow.kt` and `HabitRepository` (Schema 32); `HabitIfTest`. Not built: an empty if offered and deleted (`HabitRepository.ifs` leaves it out), and on the phone changing, duplicating or leaving a routine.
+**Evidence:** Owner, 2026-10-13 (`decisions/19-screens-t3.md`), 2026-12-03, 2026-12-06 and 2026-12-26; the fold "Empty · n" and its question are the builder's. `HabitIf.kt`, `RoutineStep.kt`, `RoutineWindow.kt` and `HabitRepository` (Schema 32); `HabitIfTest`. An empty if ends the list `HabitRepository.ifs` gives (`HabitIf.isEmpty`), and `deleteIf` deletes it, refusing one a habit on this device is a step of, in the Trash included; a step row whose habit went forever with its tracker keeps no if (`HabitIfTest.anIfWhoseHabitWentWithItsTrackerOnADeviceApartIsEmpty_SPEC_R221`). Not built, on the phone: the fold "Empty · n" and its question, and changing, duplicating or leaving a routine.
 
 **Acceptance:** `HabitIfTest` takes the last habit out of a routine, finds the routine empty with its name and window, joins a habit to it again, deletes it once empty and finds it gone on a peer, and leaves a habit that joined it on the peer standing alone. `HabitIfTest.anIfIsSharedOnlyWhenTakenFromTheList` makes two ifs from the same words and a routine from one taken from the list, its new step last; `aStepKeepsItsOwnTimesInItsRoutine` gives a routine its window when made and later, keeps each step's own days and times when it joins, changes on the Habits screen or as an item, comes back from the Trash and leaves, and clears a window; `aWindowHoldsTheOccurrencesThatFallInIt` holds a pill's 08:00 dose in Morning and not its 20:00 one, an untimed step, and past midnight the day the window started; `aHabitIsAStepOfSeveralRoutinesEachHoldingItsOwnOccurrences` makes eye drops a step of Morning and Evening, each holding its own dose, keeps both out of the planner, plans the 21:00 dose once Evening is left, and joins it again last; `aRoutineIsDuplicatedAtAnotherWindow` copies a routine's words, steps and timing; `anIfGoesForeverWithTheLastHabitNamingIt` keeps an if while a habit in the Trash is its step, deletes it and every step row forever with the last such habit and with a tracker's, and finds it gone on a peer; `anIfNoLiveHabitNamesIsKeptForAHabitRestored` hides an if whose habit is in the Trash and finds it again on restore; `anIfsWordsAndNameChangeForEveryStep` rewords and names a routine once for its steps; `ifsAndEnergyReachAPeerAndAnOlderLineLeavesThem` carries a routine, its steps and its window to a peer and keeps them through a later line written without ifs; `aHabitIsMidUnlessSetAndOnlyAHabitTakesEnergyOrAnIf` refuses a window with no day, no length, a time that is not one, or a start without an end; `aDatabaseUpgradedFrom31MakesEachHabitsIfItsStep` makes a step row from each habit's if, in its order, under its stamp; `anOlderVersionsIfMovesTheSteps` reads an older device's line joining one habit and clearing another's if as those steps, and keeps a step written after the line.
 
@@ -2585,7 +2585,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the sheet's words | "Available ifs · n", "Empty · n", "Joins “…” as step n", "A new if, with this one habit", "+ time", "Add anyway", "Habit added", "Add a habit", "No habits yet." | yes |
 | reorder in Edit, the label filter row, a habit's page | later in M1 | yes |
 
-**Evidence:** T3a.1 and T3a.2 (`decisions/19-screens-t3.md`), M1's Habits (`docs/m1-phone-app.md`) and the owner, 2026-12-26. `HabitRepository.day` and `unlog`, `HabitsScreen`, `NewHabitSheet`; a routine's question names its first routine. Not built: a time no block holds in its place (it stands under "Any time"), the empty ifs (R221), and the number habit's row taken out (R82). Not checked: a phone.
+**Evidence:** T3a.1 and T3a.2 (`decisions/19-screens-t3.md`), M1's Habits (`docs/m1-phone-app.md`) and the owner, 2026-12-26. `HabitRepository.day` and `unlog`, `HabitsScreen`, `NewHabitSheet`; a routine's question names its first routine. A time no block holds is a `HabitSection` of its own with no block, and "Any time" the one marked `anyTime`; the blocks stand by their hours, not by when they were made, and one the day starts within, as Morning from 06:30 in a day from 07:00, stands first. Not built: the sheet's fold for the empty ifs (R221). Not checked: a phone.
 
 **Acceptance:** `HabitsDayTest` places habits by block, one at 06:00 above Morning, one at 23:45 after Night, and one with no time at any time; a routine's steps under its header in the block its window starts in, and a windowless routine's where its first step falls; folds a Logged occurrence into Done and takes back only its own Log; takes every Log naming an occurrence, and an unnamed Log for the occurrence it counted; takes back a moved occurrence by a Log naming where it was moved to, and by an unnamed Log of that day; hides habits above the filter, the routine saying how many show, a habit taken twice as one step; keeps a habit due after its last Log on the day it is Logged; and lists a habit at 01:00 last on the day before when the day starts at 04:00. `HabitsScreenTest` names the default blocks, shows a routine's name over its if and "2 of 3 steps", Logs and takes back with Undo and from Done today, sets the filter, adds under a new if and joins a chosen one, steps the sentence back and forward, adds after the routine's question on a yes and keeps the sheet on a no, makes one habit from a second tap on Add while the first saves, keeps the sheet when an Add did not save, and lists Today's Routines zone.
 
@@ -2825,7 +2825,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** Labels are one vocabulary, the `label` table (name, colour, `sort_order`), and they sync as rows. A new label takes the first of the guided eight (R252), in their order, that no live label wears, or, when all eight are worn, the one worn least, the first of them in that order; its colour can then be changed.
 
-**Evidence:** ADR 08 (`decisions/08-tagging.md`), one-vocab; `com.hazia.factotum.core.label`, `com.hazia.factotum.data.label`; the colour, owner 2026-12-26. Not built: the colour from the eight; `LabelRepository.create` still takes Tendril's colour for the name.
+**Evidence:** ADR 08 (`decisions/08-tagging.md`), one-vocab; `com.hazia.factotum.core.label`, `com.hazia.factotum.data.label`; the colour, owner 2026-12-26: `nextColour`, taken by `LabelRepository.create` inside its write. Two devices apart can each give a new label the same colour, as neither sees the other's; labels already made keep theirs.
 
 **Acceptance:** The 10 cases of `decisions/cases/08-tagging.jsonl` pass: six in `LabelCasesTest`, `chronicle-applies-to-scope` as R110 changed it (`anyLabelGoesOnAnyElementAndEveryLiveLabelIsOffered`), and the page cases (`tendril-page-many-labels`, `tendril-page-delete-no-orphans`, the members half of `tendril-database-doorway`) in `PageCasesTest`. `LabelCasesTest` also makes eight labels one after another, which wear the eight colours of R252, and a ninth, which wears the first.
 
@@ -2911,7 +2911,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A deleted label goes to the Trash, and its deletion takes it, and any label merged into it, off the items, trackers and checklists that carried them in an automatic stamp just above its own (a page keeps its row, read as none: R115), so a restore gives it back to exactly those, unless they were labelled otherwise since; when two devices deleted the label apart, it goes back only to what the later deletion took it off. A restore is refused while a live label has its name. After Delete forever, whatever still names it (an item, a page's label row, a doorway) reads it as none.
 
-**Evidence:** Owner, 2026-10-09; `LabelRepository.delete` and `restore`. Not tested: a label deleted on two devices apart.
+**Evidence:** Owner, 2026-10-09; `LabelRepository.delete` and `restore`; `LabelCasesTest.aLabelDeletedOnTwoDevicesApartGoesBackToWhatTheLaterDeletionTookItOff_SPEC_R116`.
 
 **Acceptance:** `LabelCasesTest.aRestoredLabelIsBackOnWhatItsDeletionTookItOffAndOneDeletedForeverReadsAsNone`, `deletingASurvivorClearsWhatCarriedTheLabelsMergedIntoItAndADeadLabelIsNotEdited` and `VocabularyTest` pass.
 
@@ -2945,7 +2945,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a custom colour | a colour wheel with the eight marked on it, hue by the angle and strength by the distance from the centre, and a lightness slider under it; it opens at the label's own colour, and a tap on a marked one picks that colour, its lightness too. A screen reader gets hue, strength and lightness as three sliders | the wheel with its presets: no (owner, 2026-12-26); the rest: yes |
 | a new label's colour | the first of the eight that no live label wears, or the one worn least (R109) | no |
 
-**Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`. Not built: the wheel, as the sheet has two sliders, for hue and lightness; the next free colour for a new label, which still takes Tendril's colour for its name.
+**Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`. Not built: the wheel, as the sheet has two sliders, for hue and lightness.
 
 **Acceptance:** `LabelColoursTest` matches Sharma's CIEDE2000 pairs and `colour_cvd.py`'s simulated colours, names the eight, finds red-green closeness the other way missed, names every vision a colour is close for (`aColourCloseForBothKindsOfColourBlindnessNamesBoth_SPEC_R252`), keeps Navy apart from Brown and Orange, and names a colour close only as the other scheme draws it. `LabelScreensTest` rings the label's own swatch, names the labels wearing each, picks one, names a close custom colour without refusing it, and words each kind of closeness. On the wheel, a tap on a marked colour picks that one, and a drag moves hue and strength, which the three sliders do too.
 
@@ -3000,7 +3000,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A typed registry names each setting's key, scope, default and the values it takes; a number has an upper bound, or a list of the values it takes, only where its row in R120 gives one (`burnout_threshold`, `snooze_length`, `upcoming_lead`, `alarm_length`). A stored value this version does not take, unreadable or out of range, reads as the default, even when a later version wrote it. Setting a value to its default clears it, so a later default reaches it, except a DEVICE_PREF's, which is kept as this device's own choice (R123).
 
-**Evidence:** `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt`. Not built: keeping a DEVICE_PREF set to its default, as `SettingsRepository.set` clears it. Not checked: a stored value above an upper bound.
+**Evidence:** `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt`; `SettingsRepository.set`. Not checked: a stored value above an upper bound.
 
 **Acceptance:** `SettingsCasesTest.aValueThatDoesNotReadReadsAsTheDefaultAndOneOutOfRangeIsRefused` reads a day start of 25:99, a long-run limit of 0 hours and a threshold that is no number as their defaults, refuses to set a value out of range, and takes a limit of 72 hours. `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` clears a PERSONAL value set to its default; a case of its own keeps a DEVICE_PREF set to its default.
 
@@ -3047,7 +3047,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the Hub's Pinned and recent | `hub_pinned_recent` | DEVICE_PREF | off | R191, R209 |
 | the order of "Still open from earlier days", one of the six orders of day, time and importance | `earlier_order` | PERSONAL | day, time, importance | R231 |
 
-**Evidence:** Owner, 2026-10-02, 2026-11-24, 2026-11-27, 2026-11-28 and 2026-12-26; decision 14. `Settings.kt` in `:core`; `SettingsCasesTest` reads each key's scope and default. Not built: `default_alert_kind`, in place of `default_alert_mode`, which the code declares and nothing reads (R53); an activity in `sleep_tracker` (R139); `alarm_length`, `theme`, `oled`, `typeface`, `spacing` and `hub_pinned_recent`.
+**Evidence:** Owner, 2026-10-02, 2026-11-24, 2026-11-27, 2026-11-28 and 2026-12-26; decision 14. `Settings.kt` in `:core`; `SettingsCasesTest` reads each key's scope and default. Not built: `default_alert_kind`, in place of `default_alert_mode`, which the code declares and nothing reads (R53); `alarm_length`, `theme`, `oled`, `typeface`, `spacing` and `hub_pinned_recent`.
 
 **Acceptance:** `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` reads each key's scope and default in the table and syncs the PERSONAL ones to a second device.
 
@@ -3089,7 +3089,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | DEVICE_PREF, set by the person on this device, to its default too | keeps what is set here |
 | DEVICE_PREF, never set by the person on this device | takes the backup's, in place of one an earlier restore brought too (the builder's) |
 
-**Evidence:** Owner, 2026-10-02 (app lock per device) and 2026-12-26 (what is set on this phone stays); `SettingsRepository.export` and `restore`. Not built: keeping this device's own DEVICE_PREF value, which a restore still writes over; the app lock.
+**Evidence:** Owner, 2026-10-02 (app lock per device) and 2026-12-26 (what is set on this phone stays); `SettingsRepository.export` and `restore`; a value a restore brought is marked by a second `device_setting` row, `restored:<key>`, which the person's own choice removes. A value set before 2026-12-26 has no mark, so one an earlier restore brought counts as set here. Not built: the app lock.
 
 **Acceptance:** `SettingsCasesTest` restores an old backup on a phone and keeps the newer values; a backup with app lock on leaves it off; a second restore replaces a preference the first one brought; a preference set on the device, to its default too, stays, and one never set comes from the backup.
 
@@ -3280,7 +3280,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | sensory load | the mean of its logs' channel means |
 | sleep | that day's hours from the source named in `sleep_tracker`: a live activity's total, spans and amounts (R101), counted once that day is over and none of its spans runs, as its night starts late in it (the builder's), or the sum of a live number tracker's readings, each read as hours; none on a day with nothing logged |
 
-**Evidence:** Decision 14 (2026-10-03); sleep from an activity or a typed number, whichever the person names (owner, 2026-12-26). `LedgerRepository.burnout`, `BurnoutIndex`. Not built: reading an activity; the once-only alert. Provisional until the check-in screens: a partly answered day adds no masking load. Known limit: one ledger day or one sensory log alone can cross the threshold.
+**Evidence:** Decision 14 (2026-10-03); sleep from an activity or a typed number, whichever the person names (owner, 2026-12-26). `LedgerRepository.burnout` and `sleepHours`, `BurnoutIndex`. Not built: the once-only alert. Provisional until the check-in screens: a partly answered day adds no masking load. Known limit: one ledger day or one sensory log alone can cross the threshold.
 
 **Acceptance:** `BurnoutIndexSpikeTest`, `MaskingLoadSpikeTest` and `RegulationLedgerTest` pass; `RegulationLedgerTest` reads the same short nights from an activity's spans, from its amounts and from a number tracker, and no short night from one still running.
 

@@ -14,10 +14,13 @@ import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.core.time.dayTotals
 import com.hazia.factotum.data.page.automatic
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.settings.SettingsRepository
+import com.hazia.factotum.data.time.toAmount
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -42,6 +45,8 @@ internal class LedgerRepository(
     private val dao = db.regulationDao()
     private val checkIns = db.checkInDao()
     private val trackers = db.trackerDao()
+    private val items = db.itemDao()
+    private val times = db.timeDao()
     private val clock = writes.clock
 
     /** A sensory snapshot at [at], each channel in 0..1. */
@@ -95,8 +100,7 @@ internal class LedgerRepository(
      * fourteen personal days up to the one [now] is in. A day's energy is the mean of every energy
      * value that day, one-axis taps included; its masking load is its ledger's when all three scales
      * are set (a day partly answered adds nothing, so nothing is invented); its sensory load is the
-     * mean of its logs, each the mean of its channels; its sleep is the sum of the readings of the
-     * tracker named in [Settings.SLEEP_TRACKER] that day.
+     * mean of its logs, each the mean of its channels; its sleep is [sleepHours].
      */
     suspend fun burnout(now: LocalDateTime): DailyIndex {
         val dayStart = settings.dayStart()
@@ -112,14 +116,34 @@ internal class LedgerRepository(
             day to MaskingLoad.daily(FeltScale.toEntry(day.toEpochDays().toInt(), FeltDay(requireNotNull(felt.masked), requireNotNull(felt.demand), requireNotNull(felt.recovery))))
         }.toMap()
         val sensory = dao.sensoryBetween(from, to).groupBy({ dayIn(it.at) }, { listOf(it.sound, it.light, it.crowd, it.temperature, it.touch).average() })
-        val sleepTracker = settings.get(Settings.SLEEP_TRACKER).ifBlank { null }?.takeIf { t -> trackers.trackers(listOf(t)).singleOrNull()?.let { it.deletedAt == null } == true }
-        val sleep = sleepTracker?.let { t -> trackers.liveReadingsBetween(listOf(t), from, to).mapNotNull { r -> r.numberValue?.let { dayIn(r.at) to it } } }
-            ?.groupBy({ it.first }, { it.second })?.mapValues { (_, hours) -> hours.sum() }.orEmpty()
+        val sleep = sleepHours(first, now)
         val days = (0 until WINDOW).map { first.plus(DatePeriod(days = it)) }
         val window = days.map { d ->
             DayRecord(d.toEpochDays().toInt(), energy[d]?.average(), masking[d], sensory[d]?.average(), sleep[d])
         }
         return BurnoutIndex.compute(window, settings.get(Settings.BURNOUT_THRESHOLD))
+    }
+
+    /**
+     * The hours slept on each personal day from [first] to the one [now] is in, from what [Settings.SLEEP_TRACKER] names
+     * (SPEC:R139): a live activity's total, spans and amounts, of each day that is over and has no span running, as its
+     * night starts late in it; or the sum of a live number tracker's readings. A day with nothing logged has none.
+     */
+    private suspend fun sleepHours(first: LocalDate, now: LocalDateTime): Map<LocalDate, Double> {
+        val source = settings.get(Settings.SLEEP_TRACKER).ifBlank { null } ?: return emptyMap()
+        val dayStart = settings.dayStart()
+        val today = dayOf(now, dayStart)
+        val (from, to) = bounds(first, today)
+        if (items.items(listOf(source)).any { it.kind == ItemKind.ACTIVITY.name && it.deletedAt == null }) {
+            val spans = times.counted(from, to, source).map { it.toSpan() }
+            val amounts = times.countedAmounts(first.toString(), today.toString(), source).map { it.toAmount() }
+            val unfinished = spans.filter { it.end == null }.map { dayOf(it.start, dayStart) } + today
+            return (dayTotals(spans, now, dayStart, amounts) - unfinished.toSet()).mapValues { (_, seconds) -> seconds / 3_600.0 }
+        }
+        if (trackers.trackers(listOf(source)).singleOrNull()?.let { it.deletedAt == null } != true) return emptyMap()
+        return trackers.liveReadingsBetween(listOf(source), from, to)
+            .mapNotNull { r -> r.numberValue?.let { dayOf(LocalDateTime.parse(r.at), dayStart) to it } }
+            .groupBy({ it.first }, { it.second }).mapValues { (_, hours) -> hours.sum() }
     }
 
     /**

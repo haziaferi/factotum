@@ -239,11 +239,57 @@ class SettingsCasesTest {
         for (d in listOf(a, b, c)) assertEquals("Bob", runBlocking { d.settings.get(Settings.CRISIS_CONTACTS) })
     }
 
-    @Test
-    fun aRestoreClearsADevicePreferenceThatIsTheDefault() = World(tmp.root, 16).with { _, _, c ->
-        runBlocking { c.settings.restore(SettingsBackup(emptyMap(), mapOf(Settings.DEFAULT_ALERT_MODE.key to "SCHEDULE"))) }
+    /** A backup's part holding the DEVICE_PREFs of [prefs] alone. */
+    private fun prefs(vararg prefs: Pair<Setting<*>, String>) = SettingsBackup(emptyMap(), prefs.associate { (s, v) -> s.key to v })
 
-        assertNull(runBlocking { c.db.settingDao().deviceValue(Settings.DEFAULT_ALERT_MODE.key) })
+    @Test
+    fun aRestoreKeepsWhatIsSetOnThisDeviceItsDefaultTooAndBringsTheRest_SPEC_R123() = World(tmp.root, 16).with { _, _, c ->
+        runBlocking {
+            c.settings.set(Settings.SHOW_REMINDERS_ON_DAY, false)
+            c.settings.restore(prefs(Settings.SHOW_REMINDERS_ON_DAY to "true", Settings.APP_LOCK_GRACE to "30"))
+        }
+        assertEquals(false to 30.seconds, runBlocking { c.settings.get(Settings.SHOW_REMINDERS_ON_DAY) to c.settings.get(Settings.APP_LOCK_GRACE) })
+
+        runBlocking {
+            c.settings.set(Settings.APP_LOCK_GRACE, 45.seconds)
+            c.settings.restore(prefs(Settings.APP_LOCK_GRACE to "30"))
+        }
+        assertEquals(45.seconds, runBlocking { c.settings.get(Settings.APP_LOCK_GRACE) })
+    }
+
+    @Test
+    fun aSecondRestoreReplacesWhatTheFirstBroughtUntilThePersonSetsIt_SPEC_R123() = World(tmp.root, 22).with { _, _, c ->
+        fun restored(grace: Int): Duration = runBlocking {
+            c.settings.restore(prefs(Settings.APP_LOCK_GRACE to "$grace"))
+            c.settings.get(Settings.APP_LOCK_GRACE)
+        }
+        assertEquals(listOf(30.seconds, 0.seconds, 60.seconds), listOf(restored(30), restored(0), restored(60)))
+
+        // Chosen here now, though it is the value a restore had brought.
+        runBlocking { c.settings.set(Settings.APP_LOCK_GRACE, 60.seconds) }
+        assertEquals(60.seconds, restored(30))
+        // The mark of a restore is no preference: a backup of this device carries the value alone.
+        runBlocking { c.settings.restore(prefs(Settings.SHOW_REMINDERS_ON_DAY to "true")) }
+        assertEquals(
+            mapOf(Settings.APP_LOCK_GRACE.key to "60", Settings.SHOW_REMINDERS_ON_DAY.key to "true"),
+            runBlocking { c.settings.export() }.device,
+        )
+        // Reset, it is set by nobody here, so the next restore brings its own.
+        runBlocking { c.settings.reset(Settings.APP_LOCK_GRACE) }
+        assertEquals(listOf(30.seconds, 0.seconds), listOf(restored(30), restored(0)))
+    }
+
+    @Test
+    fun aDevicePreferenceSetToItsDefaultIsKeptAsThisDevicesChoice_SPEC_R119() = World(tmp.root, 23).with { a, _, _ ->
+        runBlocking { a.settings.set(Settings.SHOW_REMINDERS_ON_DAY, true) }
+        runBlocking { a.settings.set(Settings.SHOW_REMINDERS_ON_DAY, false) }
+
+        assertEquals("false", runBlocking { a.db.settingDao().deviceValue(Settings.SHOW_REMINDERS_ON_DAY.key) })
+        assertEquals(mapOf(Settings.SHOW_REMINDERS_ON_DAY.key to "false"), runBlocking { a.settings.export() }.device)
+        // A DEVICE_STATE at its default is cleared, as a PERSONAL one is.
+        runBlocking { a.settings.set(Settings.FIRST_RUN_DONE, true) }
+        runBlocking { a.settings.set(Settings.FIRST_RUN_DONE, false) }
+        assertNull(runBlocking { a.db.settingDao().deviceValue(Settings.FIRST_RUN_DONE.key) })
     }
 
     @Test

@@ -14,6 +14,8 @@ import com.hazia.factotum.data.settings.MemorySecretStore
 import com.hazia.factotum.data.settings.SettingsRepository
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
+import com.hazia.factotum.data.time.ActivityRepository
+import com.hazia.factotum.data.time.TimeRepository
 import com.hazia.factotum.data.tracker.TrackerRepository
 import com.hazia.factotum.data.tracker.TrackerType
 import kotlinx.coroutines.runBlocking
@@ -42,6 +44,8 @@ class RegulationLedgerTest {
     private lateinit var regulation: RegulationRepository
     private lateinit var ledger: LedgerRepository
     private lateinit var trackers: TrackerRepository
+    private lateinit var activities: ActivityRepository
+    private lateinit var time: TimeRepository
 
     @Before fun open() {
         db = openFactotumDatabase(File(tmp.root, "r.db")).database
@@ -53,6 +57,8 @@ class RegulationLedgerTest {
         regulation = RegulationRepository(db, writes, newId, settings)
         ledger = LedgerRepository(db, writes, newId, settings)
         trackers = TrackerRepository(db, writes, newId)
+        activities = ActivityRepository(db, writes, newId, settings)
+        time = TimeRepository(db, writes, newId, settings)
     }
 
     @After fun close() = db.close()
@@ -206,6 +212,52 @@ class RegulationLedgerTest {
         assertTrue(go { ledger.burnout(noon) }.sleepDeficit > 0)
         go { trackers.delete(sleep) }
         assertEquals(0.0, go { ledger.burnout(noon) }.sleepDeficit)
+    }
+
+    /** SPEC:R139: `sleep_tracker` names an activity or a number tracker, and either tells the same nights. */
+    @Test
+    fun theSameShortNightsReadFromSpansFromAmountsAndFromANumberTracker_SPEC_R139() {
+        val nights = 2..4
+        fun day(d: Int) = LocalDate(2026, 10, d)
+        val timed = go { activities.create("Sleep") }
+        nights.forEach { d -> go { time.logManual(timed, LocalDateTime(2026, 10, d, 23, 30), LocalDateTime(2026, 10, d + 1, 4, 30)) } }
+        val added = go { activities.create("Night") }
+        nights.forEach { d -> go { time.addAmount(added, 5 * 3_600L, day(d)) } }
+        // One night told both ways: three hours timed and two added.
+        val both = go { activities.create("Rest") }
+        nights.forEach { d ->
+            go { time.logManual(both, LocalDateTime(2026, 10, d, 22, 0), LocalDateTime(2026, 10, d + 1, 1, 0)) }
+            go { time.addAmount(both, 2 * 3_600L, day(d)) }
+        }
+        val typed = go { trackers.create("Sleep hours", TrackerType.NUMBER) }
+        nights.forEach { d -> go { trackers.log(typed, LocalDateTime(2026, 10, d, 8, 0), number = 5.0) } }
+
+        val deficit = (7.5 - 5.0) / 3.0
+        for (source in listOf(timed, added, both, typed)) {
+            go { settings.set(Settings.SLEEP_TRACKER, source) }
+            assertEquals(deficit, go { ledger.burnout(noon) }.sleepDeficit, 1e-9, source)
+        }
+        // In the Trash an activity is read no more than a tracker is.
+        go { settings.set(Settings.SLEEP_TRACKER, timed) }
+        go { activities.delete(timed) }
+        assertEquals(0.0, go { ledger.burnout(noon) }.sleepDeficit)
+    }
+
+    /** SPEC:R139: a night starts late in its day, so a day still open, and one whose span still runs, is no short night. */
+    @Test
+    fun anActivitysNightCountsOnceItsDayIsOverAndNoneOfItsSpansRuns_SPEC_R139() {
+        val sleep = go { activities.create("Sleep") }
+        go { settings.set(Settings.SLEEP_TRACKER, sleep) }
+        // A nap today: the night is still to come.
+        go { time.logManual(sleep, at(7), at(8)) }
+        assertEquals(0.0, go { ledger.burnout(noon) }.sleepDeficit)
+
+        // Tonight's sleep, running past midnight: the day is over, its night is not.
+        val night = go { time.start(sleep, at(23)) }
+        val woken = LocalDateTime(2026, 10, 6, 1, 0)
+        assertEquals(0.0, go { ledger.burnout(woken) }.sleepDeficit)
+        go { time.stop(night, LocalDateTime(2026, 10, 6, 4, 0)) }
+        assertEquals((7.5 - 6.0) / 3.0, go { ledger.burnout(LocalDateTime(2026, 10, 6, 9, 0)) }.sleepDeficit, 1e-9)
     }
 
     @Test

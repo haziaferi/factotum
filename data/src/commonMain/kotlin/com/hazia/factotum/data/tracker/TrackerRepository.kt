@@ -33,6 +33,9 @@ enum class TrackerType { NUMBER, BOOLEAN, RATING, CHOICE }
 
 data class Tracker(val id: String, val name: String, val type: TrackerType)
 
+/** A number tracker's amount of a day against its daily goal, when it has one: "6 of 8 glasses" (SPEC:R83). */
+data class Progress(val amount: Double, val goal: Double?)
+
 /** One option of a CHOICE tracker, which a Log picks (SPEC:R203). */
 data class TrackerChoice(val id: String, val label: String, val color: Long?)
 
@@ -67,14 +70,32 @@ internal class TrackerRepository(
         ))
     }
 
-    /** A daily (or weekly, monthly) amount to reach, kept as Chronicle's recurring, automatic goal. */
-    internal fun trackerGoalRow(id: String, trackerId: String, period: String, value: Double) = goalRow(id, clock.tick(), "TRACKER", trackerId, period, value, "RECURRING")
-
     suspend fun create(name: String, type: TrackerType, unit: String? = null, unitLabel: String? = null, defaultNumber: Double? = null): String {
         val id = newId()
         writes.write(mapOf(TRACKER to listOf(id))) { store -> writes.merger.created(store, trackerRow(id, name, type, unit, unitLabel, defaultNumber)) }
         return id
     }
+
+    /** A number tracker's amount to reach each day, kept as Chronicle's recurring, automatic DAY goal: one a tracker (SPEC:R83). */
+    suspend fun addDailyGoal(trackerId: String, value: Double): String {
+        val id = newId()
+        writes.write({
+            val tracker = requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no tracker $trackerId" }
+            require(tracker.type == TrackerType.NUMBER.name) { "a daily amount is a number tracker's: ${tracker.name}" }
+            require(dailyGoals(trackerId).isEmpty()) { "tracker $trackerId already has a daily goal" }
+            mapOf(GOAL to listOf(id))
+        }) { store, _ -> writes.merger.created(store, goalRow(id, clock.tick(), "TRACKER", trackerId, DAY, value, "RECURRING")) }
+        return id
+    }
+
+    /**
+     * The amount Logged on [trackerId] for the personal day [day], against its daily goal: of two made on devices
+     * apart, the one edited last, as a chart's line takes it (SPEC:R83).
+     */
+    suspend fun progress(trackerId: String, day: LocalDate, dayStart: LocalTime): Progress =
+        Progress(logsOn(trackerId, day, dayStart).sumOf { it.number ?: 0.0 }, dailyGoals(trackerId).maxWithOrNull(compareBy({ it.hlc }, { it.device }))?.value)
+
+    private suspend fun dailyGoals(trackerId: String) = goalsOf(trackerId).filter { it.period == DAY }
 
     /**
      * One Log, at the local time it was made; exactly one value, as the tracker's type takes. A habit's Log names its
@@ -343,6 +364,9 @@ internal fun goalRow(id: String, s: Stamp, targetType: String, targetId: String,
         "target_type" to targetType, "target_id" to targetId, "period" to period, "value" to value, "kind" to kind,
         "completion_mode" to "AUTO", "achieved_at" to null, "deleted_at" to null,
     ))))
+
+/** The period of a goal to reach each day. */
+private const val DAY = "DAY"
 
 private fun TrackerEntity.toTracker() = Tracker(id, name, TrackerType.valueOf(type))
 

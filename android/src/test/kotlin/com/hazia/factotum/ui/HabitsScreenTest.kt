@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performTextInput
 import com.hazia.factotum.core.habit.Connective
 import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.HabitTimes
-import com.hazia.factotum.data.item.Counted
 import com.hazia.factotum.data.item.Cue
 import com.hazia.factotum.data.item.HabitEntry
 import com.hazia.factotum.data.item.HabitIf
@@ -51,11 +50,11 @@ class HabitsScreenTest {
 
     private val day = LocalDate(2026, 10, 5)
     private val waking = Cue(Connective.AFTER, "waking")
-    private val stretch = HabitLine("stretch", "Stretch", LocalDateTime(2026, 10, 5, 7, 0), LocalTime(7, 0), true, null, null, false, Energy.LOW)
-    private val pills = HabitLine("pills", "Take pills", LocalDateTime(2026, 10, 5, 7, 10), LocalTime(7, 10), true, null, null, false, Energy.MID)
-    private val read = HabitLine("read", "Read", null, null, false, Cue(Connective.BEFORE, "bed"), null, false, Energy.MID)
-    private val water = HabitLine("water", "Water", null, LocalTime(13, 0), false, null, Counted(3.0, 8.0, "glasses"), false, Energy.LOW)
-    private val walked = HabitLine("walk", "Walk", LocalDateTime(2026, 10, 5, 8, 0), LocalTime(8, 0), true, null, null, true, Energy.MID)
+    private val stretch = HabitLine("stretch", "Stretch", LocalDateTime(2026, 10, 5, 7, 0), LocalTime(7, 0), true, null, false, Energy.LOW)
+    private val pills = HabitLine("pills", "Take pills", LocalDateTime(2026, 10, 5, 7, 10), LocalTime(7, 10), true, null, false, Energy.MID)
+    private val read = HabitLine("read", "Read", LocalDateTime(2026, 10, 5, 0, 0), null, false, Cue(Connective.BEFORE, "bed"), false, Energy.MID)
+    private val water = HabitLine("water", "Water the plants", LocalDateTime(2026, 10, 5, 13, 0), LocalTime(13, 0), true, null, false, Energy.LOW)
+    private val walked = HabitLine("walk", "Walk", LocalDateTime(2026, 10, 5, 8, 0), LocalTime(8, 0), true, null, true, Energy.MID)
 
     private fun habitsDay(filter: Energy = Energy.HIGH) = HabitsDay(
         day, filter,
@@ -103,17 +102,6 @@ class HabitsScreenTest {
         compose.onNodeWithTag("routine:morning:shown", useUnmergedTree = true).assertTextEquals("2 of 3 steps")
         // A lone habit's if sits above its title.
         compose.onNodeWithText("Before bed").assertIsDisplayed()
-    }
-
-    @Test
-    fun aNumberHabitSaysItsDayAndLogsAgainEachTap() {
-        val calls = Calls()
-        show(calls)
-        compose.onNodeWithText(" · 3 glasses today").assertIsDisplayed()
-        compose.onNodeWithTag("log:water").performClick()
-        compose.waitForIdle()
-        assertEquals(listOf(water), calls.logged)
-        compose.onNodeWithText("Logged").assertIsDisplayed()
     }
 
     @Test
@@ -167,6 +155,23 @@ class HabitsScreenTest {
         compose.onNodeWithTag("done:${pills.key()}").performClick()
         compose.waitForIdle()
         assertEquals(listOf(pills), calls.logged)
+    }
+
+    /** SPEC:R251: habits at a time no block holds stand under no heading, in more than one place of the day. */
+    @Test
+    fun habitsAtATimeNoBlockHoldsStandUnderNoHeading_SPEC_R251() {
+        val loose = HabitsDay(
+            day, Energy.HIGH,
+            listOf(
+                HabitSection(null, null, listOf(HabitEntry.Single(stretch)), anyTime = false),
+                HabitSection("block-midday", null, listOf(HabitEntry.Single(water))),
+                HabitSection(null, null, listOf(HabitEntry.Single(pills)), anyTime = false),
+            ),
+            emptyList(),
+        )
+        compose.setContent { MaterialTheme { HabitsScreen(0, HabitActions(load = { loose })) } }
+        listOf("Stretch", "Midday", "Water the plants", "Take pills").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onAllNodesWithText("Any time").assertCountEquals(0)
     }
 
     /** SPEC:R72: an occurrence added at the series' own time, as "Keep both" can leave one, has a row beside the series'. */

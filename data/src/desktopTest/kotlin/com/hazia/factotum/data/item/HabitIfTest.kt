@@ -293,6 +293,122 @@ class HabitIfTest {
         assertEquals(listOf(bed), a.ifs().single { it.id == id }.steps.map { it.habitId })
     }
 
+    private fun World.meet(a: World.Device, b: World.Device) {
+        syncthing.now += 60_000
+        settle(listOf(a, b))
+        syncthing.now += 60_000
+    }
+
+    /**
+     * SPEC:R221: an if every habit has left is offered as empty, last, with its words, name and window, until a habit joins
+     * it or the person deletes it, forever and on every device; one a habit is a step of, in the Trash too, is not deleted.
+     */
+    @Test
+    fun anEmptyIfStaysUntilAHabitJoinsItOrThePersonDeletesIt_SPEC_R221() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val bed = a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", "Morning", morningWindow), everyDay)
+        val morning = a.ifs().single().id
+        val read = a.habit("Read", IfChoice.New(Connective.BEFORE, "sleep"))
+        assertFalse(runBlocking { a.habits.deleteIf(morning) }, "a habit is its step")
+
+        runBlocking { a.habits.leave(bed, morning) }
+        assertEquals(listOf(listOf(read), emptyList()), a.ifs().map { f -> f.steps.map { it.habitId } }, "the empty one comes last")
+        val empty = a.ifs().last()
+        assertTrue(empty.isEmpty)
+        assertEquals(Triple("Morning", Connective.AFTER to "waking", morningWindow), Triple(empty.name, empty.connective to empty.premise, empty.window))
+        val face = a.habit("Wash face", IfChoice.Existing(morning), everyDay)
+        assertEquals(listOf(face), a.ifs().single { it.id == morning }.steps.map { it.habitId })
+
+        runBlocking { a.items.delete(face) }
+        assertTrue(a.ifs().none { it.id == morning }, "its only step is in the Trash")
+        assertFalse(runBlocking { a.habits.deleteIf(morning) })
+        runBlocking { a.items.restore(face); a.habits.leave(face, morning) }
+        w.meet(a, b)
+        assertEquals(morning, b.ifs().single { it.isEmpty }.id)
+
+        assertTrue(runBlocking { a.habits.deleteIf(morning) })
+        assertFalse(runBlocking { a.habits.deleteIf(morning) }, "gone already")
+        w.meet(a, b)
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(read), d.ifs().single().steps.map { it.habitId }, d.name)
+            assertEquals(emptyList(), runBlocking { d.db.itemDao().ifs(listOf(morning)) }, d.name)
+            assertEquals(emptyList(), runBlocking { d.db.itemDao().stepsIn(listOf(morning)) }, "its step rows go with it, on ${d.name}")
+            assertEquals(3, runBlocking { d.db.itemDao().liveHabits() }.size, "and no habit does, on ${d.name}")
+        }
+    }
+
+    /** SPEC:R221: a habit that joined an empty if on a device apart from the one that deleted it stands alone, its days and times its own. */
+    @Test
+    fun aHabitJoiningAnIfDeletedOnADeviceApartStandsAlone_SPEC_R221() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val bed = a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", "Morning", morningWindow), daily(LocalTime(7, 45)))
+        val morning = a.ifs().single().id
+        runBlocking { a.habits.leave(bed, morning) }
+        w.meet(a, b)
+
+        assertTrue(runBlocking { a.habits.deleteIf(morning) })
+        w.syncthing.now += 60_000
+        val meds = b.habit("Take meds", IfChoice.Existing(morning), daily(LocalTime(8, 0)))
+        runBlocking { b.habits.join(bed, IfChoice.Existing(morning)) }
+        w.meet(a, b)
+
+        for (d in listOf(a, b)) {
+            assertEquals(emptyList(), d.ifs(), d.name)
+            assertEquals(listOf(daily(LocalTime(7, 45)), daily(LocalTime(8, 0))), listOf(bed, meds).map { d.times(it) }, d.name)
+            val planned = runBlocking { d.habits.planWeek(LocalDate(2026, 10, 6)) }.days.first().let { it.outside + it.anyTime + it.blocks.flatMap { p -> p.timed } }
+            assertEquals(setOf(bed, meds), planned.map { it.itemId }.toSet(), "no routine holds them, on ${d.name}")
+        }
+    }
+
+    /**
+     * SPEC:R221: a habit that went forever with its tracker leaves no purge of its own, so an if it joined on a device apart
+     * holds a step row naming a habit no device has; the if is empty on both, and the person can delete it.
+     */
+    @Test
+    fun anIfWhoseHabitWentWithItsTrackerOnADeviceApartIsEmpty_SPEC_R221() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val bed = a.habit("Make the bed", waking)
+        val tracker = requireNotNull(runBlocking { a.db.itemDao().items(listOf(bed)) }.single().trackerId)
+        w.meet(a, b)
+
+        runBlocking { a.trackers.delete(tracker); a.trackers.purge(tracker) }
+        w.syncthing.now += 60_000
+        runBlocking { b.habits.join(bed, IfChoice.New(Connective.AFTER, "lunch")) }
+        w.meet(a, b)
+
+        for (d in listOf(a, b)) {
+            val left = d.ifs().single()
+            assertEquals("lunch" to true, left.premise to left.isEmpty, d.name)
+            assertEquals(listOf(bed), runBlocking { d.db.itemDao().stepsIn(listOf(left.id)) }.map { it.habitId }, "its step row is on ${d.name}")
+            assertEquals(emptyList(), runBlocking { d.db.itemDao().items(listOf(bed)) }, "and the habit is not")
+        }
+        assertTrue(runBlocking { a.habits.deleteIf(a.ifs().single().id) })
+        w.meet(a, b)
+        for (d in listOf(a, b)) assertEquals(emptyList(), d.ifs(), d.name)
+    }
+
+    /** SPEC:R221, R243: an empty routine takes no time from the others, and a habit joins it only while its window is free. */
+    @Test
+    fun anEmptyRoutineTakesNoTimeAndIsJoinedOnlyWhileItsWindowIsFree_SPEC_R221() {
+        val a = world().Device("A")
+        val bed = a.habit("Make the bed", IfChoice.New(Connective.AFTER, "waking", "Morning", morningWindow))
+        val morning = a.ifs().single().id
+        runBlocking { a.habits.leave(bed, morning) }
+        a.habit("Eat", IfChoice.New(Connective.AFTER, "breakfast", window = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(8, 0), LocalTime(9, 0))))
+        val eating = a.ifs().single { !it.isEmpty }.id
+        assertTrue(a.ifs().all { it.overlaps.isEmpty() })
+
+        val refused = assertFailsWith<RoutinesOverlap> { runBlocking { a.habits.join(bed, IfChoice.Existing(morning)) } }
+        assertEquals(listOf(eating), refused.others)
+        assertTrue(a.ifs().single { it.id == morning }.isEmpty)
+    }
+
     /** SPEC:R221: an if's words and a routine's name are one row, changed for every habit naming it. */
     @Test
     fun anIfsWordsAndNameChangeForEveryStep() {

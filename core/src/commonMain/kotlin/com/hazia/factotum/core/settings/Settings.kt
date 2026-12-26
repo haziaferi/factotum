@@ -58,7 +58,7 @@ object Settings {
         com.hazia.factotum.core.checkin.MixedMode.entries.firstOrNull { it.name == v }
     })
 
-    /** The tracker the burnout index reads sleep from, hours as a number (owner, 2026-10-03); empty for none. */
+    /** The activity, or the number tracker in hours, the burnout index reads sleep from (SPEC:R139); empty for none. */
     val SLEEP_TRACKER = text("sleep_tracker", SettingScope.PERSONAL)
 
     /** Whether the day view shows standalone reminders (ADR 03), per device (owner, 2026-10-02). */

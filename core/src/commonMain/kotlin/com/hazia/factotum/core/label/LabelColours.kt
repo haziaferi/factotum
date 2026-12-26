@@ -23,6 +23,15 @@ val GUIDED_SWATCHES: List<Swatch> = listOf(
     Swatch("Lilac", 0xFFB180FC), Swatch("Grey", 0xFF717171), Swatch("Sage", 0xFF8FA782), Swatch("Rust", 0xFFA14206),
 )
 
+/**
+ * A new label's colour (SPEC:R109), given the colours the live labels have on: the first of the guided eight none of
+ * them wears, or, when all eight are worn, the one worn least, the first of those in the same order.
+ */
+fun nextColour(worn: List<Long>): Long {
+    val wearers = worn.groupingBy { it }.eachCount()
+    return GUIDED_SWATCHES.minBy { wearers[it.argb] ?: 0 }.argb
+}
+
 /** Below this CIEDE2000 distance two 8 dp dots read as one colour (`colour_cvd.py`). */
 const val CLOSE_DELTA_E = 10.0
 

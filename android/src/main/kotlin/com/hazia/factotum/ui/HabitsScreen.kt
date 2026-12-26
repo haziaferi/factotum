@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +42,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.HabitTimes
-import com.hazia.factotum.data.item.Counted
 import com.hazia.factotum.data.item.HabitEntry
 import com.hazia.factotum.data.item.HabitIf
 import com.hazia.factotum.data.item.HabitLine
@@ -80,12 +78,6 @@ fun sectionName(blockId: String?, name: String?): String = name ?: when (blockId
     else -> HabitWords.ANY_TIME
 }
 
-/** A number habit's day as its row says it, never as a fraction (Tendril): "3 glasses today". */
-fun countedWords(c: Counted): String {
-    val n = if (c.amount % 1.0 == 0.0) c.amount.toLong().toString() else c.amount.toString()
-    return listOfNotNull(n, c.unit, HabitWords.TODAY).joinToString(" ")
-}
-
 /** "2 of 3 steps" under a routine's header while the energy filter hides some (SPEC:R223). */
 fun stepsWords(shown: Int, total: Int): String = "$shown ${HabitWords.OF} $total ${HabitWords.STEPS}"
 
@@ -94,7 +86,7 @@ private class Undoable(val text: String, val undo: suspend () -> Unit)
 
 /**
  * Habits (T3a in Material 3, SPEC:R251): the energy chips High · Mid · Low, then each time block's habits,
- * a routine's name over its if with its steps under it, a lone habit's if above its title, Done or Log on
+ * a routine's name over its if with its steps under it, a lone habit's if above its title, Done on
  * the right; Logged habits fold into "Done today". Its reorder in Edit and its label filter row come later.
  */
 @Composable
@@ -113,7 +105,7 @@ fun HabitsScreen(refresh: Any?, actions: HabitActions, modifier: Modifier = Modi
     val handlers = HabitHandlers(
         log = { line ->
             scope.launch {
-                if (actions.log(line)) undoable = Undoable(if (line.counted != null) HabitWords.LOGGED else "1 ${TodayWords.DONE}") { actions.unlog(line) }
+                if (actions.log(line)) undoable = Undoable("1 ${TodayWords.DONE}") { actions.unlog(line) }
                 version++
             }
         },
@@ -185,7 +177,8 @@ private fun LazyListScope.habitSections(d: HabitsDay, h: HabitHandlers) {
         }
     }
     d.sections.forEach { s ->
-        item(key = "section:${s.blockId}") { Heading(sectionName(s.blockId, s.name)) }
+        // Habits at a time no block holds stand where it falls, under no block's name.
+        if (s.blockId != null || s.anyTime) item(key = "section:${s.blockId}") { Heading(sectionName(s.blockId, s.name)) }
         s.entries.keyed { if (it is HabitEntry.Single) "line:${it.line.key()}" else "routine:${(it as HabitEntry.Routine).ifId}" }.forEach { (key, e) ->
             when (e) {
                 is HabitEntry.Single -> item(key = key) { HabitRow(e.line, h) }
@@ -210,7 +203,7 @@ internal fun LazyListScope.doneFold(done: List<HabitLine>, tag: String, h: Habit
     }
 }
 
-internal fun HabitLine.key() = "$habitId:${occurrence ?: ""}"
+internal fun HabitLine.key() = "$habitId:$occurrence"
 
 /** A routine's header: its name over its if, or its if alone, and how many steps show while the filter hides some. */
 @Composable
@@ -230,10 +223,7 @@ private fun timeColumn() = with(LocalDensity.current) {
     rememberTextMeasurer().measure("00:00", MaterialTheme.typography.bodySmall).size.width.toDp()
 } + 12.dp
 
-/**
- * A habit row (the approved item row): 56 dp, its time on the left, a lone habit's if above its title, a number
- * habit's day after it; Done on the right, or Log for a number habit, which Logs its amount again each tap.
- */
+/** A habit row (the approved item row): 56 dp, its time on the left, a lone habit's if above its title, Done on the right. */
 @Composable
 internal fun HabitRow(line: HabitLine, h: HabitHandlers) {
     val colors = MaterialTheme.colorScheme
@@ -245,25 +235,17 @@ internal fun HabitRow(line: HabitLine, h: HabitHandlers) {
         Column(Modifier.width(timeColumn()).clearAndSetSemantics { }) { line.at?.let { Text(it.hhmm(), style = small, color = colors.onSurfaceVariant) } }
         Column(Modifier.weight(1f).padding(vertical = 8.dp).semantics(mergeDescendants = true) { contentDescription = habitDescription(line) }) {
             line.cue?.let { Text("${it.connective.word()} ${it.premise}", style = small, color = colors.onSurfaceVariant) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(line.title, style = MaterialTheme.typography.bodyLarge, color = if (line.done) colors.onSurfaceVariant else colors.onSurface)
-                line.counted?.let { Text(" · ${countedWords(it)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
-            }
+            Text(line.title, style = MaterialTheme.typography.bodyLarge, color = if (line.done) colors.onSurfaceVariant else colors.onSurface)
         }
-        if (line.counted != null) {
-            TextButton({ h.log(line) }, Modifier.heightIn(min = 48.dp).testTag("log:${line.habitId}")) { Text(HabitWords.LOG, color = colors.primary) }
-        } else {
-            HabitDone(line, h)
-        }
+        HabitDone(line, h)
     }
 }
 
-/** The screen reader's line: "Take vitamins, 08:30, After the walk", and a number habit's day. */
+/** The screen reader's line: "Take vitamins, 08:30, After the walk". */
 fun habitDescription(line: HabitLine): String = buildList {
     add(line.title)
     line.at?.let { add(it.hhmm()) }
     line.cue?.let { add("${it.connective.word()} ${it.premise}") }
-    line.counted?.let { add(countedWords(it)) }
 }.joinToString(", ")
 
 /** The Done circle, as Today's: Logs the occurrence, and a tap on a done one takes its Log back. */
