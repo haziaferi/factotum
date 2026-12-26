@@ -693,7 +693,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | `sync_id_owed`, `sync_base`, `sync_ask`, `sync_read`, `sync_written`, `sync_outbox`, `sync_tables` | the sync's own bookkeeping: a new id owed, merge bases, open questions, what was read, written and is queued | R23, R37, R38 |
 | `blob_seen` | since when this device has found a picture that nothing names, which the 30 days count from | R171 |
 | Android's `alarms` preferences | up to when the firings were read, and what is set with the system | R56, R60 |
-| the coming alarms, not built | the time and name of each, kept where the phone can read them before its first unlock | R60 |
+| Android's `before_unlock` preferences, in device-protected storage | what ringing needs before the phone's first unlock: the coming alarms' times and names, how long one sounds, which firings rang, the snoozes still to be written and the alarms nobody has answered | R60, R262 |
 | Android's `notices` preferences | whether the message about a database started again is still to be closed | R13 |
 | `device_setting` | DEVICE_PREF and DEVICE_STATE keys | R121 |
 | the secret store | SECRET keys, in the Keystore or DPAPI | R121 |
@@ -703,7 +703,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** No export trigger names a store in this table: `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` finds the synced tables in the outbox and no other (R18), and `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder.
 
-**Since:** 2026-12-26 · builder · `calendar_link` is R264's, the coming alarms are kept for a start before the first unlock (R60), and Android's `notices` preferences
+**Since:** 2026-12-26 · builder · `calendar_link` is R264's; Android's `before_unlock` and `notices` preferences
 
 ## 4. Sync
 
@@ -1476,7 +1476,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | a one-off moved to a time already gone | it stays, as nothing would ring for it again |
 | this database holds neither the reminder nor a purge of its item or of its row's page, as after a damaged one was set aside (R13) | it stays until it is answered, also when its item went for good with its parent or its tracker |
 
-**Evidence:** The record of rung firings is built on Android: up to when they were read, in the `alarms` preferences (`Alarms`, R60). The skipped hour is read from `Alarms.apply` and not run (2026-12-25). Not built: 09:00, as the code still counts from midnight (`ReminderRepository`); the Windows shell's record.
+**Evidence:** The record of rung firings is built on Android: up to when they were read, in the `alarms` preferences (`Alarms`, R60). `AlarmsTest.aFiringInTheHourAClockSkipsRingsOnceAfterIt_SPEC_R56` runs the skipped hour. 09:00 is `WHOLE_DAY_ANCHOR` in `ReminderRepository` (2026-12-26). Not built: the Windows shell's record.
 
 **Acceptance:** `ReminderCasesTest.tendrilFollowsItem_aReminderMovesWithItsTask` and `tendrilAnchorDateOnly_theDayBeforeAtNine` compute fire times from the start and from the anchor; `tendrilQuietWhenDone_aDoneTasksReminderNoLongerFires`, `aSkippedTasksReminderNoLongerFires_SPEC_R56`, `mnemoStandaloneDone_theRowStaysAndStopsFiring` and `tendrilCascade_aDeletedTaskSilencesItsReminderAndAPurgedOneRemovesIt` find no firing for an item done, skipped or deleted; `anOffsetIsWallClockMinutesOnTheDaysTheClocksChange_SPEC_R56` keeps 13:55 on both days the clocks change and reads the skipped 02:55 as 03:55; `FolderSyncTest.aReminderFiringLeavesTheOutboxEmpty` finds the firing at 13:55 and no synced row written. `ReminderCasesTest` takes the time off an item with a reminder 10 minutes before, and it fires at 08:50. `ReminderCasesTest.aRungOneOffIsAnsweredOnceItsItemIsDoneSkippedOrDeleted_SPEC_R56` and `aRungOccurrenceIsAnsweredByItsOwnResolutionOnly_SPEC_R56` tell a rung firing that is answered from one that is not, `anUnknownReminderIsNotAnsweredAndAPurgedOneIs_SPEC_R56` one never held from one purged with its item or its row's page, `AlarmsTest.aReminderShowingGoesOnceItsOccurrenceIsDone_SPEC_R56` and `anAlarmSnoozedOnAnotherDeviceGoesHereAndRingsAgain_SPEC_R57` take its notification down, and `anAlarmOfAReminderThisDatabaseNeverHeldRingsOn_SPEC_R56` leaves it up. Not tested: an alarm in the hour a change of the clocks skips.
 
@@ -1531,7 +1531,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | a refresh | sets each reminder's next firing and catches up what was missed since the last one: at each start, after a write, a sync pass or a firing, and after a restart, an update or a change of the time or zone; a device's first refresh rings nothing late |
 | a phone that holds exact alarms back | from Android 12 on a NOTIFICATION's alarm is set in steps, so it comes at most about 90 seconds late; a firing already rung late does not sound again when its own alarm arrives |
 
-**Evidence:** ADR 04 (`decisions/04-recurrence.md`); owner, 2026-10-04 (Windows), 2026-11-30 and 2026-12-26. Built on Android: `Alarms`, `AlarmPlan`, `Steps`, `Notifier`, `RescheduleReceiver` and `RingingActivity`, with `AlarmsTest`. Not built: ringing before the first unlock; the 6 hours and the list, as a missed ALARM rings however late and its first missed firing counts, not its latest; the Windows app's alarms. Not checked: a NOTIFICATION's steps on a phone.
+**Evidence:** ADR 04 (`decisions/04-recurrence.md`); owner, 2026-10-04 (Windows), 2026-11-30 and 2026-12-26. Built on Android: `Alarms`, `AlarmPlan`, `Steps`, `Notifier`, `RescheduleReceiver` and `RingingActivity`, with `AlarmsTest`; ringing before the first unlock, the 6 hours and the list on 2026-12-26. `BeforeUnlock` keeps the coming ALARMs' times and names, a week of them and each reminder's next, in device-protected storage, written at each refresh: they can be read without the unlock code, and are in no backup (R214). Not built: the Windows app's alarms. Not checked on a phone: a NOTIFICATION's steps, ringing before the first unlock.
 
 **Acceptance:** On each platform an alarm set before the app is closed rings (Android) or is shown at the next start (Windows), and a missed NOTIFICATION fires once. On Android an alarm set before a reboot rings after it, before the phone is unlocked too, and says its name; one missed 5 hours ago rings, and one missed 7 hours ago does not ring and is listed in the quiet notification with when it was due; a daily one missed for four days, the last time 5 hours ago, rings once (`AlarmsTest`).
 
@@ -1553,7 +1553,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | a second alarm due while the first sounds | each has its own length, counted from its own start |
 | the same alarm on two devices | each sounds for itself: answering one leaves the other sounding |
 
-**Evidence:** Owner, 2026-12-26 (answer 3). The steps between 5 minutes and "until answered", and the values, are the builder's, to be confirmed by the owner. Not built.
+**Evidence:** Owner, 2026-12-26 (answer 3). The steps between 5 minutes and "until answered", and the values, are the builder's, to be confirmed by the owner. Built on Android 2026-12-26: `Sounding`, whose alarm ends the sound though the app is dead, and which brings an alarm nobody answered back after a restart or an update for what is left of its time, or, with no length set, up to 6 hours after it was due. Not built: the setting's row in Settings. Not checked: a phone.
 
 **Acceptance:** `AlarmsTest` keeps an alarm sounding with the setting as it comes, stops one after 5 minutes with the setting at 5, leaves its item open and one silent notification naming it, does not ring it again at the next refresh, and rings it again after a snooze.
 
@@ -1686,7 +1686,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a reminder from before the group | its notice on for an ALARM and off for a NOTIFICATION, 60 minutes, QUIET, kept apart |
 | Windows | none yet: R60 has not ruled its notifications |
 
-**Evidence:** Owner, `decisions/18-screens-t2.md`, `docs/m1-phone-app.md` ("The upcoming notification"), 2026-12-05 and 2026-12-26. Built on Android 2026-12-13: `Notices`, `Notifier`, `Alarms.act`; the words not given here are the builder's (R07). Not built: naming another day, as the button always says "Skip for today"; a reminder's own sound and vibration (R53), as a notice has its channel's; the choices and the merge question in the reminder sheet (R250). Not tested: a Log on a real peer. Not checked on a phone: merged notices, "Skip this alarm", the steps (R60) on a OnePlus 9 Pro.
+**Evidence:** Owner, `decisions/18-screens-t2.md`, `docs/m1-phone-app.md` ("The upcoming notification"), 2026-12-05 and 2026-12-26. Built on Android 2026-12-13: `Notices`, `Notifier`, `Alarms.act`; the words not given here are the builder's (R07). Another day named, and merged notices read from the firings of the week ahead, 2026-12-26. Not built: a reminder's own sound and vibration (R53), as a notice has its channel's; the choices and the merge question in the reminder sheet (R250). Not tested: a Log on a real peer. Not checked on a phone: merged notices, "Skip this alarm", the steps (R60) on a OnePlus 9 Pro.
 
 **Acceptance:** On Robolectric, `AlarmsTest` posts a QUIET notice an hour before a repeating alarm made with the defaults, with "Skip for today", whose skip writes an occurrence skip so the alarm does not ring; names Tuesday in the text and the button of a Monday notice about Tuesday's bins; posts a one-off's with "Open"; posts none for a NOTIFICATION reminder until its notice is turned on, then one at its own lead and loudness; posts one merged notice for two merged alarms, and two for alarms kept apart, where "Skip this alarm" silences one and the other rings; posts none for a firing set inside its lead or missed across a reboot; posts a notice set a day ahead at most 90 seconds after its moment, and never before it, on a phone that holds each alarm back by three quarters of the time it was set ahead; and takes a notice away when its firing rings and when its occurrence is Logged on a peer; "Later" takes the notice away and the alarm rings at its time plus the reminder's snooze length, its occurrence unmoved, while a merged alarm at the time the next day keeps its time. `ReminderCasesTest` asks about merging when a second reminder with its notice on is added, and carries the `upcoming` group to a peer, kept through a line written without it. On a phone, each loudness shows as its row says.
 
@@ -1727,7 +1727,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a whole-day reminder set without a time | shown at 09:00, the time it counts from | no: R56 counts it from 09:00 |
 | Undo | removes an added reminder, puts an edited one's earlier values back, brings a removed one back | no |
 
-**Evidence:** T2 (`decisions/18-screens-t2.md`) shows only "Add a reminder"; the owner's answers of 2026-12-12 (PR #40) and 2026-12-26; the rest is the builder's (R07). Built 2026-12-12: `ReminderSheet`, and `update`, `restore` and `delete` in `ReminderRepository`. Not built: 09:00 for a whole-day reminder set without a time, which the sheet shows at 00:00; `default_alert_kind`, so a new one is always a Notification. Not checked: a phone.
+**Evidence:** T2 (`decisions/18-screens-t2.md`) shows only "Add a reminder"; the owner's answers of 2026-12-12 (PR #40) and 2026-12-26; the rest is the builder's (R07). Built 2026-12-12: `ReminderSheet`, and `update`, `restore` and `delete` in `ReminderRepository`. 09:00 for a whole-day reminder set without a time, and a new one's kind from `default_alert_kind`, 2026-12-26. Not checked: a phone.
 
 **Acceptance:** `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; adds, retimes and removes a standalone reminder's reminders but offers no Remove on its last; gives an item with no date its date, then opens its reminder; takes a custom time and snooze as typed. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` and `ReminderCasesTest.aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250` pass.
 
@@ -3047,7 +3047,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the Hub's Pinned and recent | `hub_pinned_recent` | DEVICE_PREF | off | R191, R209 |
 | the order of "Still open from earlier days", one of the six orders of day, time and importance | `earlier_order` | PERSONAL | day, time, importance | R231 |
 
-**Evidence:** Owner, 2026-10-02, 2026-11-24, 2026-11-27, 2026-11-28 and 2026-12-26; decision 14. `Settings.kt` in `:core`; `SettingsCasesTest` reads each key's scope and default. Not built: `default_alert_kind`, in place of `default_alert_mode`, which the code declares and nothing reads (R53); an activity in `sleep_tracker` (R139); `alarm_length`, `theme`, `oled`, `typeface`, `spacing` and `hub_pinned_recent`.
+**Evidence:** Owner, 2026-10-02, 2026-11-24, 2026-11-27, 2026-11-28 and 2026-12-26; decision 14. `Settings.kt` in `:core`; `SettingsCasesTest` reads each key's scope and default. Not built: an activity in `sleep_tracker` (R139); anything that reads `theme`, `oled`, `typeface`, `spacing` or `hub_pinned_recent`, which the code only declares.
 
 **Acceptance:** `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` reads each key's scope and default in the table and syncs the PERSONAL ones to a second device.
 
