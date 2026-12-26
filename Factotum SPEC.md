@@ -2699,7 +2699,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R252 · The guided label colours
 
-**Rule:** A label's colour is chosen from eight that stay apart for colour-blind eyes too, each shown with the labels wearing it and the label's own ringed; or a custom colour, which is never refused: under it a line names each label it would be close to, and for which eyes (`closeLabels`). Close means a CIEDE2000 difference under 10 between the two dots as either scheme draws them (R109's dot), seen with normal vision or with protan, deutan or tritan vision at full severity (Machado 2009), the same sums as `docs/screens/m1/colour_cvd.py`.
+**Rule:** A label's colour is chosen from eight that stay apart for colour-blind eyes too, each shown with the labels wearing it and the label's own ringed; or a custom colour, which is never refused: under it a line names each label it would be close to, and every kind of eyes it is close for (`closeLabels`). Close means a CIEDE2000 difference under 10 between the two dots as either scheme draws them (R109's dot), seen with normal vision or with protan, deutan or tritan vision at full severity (Machado 2009), the same sums as `docs/screens/m1/colour_cvd.py`.
 
 **Why:** M1 step 5: the colour sheet of T1.7 D (owner, 2026-12-03): colour names what a label means at a glance only while no two labels look alike, and a person who is colour-blind sees pairs as one that others tell apart.
 
@@ -2709,15 +2709,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 |---|---|---|
 | the eight | Navy #212F82, Orange #FFA659, Sky #90C9D3, Brown #54301F, Lilac #B180FC, Grey #717171, Sage #8FA782, Rust #A14206 | no: T1.7 D |
 | close | ΔE2000 under 10 | no |
-| the close line | "Close to Home", "… for red-green colour blindness", "… for blue-yellow colour blindness" | the normal-vision one: yes |
+| the close line | "Close to Home" when close for normal vision, whatever else it is close for; else "… for red-green colour blindness" (protan or deutan), "… for blue-yellow colour blindness" (tritan), or "… for red-green and blue-yellow colour blindness" | the normal-vision one and the one naming both: yes |
 | a custom colour | a hue and a lightness, from the label's own colour and keeping its chroma; a grey label's (HCT chroma under 8) takes chroma 48 once either slider moves, as a grey stays grey whatever the hue | yes |
 | a new label's colour | Tendril's colour for its name (R109), not one of the eight | yes |
 
 **Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`. Not checked: a grey label's custom colour, which no test reads.
 
-**Acceptance:** `LabelColoursTest` matches Sharma's CIEDE2000 pairs and `colour_cvd.py`'s simulated colours, names the eight, finds red-green closeness the other way missed, keeps Navy apart from Brown and Orange, and names a colour close only as the other scheme draws it. `LabelScreensTest` rings the label's own swatch, names the labels wearing each, picks one, and names a close custom colour without refusing it.
+**Acceptance:** `LabelColoursTest` matches Sharma's CIEDE2000 pairs and `colour_cvd.py`'s simulated colours, names the eight, finds red-green closeness the other way missed, names every vision a colour is close for (`aColourCloseForBothKindsOfColourBlindnessNamesBoth_SPEC_R252`), keeps Navy apart from Brown and Orange, and names a colour close only as the other scheme draws it. `LabelScreensTest` rings the label's own swatch, names the labels wearing each, picks one, names a close custom colour without refusing it, and words each kind of closeness.
 
-**Since:** 2026-12-25 · builder · a grey label's custom colour stated, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · the close line names every kind it is close for, to be confirmed by the owner
 
 ### D-R254 · Settings › Labels and a label's page
 
@@ -2732,13 +2732,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a row | "Items and habits · 6", "Items · 3", "Items and pages · 4" | no |
 | Carried by | "Dentist, Water, Stretch and 3 more" | no |
 | reordering | Move up and Move down on each row while the edit glyph is on | yes |
+| a page with no title | its journal day, "2026-10-04", or "Untitled" | yes |
 | the other words | "Nothing yet", "No labels yet. A label is made where it is first put on something.", "Another label has this name.", "Label deleted" | yes |
 
 **Evidence:** `docs/screens/m1/labels-list-m3-light-412.png`, `label-page-m3-light-412.png`. Built 2026-12-13: `LabelsScreen`, `LabelPage`, `LabelRepository.carriers`, `move`, `nameFree`.
 
-**Acceptance:** `TrashTest` names a label's carriers by kind and counts them as `carrying` does, and moves a label before another, to the end, and between two sharing a place. `LabelScreensTest` says each row's carriers, opens a label's page, moves labels and not past the ends, names the colour and what carries it, refuses a taken name, saves a name left without Done, closes a page whose label went, closes the page on Delete, and restores with Undo.
+**Acceptance:** `TrashTest` names a label's carriers by kind and counts them as `carrying` does, names a page with no title by its journal day or "Untitled" (`aPageWithNoTitleIsNamedByItsJournalDayAmongALabelsCarriers_SPEC_R254`), and moves a label before another, to the end, and between two sharing a place. `LabelScreensTest` says each row's carriers, opens a label's page, moves labels and not past the ends, names the colour and what carries it, refuses a taken name, saves a name left without Done, closes a page whose label went, closes the page on Delete, and restores with Undo.
 
-**Since:** 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · a page with no title named, to be confirmed by the owner
 
 ## 12. Settings
 
@@ -2968,9 +2969,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a Tendril energy tap | (k − 0.5) / 5 | 5 |
 | Equipoise's widget | 0.15, 0.5, 0.85, the values it has always stored | 3 |
 
-**Acceptance:** `CheckInScalesTest` passes.
+**Acceptance:** `CheckInScalesTest` finds each step in the middle of its band and reads it back as itself. `CheckInCasesTest.equipoiseWidgetEnergyOnly_pleasantnessAndMoodStayEmpty` taps the widget's three levels and reads 0.15, 0.5 and 0.85, each with 3 levels, `tendrilEnergyRoundtrip_lowIsStoredOnTheSharedAxisAndReadsBackLow` a Tendril tap with 5, and `aCheckInOutsideItsScalesIsRefused` has the database refuse each value outside the rules.
 
-**Since:** 2026-10-03 · builder · migrated
+**Since:** 2026-12-26 · builder · the tests that read the stored values named
 
 ### D-R134 · Check-in engines
 
@@ -2996,9 +2997,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A tool done away from the phone is owed on this device alone (`pending_outcome`, never synced), asked once at the next open, and lapsed as "not now" after that or when another tool is chosen. Each step is one transaction. One owed for a check-in since undone is dropped without a word.
 
-**Acceptance:** `OutcomeAtNextOpenTest` passes.
+**Acceptance:** `OutcomeAtNextOpenTest` passes for the order of asking and lapsing. On the real database, `RegulationLedgerTest.anOutcomeOwedIsAskedOnceAtTheNextOpenAndLapsesAsNotNow` reads the outcomes recorded, `anOutcomeOwedForACheckInUndoneIsDroppedAndOutcomesNeedBothAxes` undoes a check-in with one owed, and `anOutcomeOwedIsNeverSynced_SPEC_R136` starts a tool on one of two devices and finds it asked there alone.
 
-**Since:** 2026-11-28 · builder · migrated
+**Since:** 2026-12-26 · builder · tested on two devices
 
 ### D-R137 · The masking ledger
 
@@ -3146,8 +3147,8 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | The app's write | Its stamp |
 |---|---|
-| what a write brings with it, such as the lift of a deleted card's children, a carried card's move, a tidy, a deleted label taken off what carried it (R116), a row's task renamed, trashed or restored with its page | the stamp of that write |
-| what undoes or replaces a version, such as a revival, a merge of options or of a tracker's choices (R203), the items a list's deletion takes (R184) | the stamp of the version it undoes or replaces |
+| what a write brings with it, such as the lift of a deleted card's children, a carried card's move, a tidy, a deleted label taken off what carried it (R116), a live page moved to the top when the one above it is deleted for good (R147), a row's task renamed, trashed or restored with its page | the stamp of that write |
+| what undoes or replaces a version, such as a revival, a database's last view given back (R157), a merge of options or of a tracker's choices (R203), the items a list's deletion takes (R184) | the stamp of the version it undoes or replaces |
 | a row made ahead of any edit: a journal day (R177), a row's task (R162), a ledger day (R137) | one fixed stamp, the lowest there is; a day this device knows was deleted for good is made again with a fresh one, unmarked (R177) |
 | a row's task retired, brought back or retitled after an import or a change to which pages are rows, to match what its page has become (R163) | a fresh one on each device, so the later stands |
 | the parts that go to the Trash or come back with their whole: a page's sub-pages, an item's subtasks, a card's lines and frames, a tracker's habits | the whole's own, with no mark: it is the person's delete or restore |
@@ -3155,9 +3156,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** `automatic` in `PageRepository.kt`; the fresh stamp in `RowTasks.kt` (`settle`); the unmarked writes in `Factotum.kt`'s `afterImport` and `HabitBlock.kt`. Not checked: one row's task retired on two devices.
 
-**Acceptance:** `CanvasCasesTest.aCardAndItsParentDeletedOnTwoDevicesBothStayDeleted` finds that neither comes back, and `CanvasCasesTest.aCardCarriedOrTidiedAfterItWasDeletedElsewhereStaysDeleted` that the app's own move brings no card back. `PageCasesTest.aMoveALabelOrASubPageMadeUnderItAfterTheTrashBringsAPageBackStampedJustAboveTheTrash_SPEC_R145` reads a revival's stamp as its deletion's with `~`. `RowTasksTest.aPageThatStopsBeingARowHasItsTaskTrashed` trashes a row's task and brings it back.
+**Acceptance:** `CanvasCasesTest.aCardAndItsParentDeletedOnTwoDevicesBothStayDeleted` finds that neither comes back, and `CanvasCasesTest.aCardCarriedOrTidiedAfterItWasDeletedElsewhereStaysDeleted` that the app's own move brings no card back. `PageCasesTest.aMoveALabelOrASubPageMadeUnderItAfterTheTrashBringsAPageBackStampedJustAboveTheTrash_SPEC_R145` reads a revival's stamp as its deletion's with `~`, and `aDeleteForeverBringsBackNoPageTrashedElsewhereMeanwhile_SPEC_R146` keeps a page in the Trash though another device's "delete forever" moved it to the top. `RowTasksTest.aPageThatStopsBeingARowHasItsTaskTrashed` trashes a row's task and brings it back.
 
-**Since:** 2026-12-25 · builder · each case's stamp, and the writes with no mark, stated
+**Since:** 2026-12-26 · builder · the move to the top by a delete forever, and a view given back
 
 ### D-R147 · Trash, restore and delete forever for pages
 
@@ -3179,19 +3180,22 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R149 · Page History
 
-**Rule:** A page's History is this device's own (`page_revision`), with the versions below, fifty kept per page. Restoring a version sets the title and each block by its id, and deletes the blocks it did not have.
+**Rule:** A page's History is this device's own (`page_revision`), with the versions below, last meaning last kept, whatever the clock said. A page keeps its last fifty EDIT and RESTORE versions and, counted apart, its last fifty MERGE ones, and any older MERGE until its notice is dismissed. Restoring a version sets back the title and, each by its id, the blocks, cells, cards and lines it held, and deletes the blocks, cards and lines it did not have.
+
+**Why:** Many texts replaced by one sync must push out neither one another, while a notice still points at them, nor the edits before them.
 
 **Values:**
 
 | Version | Written |
 |---|---|
-| EDIT | before a change, at most one every ten minutes |
+| EDIT | before a change to the page's title, to a block's text, kind, place, tick, indent or picture, to a cell, or to a card or line of its canvas; at most one every ten minutes, one dated ahead (kept before the clock was set back) holding up none |
 | MERGE | for a version a sync replaced, linked to its notice |
-| RESTORE | when a version is brought back |
+| RESTORE | when a version is brought back, of the page as it was before |
+| none | for a change to the icon, the labels or the place in the tree, which no version holds, or to the title from its row's task (R162) |
 
-**Acceptance:** `PageCasesTest` writes, merges and restores versions and keeps fifty.
+**Acceptance:** `PageCasesTest.historyKeepsAnEditAtMostEveryTenMinutesFiftyKeptAndRestores` keeps fifty and restores one. `manyTextsReplacedByOneSyncAreAllKeptUntilTheirNoticesAreDismissed_SPEC_R149` has one sync replace sixty texts and finds all sixty and every edit kept, then only those past fifty with a dismissed notice gone; `aChangedKindOrTickKeepsThePageAsItWasFirst_SPEC_R149` and `aClockSetBackLeavesHistoryKeepingAVersionEveryTenMinutes_SPEC_R149` pass. `DatabaseCasesTest` and `CanvasCasesTest` restore cells, picks and cards.
 
-**Since:** 2026-10-03 · builder · migrated
+**Since:** 2026-12-26 · builder · replaced versions counted apart, the clock's part, and what keeps a version
 
 ### D-R150 · Database tables
 
@@ -3309,7 +3313,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R160 · A formula is checked when written
 
-**Rule:** A formula is checked with every other formula of its database when it is written, and refused in the cases below, with the message in names. The refusal points at what was typed only where its row says so.
+**Rule:** A formula is checked with every other formula of its database when it is written, and refused in the cases below, with the message in names. The refusal points at what was typed only where its row says so. It is not checked again when a column it names later changes type or goes to the Trash: the first is read under its new type and the second as blank, until either is put back, and the expression stays as written.
 
 **Values:**
 
@@ -3323,9 +3327,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** `checkedFormula` in `DatabaseRepository.kt`. Not checked: where a cycle through itself points, and that the last three point at nothing.
 
-**Acceptance:** `FormulaColumnsTest.aFormulaWithAnErrorIsRefusedWithItsMessageInNames` is refused for each error, a cycle through itself and a shared name; `aFormulaReadsARollupAndAnErrorPointsAtWhatThePersonTyped` reads where two errors are; `aFormulaNamingItselfIsACycleInNamesAndAnEditMayNotBreakAFormulaNamingIt` is refused for the formula it breaks, by name; and `aCycleASyncMadeLeavesNothingToCheckAgainstSoANewFormulaIsRefused` for a cycle a sync made.
+**Acceptance:** `FormulaColumnsTest.aFormulaWithAnErrorIsRefusedWithItsMessageInNames` is refused for each error, a cycle through itself and a shared name; `aFormulaReadsARollupAndAnErrorPointsAtWhatThePersonTyped` reads where two errors are; `aFormulaNamingItselfIsACycleInNamesAndAnEditMayNotBreakAFormulaNamingIt` is refused for the formula it breaks, by name; and `aCycleASyncMadeLeavesNothingToCheckAgainstSoANewFormulaIsRefused` for a cycle a sync made. `aFormulaReadsAColumnChangedOrTrashedSinceUnderWhatItIsNow_SPEC_R160` changes and trashes a column a formula names, and puts it back.
 
-**Since:** 2026-12-25 · builder · which refusals point at what was typed
+**Since:** 2026-12-26 · builder · what a column changed or trashed since reads as
 
 ### D-R161 · Where formulas differ from Tendril
 
@@ -3337,12 +3341,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 |---|---|
 | a box never ticked | reads unchecked (Tendril read it blank) |
 | a formula reading a rollup | allowed |
-| a rollup reading a rollup or a relation | refused |
+| a rollup reading a relation, a rollup, or a formula that reads a rollup, itself or through another formula | refused when made |
+| a rolled-up formula that came to read a rollup since, by an edit or a sync | reads blank in the rollup, and as usual in its own database |
 | a template's copy | keeps its formulas working |
 
-**Acceptance:** `FormulaColumnsTest` covers each row.
+**Acceptance:** `FormulaColumnsTest` covers each row; `aRollupReadsNoRollupAndTwoDatabasesReadingEachOtherDoNotLoop` the last three about rollups.
 
-**Since:** 2026-10-04 · builder · migrated
+**Since:** 2026-12-26 · builder · a rollup of a formula that reads a rollup
 
 ### D-R162 · Database rows as tasks
 
@@ -3356,11 +3361,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R163 · A row task's life is its page's
 
-**Rule:** Deleting a row's task trashes the row; trashing, restoring or deleting a page for good does the same to its rows' tasks, and a database's Trash takes its rows' tasks. A task edit made after its row was trashed elsewhere brings the row back. A page that stops being a row has its task trashed, and a row trashed from the page side stops its task's running timer.
+**Rule:** Deleting a row's task trashes the row; trashing, restoring or deleting a page for good does the same to its rows' tasks, and a database's Trash takes its rows' tasks. A task edit made after its row was trashed elsewhere brings the row back. A page that stops being a row has its task trashed; that, and a row trashed from the page side, stops the task's running timer.
 
-**Acceptance:** `RowTasksTest` trashes, restores and purges from each side; `RowTasksTest.aDatabaseWithVeryManyRowsGoesToTheTrash` trashes one with more rows than SQLite binds in one query (mutant `a database trash reads every running timer in one query`).
+**Acceptance:** `RowTasksTest` trashes, restores and purges from each side; `aPageThatStopsBeingARowHasItsTaskTrashed` moves a row out of its database with its timer running, and finds the task trashed and the timer stopped; `RowTasksTest.aDatabaseWithVeryManyRowsGoesToTheTrash` trashes one with more rows than SQLite binds in one query (mutant `a database trash reads every running timer in one query`).
 
-**Since:** 2026-12-07 · builder · code review fix
+**Since:** 2026-12-26 · builder · a timer stops when its page stops being a row
 
 ### D-R164 · Row-task clashes
 

@@ -344,13 +344,46 @@ class RowTasksTest {
         assertFalse(cells().getValue(c.done).checked)
     }
 
+    /** SPEC:R166: however long its interval, a repeating row has a next occurrence: eight years ahead held none of these. */
+    @Test
+    fun aRowRepeatingLessOftenThanEveryEightYearsStillShowsItsNextOccurrence_SPEC_R166() = two(16) { a, _ ->
+        val c = a.chores()
+        fun next() = go { a.databases.cells(c.db, c.bins) }.getValue(c.date).date
+        go { a.rowTasks.setInterval(c.bins, Interval(120, IntervalUnit.MONTH)) }
+        go { a.rowTasks.setDone(c.bins, true) }
+        assertEquals(LocalDate(2036, 10, 5), next())
+        go { a.rowTasks.setDone(c.bins, true) }
+        assertEquals(LocalDate(2046, 10, 5), next())
+        assertFalse(go { a.databases.cells(c.db, c.bins) }.getValue(c.done).checked)
+
+        // From a 31st, a step that lands in a month without one is skipped: 100 months on, then 200 more.
+        val pills = go { a.pages.create("Pills", parentId = c.db) }
+        go { a.rowTasks.settle() }
+        go { a.rowTasks.setDate(pills, LocalDate(2026, 1, 31), DateScope.SERIES) }
+        go { a.rowTasks.setInterval(pills, Interval(100, IntervalUnit.MONTH)) }
+        fun pillsNext() = go { a.databases.cells(c.db, pills) }.getValue(c.date).date
+        go { a.rowTasks.setDone(pills, true) }
+        assertEquals(LocalDate(2034, 5, 31), pillsNext())
+        go { a.rowTasks.setDone(pills, true) }
+        assertEquals(LocalDate(2051, 1, 31), pillsNext())
+        // The longest intervals a column takes.
+        go { a.rowTasks.setInterval(pills, Interval(10_000, IntervalUnit.MONTH)) }
+        assertNotNull(pillsNext())
+        go { a.rowTasks.setInterval(pills, Interval(10_000, IntervalUnit.DAY)) }
+        assertNotNull(pillsNext())
+    }
+
     @Test
     fun aPageThatStopsBeingARowHasItsTaskTrashed() = two(9) { a, _ ->
         val c = a.chores()
         val task = requireNotNull(go { a.rowTasks.taskOf(c.bins) })
+        val timer = go { a.time.start(task, LocalDateTime(2026, 10, 5, 9, 0)) }
         go { a.pages.move(c.bins, null) }
         go { a.rowTasks.settle() }
         assertEquals(true, go { a.items.item(task) }?.deleted)
+        // Its timer stops with it, as any trashed task's does (SPEC:R105, R163).
+        assertEquals(emptyList(), go { a.time.running() })
+        assertEquals(a.now, go { a.db.timeDao().spans(listOf(timer)) }.single().endedAt?.let(LocalDateTime::parse))
         go { a.pages.move(c.bins, c.db) }
         go { a.rowTasks.settle() }
         assertEquals(false, go { a.items.item(task) }?.deleted)
@@ -461,6 +494,16 @@ class RowTasksTest {
         settle(listOf(a, b))
 
         for (d in listOf(a, b)) for (c in listOf(unbound, off)) assertEquals(true, go { d.pages.page(c.bins) }?.trashed, d.name)
+    }
+
+    /** SPEC:R156: a database in the Trash is not edited, its task fields included. */
+    @Test
+    fun aColumnOfATrashedDatabaseOrOneInTheTrashKeepsItsTaskField_SPEC_R156() = two(17) { a, _ ->
+        val c = a.chores()
+        go { a.databases.deleteProperty(c.due) }
+        assertFailsWith<IllegalArgumentException> { go { a.rowTasks.unbind(c.due) } }
+        go { a.pages.trash(c.db) }
+        assertFailsWith<IllegalArgumentException> { go { a.rowTasks.unbind(c.date) } }
     }
 
     @Test

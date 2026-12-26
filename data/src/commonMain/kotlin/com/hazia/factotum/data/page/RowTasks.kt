@@ -1,9 +1,13 @@
 package com.hazia.factotum.data.page
 
 import com.hazia.factotum.core.habit.dayOf
+import com.hazia.factotum.core.recurrence.Frequency
+import com.hazia.factotum.core.recurrence.GapUnit
 import com.hazia.factotum.core.recurrence.Interval
 import com.hazia.factotum.core.recurrence.IntervalUnit
 import com.hazia.factotum.core.recurrence.Occurrence
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.occurrencesWithEdits
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
@@ -30,6 +34,8 @@ import com.hazia.factotum.data.item.schedule
 import com.hazia.factotum.data.item.toEdit
 import com.hazia.factotum.data.settings.PersonalSettings
 import com.hazia.factotum.data.sync.readChunked
+import com.hazia.factotum.data.time.TIME_SPAN
+import com.hazia.factotum.data.time.endRunning
 import com.hazia.factotum.data.time.localNow
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -150,7 +156,8 @@ internal class RowTaskRepository(
     suspend fun unbind(propertyId: String) {
         var frozen = emptyMap<Pair<String, String>, String?>()
         writes.write({
-            val p = requireNotNull(dao.properties(listOf(propertyId)).singleOrNull()?.takeIf { it.taskRole != null }) { "$propertyId shows no task field" }
+            val p = requireNotNull(dao.properties(listOf(propertyId)).singleOrNull()?.takeIf { it.taskRole != null && it.deletedAt == null }) { "$propertyId shows no task field" }
+            shell(p.databaseId)
             frozen = if (bindingsOf(p.databaseId).values.any { it.id == propertyId }) freeze(p.databaseId, listOf(p)) else emptyMap()
             mapOf(PROPERTY to listOf(propertyId), PROPERTY_VALUE to frozen.keys.map { valueId(it.first, it.second) })
         }) { store, _ ->
@@ -238,10 +245,11 @@ internal class RowTaskRepository(
     /**
      * After every import, and after a local write that changes which pages are rows: each row of a
      * database with rows as tasks has a live task, seeded with its title when it has none; a task
-     * whose page is no such row any more is trashed (answer 30), and one whose page is not on this
-     * device yet is left as it is until it arrives; a task whose page was deleted for
-     * good goes on this device alone, so a page a later edit brings back finds its task again; a
-     * task's title follows its page's. Every write here is the app's own.
+     * whose page is no such row any more is trashed (answer 30), its running timers ended as any
+     * trashed task's are (SPEC:R105), and one whose page is not on this device yet is left as it is
+     * until it arrives; a task whose page was deleted for good goes on this device alone, so a page
+     * a later edit brings back finds its task again; a task's title follows its page's. Every write
+     * here is the app's own.
      */
     suspend fun settle() {
         var seed = emptyMap<String, String>()
@@ -260,12 +268,14 @@ internal class RowTaskRepository(
             // A task whose page has not arrived yet waits for it: trashed now, it would come back with the page, two writes every device takes.
             retired = tasks.filter { (page, t) -> page !in wanted && t.deletedAt == null && states[page] in setOf(PageState.LIVE, PageState.TRASHED) }.map { it.value.id }
             retitled = tasks.filter { (page, t) -> page in wanted && titles[page] != t.title }.map { (page, t) -> t.id to titles.getValue(page) }.toMap()
-            mapOf(ITEM to (seed.keys + back + retired + gone + retitled.keys).toList())
-        }) { store, _ ->
-            val s = automatic(clock.tick())
+            mapOf(ITEM to (seed.keys + back + retired + gone + retitled.keys).toList(), TIME_SPAN to readChunked(retired) { db.timeDao().runningOf(it) })
+        }) { store, targets ->
+            val tick = clock.tick()
+            val s = automatic(tick)
             for ((id, title) in seed) writes.merger.created(store, itemRow(id, SEED, ItemKind.TASK, title, null, schedule(null, null, null, null, null), TaskStatus.PENDING, 0, null))
             back.forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to null))) }
             retired.forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to s.hlc))) }
+            endRunning(store, targets.getValue(TIME_SPAN), now(), tick)
             gone.forEach(store::remove)
             for ((id, title) in retitled) store.put(requireNotNull(store.row(id)).edit(DETAILS, s, mapOf("title" to title)))
         }
@@ -367,7 +377,8 @@ internal suspend fun boundCells(db: FactotumDatabase, databaseId: String, pageId
  * [task]'s earliest occurrence not yet resolved, its occurrence edits applied, or null when every
  * one is; searched from its start, or from an occurrence an edit put earlier, up to windows that
  * widen from its latest resolved occurrence: a row ticked daily for a year looks a day past its
- * last tick first, not eight years past its start.
+ * last tick first, not eight years past its start. The last window is as long as the rule's own
+ * steps need ([reach]), so a row that repeats every ten years has a next one too.
  */
 internal suspend fun nextOpen(db: FactotumDatabase, task: ItemEntity): Occurrence? {
     val dao = db.itemDao()
@@ -381,7 +392,8 @@ private fun nextOpen(task: ItemEntity, liveEdits: List<OccurrenceEditEntity>, co
     val resolved = completions.map { LocalDateTime.parse(it.occurrence) }.toSet()
     val from = (listOf(start) + edits.mapNotNull { it.at } + edits.mapNotNull { e -> e.changes.movedTo?.let { LocalDateTime(it, LocalTime(0, 0)) } }).min()
     val anchor = maxOf(start, resolved.maxOrNull() ?: start)
-    for (days in SEARCH_DAYS) {
+    val rules = listOf(repeat) + edits.mapNotNull { it.changes.rule }
+    for (days in SEARCH_DAYS + listOfNotNull(rules.maxOf { it.reach() }.takeIf { it > SEARCH_DAYS.last() })) {
         val to = LocalDateTime(anchor.date.plus(days, DateTimeUnit.DAY), start.time)
         repeat.occurrencesWithEdits(task.id, start, task.title, task.durationMin, edits, from, to)
             .filter { (it.original ?: it.at) !in resolved }.minByOrNull { it.at }?.let { return it }
@@ -391,6 +403,32 @@ private fun nextOpen(task: ItemEntity, liveEdits: List<OccurrenceEditEntity>, co
 
 /** As a reminder's search: a day, then a week, a year, and eight years for a 29 February rule. */
 private val SEARCH_DAYS = listOf(2, 9, 367, 8 * 366 + 2)
+
+/**
+ * How far past one occurrence the next can be, in days: [STEPS] of the rule's own, as a month without
+ * the start's day is skipped (SPEC:R166). Twelve steps go round the months, and four rounds reach a
+ * leap year. 0 for a kind that comes round every week.
+ */
+private fun Recurrence.reach(): Int = when (this) {
+    is Recurrence.Rule -> rule.reach()
+    is Recurrence.RuleSet -> rules.maxOf { it.reach() }
+    is Recurrence.RandomDays -> steps(maxDays, when (unit) { GapUnit.MINUTE, GapUnit.HOUR, GapUnit.DAY -> 1; GapUnit.WEEK -> 7; GapUnit.MONTH -> 31 })
+    else -> 0
+}
+
+private fun RRule.reach(): Int = steps(interval, when (frequency) {
+    Frequency.MINUTELY, Frequency.HOURLY, Frequency.DAILY -> 1
+    Frequency.WEEKLY -> 7
+    Frequency.MONTHLY -> 31
+    Frequency.YEARLY -> 366
+})
+
+private const val STEPS = 48
+
+private fun steps(every: Int, days: Int): Int = (every.toLong() * days * STEPS).coerceAtMost(MAX_REACH).toInt()
+
+/** The longest interval's steps: 48 times 10,000 months. */
+private const val MAX_REACH = 48L * 10_000 * 31
 
 /** An interval's rough length in days, for sorting a column of them. */
 internal fun Interval.days(): Int = every * when (unit) { IntervalUnit.DAY -> 1; IntervalUnit.WEEK -> 7; IntervalUnit.MONTH -> 30 }

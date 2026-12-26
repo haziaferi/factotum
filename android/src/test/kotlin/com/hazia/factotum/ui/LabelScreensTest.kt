@@ -59,8 +59,10 @@ class LabelScreensTest {
         assertEquals("Bins and House notes", carriedBy(home.carriers))
         assertEquals("Navy", colourName(navy))
         assertEquals("Custom", colourName(0xFF123456))
-        assertEquals("Close to Home for red-green colour blindness", closeWords("Home", Vision.DEUTAN))
-        assertEquals("Close to Home", closeWords("Home", Vision.NORMAL))
+        assertEquals("Close to Home for red-green colour blindness", closeWords("Home", setOf(Vision.PROTAN, Vision.DEUTAN)))
+        assertEquals("Close to Home for blue-yellow colour blindness", closeWords("Home", setOf(Vision.TRITAN)))
+        assertEquals("Close to Home for red-green and blue-yellow colour blindness", closeWords("Home", setOf(Vision.TRITAN, Vision.DEUTAN)))
+        assertEquals("Close to Home", closeWords("Home", Vision.entries.toSet()))
     }
 
     @Test

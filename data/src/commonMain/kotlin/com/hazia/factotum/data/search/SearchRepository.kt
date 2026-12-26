@@ -11,16 +11,21 @@ import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.item.dtstartOf
 import com.hazia.factotum.data.page.PageEntity
 import com.hazia.factotum.data.page.journalDate
+import com.hazia.factotum.data.page.shownTitle
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 /**
  * One hit. [kind] is ITEM, TRACKER, READING (a Log's note), SPAN (a session's comment), PAGE (a
  * page's title), BLOCK (a block's text), CHECKLIST (a checklist's name) or CHECKLIST_ITEM (an item's
  * text); [text] is what matched, with [snippet] marking the
  * matched words between characters 2 and 3; [owner] names what a Log, a session, a block or an
- * item belongs to; [at] is the hit's own time; [done]
+ * item belongs to; [at] is the hit's own time: an item's date, when a Log or a session was, a
+ * block's journal day or, on any other page, when it was made, as a checklist item's; [done]
  * marks a finished thing: a task or reminder done or skipped, an event that has ended (owner, 2026-10-03).
  */
 data class SearchHit(
@@ -109,15 +114,17 @@ internal class SearchRepository(db: FactotumDatabase) {
                 }
                 SearchKind.PAGE -> h.rowKey.takeIf(::pageLive)?.let { SearchHit(h.kind, it, h.text, h.snippet, null, null, false) }
                 SearchKind.CHECKLIST -> lists[h.rowKey]?.let { SearchHit(h.kind, it.id, h.text, h.snippet, null, null, false) }
-                SearchKind.CHECKLIST_ITEM -> checklistItems[h.rowKey]?.let { i -> lists[i.checklistId]?.let { SearchHit(h.kind, i.id, h.text, h.snippet, it.name, null, false) } }
+                SearchKind.CHECKLIST_ITEM -> checklistItems[h.rowKey]?.let { i -> lists[i.checklistId]?.let { SearchHit(h.kind, i.id, h.text, h.snippet, it.name, madeAt(i.madeHlc), false) } }
                 SearchKind.BLOCK -> blocks[h.rowKey]?.takeIf { pageLive(it.pageId) }?.let { b ->
-                    // A journal day with no title of its own reads as its date.
-                    SearchHit(h.kind, b.id, h.text, h.snippet, pageRows.getValue(b.pageId).title.ifBlank { journalDate(b.pageId)?.toString().orEmpty() }, null, false)
+                    val at = journalDate(b.pageId)?.let { LocalDateTime(it, MIDNIGHT) } ?: madeAt(b.madeHlc)
+                    SearchHit(h.kind, b.id, h.text, h.snippet, shownTitle(b.pageId, pageRows.getValue(b.pageId).title), at, false)
                 }
             }
         }
         val (names, inside) = found.partition { SearchKind.valueOf(it.kind).isName }
-        return names.sortedWith(NEWEST.thenBy { it.text }.thenBy { it.id }) + inside.sortedWith(NEWEST.thenBy { it.id })
+        // The blocks of one journal day share its date: among them too the newest comes first.
+        return names.sortedWith(NEWEST.thenBy { it.text }.thenBy { it.id }) +
+            inside.sortedWith(NEWEST.thenByDescending { blocks[it.id]?.madeHlc ?: 0L }.thenBy { it.id })
     }
 }
 
@@ -126,6 +133,9 @@ private fun ItemEntity.finishedBy(now: LocalDateTime): Boolean = when (kind) {
     ItemKind.EVENT.name -> repeat.kind == null && (endDate ?: startDate)?.let { LocalDateTime(LocalDate.parse(it), LocalTime.parse(endTime ?: startTime ?: "23:59")) < now } == true
     else -> status == TaskStatus.DONE.name || status == TaskStatus.SKIPPED.name
 }
+
+/** When a row was made, on the wall clock here: its stamp's milliseconds. */
+private fun madeAt(hlc: Long): LocalDateTime = Instant.fromEpochMilliseconds(hlc).toLocalDateTime(TimeZone.currentSystemDefault())
 
 /** A word as Tendril and Chronicle split one: letters and digits, with any accent written apart from its letter. */
 private val WORD = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*")

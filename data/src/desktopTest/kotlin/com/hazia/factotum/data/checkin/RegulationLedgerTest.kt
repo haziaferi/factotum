@@ -103,6 +103,26 @@ class RegulationLedgerTest {
         )
     }
 
+    /** SPEC:R136: an outcome is owed on the device the tool was started on, and asked there alone. */
+    @Test
+    fun anOutcomeOwedIsNeverSynced_SPEC_R136() {
+        val w = World(tmp.root, 2)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            w.syncthing.now = 1_000
+            val c = go { a.checkIns.record(noon, energy = 0.7, pleasantness = 0.3) }
+            go { a.regulation.startTool(c, Direction.DOWN, "breathe", noon) }
+            w.settle(listOf(a, b))
+
+            assertEquals(1, go { b.checkIns.onDay(LocalDate(2026, 10, 5)) }.size, "the check-in itself is on both")
+            assertNull(go { b.regulation.onOpen(noon) })
+            assertEquals(OwedOutcome(c, Direction.DOWN, "breathe"), go { a.regulation.onOpen(noon) })
+        } finally {
+            w.close()
+        }
+    }
+
     @Test
     fun ledgerScalesTappedOnTwoDevicesBothStandAndATapBringsBackAClearedDay() {
         val w = World(tmp.root, 1)
