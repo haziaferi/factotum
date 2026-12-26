@@ -1021,13 +1021,14 @@ class DatabaseCasesTest {
         settle(all)
         val first = go { a.databases.addOption(status, "Booked") }
         syncthing.now = 2_000
-        go { b.databases.addOption(status, "booked") }
+        val second = go { b.databases.addOption(status, "booked") }
         syncthing.now = 3_000
         val third = go { c.databases.addOption(status, "BOOKED") }
         go { c.databases.setOption(rome, status, third) }
         // The two later ones meet first, and the first made reaches them after.
         settle(listOf(b, c))
         settle(all)
+        for (d in all) assertEquals(listOf(second, first), go { d.db.databaseDao().options(listOf(third, second)) }.sortedByDescending { it.id }.map { it.mergedInto }, d.name)
         syncthing.now = 4_000
         go { a.databases.setType(status, PropertyType.TEXT) }
         go { a.databases.renameOption(first, "Reserved") }
