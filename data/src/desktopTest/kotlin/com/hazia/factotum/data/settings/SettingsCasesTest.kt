@@ -362,7 +362,7 @@ class SettingsCasesTest {
         )
     }
 
-    /** SPEC:R121: DEVICE_PREF values live in the local `device_setting` table, which no export reads; a PERSONAL one beside them does travel. */
+    /** SPEC:R121: DEVICE_PREF values live in the local `device_setting` table, which no sync export reads; a PERSONAL one beside them does travel. */
     @Test
     fun aDevicePreferenceNeverReachesTheFolder() = World(tmp.root, 20).with { a, b, _ ->
         val prefs = listOf(Settings.SHOW_REMINDERS_ON_DAY.key, Settings.DEFAULT_ALERT_MODE.key, Settings.APP_LOCK_GRACE.key)

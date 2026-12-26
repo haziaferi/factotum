@@ -12,9 +12,9 @@ import androidx.room.Upsert
 /**
  * Chronicle's trackers, which move across as they are (SPEC:R79): `TrackerEntity`,
  * `TrackerChoiceEntity`, `EntryEntity` (now `tracker_reading`, ADR 02's name) and `GoalEntity`.
- * Chronicle stamps whole rows, so each table is one ADR 01 group. Two changes: a reading's time
- * is a floating local date-time, as every time in Factotum is (SPEC:R66), and the creation time is
- * the ULID's own. A tracker's category is ADR 08's label.
+ * Chronicle stamps whole rows, so each row is one ADR 01 group, except that a tracker's label (ADR 08,
+ * Chronicle's category) is a group of its own. Two more changes: a reading's time is a floating local
+ * date-time, as every time in Factotum is (SPEC:R66), and the creation time is the ULID's own.
  */
 /**
  * A NUMBER tracker's units: Chronicle's list without HOURS, as no tracker's unit is time (SPEC:R102).

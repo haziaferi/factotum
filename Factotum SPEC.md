@@ -1,6 +1,6 @@
 # Factotum spec
 
-Scope: the merged data model, sync and behaviour rules of Factotum, the one app that replaces Tendril, Chronicle, Mnemo and Equipoise. Screens are settled apart, tier by tier (R187); this spec holds only what R187 to R192 record of them.
+Scope: the merged data model, sync and behaviour rules of Factotum, the one app that replaces Tendril, Chronicle, Mnemo and Equipoise. Screens are settled with the owner (R187). Section 17 holds what they share, and what a screen does with its data is in that data's section: capture is R247, Today R248 and R260, an item's page R249, R250, R256, R258 and R259, the Reminders list R257, Habits R251, the label screens R252 and R254, the Trash R253.
 
 History: `Factotum SPEC-history.md`, one line per change. It is never a source of current rules.
 
@@ -292,7 +292,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Purge | Deleting a row for good; recorded in the purge registry (R27) |
 | Trash | Where Delete puts an element until Restore or Delete forever (R29) |
 | Revive | Bringing back a trashed page or part because a later edit touches it (R145) |
-| Automatic write | A write the app makes itself, stamped from its cause and marked with `~` (R146) |
+| Automatic write | A write the app makes itself, marked with `~` after its stamp's device where revive or a restore must tell it from a person's (R146) |
 | Keep-loser group | A field group whose replaced version is kept in History, with a notice (R143) |
 | Notice | The synced "replaced by a sync" notice, `page_notice` (R144) |
 | Personal day | The day a moment belongs to under the person's day boundary (R120) |
@@ -315,6 +315,8 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Backup restore | Bringing a backup's or manual export's rows into a device by merging them (R219), which R206 calls an import of one; not the Trash's Restore (R29) |
 | Device log | A device's own segments and snapshots under `devices/<device-id>/` (R35) |
 | Composition root | `com.hazia.factotum.data.Factotum`, which wires every repository and sync (R33) |
+| M1 | The first usable phone app (owner, 2026-11-30, `docs/m1-phone-app.md`); its Material 3 look is provisional, until the October screens (T0 to T3) take its place (owner, 2026-12-25) |
+| Tier (T0 to T6) | A group of screens settled together (`decisions/15-screens.md`): T0 the frame; T1 shared parts; T2 items, calendar and alarms; T3 habits, trackers, time, goals, charts and checklists; T4 check-in and regulation; T5 pages, databases, canvas, journal and templates; T6 search, settings, sync, lock, backup, onboarding and about |
 
 ## 1. Purpose and jobs
 
@@ -1956,7 +1958,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R79 · Trackers move across as they are
 
-**Rule:** Chronicle's trackers move across as they are, in `tracker`, `tracker_choice`, `tracker_reading` and `goal`, one field group per row, as Chronicle stamps whole rows. Their domain rules are triggers, listed below. A reading's time is a floating local date-time (R66), and a tracker's category is a label (R111).
+**Rule:** Chronicle's trackers move across as they are, in `tracker`, `tracker_choice`, `tracker_reading` and `goal`, one field group per row, as Chronicle stamps whole rows, except a tracker's label, a group of its own. Their domain rules are triggers, listed below. A reading's time is a floating local date-time (R66), and a tracker's category is a label (R111).
 
 **Values:**
 
@@ -1969,9 +1971,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** `TrackerRepository.kt:30` (`TrackerType`: NUMBER, BOOLEAN, RATING, CHOICE); `com.hazia.factotum.data.tracker`; the triggers are in `SchemaTriggers.kt`. The units are Chronicle's without HOURS (`TRACKER_UNITS`, R102).
 
-**Acceptance:** `HabitCasesTest.trackerAndReadingRulesHold` refuses a row breaking each rule: a reading with two values or none, a rating of 0 or 6 on a reading or a default, a unit on a yes/no or rating tracker, and a default of any kind on a CHOICE tracker.
+**Acceptance:** `HabitCasesTest.trackerAndReadingRulesHold` refuses a row breaking each rule: a reading with two values or none, a rating of 0 or 6 on a reading or a default, a unit on a yes/no or rating tracker, and a default of any kind on a CHOICE tracker. `LabelCasesTest.aLabelDeletedOnOneDeviceDoesNotReviveATrackerDeletedOnAnother` deletes the label a tracker carries on one device and the tracker on another: the tracker stays deleted, with no label.
 
-**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-29 (migrated)
+**Since:** 2026-12-25 · builder · the tracker's label as a group of its own stated
 
 ### D-R203 · A choice tracker's choices
 
@@ -2114,15 +2116,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R90 · The week planner
 
-**Rule:** Each habit's occurrences come from the expander with the occurrence edits applied, less its paused days; the planner only places them and suggests. The load a suggestion balances is the week after its edits, and each day follows the rule in force on it, the item's own or one a FROM edit set.
+**Rule:** Each habit's occurrences come from the expander with the occurrence edits applied, less its paused days and the occurrences a routine's window holds (R221); the planner only places them and suggests. The load a suggestion balances is what is left, so a routine's minutes are not counted in it, and each day follows the rule in force on it, the item's own or one a FROM edit set.
 
-**Evidence:** Tendril's planner tests that still apply pass (`PlannerTest`).
+**Evidence:** Tendril's planner tests that still apply pass (`PlannerTest`). `HabitRepository.planWeek` leaves out what a routine holds. Not checked: a suggestion for a day a routine fills.
 
-**Acceptance:** `PlannerTest` and `PlannerCasesTest` pass.
+**Acceptance:** `PlannerTest` and `PlannerCasesTest` pass. `HabitIfTest.aHabitIsAStepOfSeveralRoutinesEachHoldingItsOwnOccurrences` finds no occurrence a routine holds in the week's plan, and the dose no routine holds in it.
 
 **Not:** Tendril's planner counted the week before its edits.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-25 · builder · the occurrences a routine holds named as left out
 
 ### D-R91 · A confirmed week
 
@@ -2361,9 +2363,6 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-12 · builder · M1 step 4, to be confirmed by the owner
 
-## 10. Time
-
-
 ### O-R243 · Routines never share time
 
 **Rule:** Two routines a live habit is a step of never share a minute on a day both run: setting a window, making a routine with one or duplicating one at a window that would is refused, naming the routines it would share time with. A routine with days and no times runs all day on them and shares time only with another all-day routine on a shared day, as a Saturday clean beside a Saturday morning routine. Windows that come to share time without a window being set, set on two devices apart or a routine's habit back from the Trash, are both kept, and each routine names the other (`HabitIf.overlaps`) until one is moved.
@@ -2406,15 +2405,17 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R245 · A routine's reminder
 
-**Rule:** A routine with a window can remind the person when its run starts, once a run, at the window's start on each of its days moved by the reminder's offset, saying the routine's name and how many steps its run holds. The steps keep their own reminders, so a dose at its time still fires on its own.
+**Rule:** A routine whose window has times can remind the person when its run starts, once a run, at the window's start on each of its days moved by the reminder's offset, saying the routine's name, or its if when it has no name, and how many steps its run holds. A routine whose window has days and no times runs all day (R243) and has no reminder of its own. The steps keep their own reminders, so a dose at its time still fires on its own.
 
 **Why:** A routine tells the person what is ahead (R243); its start is when that is useful. The builder's proposal, built with R221's windows when the reminder pipeline can name an if.
 
 **Evidence:** Builder, 2026-12-06. Not built: the reminder pipeline fires on items (`Firing(reminderId, itemId)`, read by `AlarmReceiver`, `Notifier` and `ReminderPictures`), so a routine's reminder needs a firing that names an if.
 
-**Acceptance:** When built, `ReminderRoutineTest` fires Morning's reminder at 07:30 on its days, once a run, with its step count, and leaves its steps' own reminders as they are.
+**Acceptance:** When built, `ReminderRoutineTest` fires Morning's reminder at 07:30 on its days, once a run, with its step count, and leaves its steps' own reminders as they are; calls a routine with no name by its if; and gives an all-day routine none.
 
-**Since:** 2026-12-06 · builder · proposal, to be confirmed by the owner
+**Not:** A reminder for an all-day routine at an hour of its own, as a whole-day item's takes (R250): its window names no hour, and a step can carry its own reminder.
+
+**Since:** 2026-12-25 · builder · proposal, an all-day routine and one with no name added, to be confirmed by the owner
 
 ### D-R246 · Steps outside their routine
 
@@ -2427,6 +2428,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 **Acceptance:** `HabitIfTest.aRoutineIsDuplicatedAtAnotherWindow` marks meds at 08:00 outside an evening copy, and `aHabitIsAStepOfSeveralRoutinesEachHoldingItsOwnOccurrences` marks no step outside Morning or Evening.
 
 **Since:** 2026-12-06 · builder · following R242, to be confirmed by the owner
+
+## 10. Time
+
 ### D-R97 · Activities
 
 **Rule:** An activity is an item of kind ACTIVITY, with no dates and optionally an icon and a colour. An activity or a habit has a manual `sort_order`, fractional as Tendril's, in the details group (R48). Activities are listed in it; the planner follows a habit's inside a block, then its id.
@@ -2706,14 +2710,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the eight | Navy #212F82, Orange #FFA659, Sky #90C9D3, Brown #54301F, Lilac #B180FC, Grey #717171, Sage #8FA782, Rust #A14206 | no: T1.7 D |
 | close | ΔE2000 under 10 | no |
 | the close line | "Close to Home", "… for red-green colour blindness", "… for blue-yellow colour blindness" | the normal-vision one: yes |
-| a custom colour | a hue and a lightness, from the label's own colour and keeping its chroma | yes |
+| a custom colour | a hue and a lightness, from the label's own colour and keeping its chroma; a grey label's (HCT chroma under 8) takes chroma 48 once either slider moves, as a grey stays grey whatever the hue | yes |
 | a new label's colour | Tendril's colour for its name (R109), not one of the eight | yes |
 
-**Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`.
+**Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`. Not checked: a grey label's custom colour, which no test reads.
 
 **Acceptance:** `LabelColoursTest` matches Sharma's CIEDE2000 pairs and `colour_cvd.py`'s simulated colours, names the eight, finds red-green closeness the other way missed, keeps Navy apart from Brown and Orange, and names a colour close only as the other scheme draws it. `LabelScreensTest` rings the label's own swatch, names the labels wearing each, picks one, and names a close custom colour without refusing it.
 
-**Since:** 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
+**Since:** 2026-12-25 · builder · a grey label's custom colour stated, to be confirmed by the owner
 
 ### D-R254 · Settings › Labels and a label's page
 
@@ -2761,11 +2765,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R119 · A typed registry
 
-**Rule:** A typed registry names each setting's key, scope, default and the values it takes. A value that does not read (unreadable, or one no version could mean) reads as the default, and no upper bound is invented. Setting a value to its default clears it, so a later default reaches it.
+**Rule:** A typed registry names each setting's key, scope, default and the values it takes; a number has an upper bound only where its row in R120 gives one (`burnout_threshold`, `snooze_length`, `upcoming_lead`). A stored value this version does not take, unreadable or out of range, reads as the default, even when a later version wrote it. Setting a value to its default clears it, so a later default reaches it.
 
-**Acceptance:** `SettingsCasesTest` reads an unreadable value as the default and clears a value set to its default.
+**Evidence:** `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt`. Not checked: a stored value above an upper bound.
 
-**Since:** 2026-10-02 · builder · migrated
+**Acceptance:** `SettingsCasesTest.aValueThatDoesNotReadReadsAsTheDefaultAndOneOutOfRangeIsRefused` reads a day start of 25:99, a long-run limit of 0 hours and a threshold that is no number as their defaults, refuses to set a value out of range, and takes a limit of 72 hours. `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` clears a value set to its default.
+
+**Since:** 2026-12-25 · builder · upper bounds and values from a later version stated
 
 ### D-R120 · Setting keys
 
@@ -2811,25 +2817,25 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R121 · Where each scope lives
 
-**Rule:** PERSONAL settings are rows of the synced `setting` table, one field group each, later stamp first, with the id `setting:<key>`, so two devices that set one key apart write one row; a key this version does not know travels as it came. DEVICE_PREF and DEVICE_STATE live in a local `device_setting` table no export reads. SECRET keys go to a `SecretStore`, backed by the Keystore and DPAPI in the shells.
+**Rule:** PERSONAL settings are rows of the synced `setting` table, one field group each, the later stamp winning, with the id `setting:<key>`, so two devices that set one key apart write one row; a key this version does not know travels as it came. DEVICE_PREF and DEVICE_STATE live in a local `device_setting` table no sync export reads; a backup takes the DEVICE_PREF values from it (R123). SECRET keys go to a `SecretStore`, backed by the Keystore and DPAPI in the shells.
 
 **Evidence:** Tendril's `SecretStore` and `FileAiKeyStore` are the code to port; Tendril's AI key and Equipoise's endpoint key are two secrets. `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` kills mutant `a device preference written to the synced table` (`tools/mutants.py`, slice `gapA`), 2026-11-21. The phone keeps its secrets through `KeystoreSecretStore`. Not built: the DPAPI store (R205).
 
-**Acceptance:** `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` sets one key on two devices and reads one row, and `aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder or the `setting` table.
+**Acceptance:** `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` sets one key on two devices and reads one row, `aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder or the `setting` table, and `mnemoBackupRestoresPrefs_aRestoredPhoneGetsTheDeviceChoicesOfTheBackup` reads them back from a backup.
 
-**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-21 (migrated)
+**Since:** 2026-12-25 · builder · which stamp wins, and what the backup reads, stated
 
 ### D-R122 · Repositories read settings on every call
 
-**Rule:** Repositories read the day boundary and R108's timer limit on every call, through a required `PersonalSettings` constructor parameter.
+**Rule:** Repositories read the day boundary and R108's timer limit on every call, through a required constructor parameter: `PersonalSettings`, or the `SettingsRepository` that implements it where the repository reads other settings too.
 
 **Why:** A change imported from another device then applies at once, and no repository can be built that ignores them.
 
-**Evidence:** `TimeRepository.kt:63` takes both through `PersonalSettings`. `LedgerRepository.kt:40` and `RegulationRepository.kt:40` take the concrete `SettingsRepository`, also required; no test checks the constructors.
+**Evidence:** `TimeRepository.kt:63` takes both through `PersonalSettings`. `LedgerRepository.kt:40`, `RegulationRepository.kt:40` and `TodayRepository.kt:78` take `SettingsRepository`, as each also reads settings `PersonalSettings` does not have. Not checked: the constructors, which no test reads.
 
 **Acceptance:** `SettingsCasesTest.theDayStartSetOnOneDeviceDecidesTheDayOnAnotherAtOnce` passes, and every repository that reads the day boundary takes it through a required parameter.
 
-**Since:** 2026-11-29 · builder
+**Since:** 2026-12-25 · builder · `SettingsRepository` as the parameter stated
 
 ### D-R123 · The settings part of a backup
 
@@ -3078,11 +3084,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | Row | Groups |
 |---|---|
 | page | its making; its title and icon; its place under a parent; its deletion |
-| block | its making (which page; a trigger keeps it there); its type; its text with Tendril's formatting spans; its place (parent block and sort key); its attributes; its deletion |
+| block | its making (which page; a trigger keeps it there); its type; its text with Tendril's formatting spans; its place (parent block and sort key); its attributes; its picture, on a block given one (R168); its deletion |
 
-**Acceptance:** `PageCasesTest.twoGroupsOfOneBlockEditedOnTwoDevicesBothStand_SPEC_R141` changes a block's type and text on one device and its attributes and place on another, and all four stand.
+**Acceptance:** `PageCasesTest.twoGroupsOfOneBlockEditedOnTwoDevicesBothStand_SPEC_R141` changes a block's type and text on one device and its attributes and place on another, and all four stand. `ImagesTest` (R168) replaces a picture on two devices.
 
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-25 · builder · the picture's group added
 
 ### D-R142 · Block order
 
@@ -3132,13 +3138,26 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R146 · The app's own writes are marked
 
-**Rule:** Every write the app makes itself (a revival, a merge of options, the lift of a deleted card's children, a carried card's move, a tidy) is stamped with the stamp of what caused it and `~` after its device. Revive reads only by-hand stamps, for pages, blocks, cells, options, cards and lines.
+**Rule:** A write the app makes itself carries `~` after its stamp's device where revive or a restore must tell it from a person's; the cases below give each write's stamp and say which carry no mark. Revive reads only by-hand stamps, those without the mark: on pages and their labels, blocks, cells, links, columns, options, views, cards, lines and row tasks, and on the Logs of a tracker's choices (R203).
 
-**Why:** Every device then writes the same row, it outranks what it replaces, and it is never read as a person's edit; without the mark, two devices deleting a card and its parent always brought one back.
+**Why:** The mark keeps the app's write from being read as a person's edit; without it, two devices deleting a card and its parent always brought one back. A stamp taken from another write ranks just above that write and is the same on every device, as a fixed stamp is.
 
-**Acceptance:** `CanvasCasesTest` deletes a card and its parent on two devices and neither comes back.
+**Values:**
 
-**Since:** 2026-10-03 · builder · migrated
+| The app's write | Its stamp |
+|---|---|
+| what a write brings with it, such as the lift of a deleted card's children, a carried card's move, a tidy, a deleted label taken off what carried it (R116), a row's task renamed, trashed or restored with its page | the stamp of that write |
+| what undoes or replaces a version, such as a revival, a merge of options or of a tracker's choices (R203), the items a list's deletion takes (R184) | the stamp of the version it undoes or replaces |
+| a row made ahead of any edit: a journal day (R177), a row's task (R162), a ledger day (R137) | one fixed stamp, the lowest there is; a day this device knows was deleted for good is made again with a fresh one, unmarked (R177) |
+| a row's task retired, brought back or retitled after an import or a change to which pages are rows, to match what its page has become (R163) | a fresh one on each device, so the later stands |
+| the parts that go to the Trash or come back with their whole: a page's sub-pages, an item's subtasks, a card's lines and frames, a tracker's habits | the whole's own, with no mark: it is the person's delete or restore |
+| a write revive and restore need not tell apart: duplicate labels merged (R113), a timer ended after an import (R105), a standalone reminder brought back (R59), the default time blocks (R89) | an ordinary one, or for the blocks one fixed stamp, with no mark |
+
+**Evidence:** `automatic` in `PageRepository.kt`; the fresh stamp in `RowTasks.kt` (`settle`); the unmarked writes in `Factotum.kt`'s `afterImport` and `HabitBlock.kt`. Not checked: one row's task retired on two devices.
+
+**Acceptance:** `CanvasCasesTest.aCardAndItsParentDeletedOnTwoDevicesBothStayDeleted` finds that neither comes back, and `CanvasCasesTest.aCardCarriedOrTidiedAfterItWasDeletedElsewhereStaysDeleted` that the app's own move brings no card back. `PageCasesTest.aMoveALabelOrASubPageMadeUnderItAfterTheTrashBringsAPageBackStampedJustAboveTheTrash_SPEC_R145` reads a revival's stamp as its deletion's with `~`. `RowTasksTest.aPageThatStopsBeingARowHasItsTaskTrashed` trashes a row's task and brings it back.
+
+**Since:** 2026-12-25 · builder · each case's stamp, and the writes with no mark, stated
 
 ### D-R147 · Trash, restore and delete forever for pages
 
@@ -3184,18 +3203,19 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Table | Holds | Id |
 |---|---|---|
-| `page_database` | the shell: doorway label and hue | `database:<page>` |
-| `property` | name, type, place, deletion | its own |
-| `property_option` | name, colour, place, deletion with `merged_into` | its own |
+| `page_database` | the shell: doorway label; hue; blocked-by (R180); the rows-as-tasks switch (R162) | `database:<page>` |
+| `property` | its making, with a relation's database and pair (R179); name; type; place; a formula or rollup (R159); the task field it shows (R162); deletion | its own |
+| `property_option` | name; colour; place; deletion with `merged_into` | its own |
 | `property_value` | one per page and property | `pv:<page>:<property>` |
 | `value_pick` | one per Multi-select pick | `pick:<page>:<property>:<option>` |
-| `page_view` | name, layout, shown, sort, filter, place, deletion | its own |
+| `relation_link` | one per link of two rows (R179) | `link:<column>:<row>:<target>` |
+| `page_view` | name; layout, with the columns it groups or dates by; shown columns; sort; filter; place; deletion | its own |
 
-**Evidence:** `DatabaseRepository` in `com.hazia.factotum.data.page`.
+**Evidence:** `Database.kt`, `Links.kt` and `DatabaseRepository.kt` in `com.hazia.factotum.data.page`.
 
-**Acceptance:** `DatabaseCasesTest` (`shared-cell-and-body`, `shared-cell-loser-recoverable`) passes.
+**Acceptance:** `DatabaseCasesTest.aCellAndTheBodyEditedApartBothStand` and `aCellSetApartKeepsTheLaterAndTheEarlierIsInHistoryWithANotice` pass (`shared-cell-and-body`, `shared-cell-loser-recoverable`), `DatabaseCasesTest.aSortAndAFilterChangedApartBothStand` keeps two groups of one view, and `JournalLinksTemplatesTest.aRelationIsTwoColumnsReadingOneLinkAndLinksMadeApartBothStay` keeps two links made apart.
 
-**Since:** 2026-10-03 · builder · migrated
+**Since:** 2026-12-25 · builder · the table brought up to R159, R162, R179 and R180
 
 ### D-R151 · Cell values and type changes
 
@@ -3289,11 +3309,23 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R160 · A formula is checked when written
 
-**Rule:** A formula is checked with every other formula of its database when it is written. A name two columns share, an error, a cycle (the formula's own or one a sync made), or an edit that breaks a formula naming it is refused, with the message in names, pointing at what was typed.
+**Rule:** A formula is checked with every other formula of its database when it is written, and refused in the cases below, with the message in names. The refusal points at what was typed only where its row says so.
 
-**Acceptance:** `FormulaColumnsTest` is refused in each case.
+**Values:**
 
-**Since:** 2026-10-04 · builder · migrated
+| Refused for | The refusal points at |
+|---|---|
+| an error in it: its syntax, its types, an unknown name, a relation | where the error is |
+| a cycle through itself | the first character of the formula |
+| a name two columns share | nothing; the message gives the name |
+| an edit that breaks a formula naming it | nothing; the message names that formula |
+| a cycle a sync made among other formulas | nothing; the message gives the cycle |
+
+**Evidence:** `checkedFormula` in `DatabaseRepository.kt`. Not checked: where a cycle through itself points, and that the last three point at nothing.
+
+**Acceptance:** `FormulaColumnsTest.aFormulaWithAnErrorIsRefusedWithItsMessageInNames` is refused for each error, a cycle through itself and a shared name; `aFormulaReadsARollupAndAnErrorPointsAtWhatThePersonTyped` reads where two errors are; `aFormulaNamingItselfIsACycleInNamesAndAnEditMayNotBreakAFormulaNamingIt` is refused for the formula it breaks, by name; and `aCycleASyncMadeLeavesNothingToCheckAgainstSoANewFormulaIsRefused` for a cycle a sync made.
+
+**Since:** 2026-12-25 · builder · which refusals point at what was typed
 
 ### D-R161 · Where formulas differ from Tendril
 
@@ -3601,9 +3633,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A list's deletion takes its items with a stamp just above each one's own, so a restore brings back exactly the items the deletion took, on any device, and an item deleted by hand meanwhile stays deleted. An item deleted by hand comes back from the list's Trash.
 
-**Acceptance:** `ChecklistChartTest` and `VocabularyTest` delete a list with an item deleted by hand, restore it, and find that item still deleted.
+**Acceptance:** `ChecklistChartTest.aDeleteWinsOverAnEditMadeApartAndARestoreBringsBackItsItems` deletes a list with an item deleted by hand, restores it, and finds that item still deleted. `ChecklistChartTest.anItemDeletedByHandComesBackFromTheTrashAndAListsRestoreTakesBackOnlyWhatItsDeletionTook` does the same with the list deleted on two devices, and brings an item back from the list's Trash. `VocabularyTest` deletes, restores and deletes forever a list with no items.
 
-**Since:** 2026-10-04 · builder · migrated
+**Since:** 2026-12-25 · builder · Acceptance: which test does what
 
 ### D-R185 · Checklist order and text
 
@@ -3672,13 +3704,22 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R187 · Screens are settled tier by tier
 
-**Rule:** Screens are settled with the owner tier by tier, from the T0 frame to T6, mocked in HTML beside the source apps, and built only once agreed. Each cluster of screens gets its own wording register, set in its tier.
+**Rule:** Screens are settled with the owner tier by tier, from the T0 frame to T6, mocked in HTML beside the source apps, and built only once agreed. M1's screens belong to no tier: they are settled with the owner in `docs/m1-phone-app.md`. Each cluster of screens gets its own wording register, set in its tier.
 
-**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-05); the brief `docs/screens-workflow-prompt.md`. M1's screens are built in `:android` (`com.hazia.factotum.ui`), their approvals in `docs/m1-phone-app.md` and their mockups in `docs/screens/m1/`, except the reminder sheet (R250) and About (R255), which have no mockup, and the folder settings and the alarm notices, which are placeholders; `:ui` (R11) does not exist yet. Not checked: the screenshots against the mockups.
+**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-05); the brief `docs/screens-workflow-prompt.md`. M1's screens are built in `:android` (`com.hazia.factotum.ui`), their approvals in `docs/m1-phone-app.md` (owner, 2026-11-30, and the batch of 2026-12-03) and their mockups in `docs/screens/m1/`. The October screens return as the look of the app, in their greys, in place of M1's Material look; they go in the shared `:ui` module (R11), on the phone, and the Windows app does not copy the phone's layout (owner, 2026-12-25). `:ui` does not exist yet. Not checked: the screenshots against the mockups.
 
-**Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, and a mockup under `docs/screens/`, and a screenshot of the running app matches it.
+Built without a mockup or as a placeholder (read from the code, 2026-12-25):
+- the reminder sheet (R250): no mockup, kept for M1 by the owner on 2026-12-12;
+- About (R255): no mockup;
+- the folder and passphrase settings (`FolderSettings.kt`): a placeholder for the approved layout;
+- the alarm notices under every screen's header (`AlarmNotices.kt`): a placeholder for the approved banner;
+- the ringing screen (`RingingActivity.kt`): a placeholder for the approved layout;
+- the custom colour's sliders (R252): no mockup;
+- the question before a routine loses a step (R242, `NewHabitSheet.kt`): no mockup.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-05 · owner · migrated
+**Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, and a mockup under `docs/screens/`, and a screenshot of the running app matches it. The parts Evidence lists as built without a mockup or as a placeholder do not meet this yet.
+
+**Since:** 2026-12-25 · builder · M1's place and the screens built without a mockup named; before, 2026-10-05 · owner · migrated
 
 ### D-R188 · Dark mode
 
@@ -3836,7 +3877,7 @@ Background, not a rule: Equipoise runs llama.cpp on Android only, and only in th
 **Rule:** The app's triggers, installed from a database callback as Chronicle does on Android, install and fire on the Android driver as they do on the desktop one.
 
 **Evidence:** Spike 3: on the desktop it holds (every trigger test runs on the bundled driver). Device half, on the API 32 emulator (SQLite 3.32.2), 2026-11-26: `TriggersOnDeviceTest` opens the app's database as the app does (`openFactotumDatabase(context)`, the framework driver).
-- After an open, the database holds exactly the 183 triggers the callback makes (`SchemaTriggers.names`).
+- After an open, the database holds exactly the triggers `SchemaTriggers.names` lists (183 on 2026-11-26).
 - A trigger dropped by hand is back after the next open.
 - A rule trigger and the span-owner trigger refuse their rows.
 - A raw write, as an import makes, reaches the outbox and the search index.
@@ -3846,7 +3887,7 @@ Not checked: a phone, and Android 11.
 
 **Acceptance:** `tools/device/run.sh <serial>` passes `TriggersOnDeviceTest` on a device.
 
-**Since:** 2026-11-26 · builder · migrated
+**Since:** 2026-12-25 · builder · the trigger count dated
 
 ### A-R197 · The search index on the phones
 
