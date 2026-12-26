@@ -272,6 +272,31 @@ class ImagesTest {
         assertContentEquals(a.blobs.read(image.name), b.images.bytes(image))
     }
 
+    /** SPEC:R171: a pass reads only the kept versions of a page that name a picture, and still keeps each of those pictures. */
+    @Test
+    fun aPassReadsOnlyTheKeptVersionsThatNameAPicture_SPEC_R171() = two(9) { a, _ ->
+        syncthing.now = day
+        val words = go { a.pages.create("Notes") }
+        go { a.pages.addBlock(words, content = """an "image":"here", in words""") }
+        go { a.pages.snapshotIfDue(words) }
+        val page = go { a.pages.create("Garden") }
+        val block = go { a.images.insert(page, encode(picture(8, 8, Color.BLUE), "jpg")) }
+        syncthing.now += day
+        go { a.pages.snapshotIfDue(page) }
+        val first = requireNotNull(go { a.pages.outline(page) }.single().image)
+        go { a.images.replace(block, encode(picture(8, 8, Color.RED), "jpg")) }
+        assertTrue(go { a.pages.revisions(words) }.isNotEmpty())
+
+        val read = go { a.db.pageDao().revisionBlocks() }
+
+        assertTrue(read.isNotEmpty() && read.all { first.name in it }, "$read")
+        a.export()
+        syncthing.now = 40 * day
+        a.export()
+        assertNotNull(a.images.bytes(first), "a picture History names was dropped")
+        Unit
+    }
+
     @Test
     fun aPassReadsNoPictureAlreadyInTheFolderAndRepublishesOneWhoseFolderCopyIsCut() = two(7) { a, b ->
         syncthing.now = day
