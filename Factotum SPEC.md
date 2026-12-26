@@ -791,11 +791,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R25 · The clock never goes back
 
-**Rule:** The clock resumes from its stored high-water mark (table `clock`), so a wall clock set backwards cannot reissue an older stamp. Each write saves the clock in the same transaction. The phone's data layer, which holds the clock between passes, is built again from the stored mark after every pass, one an error stopped included.
+**Rule:** The clock resumes from its stored high-water mark (table `clock`), so a wall clock set backwards cannot reissue an older stamp. Each write saves the clock in the same transaction. The phone's data layer, which holds the clock between passes, is the one the last pass built; a pass an error stopped leaves none, and the next call builds one from the stored mark.
 
 **Acceptance:** `ClockAndIdTest` sets the wall clock back and gets a newer stamp. `AndroidDataLayerTest.aChangeAfterAPassThatStoppedIsStampedAfterWhatItMerged_SPEC_R25` stops a pass after its import and stamps the next change after the peer's (mutant `a stopped pass keeps the old clock`, slice `fe_store`).
 
-**Since:** 2026-12-26 · builder · a pass that stops by an error leaves no older clock in use
+**Since:** 2026-12-26 · builder · which data layer, and so which clock, stays after a pass that ends and one an error stops
 
 ### D-R26 · Old versions do not move the base
 
