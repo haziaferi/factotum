@@ -2476,15 +2476,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R99 · Span field groups
 
-**Rule:** A span has five field groups, one per thing written apart: its start (with its owner, planned run and limit), its end, its deletion, when a long run was last kept, and its comment. Times are kept to the second, and a span stays on its owner, which is a task, habit or activity. A deleted span, or one on a deleted owner, is not edited again, and deleting twice changes nothing.
+**Rule:** A span has five field groups, one per thing written apart: its start (with its owner, planned run and limit), its end, its deletion, when a long run was last kept, and its comment. Times are kept to the second, and a span stays on its owner, which is a task, habit or activity. A deleted span, or one on a deleted owner, is not edited again; an edit given no end leaves the end as it is, and a stopped span runs again only when the person asks for that, never on a finished task.
 
-**Why:** Each write touches only what it changes, so a stop, a deletion, a keep, a start time and a comment made on different devices all survive the merge, and nothing reopens or revives a span.
+**Why:** Each write touches only what it changes, so a stop, a deletion, a keep, a start time and a comment made on different devices all survive the merge, and nothing revives a deleted span or reopens a stopped one unasked.
 
-**Evidence:** The limit (R107) is `run_limit` in the start group since Schema 29: it is written with `started_at` and never apart, as the planned run is, so it needs no group of its own, and an edit of the start copies it unchanged (`TimeSpan.kt:22`).
+**Evidence:** Running again is `TimeRepository.reopen`; no screen offers it yet. The limit (R107) is `run_limit` in the start group since Schema 29: it is written with `started_at` and never apart, as the planned run is, so it needs no group of its own, and an edit of the start copies it unchanged (`TimeSpan.kt:22`).
 
-**Acceptance:** `TimeCasesTest.aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each, the start's limit kept through its edit) pass.
+**Acceptance:** `TimeCasesTest.anEditBegunWhileATimerRanLeavesTheStopMadeSince_SPEC_R99`, `aSpanOfAFinishedTaskOrADeletedOneIsNotSetRunningAgain_SPEC_R99`, `aDeletedSpanOrOneOnADeletedOwnerIsNotEditedAndDeletingTwiceChangesNothing` (deleting twice changes nothing), `aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each, the start's limit kept through its edit) pass.
 
-**Since:** 2026-11-29 · builder · migrated
+**Since:** 2026-12-26 · builder · an edit with no end keeps the stop, and running again is its own request
 
 ### D-R100 · A span's end is checked where it is written
 
@@ -2492,9 +2492,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** Start and end merge apart, and a row the database refused would stop every later import.
 
+**Evidence:** Both times are the wall clock's (R66), so a clock changed while a timer runs changes its span: put back an hour, it counts an hour short, and as nothing when it is stopped at a time before its start; put forward, an hour over. An edit of the span sets it right. Not built: keeping the start's moment in time as well, which needs a new column.
+
 **Acceptance:** `TimeCasesTest.tendrilExactlyOneOwner_aSpanHasOneOwnerOfAKindThatIsTimed` refuses an end before the start locally, and `aMergedSpanEndingBeforeItStartsCountsAsNothing` counts a span merged to end before its start as nothing.
 
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-26 · builder · what a changed clock does to a running timer's span; the Rule unchanged since 2026-11-21 (migrated)
 
 ### D-R101 · Day totals
 
