@@ -1056,13 +1056,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R42 · A row whose parent has not arrived waits
 
-**Rule:** Each table names the parents a row needs (`RowTable.parents`); before a chunk is applied, a line whose parent is neither here nor in the chunk is kept once in `sync_waiting`. After every import the waiting lines whose parents have arrived are applied, and a line whose parent was purged is dropped. Foreign keys are deferred, and a snapshot lists parents first.
+**Rule:** Each table names the parents a row needs (`RowTable.parents`); before a chunk is applied, a line whose parent is neither here nor in the chunk is kept once in `sync_waiting`. After every import the waiting lines whose parents have arrived are applied, a line whose parent was purged is dropped, and one refused because its parent is itself still waiting goes on waiting. Foreign keys are deferred, and a snapshot lists parents first.
 
 **Why:** Sync gives no order between files, so a subtask or a completion can arrive before its parent; a purge of the parent already meant the cascade.
 
-**Acceptance:** A completion imported before its item waits, then applies once the item arrives; one whose item was purged is dropped.
+**Acceptance:** `FolderSyncTest.aSubtaskThatArrivesBeforeItsParentWaitsForIt` and `aCompletionThatArrivesBeforeItsItemWaitsAndIsDroppedOnceTheItemIsPurged`: a line waits, applies once its parent arrives, and is dropped once the parent is purged. `aReminderWaitsWhileItsHabitWaitsForTheTracker` and `aChainOfPagesWhoseTopHasNotArrivedWaitsWhole` keep a line whose parent waits too, and `aRefusedLineCostsNoPageListedBeforeItsParent` drops only the line its table refuses (`tools/mutants.py`, slice `fe_store`).
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · a line whose parent is itself waiting is kept, not dropped
 
 ### D-R43 · A deleted row takes its merge state
 

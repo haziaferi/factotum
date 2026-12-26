@@ -584,7 +584,7 @@ SLICES = {
          ":data:desktopTest", {"aPeerFileIsReadOnlyWhenItHasGrown"}),
         ("Long and Double read alike", CODEC, "p.booleanOrNull ?: p.longOrNull ?: p.double", "p.booleanOrNull ?: p.double",
          ":data:desktopTest", {"aRowReadsBackWithEveryValueItsOwnType"}),
-        ("a refused line stops the import", FOLDER, "                if (!isConstraintViolation(e)) throw e\n                // A backstop", "                throw e\n                // A backstop",
+        ("a refused line stops the import", FOLDER, "        if (!isConstraintViolation(e)) throw e\n        // A backstop", "        throw e\n        // A backstop",
          ":data:desktopTest", {"aRowThatBreaksItsKindsRulesIsDroppedNotKeptWaiting"}),
         ("a line naming a purged parent waits forever", FOLDER, "                absent.any { it in purged } -> dropped += line.first\n", "",
          ":data:desktopTest", {"aSubtaskWhoseParentWasPurgedIsDroppedNotKeptWaiting"}),
