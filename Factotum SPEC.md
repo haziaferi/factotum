@@ -252,9 +252,10 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | D-R189 | Settings in two sections | 17. Screens |
 | D-R190 | Fixed words | 17. Screens |
 | D-R191 | Navigation | 17. Screens |
-| Q-R209 | The Hub's groups, its switch and the icons | 17. Screens |
+| D-R209 | The Hub's groups, its switch and the icons | 17. Screens |
 | D-R255 | M1's Hub sheet and the screens behind the Settings glyph | 17. Screens |
-| Q-R192 | Palette, type, shapes and density | 17. Screens |
+| D-R192 | Palette, type, shapes and density | 17. Screens |
+| D-R261 | An item opens as a sheet | 17. Screens |
 | D-R193 | Build order | 18. Phasing and validation |
 | D-R194 | Schema slices | 18. Phasing and validation |
 | D-R195 | Sole-owner module order | 18. Phasing and validation |
@@ -300,6 +301,7 @@ Evidence lives in `decisions/`: one ADR per decision, with the verified `file:li
 | Reading | One value logged on a tracker, `TrackerReading` |
 | Log | A reading made by marking a habit; the word on screen (R190) |
 | Hub | The bar's centre destination: a sheet of every module's screens on cards (R191) |
+| Item's page | What a tap on an item's row opens: a bottom sheet with its fields (R261) |
 | Activity | An item of kind ACTIVITY that holds tracked time (R97) |
 | Span | One timed interval on a task, habit or activity, a `time_span` row |
 | Amount | Untimed time added to an activity on a picked day (R102) |
@@ -1582,7 +1584,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Choice | Value | Provisional |
 |---|---|---|
-| where | the last row of the page, under Notes, an outlined button | yes |
+| where | the last row of the page, under Notes and a line (R261) | yes |
 | the words | "Delete"; a repeating item's "Delete every repeat"; the toast "Moved to the Trash", with Undo for 7 s | yes |
 | a repeating item | the whole series; on its page only today's occurrence can be skipped, with "Skip for today" (R257) | yes |
 | a confirmation | none: Undo and the Trash take it back | yes |
@@ -1593,11 +1595,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Deleting one occurrence of a repeating item: today's is taken away with "Skip for today" on its page (R257), and the page has no way to take away another day's; an upcoming notice skips the occurrence it names (R225).
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-13 · builder · asked for by the owner 2026-12-13, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · Delete stands under a line in the sheet, to be confirmed by the owner; before, 2026-12-15 · builder · asked for by the owner 2026-12-13, to be confirmed by the owner
 
 ### D-R257 · The Reminders list
 
-**Rule:** The Reminders list opens from the Hub's Reminders card, over the bar (R255), and shows each live item with a live reminder once, as the values say, under the heading of the day it falls on, soonest firing first; reading it writes nothing (R36). A tap on a row opens its page in place, as on Today (R249, R250). On Today and in the list alike, the page of a repeating item's occurrence open on the day offers "Skip for today", which skips that occurrence (R71).
+**Rule:** The Reminders list opens from the Hub's Reminders card, over the bar (R255), and shows each live item with a live reminder once, as the values say, under the heading of the day it falls on, soonest firing first; reading it writes nothing (R36). A tap on a row opens its page (R261), as on Today (R249, R250). On Today and in the list alike, the page of a repeating item's occurrence open on the day offers "Skip for today", which skips that occurrence (R71).
 
 **Why:** The owner's M1 day check, 2026-12-13: an item dated for another day showed nowhere, since Agenda is a section of Today and Calendar comes later, and the Hub's Reminders card did nothing. T2 approved the list on 2026-11-30.
 
@@ -1620,9 +1622,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** T2 (`docs/m1-phone-app.md`, "The Reminders list"), `docs/screens/m1/reminders-m3-*.html`; the owner's day check of 2026-12-13. Built 2026-12-13: `RemindersScreen`, `TodayRepository.reminders`, a firing's `occurrence`, `AndroidDataLayer.remindersList` and `skipToday`. Not checked: a phone. Not decided: where an overdue standalone reminder shows; the list leaves it out and "Still open from earlier" holds tasks alone, so it shows nowhere, though no screen makes a standalone reminder (read 2026-12-25).
 
-**Acceptance:** `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; keeps a pending one-off whose reminders all fired before the day, first, until it is done, but not an overdue task; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row in place; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ItemPageTest` offers "Skip for today" on Today's page of a repeating item's open occurrence, not on a one-off, a done occurrence or one from an earlier day, and takes the skip away with Undo. `ScreensTest` opens the list from the Hub's card.
+**Acceptance:** `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; keeps a pending one-off whose reminders all fired before the day, first, until it is done, but not an overdue task; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row's page; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ItemPageTest` offers "Skip for today" on Today's page of a repeating item's open occurrence, not on a one-off, a done occurrence or one from an earlier day, and takes the skip away with Undo. `ScreensTest` opens the list from the Hub's card.
 
-**Since:** 2026-12-25 · builder · the Rule in three sentences, its cases in the values, and only an overdue task left to Today; the T2 list of 2026-12-13, to be confirmed by the owner
+**Since:** 2026-12-26 · owner · a row opens as a sheet (R261); before, 2026-12-25 · builder · the T2 list of 2026-12-13, to be confirmed by the owner
 
 ### D-R258 · An item's title and label on its page
 
@@ -1638,7 +1640,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a blank title | the old one is put back | yes |
 | when the label is saved | at once, when one is picked, taken off or made; the picker closes | yes |
 | the picker | a grid by name, the current label filled with a tick and weight 500, over the box "Search or create a label", which filters it | no: T1.7, owner 2026-11-30 |
-| where the title is typed | a "Title" field, first on the page, as a tap on the title closes the page (T2) | yes |
+| where the title is typed | in the sheet's own title, beside Done (R261) | yes |
 | a title that arrives from elsewhere while one is typed | the typed one stays and is saved over it; Undo puts the other back | yes |
 | a line break pasted into the title or the box | becomes a space | yes |
 | taking a label off | a tap on the item's own label in the picker | yes |
@@ -1650,7 +1652,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `ItemFieldsTest` saves a title once on the keyboard's Done and puts the old one back on Undo, saves one typed and left by opening When, a reminder or the label picker, by closing the page or by leaving the screen or the app, keeps the one being typed when another arrives, makes a pasted line break a space, keeps the field's line clear of the text at the largest text size, does the same from the Reminders list (R257), writes nothing for a blank one, and offers no Undo after a failed write, which leaving tries again; marks the item's label in the picker, replaces it with Undo, takes it off with a tap, filters by the box, makes a label only of a name none has, and leaves the item's own when one could not be made. `AndroidDataLayerTest.anItemsTitleAndLabelAreChangedFromItsPage_SPEC_R258` trims a title, refuses a blank one and one for an item in the Trash, finds a label by its name in any case, and replaces and takes off an item's label as Today shows it.
 
-**Since:** 2026-12-25 · builder · the Rule in three sentences, its cases in the values, meaning unchanged; T2's title and label fields of 2026-12-19, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · the title is typed where it stands in the sheet, to be confirmed by the owner; before, 2026-12-25 · builder · T2's title and label fields of 2026-12-19
 
 ### D-R259 · An item's notes
 
@@ -2806,14 +2808,18 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | how long a new reminder snoozes, 1 to 120 minutes | `snooze_length` | PERSONAL | 10 min | R226 |
 | how long before a firing a new reminder's upcoming notice comes, 5 minutes to 24 hours | `upcoming_lead` | PERSONAL | 60 min | R225 |
 | how loud a new reminder's upcoming notice is: QUIET, SOUND or POP_UP | `upcoming_loudness` | PERSONAL | QUIET | R225 |
+| the theme: SYSTEM, LIGHT, DARK or OLED | `theme` | DEVICE_PREF | `SYSTEM` | R188 |
+| the typeface: PHONE, ATKINSON or GROTESK | `typeface` | DEVICE_PREF | `PHONE` | R192 |
+| the spacing: STANDARD or COMPACT | `spacing` | DEVICE_PREF | `STANDARD` | R192 |
+| the Hub's Pinned and recent | `hub_pinned_recent` | DEVICE_PREF | off | R191, R209 |
 
-**Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the seven rows from `burnout_threshold` to `llm_model` as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29; R206's value `force_stop_sentinel`, which R206 names, declared 2026-12-01 (`SettingsCasesTest` reads its scope and default). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`). Not built: `default_alert_mode` is read by nothing yet, so a new reminder takes the mode in code, the same `SCHEDULE`.
+**Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the seven rows from `burnout_threshold` to `llm_model` as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29; R206's value `force_stop_sentinel`, which R206 names, declared 2026-12-01 (`SettingsCasesTest` reads its scope and default). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`). Not built: `default_alert_mode` is read by nothing yet, so a new reminder takes the mode in code, the same `SCHEDULE`; `theme`, `typeface`, `spacing` and `hub_pinned_recent` (owner, 2026-12-26, `decisions/20-look.md`) are not declared yet.
 
 **Acceptance:** `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` reads each key's scope and default in the table and syncs the PERSONAL ones to a second device.
 
 **Not:** Crisis contacts kept per device, out of the folder: the owner chose to have them on every device (2026-11-24); the folder reaches only the person's own devices (R20).
 
-**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-13 (two keys added (R225))
+**Since:** 2026-12-26 · owner · four keys of the look added (R188, R192, R209); before, 2026-12-13 (two keys added (R225))
 
 ### D-R121 · Where each scope lives
 
@@ -3723,13 +3729,13 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 
 ### D-R188 · Dark mode
 
-**Rule:** The theme is System, Light or Dark, plus an OLED option on the phone only.
+**Rule:** The theme is System, Light or Dark, plus an OLED option on the phone only, each device its own (R120). Its greys are R192's.
 
 **Evidence:** Decision 15 (owner, 2026-10-05). The phone's scheme is built (`ui/Theme.kt`, 2026-12-01): the wallpaper's on Android 12 and later, on Android 11 the seed `#6750A4` (Material's baseline, as the M1 mockups; provisional, as the layout pass's choices are, the palette being R192's), light or dark as the system is, every text pair, the fixed roles' included, tightened in tone to 7:1, and both outlines (chips' and cards' boundaries) and label dots to 3:1; disabled controls stay at Material's 38%, which WCAG exempts. `ThemeTest` checks every text pair of every role Compose's scheme has at 7:1 across 15 seeds, 12 scheme styles and contrast levels, light, dark and OLED; OLED's black background is built as `oledOf`, and the Android 11 path is run at API 30. After an independent review (2026-12-01): unselected chips' borders (outlineVariant, about 1.6:1), the fixed roles (left at Compose's purple on Android 11, under 7:1 in medium and high contrast) and dots on a selected chip were fixed. Seen on a OnePlus 6T (Android 11) in both modes. Not built: the setting that chooses among the four; M1's Settings screen (R255) does not show it yet.
 
 **Acceptance:** The settings offer the four choices on the phone and three on Windows.
 
-**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-01 (migrated)
+**Since:** 2026-12-26 · owner · the greys of R192 and the scope of `theme`; before, 2026-12-01 (migrated)
 
 ### D-R189 · Settings in two sections
 
@@ -3769,15 +3775,15 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 |---|---|
 | The bar | Today · Calendar · Hub · Pages · the fifth slot, which is "Check-in" by default and can be pinned to any screen in Edit home, on each device apart, as Edit home is |
 | The Windows rail | the bar's five down the left, with Settings at its foot |
-| The Hub's own symbol | a hexagon with a centre dot, on a filled 44 dp circle in primary with the icon in on-primary, so it reads as a button and never as the current tab |
-| The current tab | the secondary-container pill with a 1.5 dp outline in on-secondary-container, and its label in on-surface at weight 500 |
+| The Hub's own symbol | a hexagon with a centre dot, on a card-grey pill with an outline, so it reads as a button; the current tab's pill has none |
+| The current tab | its icon filled on a card-grey pill, and its label in the text's own grey at weight 600; the others' labels are in the quieter grey |
 | The Hub sheet | the capture line (T1.3 v4, decision 17), then one column of cards, one per group, each listing its screens; every screen shows above the bar. On Windows it is a panel beside the rail, and hides nothing either |
 | The Hub's Pinned and recent | the person's choice, off by default: a switch in the Hub's ⋯ |
 | A long press on the Hub | goes straight to capture |
 | The header, top right | the Search glyph, the edit glyph (a selection, and the screen's own edits, such as Edit home on Today) and the Settings glyph |
 | The Settings glyph | Settings (one tap from Today), Labels, Time blocks, Calendars, Trash and About (two taps) |
 
-**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-07: the bar and the Hub's symbol); decision 17 (`decisions/17-screens-t1.md`: T1.1 A′, owner 2026-10-07; T1.4 A0, owner 2026-10-08; T1.8 N, owner 2026-10-09); decision 19 T3b.6c (owner 2026-10-27: Pinned and recent off by default). `docs/screens/t0/nav-home.md` scores this bar at 279.5 steps a week with 30 screens within two taps, against 276.0 for the best scored; `tools/screens/nav_score2.py` weighs each screen by R04's cadences (several a day 35, daily 7, weekly 1, when noticed 2). The Windows rail and panel are as drawn in T1.1 A′ and T1.4 A0 (`tools/screens/kit.py`, `tier_t1.py`), which also draw Ctrl+1 to Ctrl+5 on the rail; no ruling names those keys. The phone's header and bar are built as header and bar B (owner, 2026-11-30, `docs/m1-phone-app.md`): `Shell` (`android/src/main/kotlin/com/hazia/factotum/ui/Shell.kt`) draws the 64 dp header with Search, edit and Settings, and the 80 dp bar with the five destinations in this order in equal places, the Hub a 44 dp circle that opens its sheet and captures on a long press; in M1 the sheet holds the capture line, Reminders and Habits (R255), and Calendar, Pages and Check-in say "Coming in a later version." (owner, 2026-11-30); labels capped at 15.6 sp (`barLabelSize`) and the header title at 28.6 sp (`headerTitleSize`, T2); those three are empty screens, and each icon is its initial (R209). `ShellTest` checks each of these. Not built: Search, Edit home (the edit glyph works on Labels and Trash only) and the Windows rail.
+**Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-07: the bar and the Hub's symbol); decision 17 (`decisions/17-screens-t1.md`: T1.1 A′, owner 2026-10-07; T1.4 A0, owner 2026-10-08; T1.8 N, owner 2026-10-09); decision 19 T3b.6c (owner 2026-10-27: Pinned and recent off by default). `docs/screens/t0/nav-home.md` scores this bar at 279.5 steps a week with 30 screens within two taps, against 276.0 for the best scored; `tools/screens/nav_score2.py` weighs each screen by R04's cadences (several a day 35, daily 7, weekly 1, when noticed 2). The Windows rail and panel are as drawn in T1.1 A′ and T1.4 A0 (`tools/screens/kit.py`, `tier_t1.py`), which also draw Ctrl+1 to Ctrl+5 on the rail; no ruling names those keys. The phone's header and bar are built as header and bar B (owner, 2026-11-30, `docs/m1-phone-app.md`): `Shell` (`android/src/main/kotlin/com/hazia/factotum/ui/Shell.kt`) draws the 64 dp header with Search, edit and Settings, and the 80 dp bar with the five destinations in this order in equal places, the Hub a 44 dp circle that opens its sheet and captures on a long press; in M1 the sheet holds the capture line, Reminders and Habits (R255), and Calendar, Pages and Check-in say "Coming in a later version." (owner, 2026-11-30); labels capped at 15.6 sp (`barLabelSize`) and the header title at 28.6 sp (`headerTitleSize`, T2); those three are empty screens, and each icon is its initial (R209). The Hub's symbol and the current tab of the values are T1.1 A′'s, back with the October look (owner, 2026-12-25); M1's are built until then: the Hub a filled 44 dp circle in primary, the current tab the secondary-container pill with a 1.5 dp outline. `ShellTest` checks each of these. Not built: Search, Edit home (the edit glyph works on Labels and Trash only) and the Windows rail.
 
 **Acceptance:** On a fresh install the bar reads Today · Calendar · Hub · Pages · Check-in, and Edit home pins the fifth slot to another screen. The Hub opens from the bar with the capture line and every group's screens above the bar, and no Pinned and recent until its switch is on. The Settings glyph's screens are one tap (Settings) or two from Today.
 
@@ -3785,25 +3791,48 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 - Routines in the fifth slot: drawn by the 2026-10-06 re-score; the owner made Check-in the default on 2026-10-07.
 - An App card on the Hub: its screens moved behind the Settings glyph (2026-10-08).
 - P7's module grid as a tab: 59 more steps a week than the bar it was scored against, and 7 screens within two taps (decision 15).
-- The Hub on a tonal circle that is always on: in Material 3 it is the current tab's own pill, so the Hub read as the current tab on every screen (owner, 2026-11-30, `docs/m1-phone-app.md`).
+- The Hub on a pill with no outline: it is the current tab's own, so the Hub read as the current tab on every screen (owner, 2026-11-30, `docs/m1-phone-app.md`).
 
-**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-11-30 (agreed rewording)
+**Since:** 2026-12-26 · owner · the Hub's symbol and the current tab as the October screens draw them; the Rule unchanged since 2026-11-30 (agreed rewording)
 
-### Q-R209 · The Hub's groups, its switch and the icons
+### D-R209 · The Hub's groups, its switch and the icons
 
-**Rule:** How are the Hub's cards grouped; does the Pinned and recent switch follow the person or stay on the device; and what are the icons of the bar, the header and the Hub's screens?
+**Rule:** The Hub's sheet has a card for each purpose of the purpose map that has a screen, in the map's order. Its Pinned and recent switch stays on the device (R120). The icons are one set drawn for Factotum, each as the values say, filled where its screen is the one open.
 
-**Default:** The cards follow the purpose map (`docs/screens/purpose-map.md`), one per purpose, leaving out Catch and find (the Hub itself and capture) and Looking after the app (behind the Settings glyph): What's next, Daily basics, Measuring, Looking back, Noticing myself, Planning the week, Writing and knowing. This changes the Hub's five cards drawn in T1.4 (Calendar, Routines, Check-in, Pages, Review) into seven. The switch stays on the device, a DEVICE_PREF (R118), as Edit home does. The icons: none proposed: the owner ruled on 2026-10-07 that type and icons are scored after the screens, and the Hub's hexagon is the one fixed (R191).
+**Why:** The owner ruled on 2026-10-13 that the purpose map decides the Hub's groups. Android's own icons beside Factotum's looked like two hands: a set drawn once, on Android's familiar shapes, does not.
 
-**Why:** The sides: on 2026-10-13 the owner ruled that the purpose map, once settled, decides how the Hub is grouped; grouping by module keeps the names the bar uses (Calendar, Pages) and the module palettes of R192 (Calendar, Routines, check-in). Seven cards make a longer sheet than five, which T1.4 fitted above the bar, and the map is still a draft. A switch that follows the person turns the list on for the phone and the desktop at once, though each screen is a different size.
+**Values:**
 
-**Evidence:** `docs/screens/purpose-map.md` lists the Hub sheet as "approved (groups to redo from this map)"; the map is a draft, refined as the tiers go.
+| What | Value |
+|---|---|
+| the cards | What's next, Daily basics, Measuring, Looking back, Noticing myself, Writing and knowing |
+| Planning the week | no card until it has a screen |
+| left out | Catch and find (the Hub itself and capture) and Looking after the app (behind the Settings glyph) |
+| how the icons are drawn | a 24 dp grid, lines of 2 with round ends |
+| Today | a sun |
+| Calendar | a calendar's leaf |
+| the Hub | its hexagon (R191) |
+| Pages | a sheet of paper, a placeholder until the owner picks one closer to a page of blocks |
+| Check-in | a lotus |
+| Settings | a gear |
+| Noticing myself | a dial |
 
-**Since:** 2026-11-26 · builder
+**Evidence:** `decisions/20-look.md` (owner, 2026-12-26); `docs/screens/purpose-map.md`; the set in `tools/screens/icon_set.py`. The gear and the Hub's hexagon are 89% alike by shape; the owner kept the gear, since the two stand far apart. Four other icons for Pages are drawn in `docs/screens/look/pages-icon.html`, none picked. Not built: M1's bar and header show initials.
+
+**Acceptance:** The Hub's sheet shows a card for each of the six purposes once one of its screens is built, and no empty card. `icon_set.py --check` finds the app's icons as they are drawn.
+
+**Not:**
+- Five cards by module, as T1.4 drew: the purpose map took their place (owner, 2026-10-13).
+- Seven cards, one of them with no screen to open (owner, 2026-12-26).
+- A switch that follows the person: it would turn the list on for the phone and the desktop at once.
+- Sliders for Settings: the gear is known, and far from the Hub (owner, 2026-12-26).
+- A dial for Check-in: the owner chose the lotus (2026-12-26).
+
+**Since:** 2026-12-26 · owner · picked from the drawn options
 
 ### D-R255 · M1's Hub sheet and the screens behind the Settings glyph
 
-**Rule:** M1's Hub sheet is the capture line, then the purpose map's groups M1 has, each a card: What's next › Reminders and Daily basics › Habits (R209's default). Settings is behind the Settings glyph only; it lists Labels, Trash and About first, then the settings. Screens open over the bar's destination in a stack: the header's back arrow and Back close the top one, a tab on the bar closes them all, and the stack outlives the app being stopped in the background.
+**Rule:** M1's Hub sheet is the capture line, then the purpose map's groups M1 has, each a card: What's next › Reminders and Daily basics › Habits (R209). Settings is behind the Settings glyph only; it lists Labels, Trash and About first, then the settings. Screens open over the bar's destination in a stack: the header's back arrow and Back close the top one, a tab on the bar closes them all, and the stack outlives the app being stopped in the background.
 
 **Why:** M1 step 5: the Hub sheet and Settings approved 2026-11-30 and 2026-12-03 (`docs/m1-phone-app.md`).
 
@@ -3821,13 +3850,66 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 
 **Since:** 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
 
-### Q-R192 · Palette, type, shapes and density
+### D-R192 · Palette, type, shapes and density
 
-**Rule:** What are the palette, type, shapes and density?
+**Rule:** The app is drawn in the October screens' greys, its rows on cards. Its only colours are the person's own: a label's dot (R109) and a picture. The person picks one of two spacings and one of three typefaces, for each device apart (R120).
 
-**Default:** none proposed: the source leaves each to be scored with the design skills against real-world examples before the frame is mocked; `decisions/15-screens.md` records palette slates with no pick.
+**Why:** Cards sit 2.4 dE from the page in light, hard to see without an edge, and 4.9 in dark. A tap aimed at a row's middle lands on the row beside it 20.7% of the time at 48 dp, 17.1% at 52 and 14.1% at 56, and 52 shows ten rows on a 360 × 804 dp phone. Space Grotesk is 19% wider than the phone's own typeface and tells I from l worst of the three (0.045), so it is for titles only.
 
-**Since:** 2026-10-05 · owner · migrated
+**Values:**
+
+| What | Value |
+|---|---|
+| light | page `#F4F4F2`, card `#FBFBF9`, raised on a card `#EBEBE7`, text `#1C1C1A`, quieter text and outlines `#4D4D48` |
+| dark | page `#121315`, card `#1C1D1F`, raised `#26272A`, text `#E6E5E1`, quieter `#B5B3AD` |
+| the OLED option (R188) | page `#000000`, card `#0E0E0F`, raised `#18191A`, text `#DCDBD7`, quieter `#A6A49E` |
+| a card's edge | a hairline `#D3D3CE` in light; none in dark or OLED |
+| contrast | every text 7:1 or more on every ground it lies on; a mark, a dot or a control's outline 3:1 |
+| "Standard" spacing, the default | rows of 52 dp, 12 between cards, 8 above and below a card's rows |
+| "Compact" spacing | rows of 48 dp, 4 between cards, 2 above and below a card's rows |
+| typefaces | the phone's own, the default; Atkinson Hyperlegible; Space Grotesk, for titles and headings, with the phone's own for the rest |
+| sizes, before the system's text size | a title 18 sp, a sentence 20, a row 15, a time or a line under a title 13, a heading 12 in capitals |
+| corners | cards 14 dp, boxes to type in 12, sheets 20; chips, buttons and the bar's marks round at their ends |
+| what is tapped | 48 dp or more across and down, however small it is drawn |
+
+**Evidence:** `decisions/20-look.md` (owner, 2026-12-25 and 2026-12-26), with the measures; the options drawn side by side in `docs/screens/look/look-options.html` and the picks in `look-choice.html`. Not built: M1's screens keep their Material look (R188) until they are rebuilt in `:ui` (R11).
+
+**Acceptance:** `KitTest` reads every text at 7:1 on every ground, every label dot at 3:1 and every control at 48 dp to touch, in light, dark and OLED. A screenshot of each screen matches its drawing in both spacings.
+
+**Not:**
+- The phone's wallpaper colours, M1's Material look: the October greys return (owner, 2026-12-25).
+- Rows of 56 dp: fewest slips, and nine rows in view where the owner asked for a middle ground.
+- Space Grotesk for every word: titles only (owner, 2026-12-26).
+- One spacing and typeface for all of a person's devices: each device its own (owner, 2026-12-26).
+
+**Since:** 2026-12-26 · owner · picked from the drawn options
+
+### D-R261 · An item opens as a sheet
+
+**Rule:** A tap on a row that stands for a task, an event, a reminder or a habit opens its page as a bottom sheet over the screen, on every screen that lists it. A field with more to set opens inside the same sheet, with a back arrow, so one sheet at most is open. Closing it loses nothing typed.
+
+**Why:** Opened in place, an item's controls lie among the rows that follow and look like them (owner, 2026-12-25). Of taps aimed at the page's tick, 9.3% landed on Delete and 5.3% on another task; of taps aimed at its Notes, 5.9% landed on another task. In the sheet each is 0%, and a tap aimed at Notes lands on Delete 1.0% of the time.
+
+**Values:**
+
+| Choice | Value | Provisional |
+|---|---|---|
+| what closes it | its handle, Back, and a tap outside | no |
+| Back on a field's own page | goes to the item, as the arrow does | no |
+| the order in it | the title with its Done, the fields, then Delete under a line | yes |
+| what was typed when it closes | saved, with Undo in the toast (R258, R259) | no |
+| the toast while it is open | above the sheet's top edge, covering none of it | yes |
+| the screen under it | dimmed, neither tapped nor read by a screen reader | yes |
+
+**Evidence:** `decisions/20-look.md` (owner, 2026-12-25 and 2026-12-26). Not built: M1's Today and Reminders list open an item in place.
+
+**Acceptance:** `KitTest` closes a sheet by its handle, by Back and by a tap outside and not by a tap in it, goes back from a field's page to the item, leaves the rows under it out of what a screen reader finds, and puts the toast above it.
+
+**Not:**
+- Opening in place, T2's pick of 2026-10-12 (decision 18): its figures are above.
+- A second sheet over the first for a field: the owner chose one, with a back arrow (2026-12-26).
+
+**Since:** 2026-12-26 · owner · asked for by the owner 2026-12-25; what it holds the builder's
 
 ## 18. Phasing and validation
 
@@ -4083,7 +4165,7 @@ Not checked: a phone, and Android 11.
 - R226 · A reminder's snooze length: `ReminderCasesTest` makes a reminder with the setting's length, changes it on the reminder, snoozes by it, and reads a line written without it as 10 minutes; `FolderSyncTest.aSnoozeLengthReachesThePeer_SPEC_R226` carries it to a peer; on Robolectric, `AlarmsTest` snoozes a heads-up by the reminder's length.
 - R250 · The Reminder field: `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; adds, retimes and removes a standalone reminder's reminders but offers no Remove on its last; gives an item with no date its date, then opens its reminder; takes a custom time and snooze as typed. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` and `ReminderCasesTest.aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250` pass.
 - R256 · Delete on an item's page: `ItemPageTest` deletes once and closes the page, brings the item back on Undo, offers no Undo after a failed write, and words a repeating item's Delete for every repeat. `ItemCasesTest` brings a restored task's subtasks back with it; `ReminderCasesTest` silences a deleted task's reminder and fires a restored standalone reminder again.
-- R257 · The Reminders list: `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; keeps a pending one-off whose reminders all fired before the day, first, until it is done, but not an overdue task; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row in place; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ItemPageTest` offers "Skip for today" on Today's page of a repeating item's open occurrence, not on a one-off, a done occurrence or one from an earlier day, and takes the skip away with Undo. `ScreensTest` opens the list from the Hub's card.
+- R257 · The Reminders list: `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; keeps a pending one-off whose reminders all fired before the day, first, until it is done, but not an overdue task; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row's page; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ItemPageTest` offers "Skip for today" on Today's page of a repeating item's open occurrence, not on a one-off, a done occurrence or one from an earlier day, and takes the skip away with Undo. `ScreensTest` opens the list from the Hub's card.
 - R258 · An item's title and label on its page: `ItemFieldsTest` saves a title once on the keyboard's Done and puts the old one back on Undo, saves one typed and left by opening When, a reminder or the label picker, by closing the page or by leaving the screen or the app, keeps the one being typed when another arrives, makes a pasted line break a space, keeps the field's line clear of the text at the largest text size, does the same from the Reminders list (R257), writes nothing for a blank one, and offers no Undo after a failed write, which leaving tries again; marks the item's label in the picker, replaces it with Undo, takes it off with a tap, filters by the box, makes a label only of a name none has, and leaves the item's own when one could not be made. `AndroidDataLayerTest.anItemsTitleAndLabelAreChangedFromItsPage_SPEC_R258` trims a title, refuses a blank one and one for an item in the Trash, finds a label by its name in any case, and replaces and takes off an item's label as Today shows it.
 - R259 · An item's notes: `ItemNotesTest` trims notes and takes them away with a blank text, keeps them through the Trash and refuses them for an item in it, merges notes changed on one device with a title changed on another, lets the later of two notes stand with no question, keeps them through a line from a version before notes, copies them with "Keep both", and opens a database from before them (Schema 35) with its items. `ItemFieldsTest` saves notes typed by leaving the page and by going to the title or the label, offers Undo after notes written and after notes cleared, keeps what was typed and offers no Undo after a failed write, saves notes typed before Delete and before "Skip for today" does its work, lets notes put back during a write stand, reads only spaces as none, ends the screen above the keyboard, and saves notes from the Reminders list too (R257). `AndroidDataLayerTest.anItemsNotesAreChangedFromItsPage_SPEC_R259` writes, reads and clears them through the phone's layer.
 - R62 · Recurrence kinds: The 11 cases of `decisions/cases/04-recurrence.jsonl` pass (`RecurrenceCasesTest`): the 9 fixed rules match, occurrence by occurrence, the truth `tools/recurrence_sim.py` computes from the owner apps' rules (written as a fixture by `tools/recurrence_fixtures.py`), Mnemo's three through the cron converter.
@@ -4239,7 +4321,10 @@ Not checked: a phone, and Android 11.
 - R189 · Settings in two sections: Every PERSONAL setting appears under "On every device" and every DEVICE_PREF setting under "On this device".
 - R190 · Fixed words: The screens' wording uses each word only in its meaning.
 - R191 · Navigation: On a fresh install the bar reads Today · Calendar · Hub · Pages · Check-in, and Edit home pins the fifth slot to another screen. The Hub opens from the bar with the capture line and every group's screens above the bar, and no Pinned and recent until its switch is on. The Settings glyph's screens are one tap (Settings) or two from Today.
+- R209 · The Hub's groups, its switch and the icons: The Hub's sheet shows a card for each of the six purposes once one of its screens is built, and no empty card. `icon_set.py --check` finds the app's icons as they are drawn.
 - R255 · M1's Hub sheet and the screens behind the Settings glyph: `ShellTest` puts Reminders and Habits in their groups' cards, leaves Settings out of the sheet, and goes back with the back arrow. `ScreensTest` saves and restores the stack and gives the back arrow only to the screens behind the Settings glyph. `LabelScreensTest` opens Labels, Trash and About from Settings.
+- R192 · Palette, type, shapes and density: `KitTest` reads every text at 7:1 on every ground, every label dot at 3:1 and every control at 48 dp to touch, in light, dark and OLED. A screenshot of each screen matches its drawing in both spacings.
+- R261 · An item opens as a sheet: `KitTest` closes a sheet by its handle, by Back and by a tap outside and not by a tap in it, goes back from a field's page to the item, leaves the rows under it out of what a screen reader finds, and puts the toast above it.
 - R193 · Build order: No `:ui` screen code exists before step 4 begins, and every slice of step 2 has its cases passing (R194).
 - R194 · Schema slices: Every case of every `decisions/cases/*.jsonl` file has a passing test, counted fresh from the JUnit XML (`tools/test_summary.py`).
 - R196 · Triggers on the Android driver: `tools/device/run.sh <serial>` passes `TriggersOnDeviceTest` on a device.

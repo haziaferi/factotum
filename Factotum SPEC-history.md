@@ -678,3 +678,14 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-25 · R196 · changed · Evidence: the triggers are those `SchemaTriggers.names` lists, 183 on 2026-11-26; before, "exactly the 183" · builder
 - 2026-12-25 · R245 · changed · no reminder for an all-day routine, and one with no name is called by its if; before, neither case was said · builder
 - 2026-12-25 · R252 · changed · a grey label's custom colour takes chroma 48 once a slider moves; before, every label's kept its chroma · builder
+- 2026-12-26 · R192 · kind · Q → D · owner
+- 2026-12-26 · R192 · changed · the October greys, two spacings, three typefaces, corners as drawn, a thin card edge in light; before, open · owner
+- 2026-12-26 · R261 · added · an item opens as a bottom sheet, one at a time, a field inside it with a back arrow · owner
+- 2026-12-26 · R209 · kind · Q → D · owner
+- 2026-12-26 · R209 · changed · six cards by purpose, the switch per device, one icon set drawn for Factotum; before, open · owner
+- 2026-12-26 · R120 · changed · four DEVICE_PREF keys added: `theme`, `typeface`, `spacing`, `hub_pinned_recent` · owner
+- 2026-12-26 · R191 · changed · the Hub's symbol and the current tab as T1.1 A′ draws them; before, M1's Material circle and pill · owner
+- 2026-12-26 · R257 · changed · a row opens as a sheet (R261); before, in place · owner
+- 2026-12-26 · R256 · changed · Delete stands under a line, last in the sheet (R261); before, an outlined button · builder
+- 2026-12-26 · R258 · changed · the title is typed in the sheet's own title (R261); before, in a Title field, as a tap on the title closed the page · builder
+- 2026-12-26 · R188 · changed · the greys are R192's and each device has its own theme; before, neither was said · owner
