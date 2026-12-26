@@ -6,6 +6,7 @@ import com.hazia.factotum.core.recurrence.format
 import com.hazia.factotum.core.recurrence.schedule
 import com.hazia.factotum.core.recurrence.timed
 import com.hazia.factotum.core.schedule.OWN_RULE
+import com.hazia.factotum.core.schedule.WhenEnd
 import com.hazia.factotum.core.schedule.day
 import com.hazia.factotum.core.schedule.minutes
 import com.hazia.factotum.core.schedule.moment
@@ -142,7 +143,9 @@ private fun Item.scheduleText(whole: Boolean): String {
 /** The sentence with the years of its start and end, which it leaves out, and what a rule of its own holds. */
 private fun Item.fullText(): String {
     if (deleted || start == null) return scheduleText(true)
-    val years = listOfNotNull("from ${start.year}", recurrence?.until?.let { "ending ${day(it.date)} ${it.year}" })
+    // The end as the sentence says it: a window past midnight stores its last night's, on the day after (SPEC:R249).
+    val ending = (sentence()?.end as? WhenEnd.Until)?.date ?: recurrence?.until?.date
+    val years = listOfNotNull("from ${start.year}", ending?.let { "ending ${day(it)} ${it.year}" })
     return (listOf(scheduleText(true)) + years + listOfNotNull(recurrence?.takeIf { sentence() == null }?.ownText())).joinToString(", ")
 }
 

@@ -1832,12 +1832,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | day 29 to 31 of a month, 29 February | BYMONTHDAY 28 to the day with BYSETPOS -1, and BYMONTH 2 for 29 February: the last day in shorter months, 28 February in other years |
 | … at [t1] and [t2] | RULE_SET, one rule per time with BYHOUR and BYMINUTE (R65) |
 | … from [a] to [b], days or longer | the item's span: each occurrence lasts as the first (R248) |
-| Every [n] minutes · hours between [a] and [b], or all day, on [days] | daily rules, one per minute past the hour, giving [a], [a]+[n], … up to [b]: one RRULE when a single rule says it, else a RULE_SET; read back, [b] is the last time given |
-| … at [k] random times between [a] and [b] | RANDOM_WINDOW, or RANDOM_TIMES for [k] over 1, an end or a window past midnight (R63) |
+| Every [n] minutes · hours between [a] and [b], or all day, on [days] | daily rules, one per minute past the hour, giving [a], [a]+[n], … up to [b]: one RRULE when a single rule says it, else a RULE_SET, whose rules name all seven days when each holds one hour, which tells them from set times; read back, [b] is the last time given |
+| … on [days], [b] being before [a] | the times past midnight in rules of their own, on the day after each of [days] |
+| … giving one time alone, [n] being longer than the window | the same rule, which reads back as every day, or every week on [days], at that time |
+| … at [k] random times between [a] and [b] | RANDOM_WINDOW, or RANDOM_TIMES for [k] over 1, an end or a window past midnight (R63); [k] is at most the minutes in the window |
 | Every [a]–[b] [units] at random, at [time] or between [a] and [b] | RANDOM_DAYS, or RANDOM_GAPS for a unit other than days, a window or an end (R63) |
 | Every [n] days · weeks · months after it's done | ROLLING (R87) |
 | …, starting [date] | the start date, once moved from Once's date |
-| forever · until [date] · [n] times in all · for [n] days | no end · an until at the end of that date · a count · R63's until, which reads back as "until [date]" |
+| forever · until [date] · [n] times in all · for [n] days | no end · an until at the end of that date, or in a window past midnight at [b] on the day after, so the last night is whole · a count · R63's until, which reads back as "until [date]" |
 
 | Not offered (stored forms cannot hold it) | Provisional |
 |---|---|
@@ -1851,13 +1853,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | after it's done on anything but a habit (only a habit rolls) | no: the item rules |
 | all day, a random time, or a window with no first time, on a standalone reminder (it always has a time) | no: the item rules |
 
-**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.5 + T1.6 merged, owner 2026-10-08; the behaviour reference `docs/screens/t1/when-prototype.html`); M1's When sheet (`docs/m1-phone-app.md`, `docs/screens/m1/when-m3.html`, owner 2026-11-30). Builder, 2026-12-12: the stored forms, the options not offered and "Repeats by its own rule" are provisional, to be confirmed. A window by minutes or hours in which no two times share a minute past the hour reads back as set times every day, and as "Repeats by its own rule" when it holds one time alone, is on named days or runs past midnight (`fromRules` and `withinDayOf` in `WhenStore.kt`); no test covers it. Not checked: a phone.
+**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.5 + T1.6 merged, owner 2026-10-08; the behaviour reference `docs/screens/t1/when-prototype.html`); M1's When sheet (`docs/m1-phone-app.md`, `docs/screens/m1/when-m3.html`, owner 2026-11-30). Builder, 2026-12-12: the stored forms, the options not offered and "Repeats by its own rule" are provisional, to be confirmed. Builder, 2026-12-26, to be confirmed: the line under the sentence adds "each day's last at 17:00" while [n] does not reach [b], and "once a day" while the window gives one time, since [b] itself stays as chosen until the sentence is read back. A window past midnight stored before that day, on named days or with an until, rang at other times than its sentence said, so it reads as "Repeats by its own rule"; one whose rules held one hour each reads as set times every day. Not checked: a phone.
 
-**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words (but for "for [n] days", which it only stores as R63's until), expands day 31, 29 February, minutes in a window and two times a day to the occurrences they say, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day; `ItemPageTest` writes nothing on Done when the sheet opened on a rule the sentence cannot say and nothing was chosen.
+**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words (but for "for [n] days", which it only stores as R63's until), expands day 31, 29 February, minutes in a window, a night on named days, the last night before an until and two times a day to the occurrences they say, reads a window its step does not fill back to its last time and one with one time as that time a day, keeps random times within their window's minutes, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day; `ItemPageTest` writes nothing on Done when the sheet opened on a rule the sentence cannot say and nothing was chosen.
 
 **Not:** Storing the sentence's words; the stored forms are the only truth, and the sentence is read from them each time.
 
-**Since:** 2026-12-25 · builder · the stored forms as the code writes them; M1 step 2 of 2026-12-12, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · windows on named days, past midnight or with one time read back; M1 step 2 of 2026-12-12, to be confirmed by the owner
 
 ## 8. Occurrence edits
 
