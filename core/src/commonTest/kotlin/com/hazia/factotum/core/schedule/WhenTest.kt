@@ -385,6 +385,13 @@ class WhenTest {
             "Next: Tue 1 Dec 12:00 · last: Mon 7 Dec",
             every(30, WhenUnit.MINUTE).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(9), t(17)), end = WhenEnd.ForDays(7)).readout(id, now),
         )
+        // The last night runs past midnight, into the day after the end.
+        assertEquals(
+            "Next: Tue 1 Dec 22:00 · last: Thu 3 Dec",
+            every(1, WhenUnit.HOUR).copy(days = DayOfWeek.entries.toSet(), time = WhenTime.Span(t(22), t(1)), end = WhenEnd.Until(LocalDate(2026, 12, 2))).readout(id, now),
+        )
+        val mondays = When(true, LocalDate(2026, 11, 30), 1, WhenUnit.WEEK, time = WhenTime.Random(1, t(22), t(2)), end = WhenEnd.Until(LocalDate(2026, 12, 14)))
+        assertEquals("last: Tue 15 Dec", mondays.readout(id, now).substringAfter(" · "))
         assertEquals("Next: Thu 31 Dec · the last day in shorter months", every(1, WhenUnit.MONTH).copy(monthDay = MonthDay.Day(31)).readout(id, now))
         assertEquals("Next: Tue 29 Feb · 28 Feb in other years", every(1, WhenUnit.YEAR, LocalDate(2028, 2, 29)).readout(id, now))
         assertEquals("Random gaps of 2–4 days at 09:00", every(1, WhenUnit.DAY).copy(random = 2..4, time = at(t(9))).readout(id, now))

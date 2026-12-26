@@ -2652,6 +2652,8 @@ SLICES = {
         ("weekdays typed on a Saturday start on it", CAPTURE,
          "line.copy(start = generateSequence(date) { it.plus(DatePeriod(days = 1)) }.first { it.dayOfWeek in WEEKDAYS }, days = WEEKDAYS)", "line.copy(days = WEEKDAYS)",
          ":core:desktopTest", {"aRepeatStartsOnTheFirstDateItFallsOn_SPEC_R65"}),
+        ("the readout's last leaves out the last night", WHENWORDS, ".plus(2, DateTimeUnit.DAY), MIDNIGHT)", ".plus(1, DateTimeUnit.DAY), MIDNIGHT)",
+         ":core:desktopTest", {"theReadoutSaysTheNextAndTheLast_SPEC_R249"}),
         ("a skip leaves the added occurrence of that date-time", EDITS,
          "                if (c.skip) shown.entries.filter { (_, o) -> o != null && o.original == null && o.at == at }.forEach { shown[it.key] = null }\n", "",
          ":core:desktopTest", {"aSkipTakesTheAddedOccurrencesAtItsDateTime_SPEC_R72"}),
