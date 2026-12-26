@@ -499,7 +499,7 @@ SLICES = {
          ".drop(keep)", ".drop(keep + 1)",
          ":data:desktopTest", {"nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups"}),
         ("a manual export rotated out", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
-         "own(dir).filter { it.first.automatic }.sortedByDescending", "own(dir).sortedByDescending",
+         "own(dir).filter { it.first.automatic }.sortedWith", "own(dir).sortedWith",
          ":data:desktopTest", {"nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups"}),
         ("another device's backups taken as this one's", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
          "BackupName.parse(n)?.takeIf { it.device == device }", "BackupName.parse(n)",

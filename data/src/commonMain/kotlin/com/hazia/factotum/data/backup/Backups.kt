@@ -151,7 +151,7 @@ internal class Backups(
         // Only now, so a lost passphrase is told when a backup is due, not before (SPEC:R235).
         val passphrase = settings.get(Settings.BACKUP_PASSPHRASE).ifEmpty { return noPassphrase(dir) }
         val made = write(cipher, dir, passphrase, content, BackupName(automatic = true, device, now))
-        rotate(dir)
+        rotate(dir, now)
         collectPictures(cipher, dir)
         return made
     }
@@ -298,9 +298,13 @@ internal class Backups(
         return BackupOutcome.Made(name.path)
     }
 
-    /** Keeps this device's newest [keep] automatic backups; never a manual export, nor another device's file (SPEC:R216). */
-    private fun rotate(dir: SyncFolder) {
-        own(dir).filter { it.first.automatic }.sortedByDescending { it.first.madeAt }.drop(keep).forEach { dir.delete(it.second) }
+    /**
+     * Keeps this device's newest [keep] automatic backups; never a manual export, nor another device's file
+     * (SPEC:R216). One dated after [now], made while the clock ran ahead, is older than any dated before it: taken
+     * as the newest, seven of them would have the backup just made deleted at once.
+     */
+    private fun rotate(dir: SyncFolder, now: Long) {
+        own(dir).filter { it.first.automatic }.sortedWith(compareBy({ it.first.madeAt > now }, { -it.first.madeAt })).drop(keep).forEach { dir.delete(it.second) }
     }
 
     /** Deletes this device's pictures that none of its backups or manual exports names any more (SPEC:R217). */

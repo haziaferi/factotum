@@ -575,6 +575,33 @@ class BackupTest {
         assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
     }
 
+    /** SPEC:R216: seven backups made while the clock ran ahead are the oldest once it is right again: the day's own is kept, and each day's then takes the place of one. */
+    @Test
+    fun sevenBackupsDatedAheadOfTheClockDoNotPushOutTheDaysOwn_SPEC_R216() = world(18) {
+        val a = Device("a")
+        val ab = backups(a)
+        syncthing.now = start + 365 * day
+        repeat(7) {
+            go { a.create() }
+            made(go { ab.backupIfDue() })
+            syncthing.now += day
+        }
+        syncthing.now = start
+        go { a.create() }
+
+        val today = made(go { ab.backupIfDue() })
+
+        assertTrue(today in folder(a).list(""), "the backup just made was deleted")
+        assertEquals(BackupOutcome.NotDue, go { ab.backupIfDue() })
+        repeat(6) {
+            syncthing.now += day
+            go { a.create() }
+            made(go { ab.backupIfDue() })
+        }
+        val dated = folder(a).list("").mapNotNull(BackupName::parse).map { it.madeAt }
+        assertEquals((0..6).map { start + it * day }.toSet(), dated.toSet())
+    }
+
     /** SPEC:R218: a file asking for more than ten times this version's iterations is no backup, refused before any key is derived. */
     @Test
     fun aFileAskingForTooManyIterationsIsNoBackup() = world(14) {
