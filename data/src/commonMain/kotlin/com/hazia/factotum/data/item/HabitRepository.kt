@@ -34,6 +34,7 @@ import com.hazia.factotum.data.tracker.TrackerRepository
 import com.hazia.factotum.data.tracker.toLog
 import com.hazia.factotum.data.tracker.TrackerType
 import com.hazia.factotum.data.sync.StagedStore
+import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.tracker.TrackerDao
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
@@ -66,6 +67,7 @@ internal class HabitRepository(
 ) {
     private val items = db.itemDao()
     private val readings = db.trackerDao()
+    private val sync = db.syncDao()
     private val clock = writes.clock
 
     /** A habit and, unless it shares the live yes/no tracker [trackerId], its own, made in one write (SPEC:R80, R83). */
@@ -102,20 +104,23 @@ internal class HabitRepository(
 
     /**
      * The ifs offered and shown (SPEC:R221): each one live habits are steps of, those steps in their
-     * manual order. One step and no window is a lone habit's if; two or more, or a window, make a
-     * routine. An if with no live step is left out, and kept. Each routine with a window carries the
-     * steps it misses (SPEC:R246), the routines it shares time with (SPEC:R243), and, given [on], the
-     * steps its run that day holds (SPEC:R223).
+     * manual order, then the empty ones, which every habit has left. One step and no window is a lone
+     * habit's if; two or more, or a window, make a routine. An if whose only steps are in the Trash is
+     * left out, and kept. Each routine with a window and a step carries the steps it misses (SPEC:R246),
+     * the routines it shares time with (SPEC:R243), and, given [on], the steps its run that day holds (SPEC:R223).
      */
     suspend fun ifs(on: LocalDate? = null): List<HabitIf> {
         val live = items.liveHabits().associateBy { it.id }
-        val steps = items.memberSteps().filter { it.habitId in live }
-        val rows = steps.map { it.ifId }.distinct().chunked(StagedStore.CHUNK).flatMap { items.ifs(it) }.associateBy { it.id }
-        val windows = rows.values.mapNotNull { r -> r.window?.let { r.id to it } }.toMap()
+        val members = items.memberSteps()
+        val steps = members.filter { it.habitId in live }
+        val stepsOf = steps.groupBy { it.ifId }
+        val stepped = stepped(members)
+        val rows = items.allIfs().filter { it.id in stepsOf || it.id !in stepped }
+        val windows = rows.filter { it.id in stepsOf }.mapNotNull { r -> r.window?.let { r.id to it } }.toMap()
         val held = on?.let { heldOn(it, live, steps, windows).mapValues { (_, run) -> run.map { h -> h.habitId }.toSet() } }
-        return steps.groupBy { it.ifId }.mapNotNull { (id, mine) ->
-            val row = rows[id] ?: return@mapNotNull null
-            val ordered = mine.sortedWith(STEP_ORDER).map { st ->
+        return rows.map { row ->
+            val id = row.id
+            val ordered = stepsOf[id].orEmpty().sortedWith(STEP_ORDER).map { st ->
                 val h = live.getValue(st.habitId)
                 Step(h.id, h.energyLevel(), st.stepTiming ?: if (h.startTime != null) StepTiming.AT_TIME else StepTiming.IN_ORDER)
             }
@@ -124,9 +129,36 @@ internal class HabitRepository(
                 id, Connective.valueOf(row.connective), row.premise, row.name, ordered, w,
                 outside = w?.let { ww -> ordered.filter { live.getValue(it.habitId).missedBy(ww) }.map { it.habitId } }.orEmpty(),
                 today = if (w == null) null else held?.let { h -> ordered.filter { it.habitId in h[id].orEmpty() } },
-                overlaps = w?.let { ww -> windows.filter { (other, ow) -> other != id && ow.overlaps(ww) }.keys.sorted() }.orEmpty(),
+                overlaps = windows[id]?.let { ww -> windows.filter { (other, ow) -> other != id && ow.overlaps(ww) }.keys.sorted() }.orEmpty(),
             )
-        }.sortedBy { it.id }
+        }.sortedWith(compareBy({ it.isEmpty }, { it.id }))
+    }
+
+    /**
+     * The ifs among [steps] that a habit is still a step of (SPEC:R221): a live one, one in the Trash, or one that has not
+     * reached this device yet; a habit deleted forever is a step of none.
+     */
+    private suspend fun stepped(steps: List<RoutineStepEntity>): Set<String> {
+        val members = steps.filter { it.isMember }
+        val gone = readChunked(members.map { it.habitId }.distinct()) { sync.purges(it) }.map { it.id }.toSet()
+        return members.filter { it.habitId !in gone }.map { it.ifId }.toSet()
+    }
+
+    /**
+     * Deletes the empty if [ifId] forever with its step rows (SPEC:R221), once the person has said yes to the question the
+     * screen asks. False, and nothing deleted, when it is gone already or a habit is its step, one in the Trash included.
+     * A habit that joined it on a device apart stands alone there.
+     */
+    suspend fun deleteIf(ifId: String): Boolean {
+        var empty = false
+        writes.write({
+            val steps = items.stepsIn(listOf(ifId))
+            empty = items.ifs(listOf(ifId)).isNotEmpty() && ifId !in stepped(steps)
+            if (empty) mapOf(HABIT_IF to listOf(ifId), ROUTINE_STEP to steps.map { it.id }) else emptyMap()
+        }) { store, targets ->
+            targets.values.flatten().forEach { writes.merger.purge(store, it) }
+        }
+        return empty
     }
 
     /**

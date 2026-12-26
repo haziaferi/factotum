@@ -386,8 +386,11 @@ class AndroidDataLayer internal constructor(
     /** Takes back [line]'s Log, as Undo or a tap on a done row does (SPEC:R251). */
     suspend fun unlogHabit(line: HabitLine): Boolean = lock.withLock { app().habits.unlog(line.habitId, line.occurrence, line.timed, line.moved) }
 
-    /** The ifs a new habit can take (SPEC:R221): every if live habits are steps of. */
+    /** The ifs a new habit can take (SPEC:R221): every if live habits are steps of, then the empty ones. */
     suspend fun habitIfs(): List<HabitIf> = lock.withLock { app().habits.ifs() }
+
+    /** Deletes the empty if [id] forever (SPEC:R221), after its question; false when a habit is its step or it is gone. */
+    suspend fun deleteIf(id: String): Boolean = lock.withLock { app().habits.deleteIf(id) }
 
     /**
      * Makes a habit from the New habit sheet (SPEC:R251), starting on the personal day it is now. A routine whose

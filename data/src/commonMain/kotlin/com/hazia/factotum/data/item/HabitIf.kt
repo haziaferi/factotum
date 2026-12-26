@@ -163,7 +163,7 @@ data class Step(val habitId: String, val energy: Energy, val timing: StepTiming 
 /**
  * An if with the live habits that are its steps, in their order: a lone habit's if with one, a routine
  * with two or more or a window (SPEC:R221), running in its [window] when it has one, its steps at their
- * own times. [outside] are the steps the window misses (SPEC:R246); [today], when asked for a day, the
+ * own times; with none it [isEmpty], kept for a habit to join or the person to delete. [outside] are the steps the window misses (SPEC:R246); [today], when asked for a day, the
  * steps with an occurrence its run that day holds (SPEC:R223); [overlaps], another routine shares its
  * time, as two devices apart can leave (SPEC:R243).
  */
@@ -179,6 +179,9 @@ data class HabitIf(
     val overlaps: List<String> = emptyList(),
 ) {
     val isRoutine: Boolean get() = steps.size >= 2 || window != null
+
+    /** Every habit has left it (SPEC:R221): shown under "Empty", at the end of the list. */
+    val isEmpty: Boolean get() = steps.isEmpty()
 
     /** The steps [filter] shows (SPEC:R223), of today's when asked for a day: a routine stays, saying how many show ("2 of 3 steps"). */
     fun shown(filter: Energy): List<Step> = (today ?: steps).filter { it.energy.shownUnder(filter) }
