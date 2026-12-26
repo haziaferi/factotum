@@ -50,14 +50,15 @@ class SettingsCasesTest {
     private fun World.setUp(a: World.Device, b: World.Device, c: World.Device) = runBlocking {
         a.settings.set(Settings.AI_KEY, "sk-secret-123")
         a.settings.set(Settings.WINDOW_FRAME, "10,10,1200,800")
-        a.settings.set(Settings.DEFAULT_ALERT_MODE, "SCHEDULE")
+        a.settings.set(Settings.THEME, "DARK")
         a.settings.set(Settings.SHOW_REMINDERS_ON_DAY, true)
         a.settings.set(Settings.SYNC_FOLDER, "content://tree/factotum")
         a.settings.set(Settings.BURNOUT_THRESHOLD, 0.7)
         a.settings.set(Settings.CRISIS_CONTACTS, "Ada 555-0100")
         a.settings.set(Settings.LLM_MODEL, "/models/gemma.gguf")
         a.settings.set(Settings.FIRST_RUN_DONE, true)
-        b.settings.set(Settings.DEFAULT_ALERT_MODE, "ALERT")
+        b.settings.set(Settings.THEME, "LIGHT")
+        b.settings.set(Settings.DEFAULT_ALERT_KIND, "ALARM")
         settle(listOf(a, b))
         c.settings.restore(a.settings.export())
     }
@@ -96,10 +97,11 @@ class SettingsCasesTest {
     }
 
     @Test
-    fun mnemoModePerDevice_eachDeviceKeepsItsDefaultModeAfterASync() = World(tmp.root, 4).with { a, b, c ->
+    fun mnemoModePerDevice_eachDeviceKeepsItsOwnChoicesAfterASync() = World(tmp.root, 4).with { a, b, c ->
         setUp(a, b, c)
 
-        assertEquals("SCHEDULE" to "ALERT", runBlocking { a.settings.get(Settings.DEFAULT_ALERT_MODE) to b.settings.get(Settings.DEFAULT_ALERT_MODE) })
+        assertEquals("NOTIFICATION" to "ALARM", runBlocking { a.settings.get(Settings.DEFAULT_ALERT_KIND) to b.settings.get(Settings.DEFAULT_ALERT_KIND) })
+        assertEquals("DARK" to "LIGHT", runBlocking { a.settings.get(Settings.THEME) to b.settings.get(Settings.THEME) })
         assertEquals(true to false, runBlocking { a.settings.get(Settings.SHOW_REMINDERS_ON_DAY) to b.settings.get(Settings.SHOW_REMINDERS_ON_DAY) })
     }
 
@@ -107,7 +109,7 @@ class SettingsCasesTest {
     fun mnemoBackupRestoresPrefs_aRestoredPhoneGetsTheDeviceChoicesOfTheBackup() = World(tmp.root, 5).with { a, b, c ->
         setUp(a, b, c)
 
-        assertEquals("SCHEDULE" to true, runBlocking { c.settings.get(Settings.DEFAULT_ALERT_MODE) to c.settings.get(Settings.SHOW_REMINDERS_ON_DAY) })
+        assertEquals("DARK" to true, runBlocking { c.settings.get(Settings.THEME) to c.settings.get(Settings.SHOW_REMINDERS_ON_DAY) })
     }
 
     @Test
@@ -202,7 +204,8 @@ class SettingsCasesTest {
         assertEquals(0.5, runBlocking { a.settings.get(Settings.BURNOUT_THRESHOLD) })
         assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.LONG_RUN, 0.hours) } }
         assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.LONG_RUN, 90.seconds) } }
-        assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.DEFAULT_ALERT_MODE, "FOCUS") } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.DEFAULT_ALERT_KIND, "SCHEDULE") } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.ALARM_LENGTH, 7) } }
         // No upper bound was decided: a long limit a newer device allows reads here too.
         runBlocking { a.settings.set(Settings.LONG_RUN, 72.hours) }
         assertEquals(72.hours, runBlocking { a.settings.get(Settings.LONG_RUN) })
@@ -241,9 +244,9 @@ class SettingsCasesTest {
 
     @Test
     fun aRestoreClearsADevicePreferenceThatIsTheDefault() = World(tmp.root, 16).with { _, _, c ->
-        runBlocking { c.settings.restore(SettingsBackup(emptyMap(), mapOf(Settings.DEFAULT_ALERT_MODE.key to "SCHEDULE"))) }
+        runBlocking { c.settings.restore(SettingsBackup(emptyMap(), mapOf(Settings.DEFAULT_ALERT_KIND.key to "NOTIFICATION"))) }
 
-        assertNull(runBlocking { c.db.settingDao().deviceValue(Settings.DEFAULT_ALERT_MODE.key) })
+        assertNull(runBlocking { c.db.settingDao().deviceValue(Settings.DEFAULT_ALERT_KIND.key) })
     }
 
     @Test
@@ -323,7 +326,8 @@ class SettingsCasesTest {
         declared(Settings.LLM_ENDPOINT_KEY, "llm_endpoint_key", SettingScope.SECRET, "")
         declared(Settings.BURNOUT_THRESHOLD, "burnout_threshold", SettingScope.PERSONAL, 0.5)
         declared(Settings.CRISIS_CONTACTS, "crisis_contacts", SettingScope.PERSONAL, "")
-        declared(Settings.DEFAULT_ALERT_MODE, "default_alert_mode", SettingScope.DEVICE_PREF, "SCHEDULE")
+        declared(Settings.DEFAULT_ALERT_KIND, "default_alert_kind", SettingScope.DEVICE_PREF, "NOTIFICATION")
+        declared(Settings.ALARM_LENGTH, "alarm_length", SettingScope.PERSONAL, 0)
         declared(Settings.FIRST_RUN_DONE, "first_run_done", SettingScope.DEVICE_STATE, false)
         declared(Settings.SYNC_FOLDER, "sync_folder", SettingScope.DEVICE_STATE, "")
         declared(Settings.WINDOW_FRAME, "window_frame", SettingScope.DEVICE_STATE, "")
@@ -335,7 +339,13 @@ class SettingsCasesTest {
         declared(Settings.SNOOZE_LENGTH, "snooze_length", SettingScope.PERSONAL, 10L)
         declared(Settings.UPCOMING_LEAD, "upcoming_lead", SettingScope.PERSONAL, 60L)
         declared(Settings.UPCOMING_LOUDNESS, "upcoming_loudness", SettingScope.PERSONAL, "QUIET")
+        declared(Settings.THEME, "theme", SettingScope.DEVICE_PREF, "SYSTEM")
+        declared(Settings.OLED, "oled", SettingScope.DEVICE_PREF, false)
+        declared(Settings.TYPEFACE, "typeface", SettingScope.DEVICE_PREF, "PHONE")
+        declared(Settings.SPACING, "spacing", SettingScope.DEVICE_PREF, "STANDARD")
+        declared(Settings.HUB_PINNED_RECENT, "hub_pinned_recent", SettingScope.DEVICE_PREF, false)
         declared(Settings.EARLIER_ORDER, "earlier_order", SettingScope.PERSONAL, EarlierOrder.DAY_TIME_IMPORTANCE)
+        assertNull(Settings.byKey("default_alert_mode"), "the key the table dropped is still declared")
 
         assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.UPCOMING_LEAD, 4L) } }
         assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.UPCOMING_LOUDNESS, "SIREN") } }
@@ -353,13 +363,14 @@ class SettingsCasesTest {
             a.settings.set(Settings.CRISIS_CONTACTS, "Ada 555-0100")
             a.settings.set(Settings.HABIT_ENERGY_FILTER, low)
             a.settings.set(Settings.EARLIER_ORDER, EarlierOrder.IMPORTANCE_DAY_TIME)
+            a.settings.set(Settings.ALARM_LENGTH, 15)
         }
         settle(listOf(a, b))
 
         assertEquals(
             listOf(
                 LocalTime(5, 0), OnboardingAnswer.LESS, MixedMode.AUTO, "sleep", 0.7, "Ada 555-0100", low, 30L, "POP_UP", 6.hours, 15L,
-                EarlierOrder.IMPORTANCE_DAY_TIME,
+                EarlierOrder.IMPORTANCE_DAY_TIME, 15,
             ),
             runBlocking {
                 listOf(
@@ -367,6 +378,7 @@ class SettingsCasesTest {
                     b.settings.get(Settings.SLEEP_TRACKER), b.settings.get(Settings.BURNOUT_THRESHOLD), b.settings.get(Settings.CRISIS_CONTACTS),
                     b.settings.get(Settings.HABIT_ENERGY_FILTER), b.settings.get(Settings.UPCOMING_LEAD), b.settings.get(Settings.UPCOMING_LOUDNESS),
                     b.settings.get(Settings.LONG_RUN), b.settings.get(Settings.SNOOZE_LENGTH), b.settings.get(Settings.EARLIER_ORDER),
+                    b.settings.get(Settings.ALARM_LENGTH),
                 )
             },
         )
@@ -375,13 +387,40 @@ class SettingsCasesTest {
         assertEquals(Settings.all.filter { it.scope == SettingScope.PERSONAL }.map { it.key }.toSet(), synced.toSet())
     }
 
+    /** SPEC:R120: each choice takes the values its row names and no other, and a stored value that is none of them reads as the default. */
+    @Test
+    fun aChoiceTakesItsRowsValuesAndAStoredOneItNoLongerAllowsReadsAsTheDefault_SPEC_R120() = World(tmp.root, 22).with { a, _, _ ->
+        fun <T> takes(setting: Setting<T>, values: List<T>, not: List<String>) {
+            for (v in values) {
+                runBlocking { a.settings.set(setting, v) }
+                assertEquals(v, runBlocking { a.settings.get(setting) }, setting.key)
+            }
+            for (bad in not) assertNull(setting.decode(bad), "${setting.key} took $bad")
+        }
+        takes(Settings.ALARM_LENGTH, listOf(5, 10, 15, 30, 60, 0), listOf("-5", "1", "7", "61", "ten", ""))
+        takes(Settings.DEFAULT_ALERT_KIND, listOf("ALARM", "NOTIFICATION"), listOf("SCHEDULE", "alarm", ""))
+        takes(Settings.THEME, listOf("LIGHT", "DARK", "SYSTEM"), listOf("OLED", ""))
+        takes(Settings.OLED, listOf(true, false), listOf("yes"))
+        takes(Settings.TYPEFACE, listOf("ATKINSON", "GROTESK", "PHONE"), listOf("SERIF"))
+        takes(Settings.SPACING, listOf("COMPACT", "STANDARD"), listOf("WIDE"))
+        takes(Settings.HUB_PINNED_RECENT, listOf(true, false), listOf("1"))
+
+        runBlocking {
+            a.db.useWriterConnection {
+                it.execSQL("INSERT INTO setting (id, value, hlc, device) VALUES ('setting:alarm_length', '45', 1, 'X') ON CONFLICT(id) DO UPDATE SET value = '45'")
+                it.execSQL("INSERT INTO device_setting (key, value) VALUES ('theme', 'OLED'), ('default_alert_kind', 'ALERT')")
+            }
+        }
+        assertEquals(Triple(0, "SYSTEM", "NOTIFICATION"), runBlocking { Triple(a.settings.get(Settings.ALARM_LENGTH), a.settings.get(Settings.THEME), a.settings.get(Settings.DEFAULT_ALERT_KIND)) })
+    }
+
     /** SPEC:R121: DEVICE_PREF values live in the local `device_setting` table, which no sync export reads; a PERSONAL one beside them does travel. */
     @Test
     fun aDevicePreferenceNeverReachesTheFolder() = World(tmp.root, 20).with { a, b, _ ->
-        val prefs = listOf(Settings.SHOW_REMINDERS_ON_DAY.key, Settings.DEFAULT_ALERT_MODE.key, Settings.APP_LOCK_GRACE.key)
+        val prefs = listOf(Settings.SHOW_REMINDERS_ON_DAY.key, Settings.DEFAULT_ALERT_KIND.key, Settings.APP_LOCK_GRACE.key)
         runBlocking {
             a.settings.set(Settings.SHOW_REMINDERS_ON_DAY, true)
-            a.settings.set(Settings.DEFAULT_ALERT_MODE, "ALERT")
+            a.settings.set(Settings.DEFAULT_ALERT_KIND, "ALARM")
             a.settings.set(Settings.APP_LOCK_GRACE, 45.seconds)
             a.settings.set(Settings.CRISIS_CONTACTS, "Ada")
         }
@@ -393,10 +432,10 @@ class SettingsCasesTest {
             assertFalse(key in folder, key)
             assertEquals(emptyList(), runBlocking { a.db.settingDao().settings(listOf("setting:$key")) }, key)
         }
-        assertEquals(listOf("true", "ALERT", "45"), runBlocking { prefs.map { a.db.settingDao().deviceValue(it) } })
+        assertEquals(listOf("true", "ALARM", "45"), runBlocking { prefs.map { a.db.settingDao().deviceValue(it) } })
         assertEquals(
-            Triple(false, "SCHEDULE", Duration.ZERO),
-            runBlocking { Triple(b.settings.get(Settings.SHOW_REMINDERS_ON_DAY), b.settings.get(Settings.DEFAULT_ALERT_MODE), b.settings.get(Settings.APP_LOCK_GRACE)) },
+            Triple(false, "NOTIFICATION", Duration.ZERO),
+            runBlocking { Triple(b.settings.get(Settings.SHOW_REMINDERS_ON_DAY), b.settings.get(Settings.DEFAULT_ALERT_KIND), b.settings.get(Settings.APP_LOCK_GRACE)) },
         )
     }
 }

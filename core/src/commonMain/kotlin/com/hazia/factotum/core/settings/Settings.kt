@@ -30,11 +30,14 @@ private fun text(key: String, scope: SettingScope, default: String = "") = Setti
 private fun flag(key: String, scope: SettingScope, default: Boolean) =
     Setting(key, scope, default, { it.toString() }, { it.toBooleanStrictOrNull() })
 
-/** ADR 03's alert modes, as `AlertMode` names them. */
-private val ALERT_MODES = setOf("EASE", "SCHEDULE", "ALERT")
-private val LOUDNESSES = setOf("QUIET", "SOUND", "POP_UP")
+/** One of [names], kept by name: a stored value that is none of them, as one no longer offered, reads as [default]. */
+private fun choice(key: String, scope: SettingScope, default: String, vararg names: String) =
+    Setting(key, scope, default, { it }, { it.takeIf { v -> v in names } })
 
-/** The settings Factotum has so far, each placed by ADR 09 or the owner (2026-10-02). */
+/** The minutes `alarm_length` offers (SPEC:R262), 0 for until answered. */
+val ALARM_LENGTHS = listOf(0, 5, 10, 15, 30, 60)
+
+/** The settings Factotum has so far, each placed by ADR 09 or the owner (SPEC:R120). */
 object Settings {
     /** Which day a Log or a span counts for (ADR 06): before this on the wall clock, it is still yesterday. */
     val DAY_START = Setting("day_start", SettingScope.PERSONAL, LocalTime(0, 0), { it.toString() }, { runCatching { LocalTime.parse(it) }.getOrNull() })
@@ -64,8 +67,11 @@ object Settings {
     /** Whether the day view shows standalone reminders (ADR 03), per device (owner, 2026-10-02). */
     val SHOW_REMINDERS_ON_DAY = flag("show_reminders_on_day", SettingScope.DEVICE_PREF, false)
 
-    /** Mnemo's default alert mode for a new reminder (ADR 03's `AlertMode` by name), SCHEDULE as a new reminder's is. */
-    val DEFAULT_ALERT_MODE = Setting("default_alert_mode", SettingScope.DEVICE_PREF, "SCHEDULE", { it }, { it.takeIf { m -> m in ALERT_MODES } })
+    /** Whether a new reminder is a notification or an alarm (SPEC:R53, R250), as `AlertKind` names them; each reminder keeps its own once made. */
+    val DEFAULT_ALERT_KIND = choice("default_alert_kind", SettingScope.DEVICE_PREF, "NOTIFICATION", "NOTIFICATION", "ALARM")
+
+    /** How long an unanswered alarm sounds (SPEC:R262), in minutes; 0 for until it is answered. */
+    val ALARM_LENGTH = Setting("alarm_length", SettingScope.PERSONAL, 0, { it.toString() }, { v -> v.toIntOrNull()?.takeIf { it in ALARM_LENGTHS } })
 
     /** How long a new reminder snoozes (SPEC:R226), 1 to 120 minutes; each reminder keeps its own once made. */
     val SNOOZE_LENGTH = Setting("snooze_length", SettingScope.PERSONAL, 10L, { it.toString() }, { v -> v.toLongOrNull()?.takeIf { it in 1L..120L } })
@@ -74,7 +80,22 @@ object Settings {
     val UPCOMING_LEAD = Setting("upcoming_lead", SettingScope.PERSONAL, 60L, { it.toString() }, { v -> v.toLongOrNull()?.takeIf { it in 5L..1440L } })
 
     /** How loud a new reminder's upcoming notice is (SPEC:R225): QUIET, SOUND or POP_UP. */
-    val UPCOMING_LOUDNESS = Setting("upcoming_loudness", SettingScope.PERSONAL, "QUIET", { it }, { it.takeIf { l -> l in LOUDNESSES } })
+    val UPCOMING_LOUDNESS = choice("upcoming_loudness", SettingScope.PERSONAL, "QUIET", "QUIET", "SOUND", "POP_UP")
+
+    /** The theme (SPEC:R188), per device: the system's, light or dark. */
+    val THEME = choice("theme", SettingScope.DEVICE_PREF, "SYSTEM", "SYSTEM", "LIGHT", "DARK")
+
+    /** The dark theme's black background (SPEC:R188), which only the phone offers. */
+    val OLED = flag("oled", SettingScope.DEVICE_PREF, false)
+
+    /** The typeface (SPEC:R192), per device: the phone's own, Atkinson Hyperlegible or the grotesk. */
+    val TYPEFACE = choice("typeface", SettingScope.DEVICE_PREF, "PHONE", "PHONE", "ATKINSON", "GROTESK")
+
+    /** The spacing (SPEC:R192), per device. */
+    val SPACING = choice("spacing", SettingScope.DEVICE_PREF, "STANDARD", "STANDARD", "COMPACT")
+
+    /** Whether the Hub shows Pinned and recent (SPEC:R191, R209), per device. */
+    val HUB_PINNED_RECENT = flag("hub_pinned_recent", SettingScope.DEVICE_PREF, false)
 
     /** App lock, per device (owner, 2026-10-02): on or off, and how long the app stays open after leaving it. */
     val APP_LOCK = flag("app_lock", SettingScope.DEVICE_PREF, false)
@@ -130,9 +151,10 @@ object Settings {
     })
 
     val all: List<Setting<*>> = listOf(
-        DAY_START, LONG_RUN, BURNOUT_THRESHOLD, CRISIS_CONTACTS, ONBOARDING_ANSWER, MIXED_MODE, SLEEP_TRACKER, SHOW_REMINDERS_ON_DAY, DEFAULT_ALERT_MODE, APP_LOCK, APP_LOCK_GRACE,
+        DAY_START, LONG_RUN, BURNOUT_THRESHOLD, CRISIS_CONTACTS, ONBOARDING_ANSWER, MIXED_MODE, SLEEP_TRACKER, SHOW_REMINDERS_ON_DAY, DEFAULT_ALERT_KIND, APP_LOCK, APP_LOCK_GRACE,
         FIRST_RUN_DONE, SYNC_FOLDER, WINDOW_FRAME, LLM_MODEL, AI_KEY, LLM_ENDPOINT_KEY, APP_LOCK_PIN, BACKUP_FOLDER, BACKUP_PASSPHRASE,
         FORCE_STOP_SENTINEL, HABIT_ENERGY_FILTER, SNOOZE_LENGTH, UPCOMING_LEAD, UPCOMING_LOUDNESS, EARLIER_ORDER,
+        ALARM_LENGTH, THEME, OLED, TYPEFACE, SPACING, HUB_PINNED_RECENT,
     )
 
     fun byKey(key: String): Setting<*>? = all.firstOrNull { it.key == key }
