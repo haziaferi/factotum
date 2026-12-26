@@ -272,10 +272,216 @@ class AlarmsTest {
 
         val before = AlarmReceiver.putRing(android.content.Intent(), pill).apply { removeExtra("snooze_min") }
         assertEquals(10, AlarmReceiver.ringOf(before)?.snoozeMin)
-        val now = Alarms.localNow()
-        val snoozedUntil = AlarmReceiver.snoozeUntil(snoozing.snoozeMin)
-        val zone = TimeZone.currentSystemDefault()
-        assertEquals(5L, (snoozedUntil.toInstant(zone) - now.toInstant(zone)).inWholeMinutes)
+        assertEquals(LocalDateTime.parse("2026-12-01T07:05:30"), AlarmReceiver.snoozeUntil(snoozing.snoozeMin, LocalDateTime.parse("2026-12-01T07:00:30").toInstant(zone), zone))
+    }
+
+    /**
+     * SPEC:R60: tapped in the system's clock or quick settings, the next alarm opens the app. It has not rung, and the
+     * ringing screen's Snooze would move it from its time.
+     */
+    @Test
+    fun theSystemsNextAlarmOpensTheAppAndNotTheRingingScreen_SPEC_R60() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        Alarms.apply(context, listOf(ring("alarm", "2030-01-01T07:00", AlertKind.ALARM)))
+
+        val shown = assertNotNull(shadowOf(manager).scheduledAlarms.single().alarmClockInfo?.showIntent)
+        assertEquals(com.hazia.factotum.MainActivity::class.java.name, shadowOf(shown).savedIntent.component?.className)
+    }
+
+    /** Opened from a reminder or a notice, the app comes back as it was left: the running activity is not ended for a new one. */
+    @Test
+    fun openingTheAppFromANotificationKeepsTheRunningOne() {
+        val note = ring("a", "2026-12-01T07:00")
+        val notice = UpcomingNotice(listOf(note), NoticeAction.OPEN)
+        for (n in listOf(Notifier.build(context, note), Notifier.buildNotice(context, notice))) {
+            val flags = shadowOf(n.contentIntent).savedIntent.flags
+            assertTrue(flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP == 0 || flags and android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP != 0, "the running activity is ended")
+        }
+    }
+
+    /** A snoozed alarm's time, kept to the fraction of a second, shows as hours and minutes wherever it shows. */
+    @Test
+    fun aSnoozedAlarmShowsHoursAndMinutes() {
+        val snoozed = LocalDateTime.parse("2026-12-01T07:10:32.481920")
+        for (kind in AlertKind.entries) {
+            val n = Notifier.build(context, ring("a", "2026-12-01T07:00", kind).copy(at = snoozed))
+            assertEquals("07:10", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(), kind.name)
+        }
+        val merged = UpcomingNotice(listOf(ring("a", "2026-12-01T07:00"), ring("b", "2026-12-02T07:00")).map { it.copy(at = LocalDateTime(it.at.date, snoozed.time)) }, NoticeAction.OPEN)
+        assertEquals("07:10, 2026-12-02 07:10", Notices.times(merged))
+
+        compose.setContent { MaterialTheme { Ringing(ring("a", "2026-12-01T07:00", AlertKind.ALARM).copy(at = snoozed), {}, {}) } }
+        compose.onNodeWithText("07:10").assertExists()
+    }
+
+    /**
+     * SPEC:R60, owner 2026-11-30 (no one-tap dismiss in any form): from Android 14 an ongoing notification can be swiped
+     * away. An alarm's then comes back, without a sound and opening nothing, still to be snoozed or dismissed by the slide.
+     */
+    @Test
+    fun anAlarmSwipedAwayComesBackWithoutASound() = runBlocking {
+        Notifier.createChannels(context)
+        val alarm = ring("a", "2026-12-01T07:00", AlertKind.ALARM)
+        Notifier.post(context, alarm)
+        val swiped = shadowOf(assertNotNull(notifications.allNotifications.single().deleteIntent)).savedIntent
+        context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+
+        val closed = CompletableDeferred<AndroidDataLayer>().apply { completeExceptionally(IllegalStateException("no database")) }
+        AlarmReceiver.handle(context, swiped.action, assertNotNull(AlarmReceiver.ringOf(swiped)), closed)
+
+        val back = notifications.allNotifications.single()
+        assertEquals(listOf(alarm), Notifier.showing(context))
+        assertEquals(listOf("Snooze 10 min", "Open"), back.actions.map { it.title.toString() })
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, back.groupAlertBehavior, "it sounds again")
+        assertNotNull(back.group)
+        assertNull(back.fullScreenIntent, "it opens the ringing screen by itself")
+        assertEquals(0, back.flags and Notification.FLAG_INSISTENT)
+        assertNull(Notifier.build(context, ring("b", "2026-12-01T07:00")).deleteIntent, "a NOTIFICATION cannot be swiped away")
+    }
+
+    /**
+     * SPEC:R60: Android refuses an app's 501st alarm with an exception. However many reminders there are, the soonest are
+     * set, a sooner one takes the place of the furthest, and each refresh after a firing sets the next.
+     */
+    @Test
+    fun noMoreAlarmsAreSetThanAndroidAllowsAndTheSoonestAre_SPEC_R60() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val start = LocalDateTime.parse("2030-01-01T07:00").toInstant(zone)
+        val rings = (0 until 600).map { i ->
+            ring("r$i", (start + i.hours).toLocalDateTime(zone).toString(), AlertKind.ALARM).copy(upcoming = Upcoming(on = true))
+        }
+        fun set() = shadowOf(manager).scheduledAlarms.map { shadowOf(it.operation).savedIntent }
+        fun firing() = set().filter { it.action == AlarmReceiver.FIRE }.map { it.getStringExtra("reminder") }.toSet()
+        val before = start - 24.hours
+
+        Alarms.apply(context, rings.drop(300), before)
+        Alarms.notices(context, rings.drop(300), before, zone)
+        Alarms.apply(context, rings.reversed(), before)
+        Alarms.notices(context, rings.reversed(), before, zone)
+
+        assertTrue(set().size <= 500, "${set().size} alarms set")
+        assertEquals(rings.take(Alarms.MOST).map { it.reminderId }.toSet(), firing(), "not the soonest")
+        assertTrue(noticeAlarms().any { it.first == Notices.of(listOf(rings.first())).single().key }, "the soonest notice is not set")
+
+        Alarms.apply(context, rings.drop(1), start)
+        assertTrue("r${Alarms.MOST}" in firing(), "once the first rang, the next was not set")
+    }
+
+    /** SPEC:R60: a refresh that rang a missed firing and then could not set the alarms does not ring it again at the next. */
+    @Test
+    fun whatRangLateDoesNotRingAgainWhenSettingTheAlarmsFails_SPEC_R60() = withData { data ->
+        data.bins(kind = AlertKind.NOTIFICATION)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        val noAlarms = object : android.content.ContextWrapper(context) {
+            override fun getSystemService(name: String): Any? = if (name == ALARM_SERVICE) error("too many alarms") else super.getSystemService(name)
+        }
+
+        assertFailsWith<IllegalStateException> { Alarms.refresh(noAlarms, data, now = at(monday, 8, 5), zone = zone) }
+        assertEquals(1, reminderNotifications().size, "the missed firing did not ring")
+        context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+
+        Alarms.refresh(context, data, now = at(monday, 8, 6), zone = zone)
+        assertEquals(emptyList(), reminderNotifications(), "the missed firing rang a second time")
+    }
+
+    /**
+     * SPEC:R56, R60: a reminder showing goes at the next refresh once its occurrence is done, here or on another device,
+     * and stays until then, a refresh for anything else included.
+     */
+    @Test
+    fun aReminderShowingGoesOnceItsOccurrenceIsDone_SPEC_R56() = withData { data ->
+        val (item, reminder) = data.bins()
+        val (_, other) = data.bins(kind = AlertKind.NOTIFICATION)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        for (ring in data.firings(LocalDateTime(monday, LocalTime(6, 0)))) AlarmReceiver.handle(context, AlarmReceiver.FIRE, ring, CompletableDeferred(data), now = at(monday, 8), zone = zone)
+        fun up() = Notifier.showing(context).map { it.reminderId }.toSet()
+
+        Alarms.refresh(context, data, now = at(monday, 8, 1), zone = zone)
+        assertEquals(setOf(reminder, other), up(), "a refresh took down a reminder nobody had answered")
+
+        data.tick(TodayRow(item, ItemKind.TASK, "Take the bins out", monday, LocalTime(8, 0), null, null, LocalDateTime(monday, LocalTime(8, 0)), false, 0, null))
+        Alarms.refresh(context, data, now = at(monday, 8, 2), zone = zone)
+        assertEquals(setOf(other), up(), "the alarm rang on once its occurrence was done")
+    }
+
+    /** SPEC:R57: an alarm snoozed on another device goes here too, as it rings again when the snooze ends, and that ring stays up. */
+    @Test
+    fun anAlarmSnoozedOnAnotherDeviceGoesHereAndRingsAgain_SPEC_R57() = withData { data ->
+        val (_, reminder) = data.bins(recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        val ring = data.firings(LocalDateTime(monday, LocalTime(6, 0))).single { it.reminderId == reminder }
+        AlarmReceiver.handle(context, AlarmReceiver.FIRE, ring, CompletableDeferred(data), now = at(monday, 8), zone = zone)
+        assertEquals(1, Notifier.showing(context).size)
+
+        // As the import of the other device's snooze writes it.
+        data.snooze(reminder, ring.of, LocalDateTime(monday, LocalTime(8, 10)))
+        val again = Alarms.refresh(context, data, now = at(monday, 8, 2), zone = zone).upcoming.single { it.reminderId == reminder }
+        assertEquals(emptyList(), Notifier.showing(context), "the alarm rang on here")
+
+        AlarmReceiver.handle(context, AlarmReceiver.FIRE, again, CompletableDeferred(data), now = at(monday, 8, 10), zone = zone)
+        Alarms.refresh(context, data, now = at(monday, 8, 11), zone = zone)
+        assertEquals(listOf(LocalDateTime(monday, LocalTime(8, 10))), Notifier.showing(context).map { it.at }, "the snooze's end did not stay up")
+    }
+
+    /**
+     * SPEC:R57: a snooze, or a notice's "Later", that ends in the second pass of the hour a clock turning back repeats is
+     * kept until that hour's end. Kept as the local time it is, it would name the first pass, already gone, and the alarm
+     * would never ring.
+     */
+    @Test
+    fun aSnoozeIntoTheRepeatedHourStillRings_SPEC_R57() = withData { data ->
+        val rome = TimeZone.of("Europe/Rome")
+        val night = LocalDate(2030, 10, 27)
+        fun local(h: Int, m: Int) = LocalDateTime(night, LocalTime(h, m))
+        val firstPass = local(2, 55).toInstant(rome)
+        assertEquals(local(2, 55), (firstPass + 1.hours).toLocalDateTime(rome), "the clock does not turn back that night")
+        assertEquals(local(2, 30), AlarmReceiver.snoozeUntil(10, local(2, 20).toInstant(rome), rome), "within the first pass")
+        assertEquals(local(3, 0), AlarmReceiver.snoozeUntil(10, local(2, 10).toInstant(rome) + 1.hours, rome), "within the second pass")
+        assertEquals(local(3, 5), AlarmReceiver.snoozeUntil(10, firstPass + 1.hours, rome), "past both")
+
+        val (_, reminder) = data.bins(start = night, time = LocalTime(2, 55), recurrence = null)
+        data.snooze(reminder, local(2, 55), AlarmReceiver.snoozeUntil(10, firstPass, rome))
+        assertEquals(local(3, 0), Alarms.refresh(context, data, now = firstPass, zone = rome).upcoming.single { it.reminderId == reminder }.at)
+
+        val (_, other) = data.bins(start = night, time = LocalTime(2, 55), recurrence = null)
+        val key = Notices.of(data.firings(local(1, 56)).filter { it.reminderId == other }).single().key
+        Alarms.act(context, data, AlarmReceiver.NOTICE_LATER, key, now = local(1, 56).toInstant(rome), zone = rome)
+        assertEquals(local(3, 0), next(data, other, local(1, 56)), "Later lost the alarm")
+    }
+
+    /** SPEC:R208: one kind of notification turned off by itself, or alarms made silent, is said; all of them off is said once. */
+    @Test
+    fun aKindOfNotificationTurnedOffIsSaid_SPEC_R208() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        Notifier.createChannels(context)
+        // As the person sets them in the system's settings: the app itself can only lower one it has made.
+        fun said(alarms: Int, reminders: Int): Set<Notice> {
+            manager.getNotificationChannel(Notifier.ALARMS).importance = alarms
+            manager.getNotificationChannel(Notifier.REMINDERS).importance = reminders
+            return Readiness.missing(context, hasReminders = true) - Notice.FULL_SCREEN_OFF
+        }
+        val high = android.app.NotificationManager.IMPORTANCE_HIGH
+        val low = android.app.NotificationManager.IMPORTANCE_LOW
+        val none = android.app.NotificationManager.IMPORTANCE_NONE
+
+        assertEquals(emptySet(), said(high, high))
+        assertEquals(setOf(Notice.ALARMS_SILENT), said(none, high))
+        assertEquals(setOf(Notice.ALARMS_SILENT), said(low, low), "a reminder made silent still shows")
+        assertEquals(setOf(Notice.REMINDERS_OFF), said(high, none))
+        shadowOf(manager).setNotificationsEnabled(false)
+        assertEquals(setOf(Notice.NOTIFICATIONS_OFF), said(none, none))
+    }
+
+    /** SPEC:R61: a message about what has passed is closed by the person; one about a setting stands while it is so. */
+    @Test
+    fun aMessageAboutWhatHasPassedCanBeClosed_SPEC_R61() {
+        val closed = mutableListOf<Notice>()
+        compose.setContent { MaterialTheme { com.hazia.factotum.ui.AlarmNotices(setOf(Notice.FORCE_STOPPED, Notice.NOTIFICATIONS_OFF), onClose = { closed += it }) } }
+
+        compose.onNodeWithTag("notice-close:NOTIFICATIONS_OFF").assertDoesNotExist()
+        compose.onNodeWithTag("notice-close:FORCE_STOPPED").performClick()
+        assertEquals(listOf(Notice.FORCE_STOPPED), closed)
     }
 
     @Test

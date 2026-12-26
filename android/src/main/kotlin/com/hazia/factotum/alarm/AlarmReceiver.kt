@@ -17,18 +17,16 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
-import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
  * A reminder's alarm going off (SPEC:R60): posts its notification, then sets the next firings. Also
- * the alarm notification's Snooze, by the reminder's own length (SPEC:R226).
+ * the alarm notification's Snooze, by the reminder's own length (SPEC:R226), and its being swiped away.
  */
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -100,7 +98,8 @@ class AlarmReceiver : BroadcastReceiver() {
          * What a firing or a snooze does once received: a firing posts its notification with the item's
          * picture (SPEC:R220), waiting [ReminderPictures.WAIT_MS] at most for the data layer, so it rings
          * without the picture rather than late or not at all; then the next firings are set. A firing's alarm
-         * that goes off before its time is a step toward it (Alarms.apply): it only sets the next.
+         * that goes off before its time is a step toward it (Alarms.apply): it only sets the next. An alarm's
+         * notification swiped away is put back without a sound: only a snooze or the slide answers an alarm.
          */
         suspend fun handle(
             context: Context,
@@ -115,10 +114,14 @@ class AlarmReceiver : BroadcastReceiver() {
                 Alarms.refresh(context, data.await(), now = now, zone = zone)
                 return
             }
+            if (action == SWIPED) {
+                Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE), quiet = true)
+                return
+            }
             if (action == FIRE && !Notifier.shows(context, ring)) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
             if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)
             val layer = data.await()
-            if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring, until ?: snoozeUntil(ring.snoozeMin)) }
+            if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring, until ?: snoozeUntil(ring.snoozeMin, now, zone)) }
             Alarms.refresh(context, layer, handled = ring, now = now, zone = zone)
         }
 
@@ -151,6 +154,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
         const val FIRE = "com.hazia.factotum.FIRE"
         const val SNOOZE = "com.hazia.factotum.SNOOZE"
+        const val SWIPED = "com.hazia.factotum.SWIPED"
         private const val REMINDER = "reminder"
         private const val ITEM = "item"
         private const val AT = "at"
@@ -178,6 +182,10 @@ class AlarmReceiver : BroadcastReceiver() {
         fun snoozeIntent(context: Context, ring: Ring): Intent =
             putRing(Intent(context, AlarmReceiver::class.java).setAction(SNOOZE).setData(android.net.Uri.parse("factotum://snooze/${ring.reminderId}")), ring)
 
+        /** What an alarm's notification sends when it is swiped away; one the app takes down sends nothing. */
+        fun swipedIntent(context: Context, ring: Ring): Intent =
+            putRing(Intent(context, AlarmReceiver::class.java).setAction(SWIPED).setData(android.net.Uri.parse("factotum://swiped/${ring.reminderId}")), ring)
+
         /**
          * Snoozes [ring] for its own length from now (SPEC:R226); the snooze syncs and holds for this firing
          * only (SPEC:R57). It names the firing the ring stands for, so snoozing a snoozed alarm snoozes it again.
@@ -186,10 +194,8 @@ class AlarmReceiver : BroadcastReceiver() {
             data.snooze(ring.reminderId, ring.of, until)
         }
 
-        fun snoozeUntil(minutes: Long): LocalDateTime {
-            val zone = TimeZone.currentSystemDefault()
-            return Alarms.localNow().toInstant(zone).plus(minutes, DateTimeUnit.MINUTE).toLocalDateTime(zone)
-        }
+        fun snoozeUntil(minutes: Long, now: Instant = Clock.System.now(), zone: TimeZone = TimeZone.currentSystemDefault()): LocalDateTime =
+            AlarmPlan.localFor(now + minutes.minutes, zone)
     }
 }
 

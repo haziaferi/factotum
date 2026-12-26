@@ -9,16 +9,20 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -28,14 +32,19 @@ import androidx.core.content.ContextCompat
 import com.hazia.factotum.alarm.Notice
 
 /**
- * SPEC:R61, R207, R208: what the app says about its alarms, inside the app. A placeholder strip under
- * the header until track B draws it.
+ * SPEC:R13, R61, R207, R208: what the app says about its data and its alarms, inside the app; [onClose] takes away one
+ * that stays until closed. A placeholder strip under the header until track B draws it.
  */
 @Composable
-fun AlarmNotices(notices: Set<Notice>, modifier: Modifier = Modifier) {
+fun AlarmNotices(notices: Set<Notice>, modifier: Modifier = Modifier, onClose: (Notice) -> Unit = {}) {
     if (notices.isEmpty()) return
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("alarm-notices")) {
-        notices.sortedBy { it.ordinal }.forEach { Text(it.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("notice:${it.name}")) }
+        notices.sortedBy { it.ordinal }.forEach {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(it.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).testTag("notice:${it.name}"))
+                if (it.closes) TextButton({ onClose(it) }, Modifier.heightIn(min = 48.dp).testTag("notice-close:${it.name}")) { Text("Close") }
+            }
+        }
     }
 }
 
