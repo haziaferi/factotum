@@ -25,3 +25,9 @@ kotlin {
         }
     }
 }
+
+// A file the desktop tests read from the repository (ShorthandCasesTest): without it here, a change to it
+// alone leaves the tests up to date, or green from the build cache.
+tasks.named<Test>("desktopTest") {
+    inputs.file("../docs/screens/t1/shorthand-cases.jsonl").withPathSensitivity(PathSensitivity.RELATIVE)
+}

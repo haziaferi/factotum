@@ -505,13 +505,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R14 · Committed schema files
 
-**Rule:** A committed Room schema file never changes; `tools/schema_check.py` fails when one differs from HEAD.
+**Rule:** A committed Room schema file never changes: `tools/schema_check.py` fails when one differs from HEAD, or from the commit where the branch left `main`. A new version's file is not a change, nor is one moved with its bytes and its version unchanged. CI runs the check after the desktop tests' build, where a schema file the build made that is not committed fails too.
 
 **Why:** A KSP build run before `SCHEMA_VERSION` was raised rewrote the committed schema file, so the next AutoMigration skipped columns; an upgrade test built from that same file cannot catch it.
 
 **Acceptance:** `tools/schema_check.py` passes.
 
-**Since:** 2026-10-04 · builder · migrated
+**Since:** 2026-12-26 · builder · the check finds a file rewritten and then committed, and CI runs it
 
 ### D-R15 · Upgrades drop the app's triggers first
 
