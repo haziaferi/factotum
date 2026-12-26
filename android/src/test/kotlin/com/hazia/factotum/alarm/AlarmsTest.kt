@@ -369,21 +369,23 @@ class AlarmsTest {
         assertTrue("r${Alarms.MOST}" in firing(), "once the first rang, the next was not set")
     }
 
-    /** SPEC:R60: a refresh that rang a missed firing and then could not set the alarms does not ring it again at the next. */
+    /** SPEC:R60: a refresh that rang a missed firing, and listed one too late to ring, and then could not set the alarms does neither again at the next. */
     @Test
     fun whatRangLateDoesNotRingAgainWhenSettingTheAlarmsFails_SPEC_R60() = withData { data ->
         data.bins(kind = AlertKind.NOTIFICATION)
-        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        data.bins(time = LocalTime(1, 0), title = "pill")
+        Alarms.refresh(context, data, now = at(monday, 0), zone = zone)
         val noAlarms = object : android.content.ContextWrapper(context) {
             override fun getSystemService(name: String): Any? = if (name == ALARM_SERVICE) error("too many alarms") else super.getSystemService(name)
         }
 
         assertFailsWith<IllegalStateException> { Alarms.refresh(noAlarms, data, now = at(monday, 8, 5), zone = zone) }
-        assertEquals(1, reminderNotifications().size, "the missed firing did not ring")
+        assertEquals(1, Notifier.showing(context).size, "the missed firing did not ring")
+        assertNotNull(missedList())
         context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
 
         Alarms.refresh(context, data, now = at(monday, 8, 6), zone = zone)
-        assertEquals(emptyList(), reminderNotifications(), "the missed firing rang a second time")
+        assertEquals(emptyList(), reminderNotifications(), "the missed firing rang a second time, or was listed again")
     }
 
     /**
@@ -1307,6 +1309,15 @@ class AlarmsTest {
         assertSame(rung, notifications.allNotifications.single { it.channelId == Notifier.ALARMS }, "it rang again after the unlock")
         assertEquals(setOf("pill", "post"), Notifier.showing(context).map { it.title }.toSet())
         assertEquals("Missed: call, Mon 09:00", text(assertNotNull(missedList())))
+    }
+
+    /** SPEC:R60: Android seals the app's own files until the first unlock; the alarms to come are kept in the storage it does not. */
+    @Test
+    fun theStoreOfBeforeTheUnlockIsDeviceProtected_SPEC_R60() {
+        BeforeUnlock.setLength(context, 5)
+        fun length(of: android.content.Context) = of.getSharedPreferences("before_unlock", android.content.Context.MODE_PRIVATE).getInt("alarm_length", 0)
+        assertEquals(5, length(context.createDeviceProtectedStorageContext()))
+        assertEquals(0, length(context), "kept among the files the unlock seals")
     }
 
     /** SPEC:R60, R19: what can be read before the unlock is the ALARMs to come, and no more: not a NOTIFICATION, nor what is over, done or deleted. */

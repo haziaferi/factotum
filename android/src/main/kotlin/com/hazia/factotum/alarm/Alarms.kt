@@ -79,12 +79,12 @@ object Alarms {
         val pictures = ReminderPictures.ofAll(data, plan.late)
         plan.late.forEach { if (BeforeUnlock.claim(context, it)) Notifier.post(context, it, pictures[it], now = now) }
         Notifier.postMissed(context, plan.silent, now, zone)
-        // Kept before the alarms are set: should setting one fail, what has just rung late does not ring again.
-        prefs.edit().putString(CHECKED, from.toString()).apply()
         BeforeUnlock.forget(context, until)
         Sounding.prune(context)
         val set = plan.upcoming.take(MOST).map { it.reminderId }.toSet()
         BeforeUnlock.keep(context, plan.coming.filter { it.reminderId in set })
+        // Kept before the alarms are set: should setting one fail, what has just been listed is not listed again.
+        prefs.edit().putString(CHECKED, from.toString()).apply()
         apply(context, plan.upcoming, now)
         notices(context, plan.coming, now, zone, noticeDue, data.get(Settings.DAY_START))
         plan
