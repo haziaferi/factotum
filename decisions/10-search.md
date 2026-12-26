@@ -35,10 +35,10 @@ Growth counts every trigger as 1. The 18 triggers are generated from one list of
 ## Decision
 
 **chronicle-all** was confirmed by the owner on 2026-10-01.
-- **The index** is one standalone FTS4 table, `search_fts(text, kind, row_key)`, with the `unicode61` tokenizer, which folds accents, so "perche" finds "perché". `kind` and `row_key` aren't indexed.
+- **The index** is one standalone FTS4 table, `search_fts(text, kind, row_key)`, with the `unicode61` tokenizer, which folds accents, so "perche" finds "perché". `kind` and `row_key` aren't indexed. **[Replaced 2026-10-03]** The index is `search_fts(text)`, and beside it a plain table, `search_key(doc, kind, row_key)`, whose `doc` is the entry's FTS document id. A trigger then removes an entry by its key in about 0.04 ms, against 13 ms for a scan at 50,000 entries (R124).
 - **Triggers** keep it current on every source table, so every write path is covered, ADR 01's sync import included.
-  - Sources: `page` (title), `block` (content), `item` (title, every kind), `tracker` (name), `tracker_reading` (label + note) and `time_span` (comment).
-  - A tombstoned or archived row, or blank text, leaves the index.
+  - Sources: `page` (title), `block` (content), `item` (title, every kind), `tracker` (name), `tracker_reading` (label + note) and `time_span` (comment). **[Extended 2026-10-04]** `checklist` (name) and `checklist_item` (text) are sources too (R125).
+  - A tombstoned or archived row, or blank text, leaves the index. **[Amended 2026-10-09]** No row is archived: archive was dropped, since the Trash keeps everything until Delete forever (owner; R29).
 - **Queries** AND a prefix term per letter/digit run, as both apps already do. Block and page hits get `snippet()` highlights, as in Tendril.
 
 ## Consequences: fixes, not questions
@@ -47,13 +47,13 @@ Growth counts every trigger as 1. The 18 triggers are generated from one list of
 - **A full rebuild is available** (delete everything, then re-insert from the sources). It runs after a restore and on a detected mismatch. This replaces Tendril's `healIndex`, which missed stale rows, and Chronicle's migration-only backfill.
 - **Result order is defined.** Tendril's `LIMIT` without `ORDER BY` returns an arbitrary subset. Hits are now ordered: title matches first, as Tendril ranks in Kotlin, then by recency, as Chronicle sorts.
 - **Labels (ADR 08) aren't in the text index.** The label picker keeps substring `LIKE`, as Tendril's does, because a label name is short and found by part of a word.
-- **Check-ins and journal text** (ADR 05) aren't indexed in either app today. Adding them is a feature, not part of this decision.
+- **Check-ins and journal text** (ADR 05) aren't indexed in either app today. Adding them is a feature, not part of this decision. **[Amended 2026-10-03]** A journal day is a page (R177), so its text is found as any page's is (R125). Check-in notes stay out (owner; R125).
 
 ## Owner answers, 2026-10-03
 
 A source survey before building slice 10 found choices the decision does not settle (Chronicle keeps an archived parent's entries searchable, `SearchRepository.kt:75-77`, and marks done reminders, `:124`; Chronicle needs two letters, `:63`, Tendril one). The owner answered:
 
-1. **What was written under an archived activity or tracker stays findable**, shown under its archived name. Anything deleted, or under something deleted, never shows.
+1. **What was written under an archived activity or tracker stays findable**, shown under its archived name. Anything deleted, or under something deleted, never shows. **[Amended 2026-10-09]** Archive was dropped (owner; R29), so the first sentence has nothing left to apply to; the second stands (R127).
 2. **Finished things show, marked**: done or skipped tasks, past events and done reminders are found, with a mark.
 3. **Order: names first, then newest.** Hits on a thing's own name (an activity, a tracker, a task, a habit, a page title) come first; then text found inside (a Log's note, a session's comment, a block), newest first by its own time.
 4. **Search starts at two letters.**
