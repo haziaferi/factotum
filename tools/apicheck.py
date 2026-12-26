@@ -3,7 +3,7 @@
 Android lint checks the app's own sources and the data layer's androidMain, but not the code the data
 layer shares with the desktop (jvmCommon, commonMain): there a Java 11 call such as
 Files.writeString compiled, passed every test on a recent phone, and crashed the app at its first
-start on Android 11 (2026-12-01). So this reads the bytecode the APK is built from instead.
+start on Android 11, a OnePlus 6T (2026-12-01). So this reads the bytecode the APK is built from instead.
 
 Every member our classes reference is followed to the class that declares it: through our own
 classes and the libraries' (androidx, Kotlin) by reading their class files, so a call an Activity

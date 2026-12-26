@@ -35,7 +35,7 @@ The owner answered:
 
 **Regulation (SPEC open item 5)**
 6. **The burnout index is computed on demand**, as the other check-in engines are. Each device may keep a cache it can rebuild; the index is never synced.
-7. **Sleep comes from a tracker** the person chooses (a number in hours), named in a personal setting.
+7. **Sleep comes from a tracker** the person chooses (a number in hours), named in a personal setting. **[Changed 2026-12-26, owner]** Or from an activity whose time is logged (R139).
 8. **A missing input reweighs the rest**: the weights are spread over the inputs present, so not tracking sleep does not make the threshold harder to reach.
 9. **A sensory log's load is the mean of its channels, and a day's load is the mean of its logs.** How many levels a channel has waits for the screens.
 10. **A day's energy is the mean of every energy value that day**, one-axis taps included.
