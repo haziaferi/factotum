@@ -23,9 +23,11 @@ import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.time.endRunning
 import com.hazia.factotum.data.time.localNow
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.plus
 
 enum class TrackerType { NUMBER, BOOLEAN, RATING, CHOICE }
 
@@ -114,11 +116,17 @@ internal class TrackerRepository(
 
     /** Undoes the Log made last among those that count for [day] (Tendril's undo); false when there is none. */
     suspend fun undoLast(trackerId: String, day: LocalDate, dayStart: LocalTime): Boolean {
-        val last = dao.liveReadingsOf(listOf(trackerId)).filter { dayOf(LocalDateTime.parse(it.at), dayStart) == day }
-            .maxByOrNull { Stamp(it.hlc, it.device) } ?: return false
+        val last = readingsOn(trackerId, day, dayStart).maxByOrNull { Stamp(it.hlc, it.device) } ?: return false
         writes.edit(TRACKER_READING, last.id, WHOLE) { s -> mapOf("deleted_at" to s.hlc) }
         return true
     }
+
+    /** Its Logs that count for [day], read without the rest of its history. */
+    suspend fun logsOn(trackerId: String, day: LocalDate, dayStart: LocalTime): List<Log> = readingsOn(trackerId, day, dayStart).map { it.toLog() }
+
+    /** The live readings of the personal day [day], read from the dates it touches. */
+    private suspend fun readingsOn(trackerId: String, day: LocalDate, dayStart: LocalTime): List<TrackerReadingEntity> =
+        dao.liveReadingsBetween(listOf(trackerId), day.toString(), day.plus(2, DateTimeUnit.DAY).toString()).filter { dayOf(LocalDateTime.parse(it.at), dayStart) == day }
 
     /** Its Logs; a choice merged into another reads as that one (SPEC:R203). */
     suspend fun logs(trackerId: String): List<Log> {

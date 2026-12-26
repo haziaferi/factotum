@@ -2055,11 +2055,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R83 · Habit types and Logs
 
-**Rule:** A habit is a yes/no, rating or number habit, and a Log must be of its tracker's kind. A Log with no value is a "yes", or the habit's amount per Log, which is the tracker's default value. A number habit's daily amount is Chronicle's recurring, automatic DAY goal, one per tracker.
+**Rule:** A habit is a yes/no, rating or number habit, on a tracker of its own or on a live one of those kinds that it shares, and a Log must be of its tracker's kind. A Log with no value is a "yes", or the habit's amount per Log, which is the tracker's default value. A number habit's daily amount is Chronicle's recurring, automatic DAY goal, one per tracker; of two made on devices apart, the one edited last counts, as it does for a chart's line.
 
-**Acceptance:** `HabitCasesTest` Logs a number habit with and without a value, a rating habit (refused without one) and a yes/no habit without one, and `aYesNoHabitLoggedWithAnExplicitValueKeepsIt` keeps an explicit no and an explicit yes.
+**Acceptance:** `HabitCasesTest` Logs a number habit with and without a value, a rating habit (refused without one) and a yes/no habit without one, and `aYesNoHabitLoggedWithAnExplicitValueKeepsIt` keeps an explicit no and an explicit yes; `aHabitTakesOnlyALiveTrackerItCanLog_SPEC_R83` refuses a choice tracker, a deleted one and one that does not exist; `ofTwoDailyGoalsMadeApartTheLastEditedCountsOnBothDevices_SPEC_R83` reads one goal on both devices.
 
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-26 · builder · which trackers a habit takes, and which of two daily goals counts
 
 ### D-R84 · Deleting a tracker
 

@@ -95,6 +95,10 @@ internal class HabitRepository(
         consent: LeaveConsent? = null,
     ): String {
         require(type != TrackerType.CHOICE) { "a habit Logs a yes, a rating or a number; a choice tracker has no presence" }
+        if (trackerId != null) {
+            val given = readings.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt == null }
+            require(given != null && given.type != TrackerType.CHOICE.name) { "a habit uses a live tracker that Logs a yes, a rating or a number: $trackerId" }
+        }
         if (trackerId != null && dailyGoal != null) {
             require(trackers.goalsOf(trackerId).none { it.period == "DAY" }) { "tracker $trackerId already has a daily goal" }
         }
@@ -353,12 +357,14 @@ internal class HabitRepository(
 
     suspend fun presence(habitId: String, today: LocalDate): HabitPresence = presenceOf(logsOf(habitId), today, personal.dayStart())
 
-    /** Today's amount against the tracker's daily goal, if it has one. */
+    /**
+     * Today's amount against the tracker's daily goal, if it has one: of two made on devices apart, the one edited
+     * last, as a chart's line takes it (SPEC:R83).
+     */
     suspend fun progress(habitId: String, today: LocalDate): Progress {
         val tracker = habitAndTracker(habitId).second
-        val dayStart = personal.dayStart()
-        val amount = logsOf(habitId).filter { it.isPresence && dayOf(it.at, dayStart) == today }.sumOf { it.number ?: 1.0 }
-        return Progress(amount, trackers.goalsOf(tracker.id).firstOrNull { it.period == "DAY" }?.value)
+        val amount = trackers.logsOn(tracker.id, today, personal.dayStart()).filter { it.isPresence }.sumOf { it.number ?: 1.0 }
+        return Progress(amount, trackers.goalsOf(tracker.id).filter { it.period == "DAY" }.maxWithOrNull(compareBy({ it.hlc }, { it.device }))?.value)
     }
 
     /** Pauses [habitId] from [from], until [until] or until resumed. */
