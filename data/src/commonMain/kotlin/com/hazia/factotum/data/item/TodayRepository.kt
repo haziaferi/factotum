@@ -14,6 +14,7 @@ import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.label.labelKey
 import com.hazia.factotum.data.label.resolver
 import com.hazia.factotum.data.reminder.Firing
+import com.hazia.factotum.data.reminder.secondBefore
 import com.hazia.factotum.data.settings.SettingsRepository
 import com.hazia.factotum.data.sync.readChunked
 import kotlinx.datetime.DatePeriod
@@ -134,16 +135,16 @@ internal class TodayRepository(
 
     /**
      * The Reminders list on [day] (SPEC:R257): each item with a live reminder once, at the occurrence its soonest
-     * firing from the day's start stands for, as [firings] gives them (soonest first, SPEC:R56); then the rows of
-     * reminded items done today. A pending one-off on [day] or later whose reminders all fired before the day stays
-     * listed, first, at its start. Reads only.
+     * firing from the day's start, that moment included, stands for, as [firings] gives those after a moment (soonest
+     * first, SPEC:R56); then the rows of reminded items done today. A pending one-off on [day] or later whose
+     * reminders all fired before the day stays listed, first, at its start. Reads only.
      */
     suspend fun reminders(day: LocalDate, firings: suspend (LocalDateTime) -> List<Firing>): RemindersList {
         val dayStart = settings.dayStart()
         val reminded = db.reminderDao().allReminders().filter { it.deletedAt == null }.map { it.itemId }.toSet()
         // Firings come soonest first, so an item's first is its soonest.
-        val soonest = firings(LocalDateTime(day, dayStart)).filter { it.occurrence != null }.distinctBy { it.itemId }
-        val entities = dao.items(reminded.toList()).filter { it.deletedAt == null }.associateBy { it.id }
+        val soonest = firings(secondBefore(LocalDateTime(day, dayStart))).filter { it.occurrence != null }.distinctBy { it.itemId }
+        val entities = readChunked(reminded.toList()) { dao.items(it) }.filter { it.deletedAt == null }.associateBy { it.id }
         val label = labelsOf(entities.values.toList())
         fun ItemEntity.oneOffDay(): LocalDate {
             val start = LocalDate.parse(startDate!!)
@@ -245,7 +246,7 @@ internal class TodayRepository(
 
     /** Each repeating item's resolved occurrences; two devices resolving one leave two rows, either counts. */
     private suspend fun outcomesOf(ids: List<String>): Map<String, Set<LocalDateTime>> =
-        if (ids.isEmpty()) emptyMap() else dao.completionsOfItems(ids).groupBy({ it.itemId }, { LocalDateTime.parse(it.occurrence) }).mapValues { it.value.toSet() }
+        readChunked(ids) { dao.completionsOfItems(it) }.groupBy({ it.itemId }, { LocalDateTime.parse(it.occurrence) }).mapValues { it.value.toSet() }
 
     /**
      * How long each occurrence of a repeating item lasts when no edit gives its own: the series' `duration_min`,
