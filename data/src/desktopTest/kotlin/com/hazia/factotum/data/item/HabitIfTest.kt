@@ -364,6 +364,35 @@ class HabitIfTest {
         }
     }
 
+    /**
+     * SPEC:R221: a habit that went forever with its tracker leaves no purge of its own, so an if it joined on a device apart
+     * holds a step row naming a habit no device has; the if is empty on both, and the person can delete it.
+     */
+    @Test
+    fun anIfWhoseHabitWentWithItsTrackerOnADeviceApartIsEmpty_SPEC_R221() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val bed = a.habit("Make the bed", waking)
+        val tracker = requireNotNull(runBlocking { a.db.itemDao().items(listOf(bed)) }.single().trackerId)
+        w.meet(a, b)
+
+        runBlocking { a.trackers.delete(tracker); a.trackers.purge(tracker) }
+        w.syncthing.now += 60_000
+        runBlocking { b.habits.join(bed, IfChoice.New(Connective.AFTER, "lunch")) }
+        w.meet(a, b)
+
+        for (d in listOf(a, b)) {
+            val left = d.ifs().single()
+            assertEquals("lunch" to true, left.premise to left.isEmpty, d.name)
+            assertEquals(listOf(bed), runBlocking { d.db.itemDao().stepsIn(listOf(left.id)) }.map { it.habitId }, "its step row is on ${d.name}")
+            assertEquals(emptyList(), runBlocking { d.db.itemDao().items(listOf(bed)) }, "and the habit is not")
+        }
+        assertTrue(runBlocking { a.habits.deleteIf(a.ifs().single().id) })
+        w.meet(a, b)
+        for (d in listOf(a, b)) assertEquals(emptyList(), d.ifs(), d.name)
+    }
+
     /** SPEC:R221, R243: an empty routine takes no time from the others, and a habit joins it only while its window is free. */
     @Test
     fun anEmptyRoutineTakesNoTimeAndIsJoinedOnlyWhileItsWindowIsFree_SPEC_R221() {

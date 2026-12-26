@@ -67,7 +67,6 @@ internal class HabitRepository(
 ) {
     private val items = db.itemDao()
     private val readings = db.trackerDao()
-    private val sync = db.syncDao()
     private val clock = writes.clock
 
     /** A habit and, unless it shares the live yes/no tracker [trackerId], its own, made in one write (SPEC:R80, R83). */
@@ -135,13 +134,13 @@ internal class HabitRepository(
     }
 
     /**
-     * The ifs among [steps] that a habit is still a step of (SPEC:R221): a live one, one in the Trash, or one that has not
-     * reached this device yet; a habit deleted forever is a step of none.
+     * The ifs among [steps] that a habit on this device is a step of (SPEC:R221), live or in the Trash. A step row naming
+     * a habit that is not here is no step, as when the habit went with its tracker while a device apart joined it.
      */
     private suspend fun stepped(steps: List<RoutineStepEntity>): Set<String> {
         val members = steps.filter { it.isMember }
-        val gone = readChunked(members.map { it.habitId }.distinct()) { sync.purges(it) }.map { it.id }.toSet()
-        return members.filter { it.habitId !in gone }.map { it.ifId }.toSet()
+        val here = readChunked(members.map { it.habitId }.distinct()) { items.items(it) }.map { it.id }.toSet()
+        return members.filter { it.habitId in here }.map { it.ifId }.toSet()
     }
 
     /**
