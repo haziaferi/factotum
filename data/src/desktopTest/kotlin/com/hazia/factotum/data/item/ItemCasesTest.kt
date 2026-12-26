@@ -3,6 +3,7 @@ package com.hazia.factotum.data.item
 import androidx.room.execSQL
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
+import androidx.sqlite.execSQL
 import com.hazia.factotum.core.checkin.Direction
 import com.hazia.factotum.core.checkin.MaskedLevel
 import com.hazia.factotum.core.recurrence.RRule
