@@ -14,10 +14,12 @@ class LabelsTest {
     }
 
     @Test
-    fun aNewLabelsColourIsTendrilsForTheSameName() {
-        // Java's hash: "a" is 97, 97 mod 8 = 1; "Health" is -2137395588, floorMod 8 = 4.
-        assertEquals(LABEL_PALETTE[1], colorForName("a"))
-        assertEquals(LABEL_PALETTE[4], colorForName("Health"))
-        assertEquals(0xFFB68E51, colorForName("Health"))
+    fun aNewLabelTakesTheFirstOfTheEightNoneWearsOrTheOneWornLeast_SPEC_R109() {
+        val eight = GUIDED_SWATCHES.map { it.argb }
+        assertEquals(eight[0], nextColour(emptyList()))
+        assertEquals(eight[1], nextColour(listOf(eight[0], eight[2], eight[2])), "a gap in their order is filled first")
+        assertEquals(eight[0], nextColour(listOf(0xFF123456)), "a custom colour is none of the eight")
+        assertEquals(eight[0], nextColour(eight))
+        assertEquals(eight[3], nextColour(eight + eight - eight[3] - eight[5]), "of two worn least, the first in their order")
     }
 }

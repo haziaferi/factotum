@@ -2825,7 +2825,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** Labels are one vocabulary, the `label` table (name, colour, `sort_order`), and they sync as rows. A new label takes the first of the guided eight (R252), in their order, that no live label wears, or, when all eight are worn, the one worn least, the first of them in that order; its colour can then be changed.
 
-**Evidence:** ADR 08 (`decisions/08-tagging.md`), one-vocab; `com.hazia.factotum.core.label`, `com.hazia.factotum.data.label`; the colour, owner 2026-12-26. Not built: the colour from the eight; `LabelRepository.create` still takes Tendril's colour for the name.
+**Evidence:** ADR 08 (`decisions/08-tagging.md`), one-vocab; `com.hazia.factotum.core.label`, `com.hazia.factotum.data.label`; the colour, owner 2026-12-26: `nextColour`, taken by `LabelRepository.create` inside its write. Two devices apart can each give a new label the same colour, as neither sees the other's; labels already made keep theirs.
 
 **Acceptance:** The 10 cases of `decisions/cases/08-tagging.jsonl` pass: six in `LabelCasesTest`, `chronicle-applies-to-scope` as R110 changed it (`anyLabelGoesOnAnyElementAndEveryLiveLabelIsOffered`), and the page cases (`tendril-page-many-labels`, `tendril-page-delete-no-orphans`, the members half of `tendril-database-doorway`) in `PageCasesTest`. `LabelCasesTest` also makes eight labels one after another, which wear the eight colours of R252, and a ninth, which wears the first.
 
@@ -2945,7 +2945,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a custom colour | a colour wheel with the eight marked on it, hue by the angle and strength by the distance from the centre, and a lightness slider under it; it opens at the label's own colour, and a tap on a marked one picks that colour, its lightness too. A screen reader gets hue, strength and lightness as three sliders | the wheel with its presets: no (owner, 2026-12-26); the rest: yes |
 | a new label's colour | the first of the eight that no live label wears, or the one worn least (R109) | no |
 
-**Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`. Not built: the wheel, as the sheet has two sliders, for hue and lightness; the next free colour for a new label, which still takes Tendril's colour for its name.
+**Evidence:** T1.7 D and M1's colour sheet (`docs/m1-phone-app.md`, `docs/screens/m1/colour-m3-light-412.png`); `docs/screens/m1/colour_cvd.py`. Built 2026-12-13: `LabelColours.kt`, `ColourSheet`. Not built: the wheel, as the sheet has two sliders, for hue and lightness.
 
 **Acceptance:** `LabelColoursTest` matches Sharma's CIEDE2000 pairs and `colour_cvd.py`'s simulated colours, names the eight, finds red-green closeness the other way missed, names every vision a colour is close for (`aColourCloseForBothKindsOfColourBlindnessNamesBoth_SPEC_R252`), keeps Navy apart from Brown and Orange, and names a colour close only as the other scheme draws it. `LabelScreensTest` rings the label's own swatch, names the labels wearing each, picks one, names a close custom colour without refusing it, and words each kind of closeness. On the wheel, a tap on a marked colour picks that one, and a drag moves hue and strength, which the three sliders do too.
 

@@ -2,7 +2,7 @@ package com.hazia.factotum.data.label
 
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
-import com.hazia.factotum.core.label.colorForName
+import com.hazia.factotum.core.label.GUIDED_SWATCHES
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.FixedSettings
@@ -213,7 +213,7 @@ class LabelCasesTest {
     }
 
     @Test
-    fun namesAreUniqueIgnoringCaseAndANewLabelTakesItsColourFromItsName() {
+    fun namesAreUniqueIgnoringCase() {
         val health = runBlocking { labels.create("  Health ") }
         runBlocking { labels.create("Work") }
 
@@ -224,10 +224,24 @@ class LabelCasesTest {
         runBlocking { labels.create("Caf\u00e9") }
         assertFailsWith<IllegalArgumentException> { runBlocking { labels.create("Cafe\u0301") } }
         runBlocking { labels.rename(health, "health") }
-        assertEquals(
-            listOf("health" to colorForName("Health"), "Work" to colorForName("Work"), "Caf\u00e9" to colorForName("Caf\u00e9")),
-            runBlocking { labels.labels() }.map { it.name to it.color },
-        )
+        assertEquals(listOf("health", "Work", "Caf\u00e9"), runBlocking { labels.labels() }.map { it.name })
+    }
+
+    /** SPEC:R109, R252: eight labels wear the guided eight in their order, a ninth the first again; one freed or given to a label is counted. */
+    @Test
+    fun eachNewLabelTakesTheNextFreeColour_SPEC_R109() {
+        val eight = GUIDED_SWATCHES.map { it.argb }
+        fun new(name: String) = runBlocking { labels.create(name) }
+        fun colourOf(id: String) = runBlocking { labels.labels() }.single { it.id == id }.color
+        val made = (1..9).map { new("label $it") }
+        assertEquals(eight + eight[0], made.map(::colourOf))
+
+        // The third deleted and the fifth recoloured: their colours are free, in the eight's order.
+        runBlocking { labels.delete(made[2]) }
+        runBlocking { labels.recolor(made[4], 0xFF123456) }
+        assertEquals(listOf(eight[2], eight[4], eight[1]), (10..12).map { colourOf(new("label $it")) })
+        assertEquals(0xFF123456, colourOf(made[4]))
+        assertEquals(0xFF654321, colourOf(runBlocking { labels.create("mine", 0xFF654321) }), "a colour given is kept")
     }
 
     /** A device's labels with ids that begin with the time, as ULIDs do, so the one made first has the lowest. */

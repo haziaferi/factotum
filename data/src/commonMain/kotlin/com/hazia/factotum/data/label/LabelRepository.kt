@@ -1,7 +1,7 @@
 package com.hazia.factotum.data.label
 
-import com.hazia.factotum.core.label.colorForName
 import com.hazia.factotum.core.label.nameKey
+import com.hazia.factotum.core.label.nextColour
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.data.FactotumDatabase
@@ -55,20 +55,23 @@ internal class LabelRepository(
     private val databases = db.databaseDao()
     private val clock = writes.clock
 
-    /** A new label, last in the order, coloured from its name unless [color] is given (Tendril). */
+    /** A new label, last in the order, in [color] or the next colour the live labels leave free ([nextColour], SPEC:R109). */
     suspend fun create(name: String, color: Long? = null): String {
         val id = newId()
         var clean = ""
         var order = 0.0
+        var free = 0L
         writes.write({
             clean = checkedName(name, except = null)
-            order = (dao.liveLabels().maxOfOrNull { it.sortOrder } ?: 0.0) + 1
+            val live = dao.liveLabels()
+            order = (live.maxOfOrNull { it.sortOrder } ?: 0.0) + 1
+            free = nextColour(live.map { it.color })
             mapOf(LABEL to listOf(id))
         }) { store, _ ->
             val s = clock.tick()
             writes.merger.created(store, Row(LABEL, id, mapOf(
                 NAME to Group(s, mapOf("name" to clean)),
-                LOOK to Group(s, mapOf("color" to (color ?: colorForName(clean)))),
+                LOOK to Group(s, mapOf("color" to (color ?: free))),
                 ORDER to Group(s, mapOf("sort_order" to order)),
                 GONE to Group(s, mapOf("deleted_at" to null, "merged_into" to null)),
             )))
