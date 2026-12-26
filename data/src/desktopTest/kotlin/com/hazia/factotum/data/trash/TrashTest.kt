@@ -103,6 +103,23 @@ class TrashTest {
         assertEquals(listOf("2026-10-05", "The move"), go { a.trash.list() }.map { it.title })
     }
 
+    /** SPEC:R253: whatever else has no name is listed as "Untitled", never as an empty row: Delete forever would name nothing. */
+    @Test
+    fun whatHasNoNameIsListedAsUntitled_SPEC_R253() {
+        val a = device()
+        val reading = go { a.activities.create("Reading") }
+        val page = go { a.pages.create("") }
+        val task = go { a.items.createTask("") }
+        val chart = go { a.charts.create(ChartType.BAR, 7, listOf(SourceKind.ACTIVITY to reading), null) }
+        go { a.pages.trash(page) }
+        go { a.items.delete(task) }
+        go { a.charts.delete(chart) }
+        assertEquals(
+            listOf(TrashKind.ITEM to "Untitled", TrashKind.PAGE to "Untitled", TrashKind.CHART to "Untitled"),
+            go { a.trash.list() }.map { it.kind to it.title },
+        )
+    }
+
     @Test
     fun anEntryRestoredAndDeletedAgainSinceItWasShownStays() {
         val a = device()
@@ -208,7 +225,7 @@ class TrashTest {
         assertEquals(3, go { a.labels.carrying(health) })
     }
 
-    /** SPEC:R254: a page with no title is named by its journal day, and any other as "Untitled", never by nothing. */
+    /** SPEC:R254: a page with no title is named by its journal day, and any other, or a task, as "Untitled", never by nothing. */
     @Test
     fun aPageWithNoTitleIsNamedByItsJournalDayAmongALabelsCarriers_SPEC_R254() {
         val a = device()
@@ -218,6 +235,8 @@ class TrashTest {
         for (p in listOf(blank, day)) go { a.labels.labelPage(p, health) }
         assertEquals(listOf("2026-10-04" to day, "Untitled" to blank), go { a.labels.carriers(health) }.map { it.title to it.id })
         go { a.pages.rename(day, "Rome, day one") }
-        assertEquals(listOf("Rome, day one", "Untitled"), go { a.labels.carriers(health) }.map { it.title })
+        val task = go { a.items.createTask("") }
+        go { a.labels.label(task, health) }
+        assertEquals(listOf("Untitled" to task, "Rome, day one" to day, "Untitled" to blank), go { a.labels.carriers(health) }.map { it.title to it.id })
     }
 }

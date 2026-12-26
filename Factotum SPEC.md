@@ -897,7 +897,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Choice | Value | Provisional |
 |---|---|---|
 | the groups | Items, Habits, Labels; then Trackers, Activities, Checklists, Pages, Charts | the last five: yes |
-| a row | its name, an unnamed journal day's its date ("2026-10-05"), then "Deleted today", "Deleted yesterday", "Deleted 28 Nov", by the day it went here; the year when not this one | the year: yes |
+| a row | its name, or with none a journal day's date ("2026-10-05") and "Untitled" for anything else, then "Deleted today", "Deleted yesterday", "Deleted 28 Nov", by the day it went here; the year when not this one | "Untitled", the year: yes |
 | Empty Trash | "Hold to empty Trash", top right of the list, held for 1 s | the time: yes |
 | selecting | press and hold a row, or the edit glyph; a header of the close glyph and "1 selected", Restore, and Delete forever held; under 360 dp the two on a second line | the width: yes |
 | the line | "Kept until you empty it. Restore or delete forever from a selection: press and hold a row, or" the edit glyph | no |
@@ -905,9 +905,9 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Evidence:** T1.8 and M1's Trash (`docs/m1-phone-app.md`, `docs/screens/m1/trash-m3-light-412.png`, `trash-select-m3-light-412.png`). Built 2026-12-13: `TrashRepository`, `TrashScreen`, `HoldButton`. Not checked: a phone; a Trash of thousands of rows; restoring a subtask whose parent is in the Trash, which R30 refuses and which stops a selection's restore at that row (no screen makes a subtask yet).
 
-**Acceptance:** `TrashTest` lists every kind by group and the latest first, a journal day with no name by its date, empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
+**Acceptance:** `TrashTest` lists every kind by group and the latest first, a journal day with no name by its date, a task, a page and a chart with none as "Untitled" (`whatHasNoNameIsListedAsUntitled_SPEC_R253`), empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
 
-**Since:** 2026-12-26 · builder · an unnamed journal day listed by its date; the rest 2026-12-15 · builder · to be confirmed by the owner
+**Since:** 2026-12-26 · builder · an unnamed journal day listed by its date, whatever else has no name as "Untitled"; the rest 2026-12-15 · builder · to be confirmed by the owner
 
 ### D-R32 · The device id
 
@@ -2782,14 +2782,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a row | "Items and habits · 6", "Items · 3", "Items and pages · 4" | no |
 | Carried by | "Dentist, Water, Stretch and 3 more" | no |
 | reordering | Move up and Move down on each row while the edit glyph is on | yes |
-| a page with no title | its journal day, "2026-10-04", or "Untitled" | yes |
+| what has no name | "Untitled", or for a page its journal day, "2026-10-04" | yes |
 | the other words | "Nothing yet", "No labels yet. A label is made where it is first put on something.", "Another label has this name.", "Label deleted" | yes |
 
 **Evidence:** `docs/screens/m1/labels-list-m3-light-412.png`, `label-page-m3-light-412.png`. Built 2026-12-13: `LabelsScreen`, `LabelPage`, `LabelRepository.carriers`, `move`, `nameFree`.
 
-**Acceptance:** `TrashTest` names a label's carriers by kind and counts them as `carrying` does, names a page with no title by its journal day or "Untitled" (`aPageWithNoTitleIsNamedByItsJournalDayAmongALabelsCarriers_SPEC_R254`), and moves a label before another, to the end, and between two sharing a place. `LabelScreensTest` says each row's carriers, opens a label's page, moves labels and not past the ends, names the colour and what carries it, refuses a taken name, saves a name left without Done, closes a page whose label went, closes the page on Delete, and restores with Undo.
+**Acceptance:** `TrashTest` names a label's carriers by kind and counts them as `carrying` does, names a page with no title by its journal day or "Untitled", and a task with none as "Untitled" (`aPageWithNoTitleIsNamedByItsJournalDayAmongALabelsCarriers_SPEC_R254`), and moves a label before another, to the end, and between two sharing a place. `LabelScreensTest` says each row's carriers, opens a label's page, moves labels and not past the ends, names the colour and what carries it, refuses a taken name, saves a name left without Done, closes a page whose label went, closes the page on Delete, and restores with Undo.
 
-**Since:** 2026-12-26 · builder · a page with no title named, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · a page, a task or anything else with no name shown as one, to be confirmed by the owner
 
 ## 12. Settings
 

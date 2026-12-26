@@ -107,14 +107,14 @@ internal class SearchRepository(db: FactotumDatabase) {
                 }
                 SearchKind.TRACKER -> trackerRows[h.rowKey]?.takeIf { it.deletedAt == null }?.let { SearchHit(h.kind, it.id, h.text, h.snippet, null, null, false) }
                 SearchKind.READING -> readings[h.rowKey]?.let { r ->
-                    trackerRows[r.trackerId]?.takeIf { it.deletedAt == null }?.let { t -> SearchHit(h.kind, r.id, h.text, h.snippet, t.name, LocalDateTime.parse(r.at), false) }
+                    trackerRows[r.trackerId]?.takeIf { it.deletedAt == null }?.let { t -> SearchHit(h.kind, r.id, h.text, h.snippet, shownTitle(t.id, t.name), LocalDateTime.parse(r.at), false) }
                 }
                 SearchKind.SPAN -> spans[h.rowKey]?.takeIf { itemLive(it.itemId) }?.let { s ->
-                    SearchHit(h.kind, s.id, h.text, h.snippet, itemRows.getValue(s.itemId).title, LocalDateTime.parse(s.startedAt), false)
+                    SearchHit(h.kind, s.id, h.text, h.snippet, shownTitle(s.itemId, itemRows.getValue(s.itemId).title), LocalDateTime.parse(s.startedAt), false)
                 }
                 SearchKind.PAGE -> h.rowKey.takeIf(::pageLive)?.let { SearchHit(h.kind, it, h.text, h.snippet, null, null, false) }
                 SearchKind.CHECKLIST -> lists[h.rowKey]?.let { SearchHit(h.kind, it.id, h.text, h.snippet, null, null, false) }
-                SearchKind.CHECKLIST_ITEM -> checklistItems[h.rowKey]?.let { i -> lists[i.checklistId]?.let { SearchHit(h.kind, i.id, h.text, h.snippet, it.name, madeAt(i.madeHlc), false) } }
+                SearchKind.CHECKLIST_ITEM -> checklistItems[h.rowKey]?.let { i -> lists[i.checklistId]?.let { SearchHit(h.kind, i.id, h.text, h.snippet, shownTitle(it.id, it.name), madeAt(i.madeHlc), false) } }
                 SearchKind.BLOCK -> blocks[h.rowKey]?.takeIf { pageLive(it.pageId) }?.let { b ->
                     val at = journalDate(b.pageId)?.let { LocalDateTime(it, MIDNIGHT) } ?: madeAt(b.madeHlc)
                     SearchHit(h.kind, b.id, h.text, h.snippet, shownTitle(b.pageId, pageRows.getValue(b.pageId).title), at, false)
