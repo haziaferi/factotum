@@ -96,6 +96,8 @@ tasks.matching { it.name == "kspKotlinDesktop" || it.name == "kspAndroidMain" }.
 // Files the desktop tests read from the repository (AndroidBackupRulesTest, OldSchema): without them here,
 // a change to one of them alone leaves the tests up to date, or green from the build cache.
 tasks.named<Test>("desktopTest") {
+    // Every test has a folder and databases of its own, so the classes run side by side; half the processors, as the build's daemons need the rest.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
     inputs.files(
         "../android/src/main/AndroidManifest.xml",
         "../android/src/main/res/xml/backup_rules.xml",
