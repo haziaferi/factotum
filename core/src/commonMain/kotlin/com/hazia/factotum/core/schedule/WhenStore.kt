@@ -250,7 +250,7 @@ private fun RRule.canonical(start: LocalDate): RRule = when {
     else -> this
 }
 
-private fun DayOfWeek.next() = DayOfWeek.entries[isoDayNumber % 7]
+internal fun DayOfWeek.next() = DayOfWeek.entries[isoDayNumber % 7]
 
 private fun weekdays(days: Set<DayOfWeek>) = days.sortedBy { it.isoDayNumber }.map { WeekdayNum(null, it) }
 

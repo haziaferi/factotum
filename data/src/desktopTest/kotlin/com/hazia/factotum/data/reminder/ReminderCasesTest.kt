@@ -636,8 +636,8 @@ class ReminderCasesTest {
     }
 
     /** What [ReminderRepository.answered] says of [id], which rang for [firing], at [now]. */
-    private fun ReminderRepository.isAnswered(id: String, firing: LocalDateTime, now: LocalDateTime = LocalDateTime(MONDAY, LocalTime(14, 5))): Boolean =
-        runBlocking { answered(mapOf(id to firing), now) } == setOf(id)
+    private fun ReminderRepository.isAnswered(id: String, firing: LocalDateTime, now: LocalDateTime = LocalDateTime(MONDAY, LocalTime(14, 5)), item: String = "unsaid"): Boolean =
+        runBlocking { answered(listOf(Firing(id, item, firing)), now) } == setOf(id)
 
     /**
      * SPEC:R56: a one-off's reminder that has rung has nothing left to say once its item is done, skipped or deleted, or
@@ -676,6 +676,38 @@ class ReminderCasesTest {
     }
 
     /**
+     * SPEC:R56: a reminder this database never held, as after a damaged one was set aside (SPEC:R13), is not answered: its
+     * alarm rings on. One it knows was deleted for good, with its item or with the page whose row's task that was, is.
+     */
+    @Test
+    fun anUnknownReminderIsNotAnsweredAndAPurgedOneIs_SPEC_R56() {
+        val fired = LocalDateTime(MONDAY, LocalTime(14, 0))
+        assertEquals(false, reminders.isAnswered("another database's", fired, item = "another database's item"))
+
+        val (call, r) = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)).let { it to reminders.add(it, 0) } }
+        runBlocking { items.delete(call); items.purge(call) }
+        assertEquals(null, runBlocking { reminders.alertOf(r) })
+        assertEquals(true, reminders.isAnswered(r, fired, item = call), "its item was deleted for good")
+
+        val w = World(tmp.newFolder("rows"), 1)
+        try {
+            val a = w.Device("A")
+            val chores = runBlocking { a.databases.create("Chores") }
+            val bins = runBlocking { a.pages.create("Bins", parentId = chores) }
+            runBlocking { a.rowTasks.setRowsAsTasks(chores, true) }
+            val task = requireNotNull(runBlocking { a.rowTasks.taskOf(bins) })
+            runBlocking { a.items.reschedule(task, MONDAY, LocalTime(14, 0)) }
+            val rowReminder = runBlocking { a.reminders.add(task, 0) }
+            assertEquals(false, a.reminders.isAnswered(rowReminder, fired, item = task), "it has only just rung")
+            runBlocking { a.pages.trash(bins); a.pages.purge(bins) }
+            assertEquals(null, runBlocking { a.reminders.alertOf(rowReminder) })
+            assertEquals(true, a.reminders.isAnswered(rowReminder, fired, item = task), "its page was deleted for good")
+        } finally {
+            w.close()
+        }
+    }
+
+    /**
      * SPEC:R56: a repeating item's reminder that has rung is answered by its own occurrence done, skipped, Logged or
      * silenced, and by no other; each is told apart when several are asked about at once.
      */
@@ -711,9 +743,18 @@ class ReminderCasesTest {
             assertEquals(true, a.reminders.isAnswered(hr, today, now), "Logged")
 
             val (_, open) = rung()
-            val asked = mapOf(dr to today, sr to today, open to today, hr to today)
+            val asked = listOf(dr, sr, open, hr).map { Firing(it, "unsaid", today) }
             assertEquals(setOf(dr, sr, hr), runBlocking { a.reminders.answered(asked, now) })
-            assertEquals(emptySet(), runBlocking { a.reminders.answered(emptyMap(), now) })
+            assertEquals(emptySet(), runBlocking { a.reminders.answered(emptyList(), now) })
+
+            // Moved, or its series given another time, even one just gone: what rang is no firing any more, and the next rings at its time.
+            fun next(id: String) = runBlocking { a.reminders.firings(after = now) }.single { it.reminderId == id }.at
+            val (moved, mr) = rung()
+            runBlocking { a.occurrences.move(moved, today, MONDAY, LocalTime(9, 0)) }
+            assertEquals(true to LocalDateTime(MONDAY, LocalTime(9, 0)), a.reminders.isAnswered(mr, today, now) to next(mr), "moved to 09:00")
+            val (retimed, tr) = rung()
+            runBlocking { a.items.reschedule(retimed, MONDAY, LocalTime(7, 30)) }
+            assertEquals(true to LocalDateTime(tomorrow.date, LocalTime(7, 30)), a.reminders.isAnswered(tr, today, now) to next(tr), "the series at 07:30")
         } finally {
             w.close()
         }

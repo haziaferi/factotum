@@ -404,6 +404,17 @@ class AlarmsTest {
         assertEquals(setOf(other), up(), "the alarm rang on once its occurrence was done")
     }
 
+    /**
+     * SPEC:R56: an alarm ringing while a damaged database is set aside (SPEC:R13) rings on: the new database holds nothing of
+     * its reminder, which is not a reminder deleted.
+     */
+    @Test
+    fun anAlarmOfAReminderThisDatabaseNeverHeldRingsOn_SPEC_R56() = withData { data ->
+        Notifier.post(context, ring("lost", "2030-01-07T08:00", AlertKind.ALARM))
+        Alarms.refresh(context, data, now = at(monday, 8, 1), zone = zone)
+        assertEquals(listOf("lost"), Notifier.showing(context).map { it.reminderId })
+    }
+
     /** SPEC:R57: an alarm snoozed on another device goes here too, as it rings again when the snooze ends, and that ring stays up. */
     @Test
     fun anAlarmSnoozedOnAnotherDeviceGoesHereAndRingsAgain_SPEC_R57() = withData { data ->

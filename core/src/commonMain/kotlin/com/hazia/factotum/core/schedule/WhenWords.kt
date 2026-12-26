@@ -82,7 +82,8 @@ fun When.readout(itemId: String, now: LocalDateTime, count: Int = 1): String {
             // A count counts the whole series, so it is expanded from the start; it stops at the count.
             is WhenEnd.Count -> r.occurrences(itemId, dtstart, dtstart, LocalDateTime(s.start.plus(COUNT_YEARS, DateTimeUnit.YEAR), MIDNIGHT)).lastOrNull()
             is WhenEnd.Until, is WhenEnd.ForDays -> {
-                val stop = LocalDateTime((if (e is WhenEnd.Until) e.date else s.start.plus((e as WhenEnd.ForDays).days - 1, DateTimeUnit.DAY)).plus(1, DateTimeUnit.DAY), MIDNIGHT)
+                // The rule holds its own end; a window past midnight, whose last night is kept whole, goes on into the day after it.
+                val stop = LocalDateTime((if (e is WhenEnd.Until) e.date else s.start.plus((e as WhenEnd.ForDays).days - 1, DateTimeUnit.DAY)).plus(2, DateTimeUnit.DAY), MIDNIGHT)
                 SPANS.firstNotNullOfOrNull { days ->
                     val from = maxOf(dtstart, LocalDateTime(stop.date.plus(-days, DateTimeUnit.DAY), MIDNIGHT))
                     r.occurrences(itemId, dtstart, from, stop).lastOrNull()

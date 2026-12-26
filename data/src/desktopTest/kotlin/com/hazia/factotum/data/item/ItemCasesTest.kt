@@ -3,11 +3,17 @@ package com.hazia.factotum.data.item
 import androidx.room.execSQL
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
+import com.hazia.factotum.core.checkin.Direction
+import com.hazia.factotum.core.checkin.MaskedLevel
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.checkin.CHECK_IN
+import com.hazia.factotum.data.checkin.MASKING_ENTRY
+import com.hazia.factotum.data.checkin.REGULATION_EVENT
+import com.hazia.factotum.data.checkin.SENSORY_LOG
 import com.hazia.factotum.data.isConstraintViolation
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
@@ -107,6 +113,13 @@ class ItemCasesTest {
             runBlocking { a.items.resolve(call, LocalDateTime(MONDAY, LocalTime(14, 0)), Outcome.DONE) }
             runBlocking { a.habits.log(meds, LocalDateTime(MONDAY, LocalTime(8, 5)), occurrence = LocalDateTime(MONDAY, LocalTime(8, 0))) }
             val span = runBlocking { a.time.start(call, LocalDateTime(MONDAY, LocalTime(14, 0))) }
+            val noon = LocalDateTime(MONDAY, LocalTime(12, 0))
+            runBlocking {
+                val calm = a.checkIns.record(noon, energy = 0.2, pleasantness = 0.8)
+                a.regulation.record(calm, Direction.UP, "walk", com.hazia.factotum.core.checkin.Outcome.HELPED, noon)
+                a.ledger.logSensory(noon, 0.1, 0.2, 0.3, 0.4, 0.5)
+                a.ledger.setMasked(MONDAY, MaskedLevel.entries.first())
+            }
             val tables = a.db.syncedTables()
             fun row(table: String, id: String? = null) = runBlocking { tables.getValue(table).all() }.first { id == null || it.id == id }
             fun with(row: Row, group: String, field: String, value: Any?) =
@@ -118,6 +131,10 @@ class ItemCasesTest {
                 row(REMINDER, reminder) to ("alert" to listOf("anchor_time")),
                 row(REMINDER, reminder) to (STATUS to listOf("snoozed_until", "snoozed_from")),
                 row(TIME_SPAN, span) to ("kept" to listOf("kept_at")),
+                row(CHECK_IN) to ("said" to listOf("at", "day")),
+                row(SENSORY_LOG) to ("said" to listOf("at")),
+                row(MASKING_ENTRY) to ("made" to listOf("day")),
+                row(REGULATION_EVENT) to ("said" to listOf("at")),
             )
             for ((row, fields) in texts) {
                 val table = tables.getValue(row.table)

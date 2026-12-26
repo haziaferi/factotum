@@ -119,6 +119,29 @@ class HabitsDayTest {
         assertEquals(listOf("Water the plants"), a.habitsDay().open.map { it.title })
     }
 
+    /** SPEC:R94: its last Log is of a personal day, so one at 01:00 is due the third night after, its reminder and its routine's run with it. */
+    @Test
+    fun aHabitAfterMidnightDueAfterItsLastLogCountsPersonalDays_SPEC_R94() {
+        val a = device()
+        runBlocking { a.settings.set(Settings.DAY_START, LocalTime(4, 0)) }
+        val one = LocalTime(1, 0)
+        val half = LocalTime(0, 30)
+        val threeDays = Recurrence.Rolling(3, RollUnit.DAY)
+        val night = IfChoice.New(Connective.AFTER, "supper", "Night routine", RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(22, 0), LocalTime(1, 30)))
+        val filter = runBlocking { a.habits.create("Clean the filter", day, at = one, recurrence = threeDays) }
+        val pads = runBlocking { a.habits.create("Change the pads", day, at = half, recurrence = threeDays, takes = night) }
+        val reminder = runBlocking { a.reminders.add(filter, 0) }
+        fun date(n: Int) = day.plus(n, DateTimeUnit.DAY)
+        // Both Logged at 01:05 on Tuesday, the end of Monday.
+        for ((habit, at) in listOf(filter to one, pads to half)) {
+            runBlocking { a.habits.log(habit, LocalDateTime(date(1), LocalTime(1, 5)), occurrence = LocalDateTime(date(1), at)) }
+            val open = (1..3).associateWith { n -> a.habitsDay(date(n)).open.singleOrNull { it.habitId == habit }?.occurrence }
+            assertEquals(mapOf(1 to null, 2 to null, 3 to LocalDateTime(date(4), at)), open)
+        }
+        assertEquals(LocalDateTime(date(4), one), runBlocking { a.reminders.firings(after = LocalDateTime(date(1), LocalTime(9, 0))) }.single { it.reminderId == reminder }.at)
+        assertEquals(LocalDateTime(date(4), one), runBlocking { a.occurrences.occurrences(filter, LocalDateTime(date(1), LocalTime(9, 0)), LocalDateTime(date(6), one)) }.first().at)
+    }
+
     /** SPEC:R94: with the day starting at 04:00, a habit at 01:00 is the last of the day before, in its week, its list and its routine's run. */
     @Test
     fun habitsAfterMidnightAreTheEndOfTheirPersonalDay_SPEC_R94() {

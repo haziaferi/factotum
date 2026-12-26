@@ -152,6 +152,58 @@ class OccurrenceEditSyncTest {
         }
     }
 
+    /** "Skip for today" on either of the two kept: the one skipped goes on every device, with its firing, and Undo brings it back. */
+    @Test
+    fun eachOccurrenceKeptByKeepBothCanBeSkipped_SPEC_R72() {
+        val (a, b, report) = pair { weeklyReport() }
+        val reminder = runBlocking { a.reminders.add(report, 0) }
+        runBlocking { a.occurrences.move(report, at(13, 9), LocalDate(2026, 10, 14)) }
+        runBlocking { b.occurrences.move(report, at(13, 9), LocalDate(2026, 10, 15)) }
+        settle(a, b)
+        runBlocking { b.occurrences.answer(b.occurrences.questions().single(), OccurrenceAnswer.KeepBoth) }
+        settle(a, b)
+        fun days(d: World.Device) = d.shown(report).map { it.at.date.day }
+        fun nextFiring(d: World.Device) = runBlocking { d.reminders.firings(after = at(13, 12)) }.single { it.reminderId == reminder }.at
+
+        // Each is named as its row names it: the added one by its own date-time, the other by the series'.
+        val added = a.shown(report).single { it.at == at(14, 9) }
+        val skip = runBlocking { a.occurrences.skip(report, added.original ?: added.at) }
+        settle(a, b)
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(6, 15, 20), days(d), d.name)
+            assertEquals(at(15, 9), nextFiring(d), d.name)
+        }
+        runBlocking { a.occurrences.undo(skip) }
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(listOf(6, 14, 15, 20) to at(14, 9), days(d) to nextFiring(d), d.name)
+
+        val moved = b.shown(report).single { it.at == at(15, 9) }
+        runBlocking { b.occurrences.skip(report, moved.original ?: moved.at) }
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(listOf(6, 14, 20), days(d), d.name)
+    }
+
+    /** Two at one date-time have one name, so one Skip and one Undo are for both, as one Done is (SPEC:R50). */
+    @Test
+    fun anAddedOccurrenceAtTheSeriesTimeIsSkippedWithIt_SPEC_R72() {
+        val (a, b, pills) = pair { items.createTask("Pills", monday, LocalTime(9, 0), recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))) }
+        runBlocking { a.occurrences.move(pills, at(13, 9), LocalDate(2026, 10, 14)) }
+        runBlocking { b.occurrences.move(pills, at(13, 9), LocalDate(2026, 10, 15)) }
+        settle(a, b)
+        runBlocking { b.occurrences.answer(b.occurrences.questions().single(), OccurrenceAnswer.KeepBoth) }
+        settle(a, b)
+        fun on14(d: World.Device) = d.shown(pills).count { it.at == at(14, 9) }
+        assertEquals(2 to 2, on14(a) to on14(b))
+
+        val skip = runBlocking { a.occurrences.skip(pills, at(14, 9)) }
+        settle(a, b)
+        assertEquals(0 to 0, on14(a) to on14(b))
+        assertEquals(2, b.shown(pills).count { it.at == at(15, 9) }, "the others stay")
+        runBlocking { b.occurrences.undo(skip) }
+        settle(a, b)
+        assertEquals(2 to 2, on14(a) to on14(b))
+    }
+
     @Test
     fun twoDevicesAnsweringDifferentlyAreAskedAgain() {
         val (a, b, stretch) = pair { stretch() }

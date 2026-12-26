@@ -159,6 +159,8 @@ class TodayActions(
     val answerClash: suspend (Clash, Answer) -> Boolean = { _, _ -> false },
     /** Outlives the screens: a title or notes typed and left are still saved in it. */
     val background: CoroutineScope? = null,
+    /** Runs a change of several writes to its end, though the screen is left between two of them, and waits for it while the screen is there. */
+    val outliving: suspend (suspend () -> Unit) -> Unit = { it() },
 )
 
 /** What a row does: tick, untick, and open its page in place under its title (M1 step 2). */
@@ -311,7 +313,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                     val rows = toast
                     toast = emptyList()
                     scope.launch {
-                        rows.forEach { actions.untick(it) }
+                        actions.outliving { rows.forEach { actions.untick(it) } }
                         version++
                     }
                 },

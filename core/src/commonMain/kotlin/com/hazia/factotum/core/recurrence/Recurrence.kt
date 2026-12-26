@@ -144,8 +144,9 @@ fun slotTime(i: Int): LocalTime = LocalTime.fromSecondOfDay(i)
 /**
  * The occurrences of [this] for the item [itemId] starting at [dtstart], within `[from, to)`. The
  * random kinds draw from [itemId] and the occurrence's date, so every device computes the same
- * times and nothing drawn is stored (SPEC:R64). A ROLLING item rolls from [lastDone], the day of
- * its last Log.
+ * times and nothing drawn is stored (SPEC:R64). A ROLLING item rolls from [lastDone], the personal
+ * day of its last Log; [dayStart], for an item with a set time, is when a personal day starts, since
+ * an earlier time falls on the date after its own day (SPEC:R94).
  */
 fun Recurrence.occurrences(
     itemId: String,
@@ -153,6 +154,7 @@ fun Recurrence.occurrences(
     from: LocalDateTime,
     to: LocalDateTime,
     lastDone: LocalDate? = null,
+    dayStart: LocalTime? = null,
 ): List<LocalDateTime> =
     when (this) {
         is Recurrence.Rolling -> buildList {
@@ -161,7 +163,8 @@ fun Recurrence.occurrences(
                 RollUnit.WEEK -> DateTimeUnit.WEEK
                 RollUnit.MONTH -> DateTimeUnit.MONTH
             }
-            val due = maxOf(lastDone?.plus(every, unit) ?: dtstart.date, dtstart.date)
+            val nextDate = if (dayStart != null && dtstart.time < dayStart) 1 else 0
+            val due = maxOf(lastDone?.plus(every, unit)?.plus(nextDate, DateTimeUnit.DAY) ?: dtstart.date, dtstart.date)
             var day = maxOf(due, from.date)
             while (true) {
                 val at = LocalDateTime(day, dtstart.time)

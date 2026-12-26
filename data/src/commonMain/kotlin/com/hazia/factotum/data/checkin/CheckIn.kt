@@ -11,6 +11,8 @@ import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.item.EntityTable
+import com.hazia.factotum.data.item.dateOf
+import com.hazia.factotum.data.item.momentOf
 
 internal const val CHECK_IN = "check_in"
 
@@ -97,8 +99,8 @@ internal fun Row.toCheckInEntity(): CheckInEntity {
     val gone = groups.getValue(GONE)
     return CheckInEntity(
         id = id,
-        at = said.values["at"] as String,
-        day = said.values["day"] as String?,
+        at = requireNotNull(momentOf(said.values["at"])),
+        day = dateOf(said.values["day"]),
         mood = said.values["mood"] as Long?,
         energy = said.values["energy"] as Double?,
         pleasantness = said.values["pleasantness"] as Double?,

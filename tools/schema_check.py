@@ -2,9 +2,10 @@
 databases were made from, and a build that rewrites one (KSP run before SCHEMA_VERSION was bumped)
 makes the next AutoMigration skip the columns it should add, so upgrades crash.
 
-The files are compared with HEAD, which finds one a build has just rewritten, and with the commit
-where this branch left main, which finds one rewritten and then committed. A new version's file is
-not a change, nor is one moved with its bytes and its version unchanged (the package rename).
+The files are compared with HEAD, which finds one a build has just rewritten; with the commit where
+this branch left main, which finds one rewritten and then committed; and with each commit since that
+added one, as a build from that commit may already have made a database. A new version's file is not
+a change, nor is one moved with its bytes and its version unchanged (the package rename).
 
     python tools/schema_check.py [--built]
 
@@ -38,6 +39,18 @@ def branch_point():
     sys.exit("schema files: no commit shared with main was found; fetch main with its history")
 
 
+def added_since(base):
+    """Each schema file added on this branch, with the commit that first added it."""
+    first, commit = {}, None
+    # Newest first, so the last one read for a file is where it came in.
+    for line in lines("log", "--no-renames", "--diff-filter=A", "--format=commit %H", "--name-only", base + "..HEAD", "--", SCHEMAS):
+        if line.startswith("commit "):
+            commit = line.split()[1]
+        elif line:
+            first[line] = commit
+    return first
+
+
 def is_change(line):
     status, *paths = line.split("\t")
     moved = status == "R100" and os.path.basename(paths[0]) == os.path.basename(paths[1])
@@ -47,7 +60,9 @@ def is_change(line):
 if sys.argv[1:] not in ([], ["--built"]):
     sys.exit(__doc__)
 bad = {}
-for name, commit in (("HEAD", "HEAD"), ("where this branch left main", branch_point())):
+base = branch_point()
+added = [("commit %s, which added %s" % (commit[:9], os.path.basename(path)), commit) for path, commit in added_since(base).items()]
+for name, commit in [("HEAD", "HEAD"), ("where this branch left main", base)] + added:
     for line in lines("diff", "--name-status", "-M100%", commit, "--", SCHEMAS):
         if is_change(line):
             bad.setdefault(line, name)

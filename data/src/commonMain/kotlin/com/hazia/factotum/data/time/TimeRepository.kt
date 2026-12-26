@@ -101,25 +101,28 @@ internal class TimeRepository(
     }
 
     /**
-     * Changes a span's times and comment; [end] null leaves the end as it is, so an edit begun while
-     * a timer ran does not undo a stop made since, here or on another device; [reopen] is what sets a
-     * span running again. Only what differs is written, each part on its own stamp, so an edit here
-     * never undoes a deletion or a comment made on another device either. A deleted span, or one whose
-     * owner is deleted, is not changed (Chronicle). Unlike [logManual], [end] may equal [start]: a timer
-     * stopped as it started is such a span, and its comment can still be edited.
+     * Changes the parts of a span it is given; one left null stays as it is, so an edit begun before
+     * a stop, or before another device's start time or comment arrived, does not undo it. A blank
+     * [comment] takes the comment away, and [reopen] is what sets a span running again. Only what
+     * differs is written, each part on its own stamp, so an edit here never undoes a deletion made on
+     * another device either. A deleted span, or one whose owner is deleted, is not changed (Chronicle).
+     * Unlike [logManual], [end] may equal [start]: a timer stopped as it started is such a span.
      */
-    suspend fun edit(spanId: String, start: LocalDateTime, end: LocalDateTime?, comment: String?) {
+    suspend fun edit(spanId: String, start: LocalDateTime? = null, end: LocalDateTime? = null, comment: String? = null) {
         change(spanId) { store, row, _ ->
-            val ends = end ?: (row.value(END, "ended_at") as String?)?.let(LocalDateTime::parse)
-            require(ends == null || ends >= LocalDateTime.parse(seconds(start))) { "a span ends no earlier than it starts: $start..$ends" }
+            fun stored(group: String, field: String) = (row.value(group, field) as String?)?.let(LocalDateTime::parse)
+            val starts = start?.let { LocalDateTime.parse(seconds(it)) } ?: requireNotNull(stored(START, "started_at"))
+            val ends = end ?: stored(END, "ended_at")
+            // A comment alone asks nothing of the times, which two devices' edits may have crossed (SPEC:R100).
+            require((start == null && end == null) || ends == null || ends >= starts) { "a span ends no earlier than it starts: $starts..$ends" }
             val s = clock.tick()
             var edited = row
             fun set(group: String, field: String, value: Any?) {
                 if (row.value(group, field) != value) edited = edited.edit(group, s, mapOf(field to value))
             }
-            set(START, "started_at", seconds(start))
+            if (start != null) set(START, "started_at", seconds(start))
             if (end != null) set(END, "ended_at", seconds(end))
-            set(NOTE, "comment", comment?.trim()?.ifEmpty { null })
+            if (comment != null) set(NOTE, "comment", comment.trim().ifEmpty { null })
             store.put(edited)
         }
     }

@@ -38,6 +38,7 @@ import com.hazia.factotum.data.backup.RestoreOutcome
 import com.hazia.factotum.data.image.AndroidImageScaler
 import com.hazia.factotum.data.reminder.Alert
 import com.hazia.factotum.data.reminder.AlertKind
+import com.hazia.factotum.data.reminder.Firing
 import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.reminder.Upcoming
 import com.hazia.factotum.data.image.DirectoryBlobStore
@@ -219,8 +220,9 @@ class AndroidDataLayer internal constructor(
         }
     }
 
-    /** Of [rung], reminders and the firing each still shows, those with nothing left to say at [now], whose notification goes (SPEC:R56). */
-    suspend fun answered(rung: Map<String, LocalDateTime>, now: LocalDateTime): Set<String> = lock.withLock { app().reminders.answered(rung, now) }
+    /** Of the reminders still [showing], those with nothing left to say at [now], whose notification goes (SPEC:R56). */
+    suspend fun answered(showing: List<Ring>, now: LocalDateTime): Set<String> =
+        lock.withLock { app().reminders.answered(showing.map { Firing(it.reminderId, it.itemId, it.at, it.of) }, now) }
 
     /** [id]'s upcoming notice (SPEC:R225). */
     suspend fun upcoming(id: String): Upcoming? = lock.withLock { app().reminders.upcomingOf(id) }
