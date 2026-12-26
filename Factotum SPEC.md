@@ -1248,17 +1248,31 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### O-R231 · Importance within Today's zones
 
-**Rule:** Within each of Today's zones, open untimed tasks come in order of `importance` (R48), higher first, then in the zone's own order, and timed ones keep their order by time, so the agenda stays a timeline. "Still open from earlier days" is ordered the same way and stays folded and neutral (decision 15), and a task never moves between zones for its importance.
+**Rule:** "Still open from earlier days" comes in order of day, then time, then `importance` (R48), unless the person picks another order of the three, which stays picked when the app is closed and opened again. In the Agenda, timed rows come first, in order of time, so it stays a timeline; the untimed ones follow in order of `importance` (R48), higher first, then in the order they were made. A task never moves between zones for its importance, and the earlier days stay folded and neutral (decision 15).
 
 **Why:** An important task should not sink below small ones, and a task past its date must not rise into the day, which decision 15 keeps apart.
 
-**Evidence:** do-the-thing's urgency and importance (P17); the review of 2026-12-05 found the clash with decision 15's zone; owner, 2026-12-05: yes. Built 2026-12-11 with Today (`TodayRepository.zone`, R248; `TodayOrderTest`). No screen sets an importance yet. In "Still open from earlier days" the code orders every task, a timed one too, by importance and then by its day; by what a timed one from an earlier day should sort is put to the owner (`docs/fresh-eyes-2026-12-15.md`).
+**Values:**
 
-**Acceptance:** `TodayOrderTest` orders a zone's open untimed tasks by importance, then by the zone's order, keeps a 09:00 task above an important 17:00 one, and leaves a task with a high importance from an earlier day in its own zone.
+| By | First |
+|---|---|
+| day | the earlier personal day (R94) |
+| time | a task with a time before one without, then the earlier time, counted from the start of the personal day (R94) |
+| importance | the higher |
+| nothing left to tell two apart | the one made first |
+
+| Case | Where |
+|---|---|
+| the order picked | the setting `earlier_order` (R120), one of the six orders of the three; the six are `EarlierOrder` |
+| an event still running from an earlier day, in the Agenda | above the day's own timed rows, the earlier day first |
+
+**Evidence:** do-the-thing's urgency and importance (P17); the review of 2026-12-05 found the clash with decision 15's zone; owner, 2026-12-05: yes; owner, 2026-12-25: the order of the earlier days, and that the person can change it. Built 2026-12-11 with Today (`TodayRepository.zone`, R248), the order of the earlier days 2026-12-26 (`EarlierOrder`, `Settings.EARLIER_ORDER`). Not built: a control on a screen that picks the order, and one that sets an importance.
+
+**Acceptance:** `EarlierOrderTest` compares by each of the six orders' factors in turn, by day, time and importance unless told otherwise, and a time from the start of the day. `TodayOrderTest` orders the earlier days by the default and by an order picked, which a database opened again still has; orders the Agenda's untimed tasks by importance; keeps a 09:00 task above an important 17:00 one, an event running since the evening before above both and a 01:00 task of a day that starts at 04:00 below them; and leaves an important task from an earlier day in its own zone. `SettingsCasesTest` syncs the order picked to a second device.
 
 **Not:** A score of urgency and importance that lifts past tasks into the day: it undoes decision 15's neutral zone.
 
-**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-05 (yes of 2026-12-05 to P17, wording the builder's, confirmed by the owner 2026-12-05)
+**Since:** 2026-12-25 · owner · the order of earlier days in the owner's words, wording the builder's
 
 ### D-R247 · The capture line
 
@@ -2811,6 +2825,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | how long a new reminder snoozes, 1 to 120 minutes | `snooze_length` | PERSONAL | 10 min | R226 |
 | how long before a firing a new reminder's upcoming notice comes, 5 minutes to 24 hours | `upcoming_lead` | PERSONAL | 60 min | R225 |
 | how loud a new reminder's upcoming notice is: QUIET, SOUND or POP_UP | `upcoming_loudness` | PERSONAL | QUIET | R225 |
+| the order of "Still open from earlier days", one of the six orders of day, time and importance | `earlier_order` | PERSONAL | day, time, importance | R231 |
 
 **Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the seven rows from `burnout_threshold` to `llm_model` as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29; R206's value `force_stop_sentinel`, which R206 names, declared 2026-12-01 (`SettingsCasesTest` reads its scope and default). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`). Not built: `default_alert_mode` is read by nothing yet, so a new reminder takes the mode in code, the same `SCHEDULE`.
 
@@ -2818,7 +2833,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Crisis contacts kept per device, out of the folder: the owner chose to have them on every device (2026-11-24); the folder reaches only the person's own devices (R20).
 
-**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-13 (two keys added (R225))
+**Since:** 2026-12-26 · builder · a key added (R231)
 
 ### D-R121 · Where each scope lives
 

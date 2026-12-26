@@ -41,6 +41,11 @@ fun timeOfDayOf(hour: Int): TimeOfDay = when (hour) {
 fun dayOf(at: LocalDateTime, dayStart: LocalTime = LocalTime(0, 0)): LocalDate =
     if (at.time < dayStart) at.date.plus(-1, DateTimeUnit.DAY) else at.date
 
+/** How far into the personal day this time is, in seconds: with the day starting at 04:00, 01:00 is 21 hours in, its last part (SPEC:R94). */
+fun LocalTime.sinceDayStart(dayStart: LocalTime): Int = (toSecondOfDay() - dayStart.toSecondOfDay()).mod(SECONDS_PER_DAY)
+
+private const val SECONDS_PER_DAY = 86_400
+
 /**
  * What a habit's Logs are allowed to say: presence, never absence. There is no streak, no count
  * of misses and nothing a screen could draw a chain from (SPEC:R81). Ported from Chronicle's

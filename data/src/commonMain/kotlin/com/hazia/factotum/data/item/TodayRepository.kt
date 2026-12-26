@@ -4,6 +4,8 @@ import com.hazia.factotum.core.capture.Capture
 import com.hazia.factotum.core.capture.CaptureKind
 import com.hazia.factotum.core.capture.schedule
 import com.hazia.factotum.core.habit.dayOf
+import com.hazia.factotum.core.habit.sinceDayStart
+import com.hazia.factotum.core.plan.EarlierOrder
 import com.hazia.factotum.core.recurrence.Occurrence
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.FactotumDatabase
@@ -123,7 +125,7 @@ internal class TodayRepository(
                 agenda += item.row(on, o, key in outcomes[item.id].orEmpty(), label, ends)
             }
         }
-        return Today(day, zone(earlier, byStart = true), zone(agenda, byStart = false), LocalDateTime(next, dayStart))
+        return Today(day, zone(earlier, earlierOrder(settings.get(Settings.EARLIER_ORDER), dayStart)), zone(agenda, agendaOrder(day, dayStart)), LocalDateTime(next, dayStart))
     }
 
     /**
@@ -274,17 +276,21 @@ internal class TodayRepository(
         label = label(labelId),
     )
 
-    /**
-     * A zone in SPEC:R231's order: timed rows by time, then the untimed by importance, higher first, then the
-     * zone's own order: the start date for the earlier days, else the order they were made in.
-     */
-    private fun zone(rows: List<TodayRow>, byStart: Boolean): TodayZone {
-        val order = compareBy<TodayRow> { if (byStart) 0 else if (it.at == null) 1 else 0 }
-            .thenBy { if (byStart || it.at == null) 0 else it.at.toSecondOfDay() }
-            .thenByDescending { if (byStart || it.at == null) it.importance else 0 }
-            .thenBy { if (byStart) it.day else LocalDate(1, 1, 1) }
-            .thenBy { it.itemId }
-        val sorted = rows.sortedWith(order)
+    /** A zone's rows in [order], and those alike in it in the order they were made (SPEC:R231). */
+    private fun zone(rows: List<TodayRow>, order: Comparator<TodayRow>): TodayZone {
+        val sorted = rows.sortedWith(order.thenBy { it.itemId })
         return TodayZone(sorted.filter { !it.done }, sorted.filter { it.done })
     }
+
+    private fun earlierOrder(chosen: EarlierOrder, dayStart: LocalTime): Comparator<TodayRow> = chosen.comparing(dayStart, { it.day }, { it.at }, { it.importance })
+
+    /**
+     * The agenda as a timeline (SPEC:R231): timed rows first, one still running from an earlier day before all of
+     * [day]'s, each by its time from the day's start (SPEC:R94); then the untimed by importance, higher first.
+     */
+    private fun agendaOrder(day: LocalDate, dayStart: LocalTime): Comparator<TodayRow> =
+        compareBy<TodayRow> { it.at == null }
+            .thenBy { if (it.at == null) day else it.day }
+            .thenBy { it.at?.sinceDayStart(dayStart) ?: 0 }
+            .thenByDescending { if (it.at == null) it.importance else 0 }
 }
