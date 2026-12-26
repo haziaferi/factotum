@@ -655,6 +655,30 @@ class BackupTest {
         assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
     }
 
+    /**
+     * SPEC:R217: a picture sealed before its copy here was lost is still named by each later backup, or the week's
+     * rotation would delete the last good copy, and a restore of any of them would come back without it.
+     */
+    @Test
+    fun aPictureSealedBeforeItsCopyHereWasLostStaysInLaterBackups_SPEC_R217() = world(24) {
+        val a = Device("a")
+        go { a.images.insert(a.pages.create("Garden"), picture(Color.BLUE)) }
+        val ab = backups(a)
+        made(go { ab.backupIfDue() })
+        a.blobs.files.clear()
+
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+        val later = List(Backups.KEEP + 1) {
+            syncthing.now += day
+            go { a.create() }
+            made(go { ab.backupIfDue() })
+        }
+
+        val c = Device("c")
+        assertEquals(1, assertIs<RestoreOutcome.Restored>(go { backups(c, folder = "bak-a").restore(later.last()) }).pictures)
+    }
+
     /** SPEC:R217, R170: the picture a sync replaced, which an open notice still offers, is carried by a backup and comes back with the notice. */
     @Test
     fun aPictureOnlyAnOpenNoticeNamesIsCarriedByABackup_SPEC_R217() = world(20) {
