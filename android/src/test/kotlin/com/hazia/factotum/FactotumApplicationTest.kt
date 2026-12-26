@@ -102,8 +102,9 @@ class FactotumApplicationTest {
         assertEquals("call the bank", app.data.await().item(item)?.title)
         withTimeout(20_000) { app.writesOutlived.first { it == 1 } }
         withTimeout(20_000) { app.scope.coroutineContext.job.children.forEach { it.join() } }
+        // Beside its upcoming notice's.
         val alarms = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms
-        assertEquals(listOf(AlarmReceiver.FIRE), alarms.map { shadowOf(it.operation).savedIntent.action }, "its alarm was not set")
+        assertEquals(1, alarms.count { shadowOf(it.operation).savedIntent.action == AlarmReceiver.FIRE }, "its alarm was not set")
         // One whose screen waited for it is told by its own result.
         assertEquals("call the bank", app.writeOrNull { it.item(item)?.title })
         assertEquals(1, app.writesOutlived.value)
