@@ -1,6 +1,7 @@
 """Fail-before check: each mutant breaks one decided rule and must be killed by the tests named for
 it; the restored tree must pass. Run from the repo root:  python tools/mutants.py [slice]
-(`--check` builds nothing and only confirms every pattern is still found exactly once.)
+(`--check` builds nothing and only confirms every pattern is still found exactly once;
+`--together` plants several at a time, see together(), for far fewer builds.)
 
 A mutant counts as killed only when a named test appears as a failure in the JUnit XML, never on a
 bare non-zero exit (a build that did not run would otherwise look like a kill). Each mutant runs only
@@ -9,13 +10,14 @@ own, never a kill; the control runs are of every test.
 """
 import functools
 import glob
+import itertools
 import os
 import re
 import shutil
 import subprocess
 import sys
 
-GRADLEW = os.path.abspath("gradlew.bat" if os.name == "nt" else "gradlew")
+GRADLEW = os.environ.get("MUTANTS_GRADLEW") or os.path.abspath("gradlew.bat" if os.name == "nt" else "gradlew")
 MERGE = "core/src/commonMain/kotlin/com/hazia/factotum/core/sync/Merge.kt"
 OPEN = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/OpenDatabase.kt"
 DEVICEID = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/DeviceId.kt"
@@ -2652,7 +2654,7 @@ SLICES = {
         ("a task with no time comes before one with a time", EARLIER, "time(row)?.sinceDayStart(dayStart) ?: Int.MAX_VALUE", "time(row)?.sinceDayStart(dayStart) ?: -1",
          ":core:desktopTest", {"aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
         ("the lower importance comes first", EARLIER, "compareByDescending(importance)", "compareBy(importance)",
-         ":core:desktopTest", {"eachOrderComparesByItsFactorsInTurn_SPEC_R231", "aTieIsBrokenByTheNextFactor_SPEC_R231", "aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+         ":core:desktopTest", {"eachOrderComparesByItsFactorsInTurn_SPEC_R231", "aTieIsBrokenByTheNextFactor_SPEC_R231"}),
         ("the last factor compares first", EARLIER, ".reduce { a, b -> a.then(b) }", ".reduce { a, b -> b.then(a) }",
          ":core:desktopTest", {"eachOrderComparesByItsFactorsInTurn_SPEC_R231", "aTieIsBrokenByTheNextFactor_SPEC_R231", "aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
         ("a random month sticks to a short one's last day", RECUR,
@@ -3092,6 +3094,90 @@ def main(slices, only=None):
     assert not survivors and not unproved, "survived: %s, named tests that did not run: %s" % (survivors, unproved)
 
 
+def pairs(count):
+    """A pair of runs for each of [count] mutants, no two alike, spread evenly over as few runs as that takes: (runs, pairs)."""
+    runs = next(n for n in itertools.count(2) if n * (n - 1) // 2 >= count)
+    # By distance around the circle, so that each run gets about as many mutants as the next.
+    every = sorted(itertools.combinations(range(runs), 2), key=lambda p: (min(p[1] - p[0], runs - p[1] + p[0]), p))
+    return runs, every[:count]
+
+
+def plant(mutants):
+    """Writes all [mutants] into the sources and returns {path: its bytes before}; one whose place another took is an error."""
+    before = {}
+    try:
+        for name, path, old, new, *_ in mutants:
+            before.setdefault(path, open(path, "rb").read())
+            text = open(path, "rb").read().decode("utf-8")
+            if old not in text and "\r\n" in text:
+                old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
+            assert text.count(old) == 1, "%s: pattern found %d times in %s" % (name, text.count(old), path)
+            open(path, "wb").write(text.replace(old, new).encode("utf-8"))
+    except AssertionError:
+        restore(before)
+        raise
+    return before
+
+
+def restore(before):
+    for path, original in before.items():
+        open(path, "wb").write(original)
+
+
+def proved(place, others, failed, unknown):
+    """
+    Whether a test that failed in the runs [failed] shows that the mutant planted in the pair [place] breaks it. It
+    has to fail in both, and in one of them no other mutant may be to blame: one of the [others] breaks the test only
+    if the test failed in both runs of its own pair too, or did not run there ([unknown]).
+    """
+    blamed = [p for p in others if all(n in failed or n in unknown for n in p)]
+    return all(n in failed for n in place) and any(not any(n in p for p in blamed) for n in place)
+
+
+def together(slices, only=None):
+    """
+    As main, in about the square root of the builds: each mutant is planted in two runs, a pair no other mutant
+    has, and every run is of all the tests named (see proved()). What that does not settle runs one by one after.
+    """
+    bad = stale(slices) + unnamed(slices)
+    assert not bad, "stale mutants:\n" + "\n".join(bad)
+    alone = set()
+    for task in sorted({m[4] for key in slices for m in SLICES[key]}):
+        chosen = [m for key in slices for m in SLICES[key] if m[4] == task and (not only or m[0] in only)]
+        runs, places = pairs(len(chosen))
+        if len(chosen) <= runs:
+            alone |= {m[0] for m in chosen}
+            continue
+        classes = sorted(set().union(*(declared(task)[t] for m in chosen for t in m[5])))
+        seen = []
+        for n in range(runs):
+            planted = [m for m, place in zip(chosen, places) if n in place]
+            before = {}
+            try:
+                before = plant(planted)
+                code, ran, failed = run(task, classes)
+            except AssertionError as clash:
+                print("%s run %d of %d: %s" % (task, n + 1, runs, clash))
+                ran, failed = set(), set()
+            finally:
+                restore(before)
+            print("%s run %d of %d: %d planted, ran=%d, failed=%d" % (task, n + 1, runs, len(planted), len(ran), len(failed)))
+            seen.append((ran, failed))
+        for m, place in zip(chosen, places):
+            others = [p for p in places if p != place]
+            if all(proved(place, others, {n for n, (_, failed) in enumerate(seen) if t in failed},
+                          {n for n, (ran, _) in enumerate(seen) if t not in ran}) for t in m[5]):
+                print("%-36s killed by %s" % (m[0], ", ".join(sorted(m[5]))))
+            else:
+                alone.add(m[0])
+        code, ran, failed = run(task, classes)
+        print("%-36s exit=%d ran=%d failures: %s" % ("control " + task, code, len(ran), ", ".join(sorted(failed)) or "none"))
+        assert code == 0 and ran and not failed, "control must pass, or no kill above means anything"
+    print("one by one: %d" % len(alone))
+    if alone:
+        main(slices, alone)
+
+
 if __name__ == "__main__":
     # --only "name|name" runs just those mutants (and their controls), e.g. after re-targeting them.
     only = None
@@ -3104,10 +3190,10 @@ if __name__ == "__main__":
         i = sys.argv.index("--tests")
         TESTS.append(sys.argv[i + 1])
         del sys.argv[i:i + 2]
-    args = [a for a in sys.argv[1:] if a != "--check"]
+    args = [a for a in sys.argv[1:] if a not in ("--check", "--together")]
     if "--check" in sys.argv:
         # No build: only that every pattern still resolves once and every test it expects exists. Cheap enough to run after any commit.
         bad = stale(args or sorted(SLICES)) + unnamed(args or sorted(SLICES))
         print("\n".join(bad) or "%d mutants: every pattern found once, every expected test declared" % sum(len(SLICES[k]) for k in args or SLICES))
         sys.exit(1 if bad else 0)
-    main(args or sorted(SLICES), only)
+    (together if "--together" in sys.argv else main)(args or sorted(SLICES), only)

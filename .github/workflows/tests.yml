@@ -42,7 +42,7 @@ jobs:
       # SPEC:R194, R196: a planted fault whose code has moved, or whose test was renamed, proves nothing.
       - name: Check the planted faults still match
         if: ${{ !cancelled() }}
-        run: python3 tools/mutants.py --check
+        run: python3 tools/mutants_test.py && python3 tools/mutants.py --check
 
       - name: Check the device tests' planted faults still match
         if: ${{ !cancelled() }}
