@@ -198,7 +198,7 @@ internal fun Row.toSpanEntity(): TimeSpanEntity {
         deletedAt = gone.values["deleted_at"] as Long?,
         goneHlc = gone.stamp.hlc,
         goneDevice = gone.stamp.device,
-        keptAt = kept.values["kept_at"] as String?,
+        keptAt = (kept.values["kept_at"] as String?)?.also { LocalDateTime.parse(it) },
         keptHlc = kept.stamp.hlc,
         keptDevice = kept.stamp.device,
         comment = note.values["comment"] as String?,
