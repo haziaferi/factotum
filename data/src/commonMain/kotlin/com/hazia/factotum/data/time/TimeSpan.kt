@@ -118,11 +118,17 @@ internal interface TimeDao {
     )
     suspend fun running(): List<TimeSpanEntity>
 
-    /** Running spans whose task is finished or whose owner (or a habit's tracker) is deleted: what a peer did that this device ends. */
+    /**
+     * Running spans whose task is finished or whose owner (or a habit's tracker) is deleted: what a peer did that this
+     * device ends. So is an occurrence resolved on the day the span started or later (SPEC:R105), once: a resolving
+     * from before the span was last started, set running again or kept going is not about it.
+     */
     @Query(
         "SELECT s.id FROM time_span s JOIN item i ON i.id = s.item_id LEFT JOIN tracker t ON t.id = i.tracker_id " +
             "WHERE s.deleted_at IS NULL AND s.ended_at IS NULL " +
-            "AND (i.deleted_at IS NOT NULL OR t.deleted_at IS NOT NULL OR i.status IN ('DONE', 'SKIPPED'))",
+            "AND (i.deleted_at IS NOT NULL OR t.deleted_at IS NOT NULL OR i.status IN ('DONE', 'SKIPPED') OR EXISTS (" +
+            "SELECT 1 FROM completion c WHERE c.item_id = s.item_id AND c.deleted_at IS NULL " +
+            "AND substr(c.occurrence, 1, 10) >= substr(s.started_at, 1, 10) AND c.hlc > max(s.start_hlc, s.end_hlc, s.kept_hlc)))",
     )
     suspend fun runningOnFinished(): List<String>
 
@@ -192,7 +198,7 @@ internal fun Row.toSpanEntity(): TimeSpanEntity {
         deletedAt = gone.values["deleted_at"] as Long?,
         goneHlc = gone.stamp.hlc,
         goneDevice = gone.stamp.device,
-        keptAt = kept.values["kept_at"] as String?,
+        keptAt = (kept.values["kept_at"] as String?)?.also { LocalDateTime.parse(it) },
         keptHlc = kept.stamp.hlc,
         keptDevice = kept.stamp.device,
         comment = note.values["comment"] as String?,

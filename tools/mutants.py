@@ -124,6 +124,8 @@ ALARMS = "android/src/main/kotlin/com/hazia/factotum/alarm/Alarms.kt"
 NOTICES = "android/src/main/kotlin/com/hazia/factotum/alarm/Notices.kt"
 STEPS = "android/src/main/kotlin/com/hazia/factotum/alarm/Steps.kt"
 REMINDER = "data/src/commonMain/kotlin/com/hazia/factotum/data/reminder/Reminder.kt"
+EARLIER = "core/src/commonMain/kotlin/com/hazia/factotum/core/plan/EarlierOrder.kt"
+LEAVEWORDS = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/LeaveWords.kt"
 COLOURS = "core/src/commonMain/kotlin/com/hazia/factotum/core/label/LabelColours.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
@@ -862,7 +864,7 @@ SLICES = {
         ("keep rewrites the span's end", TIMEREPO, 'store.put(row.edit(KEPT, clock.tick(), mapOf("kept_at" to seconds(at))))',
          'store.put(row.edit(KEPT, clock.tick(), mapOf("kept_at" to seconds(at))).edit(END, clock.tick(), mapOf("ended_at" to null)))',
          ":data:desktopTest", {"aStaleKeepOrStartEditDoesNotReopenOrReviveASpan"}),
-        ("an edit rewrites the end", TIMEREPO, 'set(END, "ended_at", end?.let(::seconds))', 'edited = edited.edit(END, s, mapOf("ended_at" to end?.let(::seconds)))',
+        ("an edit rewrites the end", TIMEREPO, 'if (end != null) set(END, "ended_at", seconds(end))', 'edited = edited.edit(END, s, mapOf("ended_at" to end?.let(::seconds)))',
          ":data:desktopTest", {"aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother"}),
         ("an edit rewrites deletion", TIMEREPO, 'set(START, "started_at", seconds(start))', 'set(START, "started_at", seconds(start)); edited = edited.edit(GONE, s, mapOf("deleted_at" to null))',
          ":data:desktopTest", {"aStaleKeepOrStartEditDoesNotReopenOrReviveASpan"}),
@@ -1933,20 +1935,20 @@ SLICES = {
          ":data:desktopTest", {"anEventHasNoDoneAndShowsOnEachDayItSpans"}),
         ("standalone reminders always show", TODAY, '            .filter { it.kind != ItemKind.REMINDER.name || showReminders }\n', "",
          ":data:desktopTest", {"standaloneRemindersShowOnlyWithTheSetting"}),
-        ("importance is not read", TODAY, "            .thenByDescending { if (byStart || it.at == null) it.importance else 0 }\n", "",
+        ("importance is not read", TODAY, "            .thenByDescending { if (it.at == null) it.importance else 0 }\n", "",
          ":data:desktopTest", {"aZonesOpenUntimedTasksComeByImportanceThenTheirOrder"}),
         ("one resolved occurrence marks the series done", TODAY, "key in outcomes[item.id].orEmpty()", "outcomes[item.id].orEmpty().isNotEmpty()",
          ":data:desktopTest", {"tickingARepeatingTaskResolvesTodaysOccurrenceAlone"}),
         ("an event can be ticked", TODAY, '        require(row.kind != ItemKind.EVENT) { "an event has no Done" }\n', "",
          ":data:desktopTest", {"anEventHasNoDoneAndShowsOnEachDayItSpans"}),
         ("a label is made again for its name", TODAY,
-         "labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)", "labels.create(name)",
+         "labels.labels().firstOrNull { labelKey(it.name) == labelKey(name) }?.id ?: labels.create(name)", "labels.create(name)",
          ":data:desktopTest", {"aLabelIsReusedByNameOrMadeOnce"}),
         # The order before the fix: the item written, then its label found or made and put on it in a second write.
         ("a repeating event shows on its first day alone", TODAY, "if (on != day && !spans) continue", "if (on != day) continue",
          ":data:desktopTest", {"aRepeatingEventShowsOnEachDayItsOccurrenceSpans"}),
         ("occurrences are not read back by their length", TODAY,
-         "val back = (item.length() ?: Duration.ZERO).inWholeDays + 1", "val back = 0L",
+         "val back = (lengths[item.id].orEmpty() + item.length()).maxOf { it ?: Duration.ZERO }.inWholeDays + 1", "val back = 0L",
          ":data:desktopTest", {"aRepeatingEventShowsOnEachDayItsOccurrenceSpans"}),
         ("a timed end at midnight spills into the day", TODAY,
          "ends > LocalDateTime(day, dayStart)", "ends >= LocalDateTime(day, dayStart)",
@@ -1962,20 +1964,20 @@ SLICES = {
          ":data:desktopTest", {"aSecondTapOnARowAlreadyDoneWritesNothing"}),
         ("a captured item is written before its label", TODAY,
          "        val labelId = line.label?.let { name ->\n"
-         "            labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)\n"
+         "            labels.labels().firstOrNull { labelKey(it.name) == labelKey(name) }?.id ?: labels.create(name)\n"
          "        }\n"
          "        val id = if (kind == CaptureKind.EVENT) {\n"
-         "            items.createEvent(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)\n"
+         "            items.createEvent(line.title, made.start, made.at, recurrence = made.recurrence, labelId = labelId)\n"
          "        } else {\n"
-         "            items.createTask(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)\n"
+         "            items.createTask(line.title, made.start, made.at, recurrence = made.recurrence, labelId = labelId)\n"
          "        }\n",
          "        val id = if (kind == CaptureKind.EVENT) {\n"
-         "            items.createEvent(line.title, line.date, line.time, recurrence = recurrence)\n"
+         "            items.createEvent(line.title, made.start, made.at, recurrence = made.recurrence)\n"
          "        } else {\n"
-         "            items.createTask(line.title, line.date, line.time, recurrence = recurrence)\n"
+         "            items.createTask(line.title, made.start, made.at, recurrence = made.recurrence)\n"
          "        }\n"
          "        line.label?.let { name ->\n"
-         "            labels.label(id, labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name))\n"
+         "            labels.label(id, labels.labels().firstOrNull { labelKey(it.name) == labelKey(name) }?.id ?: labels.create(name))\n"
          "        }\n",
          ":data:desktopTest", {"aLineAddedAgainAfterAFailedLabelMakesItsItemOnce"}),
         ("a new item drops its label", ITEMREPO, 'LABELLED to Group(s, mapOf("label_id" to labelId))',
@@ -2090,7 +2092,7 @@ SLICES = {
         ("the filter hides no lone habit", HABITS,
          "it.routine == null && it.line.energy.shownUnder(filter) && !it.line.done", "it.routine == null && !it.line.done",
          ":data:desktopTest", {"theEnergyFilterHidesHabitsAboveItsLevelAndARoutineSaysHowManyShow"}),
-        ("a routine counts its hidden steps as shown", HABITS, "steps, visible.size, mine.size)", "steps, mine.size, mine.size)",
+        ("a routine counts its hidden steps as shown", HABITS, "steps, visible.steps(), mine.steps())", "steps, mine.steps(), mine.steps())",
          ":data:desktopTest", {"theEnergyFilterHidesHabitsAboveItsLevelAndARoutineSaysHowManyShow"}),
         ("a routine's run sits at any time", HABITS,
          "val home = starts?.let { m -> plan.blocks.firstOrNull { m >= it.block.start && m < it.block.end }?.block?.id }", "val home: String? = null",
@@ -2608,6 +2610,85 @@ SLICES = {
         ("a drive's lost backslash not put back", WINMAIN,
          "if (DRIVE.matches(it)) \"$it\\\\\" else it", "it",
          ":windows:test", {"aDrivesLostBackslashIsPutBack"}),
+    ],
+    # The fresh-eyes fixes of 2026-12-26 to items: what is stored for a repeat, a capture and a timer, the personal
+    # day in every list, the order of the earlier days (R231) and the rows an import refuses.
+    "fe_items": [
+        ("the earlier days start with their importance", EARLIER, "val DEFAULT = DAY_TIME_IMPORTANCE", "val DEFAULT = IMPORTANCE_DAY_TIME",
+         ":core:desktopTest", {"theDefaultIsTheDayThenTheTimeThenTheImportance_SPEC_R231", "aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+        ("an earlier day's time counts from midnight", EARLIER, "time(row)?.sinceDayStart(dayStart) ?: Int.MAX_VALUE", "time(row)?.toSecondOfDay() ?: Int.MAX_VALUE",
+         ":core:desktopTest", {"aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+        ("a task with no time comes before one with a time", EARLIER, "time(row)?.sinceDayStart(dayStart) ?: Int.MAX_VALUE", "time(row)?.sinceDayStart(dayStart) ?: -1",
+         ":core:desktopTest", {"aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+        ("the lower importance comes first", EARLIER, "compareByDescending(importance)", "compareBy(importance)",
+         ":core:desktopTest", {"eachOrderComparesByItsFactorsInTurn_SPEC_R231", "aTieIsBrokenByTheNextFactor_SPEC_R231", "aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+        ("the last factor compares first", EARLIER, ".reduce { a, b -> a.then(b) }", ".reduce { a, b -> b.then(a) }",
+         ":core:desktopTest", {"eachOrderComparesByItsFactorsInTurn_SPEC_R231", "aTieIsBrokenByTheNextFactor_SPEC_R231", "aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+        ("a random month sticks to a short one's last day", RECUR,
+         "                    drawn += SeededDraw.between(key(itemId, date, \"RANDOM_DAYS\"), minDays, maxDays + 1)\n"
+         "                    // Counted from the start, so a day a short month cuts comes back in the next long one (SPEC:R65).\n"
+         "                    date = dtstart.date.plus(drawn, step)\n",
+         "                    drawn = SeededDraw.between(key(itemId, date, \"RANDOM_DAYS\"), minDays, maxDays + 1)\n"
+         "                    date = date.plus(drawn, step)\n",
+         ":core:desktopTest", {"gapsOfMonthsKeepTheDayTheyStartedOn_SPEC_R65"}),
+        ("a night's hours past midnight fall on its own day", WHENSTORE, "val on = if (nextDay) days.map { it.next() }.toSet() else days", "val on = days",
+         ":core:desktopTest", {"aNightWindowOnNamedDaysRunsIntoTheDayAfterEach_SPEC_R249"}),
+        ("the last night of a window is cut at midnight", WHENSTORE, "    if (window?.pastMidnight == true) LocalDateTime(", "    if (window?.pastMidnight == true && false) LocalDateTime(",
+         ":core:desktopTest", {"aWindowPastMidnightRunsItsLastNightWhole_SPEC_R249"}),
+        ("a window with an hour a rule reads as set times", WHENSTORE, "val named = days.size < 7 || rules.size > 1 && rules.values.all { it.size == 1 }", "val named = days.size < 7",
+         ":core:desktopTest", {"eachSentenceReadsBackFromWhatItWrites_SPEC_R249"}),
+        ("more random times than the window has minutes", WHEN, "minOf(MAX_RANDOM_TIMES, TimeWindow(r.from, to).minutes)", "MAX_RANDOM_TIMES",
+         ":core:desktopTest", {"randomTimesNeverOutnumberTheirWindowsMinutes_SPEC_R249"}),
+        ("01:00 is planned on its own date", PLANNER, "if (minute != null) dayOf(occurrence.at, dayStart) else occurrence.at.date", "occurrence.at.date",
+         ":core:desktopTest", {"aTimeBeforeTheDayStartIsPlacedLastOnTheDayBefore_SPEC_R94"}),
+        ("01:00 typed at night is filed this morning", CAPTURE, "if (named == today && time != null && time < dayStart) today.plus(DatePeriod(days = 1)) else named", "named",
+         ":core:desktopTest", {"aTimeBeforeTheDayStartIsTodaysLastPartOnTheNextDate_SPEC_R94"}),
+        ("weekdays typed on a Saturday start on it", CAPTURE,
+         "line.copy(start = generateSequence(date) { it.plus(DatePeriod(days = 1)) }.first { it.dayOfWeek in WEEKDAYS }, days = WEEKDAYS)", "line.copy(days = WEEKDAYS)",
+         ":core:desktopTest", {"aRepeatStartsOnTheFirstDateItFallsOn_SPEC_R65"}),
+        ("the question leaves out the routine's window", LEAVEWORDS, " ($window), so ", ", so ",
+         ":core:desktopTest", {"oneTimeIsShownBesideTheRoutinesWindow_SPEC_R242", "severalTimesFallOutsideTogether_SPEC_R242",
+                               "aWindowPastMidnightAndItsDaysAreSaid_SPEC_R242", "theWholeScheduleIsShownItsEndAndKindIncluded_SPEC_R242"}),
+        ("the order picked is not read", TODAY, "earlierOrder(settings.get(Settings.EARLIER_ORDER), dayStart)", "earlierOrder(EarlierOrder.DEFAULT, dayStart)",
+         ":data:desktopTest", {"theEarlierDaysAreOrderedByDayThenTimeThenImportanceUnlessThePersonChose_SPEC_R231", "theOrderChosenIsKeptWhenTheAppIsOpenedAgain_SPEC_R231"}),
+        ("the order picked is kept per device", REGISTRY, 'Setting("earlier_order", SettingScope.PERSONAL', 'Setting("earlier_order", SettingScope.DEVICE_PREF',
+         ":data:desktopTest", {"eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync"}),
+        ("a night shift sorts by its evening's hour", TODAY, "            .thenBy { if (it.at == null) day else it.day }\n", "",
+         ":data:desktopTest", {"theAgendaRunsFromTheDayStartAnEventStillRunningFirst_SPEC_R231"}),
+        ("01:00 tonight tops the agenda", TODAY, "it.at?.sinceDayStart(dayStart) ?: 0", "it.at?.toSecondOfDay() ?: 0",
+         ":data:desktopTest", {"theAgendaRunsFromTheDayStartAnEventStillRunningFirst_SPEC_R231"}),
+        ("a firing as the day starts is yesterday's", TODAY, "firings(secondBefore(LocalDateTime(day, dayStart)))", "firings(LocalDateTime(day, dayStart))",
+         ":data:desktopTest", {"aFiringAtTheMomentTheDayStartsIsTheDaysOwn"}),
+        ("an occurrence made longer is not looked back for", TODAY, "(lengths[item.id].orEmpty() + item.length())", "listOf(item.length())",
+         ":data:desktopTest", {"anOccurrenceAnEditMadeLongerShowsOnEachDayItNowSpans_SPEC_R248"}),
+        ("a habit takes any tracker", HABITS, "require(given != null && given.type != TrackerType.CHOICE.name)", "require(true)",
+         ":data:desktopTest", {"aHabitTakesOnlyALiveTrackerItCanLog_SPEC_R83"}),
+        ("the daily goal edited first counts", HABITS, ".maxWithOrNull(compareBy({ it.hlc }, { it.device }))?.value)", ".minWithOrNull(compareBy({ it.hlc }, { it.device }))?.value)",
+         ":data:desktopTest", {"ofTwoDailyGoalsMadeApartTheLastEditedCountsOnBothDevices_SPEC_R83"}),
+        ("the planner's week ends at midnight", HABITS, "val to = LocalDateTime(monday.plus(7, DateTimeUnit.DAY), dayStart)", "val to = LocalDateTime(monday.plus(7, DateTimeUnit.DAY), MIDNIGHT)",
+         ":data:desktopTest", {"habitsAfterMidnightAreTheEndOfTheirPersonalDay_SPEC_R94"}),
+        ("a rolling habit leaves the day it is Logged", HABITS, "dao.lastPresence(it, rolledBefore?.toString())", "dao.lastPresence(it, null)",
+         ":data:desktopTest", {"aHabitDueAfterItsLastLogStaysOnTheDayItIsLogged_SPEC_R251"}),
+        ("a routine's run is filed by the calendar", HABITS, "val run = if (timed) dayOf(LocalDateTime(opened, window.start ?: o.at.time), dayStart) else opened", "val run = opened",
+         ":data:desktopTest", {"habitsAfterMidnightAreTheEndOfTheirPersonalDay_SPEC_R94"}),
+        ("each dose is a step", HABITS, "distinctBy { it.spot.habitId }.size", "size",
+         ":data:desktopTest", {"aStepTakenTwiceInARoutineIsOneStep_SPEC_R251"}),
+        ("a day's Logs end at midnight", TRACKERS, "day.plus(2, DateTimeUnit.DAY).toString()", "day.plus(1, DateTimeUnit.DAY).toString()",
+         ":data:desktopTest", {"aDaysProgressAndUndoReachItsHoursPastMidnight_SPEC_R94"}),
+        ("an edit with no end sets the timer running again", TIMEREPO, 'if (end != null) set(END, "ended_at", seconds(end))', 'set(END, "ended_at", end?.let(::seconds))',
+         ":data:desktopTest", {"anEditBegunWhileATimerRanLeavesTheStopMadeSince_SPEC_R99"}),
+        ("a finished task's timer runs again", TIMEREPO, "it == null || it == TaskStatus.PENDING.name", "true",
+         ":data:desktopTest", {"aSpanOfAFinishedTaskOrADeletedOneIsNotSetRunningAgain_SPEC_R99"}),
+        ("an occurrence resolved elsewhere leaves the timer running", TIMESPAN, "SELECT 1 FROM completion c WHERE c.item_id = s.item_id", "SELECT 1 FROM completion c WHERE c.item_id = s.id",
+         ":data:desktopTest", {"eachFinishOrDeletionOnAnotherDeviceStopsTheTimerHereWhenItArrives_SPEC_R105"}),
+        ("a past occurrence resolved elsewhere ends today's timer", TIMESPAN, "AND substr(c.occurrence, 1, 10) >= substr(s.started_at, 1, 10) ", "",
+         ":data:desktopTest", {"anOccurrenceResolvedOnAnotherDeviceLeavesALaterTimerRunning_SPEC_R105"}),
+        ("a tick ends the timer set running after it", TIMESPAN, " AND c.hlc > max(s.start_hlc, s.end_hlc, s.kept_hlc)", "",
+         ":data:desktopTest", {"anOccurrenceResolvedOnAnotherDeviceLeavesALaterTimerRunning_SPEC_R105"}),
+        ("a date that is none is taken in", ITEMTABLES, "(value as String?)?.also { LocalDate.parse(it) }", "value as String?",
+         ":data:desktopTest", {"aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41"}),
+        ("a moment that is none is taken in", ITEMTABLES, "(value as String?)?.also { LocalDateTime.parse(it) }", "value as String?",
+         ":data:desktopTest", {"aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41"}),
     ],
 }
 

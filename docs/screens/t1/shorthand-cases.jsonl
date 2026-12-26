@@ -46,3 +46,6 @@
 {"line": "foo*daily report", "kind": null, "markers": []}
 {"line": "wow!10m left", "kind": null, "markers": []}
 {"line": "a~30m wait", "kind": null, "markers": []}
+{"line": "paper #università", "kind": null, "markers": [["#", "università"]]}
+{"line": "#été plans", "kind": null, "markers": [["#", "été"]]}
+{"line": "beans #Café @home", "kind": null, "markers": [["#", "Café"], ["@", "home"]]}

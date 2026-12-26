@@ -2,6 +2,7 @@ package com.hazia.factotum.data.item
 
 import com.hazia.factotum.core.capture.CaptureKind
 import com.hazia.factotum.core.capture.readCapture
+import com.hazia.factotum.core.recurrence.EditChanges
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.settings.Settings
@@ -161,6 +162,19 @@ class TodayTest : TodayFixture() {
     }
 
     @Test
+    fun anOccurrenceAnEditMadeLongerShowsOnEachDayItNowSpans_SPEC_R248() {
+        val occurrences = OccurrenceRepository(db, writes, { "edit" }, settings)
+        go {
+            val class1 = items.createEvent("class", LocalDate(2026, 12, 1), LocalTime(10, 0), endTime = LocalTime(11, 0), recurrence = Recurrence.Rule(RRule.parse("FREQ=WEEKLY")!!))
+            occurrences.change(class1, LocalDateTime(2026, 12, 1, 10, 0), EditChanges(durationMin = 9 * 24 * 60L))
+        }
+        // From Tuesday 1 to Thursday 10 December; the 8th's own hour is over.
+        assertEquals(listOf(LocalDate(2026, 12, 1)), now().agenda.open.map { it.day })
+        assertEquals(listOf(LocalDate(2026, 12, 1)), go { today.today(tomorrow) }.agenda.open.map { it.day })
+        assertTrue(go { today.today(LocalDate(2026, 12, 11)) }.agenda.open.isEmpty())
+    }
+
+    @Test
     fun aTimedEventRunningPastMidnightStaysOnItsPersonalDay_SPEC_R94() {
         go {
             settings.set(Settings.DAY_START, LocalTime(4, 0))
@@ -239,6 +253,41 @@ class TodayTest : TodayFixture() {
         }
         assertEquals(listOf("home"), go { labels.labels() }.map { it.name })
         assertEquals(setOf("home"), now().agenda.open.map { it.label?.name }.toSet())
+    }
+
+    @Test
+    fun aLabelIsReusedHoweverItsAccentsAreTyped_SPEC_R112() {
+        go {
+            labels.create("Universit\u00e0")
+            today.capture(readCapture("buy a pen #universita\u0300", day))
+        }
+        assertEquals(listOf("Universit\u00e0"), go { labels.labels() }.map { it.name })
+        assertEquals("Universit\u00e0", now().agenda.open.single().label?.name)
+    }
+
+    @Test
+    fun aTimeBeforeTheDayStartIsCapturedForTonight_SPEC_R94() {
+        go { settings.set(Settings.DAY_START, LocalTime(4, 0)) }
+        val made = go { today.capture(readCapture("meds 1am", day, dayStart = settings.dayStart())) }
+        assertEquals(day, (made as Captured.Made).day)
+        val item = go { items.item(made.itemId) }!!
+        assertEquals(tomorrow to LocalTime(1, 0), item.start to item.at)
+        val t = now()
+        assertEquals(listOf("meds"), t.agenda.titles())
+        assertTrue(t.earlier.open.isEmpty())
+    }
+
+    @Test
+    fun aCapturedRepeatStartsOnADayItFallsOnAndKeepsTheShorterMonths_SPEC_R247() {
+        val saturday = LocalDate(2026, 12, 12)
+        val gym = go { today.capture(readCapture("gym *weekdays 7am", saturday)) } as Captured.Made
+        assertEquals(LocalDate(2026, 12, 14), gym.day)
+        assertTrue(go { today.today(saturday) }.agenda.open.isEmpty(), "Saturday is no weekday")
+        assertEquals(listOf("gym"), go { today.today(LocalDate(2026, 12, 14)) }.agenda.titles())
+
+        go { today.capture(readCapture("pay rent *monthly", LocalDate(2027, 1, 31))) }
+        assertEquals(listOf("pay rent"), go { today.today(LocalDate(2027, 2, 28)) }.agenda.titles())
+        assertEquals(listOf("pay rent"), go { today.today(LocalDate(2027, 4, 30)) }.agenda.titles().filter { it != "gym" })
     }
 
     @Test

@@ -14,7 +14,8 @@ data class Shorthand(val kind: CaptureKind?, val kindRange: IntRange?, val marke
 private val KINDS = CaptureKind.entries.associateBy { it.shorthand }
 
 private const val DURATION = """\d+[mhd](?:\d+m)?"""
-private const val NAME = """[^\W\d_][\w-]*"""
+/** A letter, then letters, their accents, digits, `_` and `-`: named, as `\w` is every letter on Android and ASCII alone on Windows. */
+private const val NAME = """\p{L}[\p{L}\p{M}\p{N}_-]*"""
 
 private val VALUES: Map<Char, Regex> = mapOf(
     '#' to NAME,

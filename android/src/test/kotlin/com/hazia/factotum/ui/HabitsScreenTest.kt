@@ -2,9 +2,14 @@ package com.hazia.factotum.ui
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,8 +25,10 @@ import com.hazia.factotum.data.item.HabitLine
 import com.hazia.factotum.data.item.HabitSection
 import com.hazia.factotum.data.item.HabitsDay
 import com.hazia.factotum.data.item.IfChoice
+import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.Step
 import com.hazia.factotum.data.item.Today
+import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.datetime.DayOfWeek
@@ -160,6 +167,41 @@ class HabitsScreenTest {
         compose.onNodeWithTag("done:${pills.key()}").performClick()
         compose.waitForIdle()
         assertEquals(listOf(pills), calls.logged)
+    }
+
+    /** SPEC:R72: an occurrence added at the series' own time, as "Keep both" can leave one, has a row beside the series'. */
+    @Test
+    fun twoOccurrencesAtOneTimeAreTwoRowsOnTodayAndInHabits_SPEC_R72() {
+        val both = HabitsDay(
+            day, Energy.HIGH,
+            listOf(HabitSection("block-morning", null, listOf(HabitEntry.Routine("morning", "Morning routine", waking, listOf(stretch, stretch), 1, 1), HabitEntry.Single(pills), HabitEntry.Single(pills)))),
+            emptyList(),
+        )
+        val bins = TodayRow("bins", ItemKind.TASK, "Bins", day, LocalTime(9, 0), null, null, LocalDateTime(2026, 10, 5, 9, 0), false, 0, null)
+        var today by mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                val habits = HabitActions(load = { both })
+                if (today) {
+                    TodayScreen(
+                        0,
+                        TodayActions(
+                            load = { Today(day, TodayZone(emptyList(), emptyList()), TodayZone(listOf(bins, bins), emptyList()), LocalDateTime(2026, 10, 6, 0, 0)) },
+                            tick = { false }, untick = { }, item = { null }, setSchedule = { _, _ -> false },
+                        ),
+                        onCapture = { }, habits = habits,
+                    )
+                } else {
+                    HabitsScreen(0, habits)
+                }
+            }
+        }
+        compose.onAllNodesWithText("Bins").assertCountEquals(2)
+        compose.onAllNodesWithText("Take pills").assertCountEquals(2)
+        today = false
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Take pills").assertCountEquals(2)
+        compose.onAllNodesWithText("Stretch").assertCountEquals(2)
     }
 
     @Test

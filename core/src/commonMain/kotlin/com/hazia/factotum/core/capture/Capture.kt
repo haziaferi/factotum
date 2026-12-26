@@ -1,5 +1,10 @@
 package com.hazia.factotum.core.capture
 
+import com.hazia.factotum.core.schedule.Schedule
+import com.hazia.factotum.core.schedule.When
+import com.hazia.factotum.core.schedule.WhenTime
+import com.hazia.factotum.core.schedule.WhenUnit
+import com.hazia.factotum.core.schedule.schedule
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -56,10 +61,12 @@ internal fun dayWord(word: String, today: LocalDate): LocalDate? = when (val w =
 }
 
 /**
- * Reads [line] typed on [today] (SPEC:R247). The kind, a `#` label, a repeat marker, and the first day
- * word and first time word are understood; the pieces at [kept] stay text, as "Keep as text" leaves them.
+ * Reads [line] typed on the personal day [today] (SPEC:R247). The kind, a `#` label, a repeat marker, and the first
+ * day word and first time word are understood; the pieces at [kept] stay text, as "Keep as text" leaves them. A time
+ * before [dayStart] with no day named, or a word for [today] itself, is today's, on the next date (SPEC:R94); any
+ * other day named is the date it is.
  */
-fun readCapture(line: String, today: LocalDate, kept: Set<IntRange> = emptySet()): Capture {
+fun readCapture(line: String, today: LocalDate, kept: Set<IntRange> = emptySet(), dayStart: LocalTime = LocalTime(0, 0)): Capture {
     val shorthand = readShorthand(line)
     val pieces = mutableListOf<Piece>()
     fun take(range: IntRange): Boolean = (range !in kept).also { if (it) pieces += Piece(range, line.substring(range)) }
@@ -98,5 +105,25 @@ fun readCapture(line: String, today: LocalDate, kept: Set<IntRange> = emptySet()
         }
         append(line, at, line.length)
     }.split(Regex("""\s+""")).filter { it.isNotEmpty() }.joinToString(" ")
-    return Capture(kind, title, date ?: today, time, label, repeat, pieces.sortedBy { it.range.first })
+    val named = date ?: today
+    val on = if (named == today && time != null && time < dayStart) today.plus(DatePeriod(days = 1)) else named
+    return Capture(kind, title, on, time, label, repeat, pieces.sortedBy { it.range.first })
 }
+
+/**
+ * What [this] line stores (SPEC:R247): its day and time, repeating as the When sentence would write it, so the 31st
+ * and 29 February keep their shorter months and years (SPEC:R249), from the first date the repeat falls on (SPEC:R65).
+ */
+fun Capture.schedule(): Schedule {
+    val at = time?.let { WhenTime.At(listOf(it)) } ?: WhenTime.None
+    val line = When(repeats = repeat != null, start = date, time = at)
+    return when (repeat) {
+        null, Repeat.WEEKLY -> line
+        Repeat.DAILY -> line.copy(unit = WhenUnit.DAY)
+        Repeat.MONTHLY -> line.copy(unit = WhenUnit.MONTH)
+        Repeat.YEARLY -> line.copy(unit = WhenUnit.YEAR)
+        Repeat.WEEKDAYS -> line.copy(start = generateSequence(date) { it.plus(DatePeriod(days = 1)) }.first { it.dayOfWeek in WEEKDAYS }, days = WEEKDAYS)
+    }.schedule()
+}
+
+private val WEEKDAYS = DayOfWeek.entries.take(5).toSet()

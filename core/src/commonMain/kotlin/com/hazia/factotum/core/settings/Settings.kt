@@ -124,10 +124,15 @@ object Settings {
         com.hazia.factotum.core.habit.EnergyFilter.decode(it)
     })
 
+    /** How "Still open from earlier days" is ordered (SPEC:R231), one choice for the person on every device (owner, 2026-12-25). */
+    val EARLIER_ORDER = Setting("earlier_order", SettingScope.PERSONAL, com.hazia.factotum.core.plan.EarlierOrder.DEFAULT, { it.name }, { v ->
+        com.hazia.factotum.core.plan.EarlierOrder.entries.firstOrNull { it.name == v }
+    })
+
     val all: List<Setting<*>> = listOf(
         DAY_START, LONG_RUN, BURNOUT_THRESHOLD, CRISIS_CONTACTS, ONBOARDING_ANSWER, MIXED_MODE, SLEEP_TRACKER, SHOW_REMINDERS_ON_DAY, DEFAULT_ALERT_MODE, APP_LOCK, APP_LOCK_GRACE,
         FIRST_RUN_DONE, SYNC_FOLDER, WINDOW_FRAME, LLM_MODEL, AI_KEY, LLM_ENDPOINT_KEY, APP_LOCK_PIN, BACKUP_FOLDER, BACKUP_PASSPHRASE,
-        FORCE_STOP_SENTINEL, HABIT_ENERGY_FILTER, SNOOZE_LENGTH, UPCOMING_LEAD, UPCOMING_LOUDNESS,
+        FORCE_STOP_SENTINEL, HABIT_ENERGY_FILTER, SNOOZE_LENGTH, UPCOMING_LEAD, UPCOMING_LOUDNESS, EARLIER_ORDER,
     )
 
     fun byKey(key: String): Setting<*>? = all.firstOrNull { it.key == key }

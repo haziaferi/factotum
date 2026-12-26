@@ -40,7 +40,7 @@ fun When.schedule(): Schedule {
     val time = w.time
     w.random?.let { gaps ->
         val window = (time as? WhenTime.Span)?.let { TimeWindow(it.from, it.to) }
-        val r = Recurrence.RandomDays(gaps.first, gaps.last, GapUnit.valueOf(w.unit.name), window, until, count)
+        val r = Recurrence.RandomDays(gaps.first, gaps.last, GapUnit.valueOf(w.unit.name), window, until?.wholeNight(window), count)
         return Schedule(w.start, (time as? WhenTime.At)?.times?.first(), recurrence = r)
     }
     if (w.afterDone) {
@@ -48,7 +48,7 @@ fun When.schedule(): Schedule {
     }
     if (time is WhenTime.Random) {
         val days = if (w.unit == WhenUnit.DAY) DayOfWeek.entries.toSet() else w.days
-        return Schedule(w.start, recurrence = Recurrence.RandomWindow(days, time.from, time.to, time.count, until, count))
+        return Schedule(w.start, recurrence = Recurrence.RandomWindow(days, time.from, time.to, time.count, until?.wholeNight(TimeWindow(time.from, time.to)), count))
     }
     if (w.unit.withinDay) return w.withinDay(until)
     val base = w.baseRule(until, count)
@@ -97,20 +97,36 @@ private fun When.baseRule(until: LocalDateTime?, count: Int?): RRule = when (uni
 }
 
 /**
- * Every [every] minutes or hours between the window's ends, or all day: the times it gives, from its start up to
- * its end, as daily rules, one per minute past the hour, so each day restarts at the window's start.
+ * The times of a repeat by minutes or hours, from its window's start up to its end, or all day: in minutes from the
+ * midnight before the window opens, so those past the next midnight count from [MINUTES_PER_DAY] on.
  */
-private fun When.withinDay(until: LocalDateTime?): Schedule {
+internal fun When.timesInWindow(): List<Int> {
     val (from, to) = (time as? WhenTime.Span)?.let { it.from.minuteOfDay to it.to.minuteOfDay } ?: (0 to MINUTES_PER_DAY - 1)
     val last = if (to <= from) to + MINUTES_PER_DAY else to
     val step = every * if (unit == WhenUnit.HOUR) 60 else 1
-    val times = (from..last step step).map { it % MINUTES_PER_DAY }
-    val byDay = if (days.size == 7) emptyList() else weekdays(days)
-    val rules = times.groupBy { it % 60 }.map { (minute, at) ->
-        RRule(Frequency.DAILY, until = until, byDay = byDay, byHour = at.map { it / 60 }.distinct().sorted(), byMinute = listOf(minute))
+    return (from..last step step).toList()
+}
+
+/**
+ * Every [every] minutes or hours inside its window: its times as daily rules, one per minute past the hour, so each
+ * day restarts at the window's start. On named days the times past midnight take rules of their own, on the day
+ * after each one named.
+ */
+private fun When.withinDay(until: LocalDateTime?): Schedule {
+    val times = timesInWindow()
+    val rules = times.groupBy { it % 60 to (days.size < 7 && it >= MINUTES_PER_DAY) }
+    // Rules of one hour each are how set times are kept too (R65): all seven days named tell a window from them.
+    val named = days.size < 7 || rules.size > 1 && rules.values.all { it.size == 1 }
+    val ends = if (times.last() < MINUTES_PER_DAY) until else until?.wholeNight(TimeWindow(timeOf(times.first()), timeOf(times.last())))
+    val daily = rules.map { (rule, at) ->
+        val (minute, nextDay) = rule
+        val on = if (nextDay) days.map { it.next() }.toSet() else days
+        RRule(
+            Frequency.DAILY, until = ends, byDay = if (named) weekdays(on) else emptyList(),
+            byHour = at.map { it % MINUTES_PER_DAY / 60 }.sorted(), byMinute = listOf(minute),
+        )
     }.sortedBy { it.byHour.first() * 60 + it.byMinute.first() }
-    val first = LocalTime.fromSecondOfDay(times.first() * 60)
-    return Schedule(start, first, recurrence = rules.singleOrNull()?.let(Recurrence::Rule) ?: Recurrence.RuleSet(rules))
+    return Schedule(start, timeOf(times.first()), recurrence = daily.singleOrNull()?.let(Recurrence::Rule) ?: Recurrence.RuleSet(daily))
 }
 
 /** A sentence that may say [this] schedule, checked by [sentence] before it is believed. */
@@ -121,11 +137,11 @@ private fun Schedule.candidate(): When? {
         is Recurrence.Rolling -> When(true, start, r.every, WhenUnit.valueOf(r.unit.name), afterDone = true, time = atTime)
         is Recurrence.RandomDays -> When(
             true, start, r.minDays, WhenUnit.valueOf(r.unit.name), random = r.minDays..r.maxDays,
-            time = r.window?.let { WhenTime.Span(it.start, it.end) } ?: atTime, end = endOf(r.until, r.total),
+            time = r.window?.let { WhenTime.Span(it.start, it.end) } ?: atTime, end = endOf(r.until, r.total, r.window),
         )
         is Recurrence.RandomWindow -> When(
             true, start, unit = if (r.days.size == 7) WhenUnit.DAY else WhenUnit.WEEK, days = r.days,
-            time = WhenTime.Random(r.count, r.start, r.end), end = endOf(r.until, r.total),
+            time = WhenTime.Random(r.count, r.start, r.end), end = endOf(r.until, r.total, TimeWindow(r.start, r.end)),
         )
         is Recurrence.Planned -> null
         is Recurrence.Rule -> fromRules(listOf(r.rule))
@@ -138,12 +154,10 @@ private fun Schedule.fromRules(rules: List<RRule>): When? {
     val end = endOf(first.until, first.count)
     val daily = rules.all { it.frequency == Frequency.DAILY && it.interval == 1 && it.byMinute.size == 1 && it.byHour.isNotEmpty() }
     val bare = rules.map { it.copy(byHour = emptyList(), byMinute = emptyList()) }.distinct()
-    // Several set times: one rule each, alike but for one hour and one minute (R65).
-    if (rules.size > 1 && bare.size == 1 && rules.all { it.byHour.size == 1 && it.byMinute.size == 1 }) {
-        val times = rules.map { LocalTime(it.byHour.single(), it.byMinute.single()) }.sorted()
-        return fromRule(bare.single(), WhenTime.At(times), end)
-    }
-    if (daily && bare.size == 1) return withinDayOf(rules, bare.single(), end)
+    // Several set times: one rule each, alike but for one hour and one minute (R65). Daily rules that name days are a window's.
+    val setTimes = rules.size > 1 && bare.size == 1 && rules.all { it.byHour.size == 1 && it.byMinute.size == 1 }
+    if (daily && !(setTimes && first.byDay.isEmpty())) return withinDayOf(rules)
+    if (setTimes) return fromRule(bare.single(), WhenTime.At(rules.map { LocalTime(it.byHour.single(), it.byMinute.single()) }.sorted()), end)
     if (rules.size > 1) return null
     return fromRule(first, ownTime(), end)?.copy(lastDay = endDate)
 }
@@ -155,20 +169,26 @@ private fun Schedule.ownTime(): WhenTime = when {
     else -> WhenTime.At(listOf(at))
 }
 
-/** Minutes or hours in a window: the times the daily rules give, read back as an even step from the first to the last. */
-private fun Schedule.withinDayOf(rules: List<RRule>, bare: RRule, end: WhenEnd): When? {
-    val times = rules.flatMap { r -> r.byHour.map { it * 60 + r.byMinute.single() } }.sorted()
-    if (times.size < 2) return null
+/**
+ * Minutes or hours in a window: the times the daily rules give, from the item's own time, the first of them, to the
+ * last, on the days and until the end of the rule that holds the first. A time before it is past midnight. One time
+ * alone, as a step longer than its window leaves, is a set time every day or on the days named.
+ */
+private fun Schedule.withinDayOf(rules: List<RRule>): When? {
+    val opens = at ?: return null
+    val opening = rules.firstOrNull { opens.hour in it.byHour && opens.minute in it.byMinute } ?: return null
+    val times = rules.flatMap { r -> r.byHour.map { it * 60 + r.byMinute.single() } }
+        .map { if (it < opens.minuteOfDay) it + MINUTES_PER_DAY else it }.distinct().sorted()
+    if (times.size == 1) return fromRule(opening.atItsStart(opens), WhenTime.At(listOf(opens)), endOf(opening.until, opening.count))
     val step = times[1] - times[0]
-    // A window past midnight reads from its start: the gap that is not the step is where the night begins.
-    val wrap = times.indices.drop(1).firstOrNull { times[it] - times[it - 1] != step }
-    val ordered = if (wrap == null) times else times.drop(wrap) + times.take(wrap).map { it + MINUTES_PER_DAY }
-    if (ordered.zipWithNext().any { (a, b) -> b - a != step }) return null
     val (unit, every) = if (step % 60 == 0) WhenUnit.HOUR to step / 60 else WhenUnit.MINUTE to step
-    val allDay = ordered.first() == 0 && ordered.last() + step >= MINUTES_PER_DAY
-    val time = if (allDay) WhenTime.None else WhenTime.Span(timeOf(ordered.first()), timeOf(ordered.last()))
-    val days = bare.byDay.map { it.day }.toSet().ifEmpty { DayOfWeek.entries.toSet() }
-    return When(true, start, every, unit, days = days, time = time, end = if (end is WhenEnd.Until) end else WhenEnd.Forever)
+    val closes = timeOf(times.last())
+    val allDay = times.first() == 0 && times.last() + step >= MINUTES_PER_DAY
+    val days = opening.byDay.map { it.day }.toSet().ifEmpty { DayOfWeek.entries.toSet() }
+    return When(
+        true, start, every, unit, days = days, time = if (allDay) WhenTime.None else WhenTime.Span(opens, closes),
+        end = endOf(opening.until, null, TimeWindow(opens, closes)),
+    )
 }
 
 private fun Schedule.fromRule(rule: RRule, time: WhenTime, end: WhenEnd): When? {
@@ -189,32 +209,48 @@ private fun Schedule.fromRule(rule: RRule, time: WhenTime, end: WhenEnd): When? 
     return When(true, start, rule.interval, unit, days = days, monthDay = monthDay, time = time, end = end)
 }
 
-private fun endOf(until: LocalDateTime?, count: Int?): WhenEnd = when {
+/** The end a stored one says: [window] is the one the times fall in, whose last night runs into the day after ([wholeNight]). */
+private fun endOf(until: LocalDateTime?, count: Int?, window: TimeWindow? = null): WhenEnd = when {
+    until != null && window?.pastMidnight == true && until.time == window.end -> WhenEnd.Until(until.date.plus(-1, DateTimeUnit.DAY))
     until != null -> WhenEnd.Until(until.date)
     count != null -> WhenEnd.Count(count)
     else -> WhenEnd.Forever
 }
 
+/** This end so that the last night of a [window] past midnight runs to its own end, on the day after, not to midnight. */
+private fun LocalDateTime.wholeNight(window: TimeWindow?): LocalDateTime =
+    if (window?.pastMidnight == true) LocalDateTime(date.plus(1, DateTimeUnit.DAY), window.end) else this
+
+private val TimeWindow.pastMidnight: Boolean get() = end <= start
+
 /**
- * Whether [a] and [b] are one schedule: a rule set's rules in any order, and a weekly `BYDAY` or monthly `BYMONTHDAY`
- * naming only the start's own day read as the plain rule, which falls on that day anyway.
+ * Whether [a] and [b] are one schedule: a rule set's rules in any order; a weekly `BYDAY` or monthly `BYMONTHDAY`
+ * naming only the start's own day read as the plain rule, which falls on that day anyway; and a daily rule's one time
+ * left to the start when it is the start's own.
  */
 private fun same(a: Schedule, b: Schedule): Boolean {
     if (a.copy(recurrence = null) != b.copy(recurrence = null)) return false
-    return a.recurrence?.canonical(a.start) == b.recurrence?.canonical(b.start)
+    return a.canonical() == b.canonical()
 }
 
-private fun Recurrence.canonical(start: LocalDate): Any = when (this) {
-    is Recurrence.Rule -> rule.canonical(start)
-    is Recurrence.RuleSet -> rules.map { it.canonical(start) }.toSet()
-    else -> this
+private fun Schedule.canonical(): Any? = when (val r = recurrence) {
+    is Recurrence.Rule -> r.rule.atItsStart(at).canonical(start)
+    is Recurrence.RuleSet -> r.rules.map { it.canonical(start) }.toSet()
+    else -> r
 }
+
+/** A daily rule whose one time is the start's own, [at], as the plain rule every day, or every week on the days it names. */
+private fun RRule.atItsStart(at: LocalTime?): RRule =
+    if (frequency != Frequency.DAILY || interval != 1 || byHour != listOf(at?.hour) || byMinute != listOf(at?.minute)) this
+    else copy(frequency = if (byDay.isEmpty()) Frequency.DAILY else Frequency.WEEKLY, byHour = emptyList(), byMinute = emptyList())
 
 private fun RRule.canonical(start: LocalDate): RRule = when {
     frequency == Frequency.WEEKLY && byDay == listOf(WeekdayNum(null, start.dayOfWeek)) -> copy(byDay = emptyList())
     frequency == Frequency.MONTHLY && byMonthDay == listOf(start.day) && byDay.isEmpty() && bySetPos.isEmpty() -> copy(byMonthDay = emptyList())
     else -> this
 }
+
+private fun DayOfWeek.next() = DayOfWeek.entries[isoDayNumber % 7]
 
 private fun weekdays(days: Set<DayOfWeek>) = days.sortedBy { it.isoDayNumber }.map { WeekdayNum(null, it) }
 
@@ -224,6 +260,6 @@ private fun LocalDate.nextIf(overnight: Boolean): LocalDate? = if (overnight) pl
 
 private val LocalTime.minuteOfDay: Int get() = hour * 60 + minute
 
-private fun timeOf(minute: Int) = LocalTime((minute % MINUTES_PER_DAY) / 60, minute % 60)
+internal fun timeOf(minute: Int) = LocalTime((minute % MINUTES_PER_DAY) / 60, minute % 60)
 
 private const val MINUTES_PER_DAY = 24 * 60

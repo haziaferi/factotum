@@ -380,6 +380,24 @@ class OccurrenceEditSyncTest {
         assertEquals(changes, back)
     }
 
+    @Test
+    fun habitFieldsThisVersionDoesNotApplyReachAPeerAndComeBackAsWritten_SPEC_R76() {
+        val (a, b, stretch) = pair { habits.create("stretch", monday, LocalTime(8, 0), Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))) }
+        val others = mapOf("sort_order" to "2.5", "rule_patch" to """{"n":3,"days":[1,3]}""", "pause" to """{"from":"2026-10-07","until":"2026-10-09"}""")
+        val changes = EditChanges(time = LocalTime(7, 0), others = others)
+        val edit = runBlocking { a.occurrences.change(stretch, at(7, 8), changes) }
+        fun World.Device.edit() = runBlocking { db.itemDao().edits(listOf(edit)) }.single()
+        val written = a.edit().changes
+        settle(a, b)
+        assertEquals(changes, b.edit().toEdit().changes)
+        assertEquals(at(7, 7), b.shown(stretch).single { it.original == at(7, 8) }.at)
+
+        // The peer writes the row again as it undoes the edit, and the fields come back as they left.
+        runBlocking { b.occurrences.undo(edit) }
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(written to true, d.edit().let { it.changes to (it.deletedAt != null) }, d.name)
+    }
+
     private fun refused(d: World.Device, sql: String) {
         try {
             runBlocking { d.db.useWriterConnection { it.execSQL(sql) } }

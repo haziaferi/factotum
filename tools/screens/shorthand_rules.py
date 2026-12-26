@@ -27,10 +27,12 @@ import sys
 
 KINDS = {"td": "task", "ev": "event", "rm": "reminder", "lg": "log", "j": "journal", "t": "timer", "ck": "check-in", "ld": "ledger"}
 DUR = r"\d+(?:m|h|d)(?:\d+m)?"
+# a letter, then letters, digits, _ and -, and the accents typed or pasted as marks of their own
+NAME = r"[^\W\d_][\w\u0300-\u036f-]*"
 MARKERS = {
-    "#": r"[^\W\d_][\w-]*",
-    "@": r"[^\W\d_][\w-]*",
-    "^": r"[^\W\d_][\w-]*",
+    "#": NAME,
+    "@": NAME,
+    "^": NAME,
     "~": DUR + r"\b",
     "!": r"(?:" + DUR + r"|\d{1,2}:\d{2})\b",
     "*": r"(?:daily|weekly|monthly|yearly|weekdays|every)\b",
@@ -71,6 +73,9 @@ CASES = [
     # a marker inside a word, with a value that would parse: rule 2's "at a token's start" is what keeps these text
     ("ping user@home later", None, []), ("abc#tag in code", None, []), ("solve x^y", None, []), ("foo*daily report", None, []),
     ("wow!10m left", None, []), ("a~30m wait", None, []),
+    # a name's letters in any alphabet, its accents composed or not
+    ("paper #universit\u00e0", None, [("#", "universit\u00e0")]), ("#\u00e9t\u00e9 plans", None, [("#", "\u00e9t\u00e9")]),
+    ("beans #Cafe\u0301 @home", None, [("#", "Cafe\u0301"), ("@", "home")]),
 ]
 
 

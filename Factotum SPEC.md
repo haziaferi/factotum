@@ -1249,17 +1249,31 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### O-R231 · Importance within Today's zones
 
-**Rule:** Within each of Today's zones, open untimed tasks come in order of `importance` (R48), higher first, then in the zone's own order, and timed ones keep their order by time, so the agenda stays a timeline. "Still open from earlier days" is ordered the same way and stays folded and neutral (decision 15), and a task never moves between zones for its importance.
+**Rule:** "Still open from earlier days" comes in order of day, then time, then `importance` (R48), unless the person picks another order of the three, which stays picked when the app is closed and opened again. In the Agenda, timed rows come first, in order of time, so it stays a timeline; the untimed ones follow in order of `importance` (R48), higher first, then in the order they were made. A task never moves between zones for its importance, and the earlier days stay folded and neutral (decision 15).
 
 **Why:** An important task should not sink below small ones, and a task past its date must not rise into the day, which decision 15 keeps apart.
 
-**Evidence:** do-the-thing's urgency and importance (P17); the review of 2026-12-05 found the clash with decision 15's zone; owner, 2026-12-05: yes. Built 2026-12-11 with Today (`TodayRepository.zone`, R248; `TodayOrderTest`). No screen sets an importance yet. In "Still open from earlier days" the code orders every task, a timed one too, by importance and then by its day; by what a timed one from an earlier day should sort is put to the owner (`docs/fresh-eyes-2026-12-15.md`).
+**Values:**
 
-**Acceptance:** `TodayOrderTest` orders a zone's open untimed tasks by importance, then by the zone's order, keeps a 09:00 task above an important 17:00 one, and leaves a task with a high importance from an earlier day in its own zone.
+| By | First |
+|---|---|
+| day | the earlier personal day (R94) |
+| time | a task with a time before one without, then the earlier time, counted from the start of the personal day (R94) |
+| importance | the higher |
+| nothing left to tell two apart | the one made first |
+
+| Case | Where |
+|---|---|
+| the order picked | the setting `earlier_order` (R120), one of the six orders of the three; the six are `EarlierOrder` |
+| an event still running from an earlier day, in the Agenda | above the day's own timed rows, the earlier day first |
+
+**Evidence:** do-the-thing's urgency and importance (P17); the review of 2026-12-05 found the clash with decision 15's zone; owner, 2026-12-05: yes; owner, 2026-12-25: the order of the earlier days, and that the person can change it. Built 2026-12-11 with Today (`TodayRepository.zone`, R248), the order of the earlier days 2026-12-26 (`EarlierOrder`, `Settings.EARLIER_ORDER`). Not built: a control on a screen that picks the order, and one that sets an importance.
+
+**Acceptance:** `EarlierOrderTest` compares by each of the six orders' factors in turn, by day, time and importance unless told otherwise, and a time from the start of the day. `TodayOrderTest` orders the earlier days by the default and by an order picked, which a database opened again still has; orders the Agenda's untimed tasks by importance; keeps a 09:00 task above an important 17:00 one, an event running since the evening before above both and a 01:00 task of a day that starts at 04:00 below them; and leaves an important task from an earlier day in its own zone. `SettingsCasesTest` syncs the order picked to a second device.
 
 **Not:** A score of urgency and importance that lifts past tasks into the day: it undoes decision 15's neutral zone.
 
-**Since:** 2026-12-15 · owner · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-05 (yes of 2026-12-05 to P17, wording the builder's, confirmed by the owner 2026-12-05)
+**Since:** 2026-12-25 · owner · the order of earlier days in the owner's words, wording the builder's
 
 ### D-R247 · The capture line
 
@@ -1277,16 +1291,19 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | monday to sunday in full; mon, tue, wed, thu, fri | the nearest such day, today included | "call mum fri" |
 | 21:00, 9am, 9:30pm (the first time word) | that time | "meds 21:00" |
 | a bare hour, 0 to 23, right after the day word | that hour | "dentist tomorrow 9" |
-| `#name` | the live label of that name, any case; made with R109's colour when none has it | "buy milk #home" |
-| `*daily`, `*weekly`, `*monthly`, `*yearly`, `*weekdays` | repeats from its day (R62) | "water plants *weekly" |
+| a time before the day starts, with no day word or one for the day itself | the end of the personal day (R94), on the next date | "meds 1am", the day starting at 04:00 |
+| a time before the day starts, after any other day word | that time on the date named | "taxi tomorrow 1am" |
+| `#name`: a letter, then letters of any alphabet, digits, `_` and `-` | the live label of that name (R112), any case and however its accents are typed; made with R109's colour when none has it | "buy milk #home", "paper #università" |
+| `*daily`, `*weekly`, `*monthly`, `*yearly` | repeats from its day, stored as the When sheet stores the same words (R249), so a day after the 28th falls on the last day of a shorter month | "water plants *weekly" |
+| `*weekdays` | repeats Monday to Friday, from the first of them on or after its day | "gym *weekdays 7am" |
 
-**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.3 v4 and the shorthand rules, owner 2026-10-07; the reference matcher `tools/screens/shorthand_rules.py`); M1's capture sheet (`docs/m1-phone-app.md`, owner 2026-11-30). Builder, 2026-12-11: the day and time words, the bare hour after a day word (the approved mockup `today-m3-light.html` highlights "tomorrow 9"), a line without a day landing on the day it is typed, and what M1 reads of the markers are provisional, to be confirmed. Built 2026-12-11: `readShorthand`, `readCapture`, `TodayRepository.capture`. Not read in M1: `!`, `~`, `@`, `^` and `*every`, which stay in the title. Not checked: a phone.
+**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.3 v4 and the shorthand rules, owner 2026-10-07; the reference matcher `tools/screens/shorthand_rules.py`); M1's capture sheet (`docs/m1-phone-app.md`, owner 2026-11-30). Builder, 2026-12-11: the day and time words, the bare hour after a day word (the approved mockup `today-m3-light.html` highlights "tomorrow 9"), a line without a day landing on the day it is typed, a time before the day starts landing on the night of that day, and what M1 reads of the markers are provisional, to be confirmed. Built 2026-12-11: `readShorthand`, `readCapture`, `Capture.schedule`, `TodayRepository.capture`. Not read in M1: `!`, `~`, `@`, `^` and `*every`, which stay in the title. Not checked: a phone.
 
-**Acceptance:** `ShorthandCasesTest` passes the 48 cases of `docs/screens/t1/shorthand-cases.jsonl`; `CaptureTest` reads the day, time, label and repeat words and leaves kept pieces in the title; `TodayTest` makes a task on today from a plain line, an event from `ev` on its day and time, a label once by name, a weekly repeat, and nothing from `j`.
+**Acceptance:** `ShorthandCasesTest` passes the 51 cases of `docs/screens/t1/shorthand-cases.jsonl`, decision 17's 48 and three names with accents; `CaptureTest` reads the day, time, label and repeat words, leaves kept pieces in the title, files a time before the day starts, starts `*weekdays` on a weekday, and repeats from the 29th to the 31st through the shorter months; `TodayTest` makes a task on today from a plain line and at 01:00 for tonight, an event from `ev` on its day and time, a label once by name whichever way its accent is typed, a weekly repeat, and nothing from `j`.
 
 **Not:** Matching a kind or a date by part of a word (Vikunja read a date out of "Renovation").
 
-**Since:** 2026-12-11 · builder · M1 step 1, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · a time before the day starts, names with accents, and repeats stored as R249's; M1 step 1 of 2026-12-11, to be confirmed by the owner
 
 ### D-R248 · Today in M1
 
@@ -1304,9 +1321,9 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Evidence:** Decision 15 (`decisions/15-screens.md`, owner 2026-10-06); M1's Today (`docs/m1-phone-app.md`, owner 2026-11-30: `today-top-*.html`, `toast-*.html`, `empty-*.html`). Built 2026-12-11: `TodayRepository.today`, `tick`, `untick`; the order of R231 within each zone; the screen reads Today again on each return to it and when the next day starts (`Today.ends`); a repeating event's occurrence lasts its own `duration_min`, else the series' first span from its start to `end_date` and `end_time` (provisional, to be confirmed by the owner), and an event, one-off or repeating, shows on each day it spans, a timed one only past that day's start (R94); a second tap on a row already done writes nothing. Not checked: a phone. Not built: a task ticked in "Still open from earlier" folds into no "Done today", so nothing on Today puts it back once the toast is gone; the stamp of its status group holds the day it was ticked, until an importance or a rank set later moves that stamp.
 
-**Acceptance:** `TodayTest` keeps a task from yesterday in the earlier zone until ticked; folds a ticked task into "Done today" and puts it back; resolves only today's occurrence of a daily task; deletes every completion of an occurrence and none of another's; shows a three-day event on its middle day, with no Done, and a weekly one's occurrence on each day it spans, a timed one ending at midnight on its own day alone; places a 01:00 task, and an event ending at 02:00, by the day start; writes nothing for a second tap on a done row; shows a standalone reminder only with the setting; and leaves subtasks and deleted items out. `HabitsScreenTest.todaysRoutinesZoneListsTheDaysOpenHabitsFlatAndLogsThem` passes.
+**Acceptance:** `TodayTest` keeps a task from yesterday in the earlier zone until ticked; folds a ticked task into "Done today" and puts it back; resolves only today's occurrence of a daily task; deletes every completion of an occurrence and none of another's; shows a three-day event on its middle day, with no Done, and a weekly one's occurrence on each day it spans, one an edit made longer than its series too, a timed one ending at midnight on its own day alone; places a 01:00 task, and an event ending at 02:00, by the day start; writes nothing for a second tap on a done row; shows a standalone reminder only with the setting; and leaves subtasks and deleted items out. `HabitsScreenTest.todaysRoutinesZoneListsTheDaysOpenHabitsFlatAndLogsThem` passes.
 
-**Since:** 2026-12-25 · builder · Evidence: the earlier zone's "Done today" is not built; the Rule unchanged since 2026-12-15, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · Acceptance: an occurrence made longer by an edit; the Rule unchanged since 2026-12-15, to be confirmed by the owner
 
 ## 6. Reminders
 
@@ -1347,16 +1364,16 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Case | Fires at |
 |---|---|
 | five minutes before 14:00 | 13:55 on any day, whatever the time zone does |
-| a time in the hour the spring change skips | later by the hour skipped (R64, R66): five minutes before 03:00 rings at 03:55, after the start it announces |
+| a time in the hour the spring change skips | later by the hour skipped (R64, R66): five minutes before 03:00 fires at 02:55, which no clock shows that day, so it rings at 03:55, after the start it announces |
 | a repeating item | R70 |
 | an "n a day" habit | R96 |
 | an edited occurrence | R77 |
 
 **Evidence:** The record of rung firings is built on Android: up to when they were read, in the `alarms` preferences (`Alarms`, R60). The skipped hour is read from `Alarms.apply` and not run (2026-12-25). Not built: the Windows shell's.
 
-**Acceptance:** `ReminderCasesTest.tendrilFollowsItem_aReminderMovesWithItsTask` and `tendrilAnchorDateOnly_theDayBeforeAtNine` compute fire times from the start and from the anchor; `tendrilQuietWhenDone_aDoneTasksReminderNoLongerFires`, `mnemoStandaloneDone_theRowStaysAndStopsFiring` and `tendrilCascade_aDeletedTaskSilencesItsReminderAndAPurgedOneRemovesIt` find no firing for an item done or deleted; `FolderSyncTest.aReminderFiringLeavesTheOutboxEmpty` finds the firing at 13:55 and no synced row written. Not tested: a skipped one-off, and an alarm in the hour a change of the clocks skips.
+**Acceptance:** `ReminderCasesTest.tendrilFollowsItem_aReminderMovesWithItsTask` and `tendrilAnchorDateOnly_theDayBeforeAtNine` compute fire times from the start and from the anchor; `tendrilQuietWhenDone_aDoneTasksReminderNoLongerFires`, `aSkippedTasksReminderNoLongerFires_SPEC_R56`, `mnemoStandaloneDone_theRowStaysAndStopsFiring` and `tendrilCascade_aDeletedTaskSilencesItsReminderAndAPurgedOneRemovesIt` find no firing for an item done, skipped or deleted; `anOffsetIsWallClockMinutesOnTheDaysTheClocksChange_SPEC_R56` keeps 13:55 on both days the clocks change and reads the skipped 02:55 as 03:55; `FolderSyncTest.aReminderFiringLeavesTheOutboxEmpty` finds the firing at 13:55 and no synced row written. Not tested: an alarm set on a phone in the hour a change of the clocks skips.
 
-**Since:** 2026-12-25 · builder · the hour a spring change skips, and Acceptance names its tests; the Rule unchanged since 2026-10-02 (migrated)
+**Since:** 2026-12-26 · builder · a skipped one-off and the clock changes tested; the Rule unchanged since 2026-10-02 (migrated)
 
 ### D-R57 · Snooze syncs
 
@@ -1606,7 +1623,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Choice | Value | Provisional |
 |---|---|---|
-| the occurrence a row shows | the one its soonest firing stands for (R56), counted from the start of the personal day (R94); a snooze stands for the firing it snoozed (R57) | yes |
+| the occurrence a row shows | the one its soonest firing stands for (R56), counted from the start of the personal day (R94), that moment included; a snooze stands for the firing it snoozed (R57) | yes |
 | an occurrence done or skipped | gives way to the item's next one | yes |
 | the rows done today | fold into "Done today · n", which closes the Today section | no: T2, owner 2026-11-30 |
 | the headings | Today · Tomorrow · This week · Later, each 32 dp below what is above it | no: T2, owner 2026-11-30 |
@@ -1621,9 +1638,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** T2 (`docs/m1-phone-app.md`, "The Reminders list"), `docs/screens/m1/reminders-m3-*.html`; the owner's day check of 2026-12-13. Built 2026-12-13: `RemindersScreen`, `TodayRepository.reminders`, a firing's `occurrence`, `AndroidDataLayer.remindersList` and `skipToday`. Not checked: a phone. Not decided: where an overdue standalone reminder shows; the list leaves it out and "Still open from earlier" holds tasks alone, so it shows nowhere, though no screen makes a standalone reminder (read 2026-12-25).
 
-**Acceptance:** `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; keeps a pending one-off whose reminders all fired before the day, first, until it is done, but not an overdue task; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row in place; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ItemPageTest` offers "Skip for today" on Today's page of a repeating item's open occurrence, not on a one-off, a done occurrence or one from an earlier day, and takes the skip away with Undo. `ScreensTest` opens the list from the Hub's card.
+**Acceptance:** `RemindersListTest` lists items by their soonest firing from the day's start, one row each, with an earlier firing today still listed, one at the very start too; moves a ticked or skipped occurrence to Done today or to the next one; keys a moved occurrence by where it was, so ticking it from the list takes it away; lists a snoozed reminder's item at the occurrence it snoozed; keeps a pending one-off whose reminders all fired before the day, first, until it is done, but not an overdue task; and leaves out a deleted reminder, a deleted item and a task done with no reminder. `RemindersScreenTest` heads the rows Today, Tomorrow, This week and Later with their days; folds Done today under Today; opens a row in place; offers "Skip for today" only on a repeating row under Today, skips that occurrence and takes the skip away with Undo; brings a reminder removed from a row's page back with Undo and never removes a standalone reminder's last. `ItemPageTest` offers "Skip for today" on Today's page of a repeating item's open occurrence, not on a one-off, a done occurrence or one from an earlier day, and takes the skip away with Undo. `ScreensTest` opens the list from the Hub's card.
 
-**Since:** 2026-12-25 · builder · the Rule in three sentences, its cases in the values, and only an overdue task left to Today; the T2 list of 2026-12-13, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · a firing as the day starts is that day's; the T2 list of 2026-12-13, to be confirmed by the owner
 
 ### D-R258 · An item's title and label on its page
 
@@ -1833,12 +1850,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | day 29 to 31 of a month, 29 February | BYMONTHDAY 28 to the day with BYSETPOS -1, and BYMONTH 2 for 29 February: the last day in shorter months, 28 February in other years |
 | … at [t1] and [t2] | RULE_SET, one rule per time with BYHOUR and BYMINUTE (R65) |
 | … from [a] to [b], days or longer | the item's span: each occurrence lasts as the first (R248) |
-| Every [n] minutes · hours between [a] and [b], or all day, on [days] | daily rules, one per minute past the hour, giving [a], [a]+[n], … up to [b]: one RRULE when a single rule says it, else a RULE_SET; read back, [b] is the last time given |
-| … at [k] random times between [a] and [b] | RANDOM_WINDOW, or RANDOM_TIMES for [k] over 1, an end or a window past midnight (R63) |
+| Every [n] minutes · hours between [a] and [b], or all day, on [days] | daily rules, one per minute past the hour, giving [a], [a]+[n], … up to [b]: one RRULE when a single rule says it, else a RULE_SET, whose rules name all seven days when each holds one hour, which tells them from set times; read back, [b] is the last time given |
+| … on [days], [b] being before [a] | the times past midnight in rules of their own, on the day after each of [days] |
+| … giving one time alone, [n] being longer than the window | the same rule, which reads back as every day, or every week on [days], at that time |
+| … at [k] random times between [a] and [b] | RANDOM_WINDOW, or RANDOM_TIMES for [k] over 1, an end or a window past midnight (R63); [k] is at most the minutes in the window |
 | Every [a]–[b] [units] at random, at [time] or between [a] and [b] | RANDOM_DAYS, or RANDOM_GAPS for a unit other than days, a window or an end (R63) |
 | Every [n] days · weeks · months after it's done | ROLLING (R87) |
 | …, starting [date] | the start date, once moved from Once's date |
-| forever · until [date] · [n] times in all · for [n] days | no end · an until at the end of that date · a count · R63's until, which reads back as "until [date]" |
+| forever · until [date] · [n] times in all · for [n] days | no end · an until at the end of that date, or in a window past midnight at [b] on the day after, so the last night is whole · a count · R63's until, which reads back as "until [date]" |
 
 | Not offered (stored forms cannot hold it) | Provisional |
 |---|---|
@@ -1852,13 +1871,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | after it's done on anything but a habit (only a habit rolls) | no: the item rules |
 | all day, a random time, or a window with no first time, on a standalone reminder (it always has a time) | no: the item rules |
 
-**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.5 + T1.6 merged, owner 2026-10-08; the behaviour reference `docs/screens/t1/when-prototype.html`); M1's When sheet (`docs/m1-phone-app.md`, `docs/screens/m1/when-m3.html`, owner 2026-11-30). Builder, 2026-12-12: the stored forms, the options not offered and "Repeats by its own rule" are provisional, to be confirmed. A window by minutes or hours in which no two times share a minute past the hour reads back as set times every day, and as "Repeats by its own rule" when it holds one time alone, is on named days or runs past midnight (`fromRules` and `withinDayOf` in `WhenStore.kt`); no test covers it. Not checked: a phone.
+**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.5 + T1.6 merged, owner 2026-10-08; the behaviour reference `docs/screens/t1/when-prototype.html`); M1's When sheet (`docs/m1-phone-app.md`, `docs/screens/m1/when-m3.html`, owner 2026-11-30). Builder, 2026-12-12: the stored forms, the options not offered and "Repeats by its own rule" are provisional, to be confirmed. Builder, 2026-12-26, to be confirmed: the line under the sentence adds "each day's last at 17:00" while [n] does not reach [b], and "once a day" while the window gives one time, since [b] itself stays as chosen until the sentence is read back. A window past midnight stored before that day, on named days or with an until, rang at other times than its sentence said, so it reads as "Repeats by its own rule"; one whose rules held one hour each reads as set times every day. Not checked: a phone.
 
-**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words (but for "for [n] days", which it only stores as R63's until), expands day 31, 29 February, minutes in a window and two times a day to the occurrences they say, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day; `ItemPageTest` writes nothing on Done when the sheet opened on a rule the sentence cannot say and nothing was chosen.
+**Acceptance:** `WhenTest` writes each row's sentence, reads it back to the same sentence and words (but for "for [n] days", which it only stores as R63's until), expands day 31, 29 February, minutes in a window, a night on named days, the last night before an until and two times a day to the occurrences they say, reads a window its step does not fill back to its last time and one with one time as that time a day, keeps random times within their window's minutes, reads the approved mockups' sentences ("Once on Tue 1 Dec at 10:30", "Every 2 weeks on Mon, Thu at 09:00, until 30 Jun"), reads a planner habit and a cron rule set as "Repeats by its own rule", and offers none of the options not offered; `WhenWriteTest` writes a sentence to a task in one change that keeps its due date, and an event's overnight span with its end on the next day; `ItemPageTest` writes nothing on Done when the sheet opened on a rule the sentence cannot say and nothing was chosen.
 
 **Not:** Storing the sentence's words; the stored forms are the only truth, and the sentence is read from them each time.
 
-**Since:** 2026-12-25 · builder · the stored forms as the code writes them; M1 step 2 of 2026-12-12, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · windows on named days, past midnight or with one time read back; M1 step 2 of 2026-12-12, to be confirmed by the owner
 
 ## 8. Occurrence edits
 
@@ -1885,11 +1904,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | `week_days` | every week on those days, with no end; the interval, the until and the count of the rule before it do not carry over |
 | a rule | as that rule says, counting its interval and its count from that date |
 
-**Evidence:** Tendril's split series and its "weekly" move behave the same. `patternsOf` in `OccurrenceEdits.kt` (read 2026-12-25). No screen makes a FROM edit. A WEEK edit with `week_days` is no pattern: it confirms one week (R91).
+| Case | What happens |
+|---|---|
+| an added occurrence at the series' own time | both show, and one Done, Skip or Undo is for the two together: the completion log names an occurrence by its date-time (R50) |
 
-**Acceptance:** `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does: `fromNowOnReachesOccurrencesWhereTheyAreNow`, `aNewWeeklyPatternFromADate`, `aNewRuleFromADateRepeatsDifferentlyFromThen`, `aLaterCreatedRuleWithAnEarlierDateEndsTheEarlierCreatedOne`, `anAddedOccurrenceAtASeriesTimeKeepsBoth` and `aConfirmedWeekReplacesTheSeriesDaysAndKeepsWhatWasMovedOrAddedThere`. Not tested: `week_days` over a rule with an until or a count.
+**Evidence:** Tendril's split series and its "weekly" move behave the same. `patternsOf` in `OccurrenceEdits.kt` (read 2026-12-25). No screen makes a FROM edit or adds an occurrence, but "Keep both" of a clash can (R74). A WEEK edit with `week_days` is no pattern: it confirms one week (R91).
 
-**Since:** 2026-12-25 · builder · what a pattern of `week_days` keeps of the rule before it, which is nothing
+**Acceptance:** `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does: `fromNowOnReachesOccurrencesWhereTheyAreNow`, `aNewWeeklyPatternFromADate`, `aNewRuleFromADateRepeatsDifferentlyFromThen`, `aLaterCreatedRuleWithAnEarlierDateEndsTheEarlierCreatedOne`, `anAddedOccurrenceAtASeriesTimeKeepsBoth` and `aConfirmedWeekReplacesTheSeriesDaysAndKeepsWhatWasMovedOrAddedThere`. `HabitsScreenTest.twoOccurrencesAtOneTimeAreTwoRowsOnTodayAndInHabits_SPEC_R72` draws the two. Not tested: `week_days` over a rule with an until or a count.
+
+**Since:** 2026-12-26 · builder · an added occurrence at the series' own time is done together with it
 
 ### D-R73 · A clash on one occurrence asks
 
@@ -1935,9 +1958,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** Factotum edits a rule with a FROM edit and pauses on the item.
 
-**Acceptance:** An edit carrying `sort_order`, `rule_patch` and `pause` round-trips through the folder unchanged.
+**Acceptance:** `OccurrenceEditSyncTest.habitFieldsThisVersionDoesNotApplyReachAPeerAndComeBackAsWritten_SPEC_R76` sends an edit with `sort_order`, `rule_patch` and `pause` to a second device, which undoes the edit and sends it back, and the three are as they were written.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · Acceptance names its test, which goes through the folder; the Rule unchanged since 2026-10-02 (migrated)
 
 ### D-R77 · Edits reach reminders
 
@@ -2037,11 +2060,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R83 · Habit types and Logs
 
-**Rule:** A habit is a yes/no, rating or number habit, and a Log must be of its tracker's kind. A Log with no value is a "yes", or the habit's amount per Log, which is the tracker's default value. A number habit's daily amount is Chronicle's recurring, automatic DAY goal, one per tracker.
+**Rule:** A habit is a yes/no, rating or number habit, on a tracker of its own or on a live one of those kinds that it shares, and a Log must be of its tracker's kind. A Log with no value is a "yes", or the habit's amount per Log, which is the tracker's default value. A number habit's daily amount is Chronicle's recurring, automatic DAY goal, one per tracker; of two made on devices apart, the one edited last counts, as it does for a chart's line.
 
-**Acceptance:** `HabitCasesTest` Logs a number habit with and without a value, a rating habit (refused without one) and a yes/no habit without one, and `aYesNoHabitLoggedWithAnExplicitValueKeepsIt` keeps an explicit no and an explicit yes.
+**Acceptance:** `HabitCasesTest` Logs a number habit with and without a value, a rating habit (refused without one) and a yes/no habit without one, and `aYesNoHabitLoggedWithAnExplicitValueKeepsIt` keeps an explicit no and an explicit yes; `aHabitTakesOnlyALiveTrackerItCanLog_SPEC_R83` refuses a choice tracker, a deleted one and one that does not exist; `ofTwoDailyGoalsMadeApartTheLastEditedCountsOnBothDevices_SPEC_R83` reads one goal on both devices.
 
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-26 · builder · which trackers a habit takes, and which of two daily goals counts
 
 ### D-R84 · Deleting a tracker
 
@@ -2131,11 +2154,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A confirmed week is laid out before the other edits, so every DAY, WEEK and FROM edit reaches its days whenever it was written, and a moved or added entry in that week stays. Confirmed days count only from the habit's start and on its own days. The days suggested leave out paused and skipped ones.
 
-**Acceptance:** `PlannerCasesTest` confirms a week, then applies an earlier skip and a later time, and both reach it.
+**Acceptance:** `PlannerCasesTest.aConfirmedWeekTakesTheSkipMadeBeforeItAndTheTimeSetAfter_SPEC_R91` skips a Wednesday, confirms Monday, Wednesday and Saturday, then moves Monday to 07:00: the week has Monday at 07:00 and Saturday. `PlannerTest.editsMadeBeforeAWeekIsConfirmedReachItsDays` does the same with a FROM edit's block.
 
 **Not:** Clearing whatever was in the week on confirmation (slice 11's rule).
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · Acceptance names its tests; the Rule unchanged since 2026-10-02 (migrated)
 
 ### D-R92 · PLANNED habits
 
@@ -2149,7 +2172,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R93 · Placing an occurrence
 
-**Rule:** An occurrence goes in the first block that applies, in the order below. Blocks that overlap on a day are reported. With every block deleted, "n a day" occurrences are at any time, and still exist to be Logged.
+**Rule:** An occurrence goes in the first block that applies, in the order below. Each pair of blocks that overlap on a day is reported. With every block deleted, "n a day" occurrences are at any time, and still exist to be Logged.
 
 **Values:**
 
@@ -2164,17 +2187,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Tendril placed no "n a day" occurrence once every block was deleted.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · every overlapping pair is reported, not only neighbours
 
 ### D-R94 · Timed and whole-day occurrences
 
-**Rule:** The personal day of a whole-day occurrence is its own date; only a timed one moves to the day before when the day starts after midnight. An occurrence is timed when the item has a set time, its day's rule sets a time, or an edit gave it one, and this one rule serves the planner, pause, Logs and reminders.
+**Rule:** The personal day of a whole-day occurrence is its own date; only a timed one moves to the day before when the day starts after midnight. An occurrence is timed when the item has a set time, its day's rule sets a time, or an edit gave it one, and this one rule serves the planner, the lists of a day, a routine's run (R223), pause, Logs and reminders. Times within a personal day are in order from its start, so 01:00 comes after 23:00 when the day starts at 04:00.
 
-**Evidence:** Not checked: the planner's placement and a Log of a timed occurrence before the day start.
+**Acceptance:** `PlannerCasesTest.aWholeDayOccurrenceIsPausedOnItsOwnDateWhenTheDayStartsLater` and `aTimedOccurrenceBeforeTheDayStartBelongsToTheDayBefore` (a pause and its reminder read an occurrence before the day start as the day before's), `PlannerTest.aTimeBeforeTheDayStartIsPlacedLastOnTheDayBefore_SPEC_R94` (the week ends at 04:00 on Monday), `HabitsDayTest.habitsAfterMidnightAreTheEndOfTheirPersonalDay_SPEC_R94` (the list, two routines and a Log), `HabitCasesTest.aDaysProgressAndUndoReachItsHoursPastMidnight_SPEC_R94`, and `TodayTest` and `TodayOrderTest` (Today's rows) pass.
 
-**Acceptance:** `PlannerCasesTest.aWholeDayOccurrenceIsPausedOnItsOwnDateWhenTheDayStartsLater` and `aTimedOccurrenceBeforeTheDayStartBelongsToTheDayBefore` (a pause and its reminder read an occurrence before the day start as the day before's) pass.
-
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-26 · builder · the planner, Habits and routines follow it, and the order within a day
 
 ### D-R95 · An occurrence's block and order
 
@@ -2348,7 +2369,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | Choice | Value | Provisional |
 |---|---|---|
 | a habit's place | the block its time falls in, the rest under "Any time"; a lone habit's if above its title | no: T3a.1 |
-| a routine's place | its name over its if, its open steps under it, in the block its window starts in, or with no window where its first step falls; "2 of 3 steps" while the filter hides some | no: T3a.1c |
+| the order within a place | by time from the start of the personal day (R94), then the habits without one | yes |
+| a habit due after its last Log (R87) | due by its Logs of the days before, so the day's own Log folds it into Done today | yes |
+| a routine's place | its name over its if, its open steps under it, in the block its window starts in, or with no window where its first step falls; "2 of 3 steps" while the filter hides some, a habit being one step however many of its times the run holds | no: T3a.1c |
 | a default block's name | Morning, Midday, Afternoon, Evening, Night | yes |
 | the sheet's sentence | "If [something] then [the habit], every day, no set time, energy.", its blanks typed in place, Undo and Redo at its foot | no: T3a.2 |
 | a number habit's row | one a day, "Water · 3 glasses today", no fraction or bar (T3a.2: Tendril's rule); Log adds its tracker's amount again; done once the day reaches its goal | done at the goal: yes |
@@ -2358,11 +2381,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the sheet's words | "Available ifs · n", "Joins “…” as step n", "A new if, with this one habit", "+ time", "Add anyway", "Habit added", "Logged", "Add a habit", "No habits yet." | yes |
 | reorder in Edit, the label filter row, a habit's page | later in M1 | yes |
 
-**Evidence:** T3a.1 and T3a.2 (`decisions/19-screens-t3.md`) and M1's Habits (`docs/m1-phone-app.md`, `docs/screens/m1/habits-m3-light-412.png`, `new-habit-m3-light-412.png`, `today-bottom-light-412.png`). Built 2026-12-12: `HabitRepository.day` (`HabitsDay`), `unlog`, `HabitsScreen`, `NewHabitSheet`, Today's Routines zone, the Hub sheet's Habits. A routine's question names its first routine. Not checked: a phone; a habit whose times cross the personal day's start.
+**Evidence:** T3a.1 and T3a.2 (`decisions/19-screens-t3.md`) and M1's Habits (`docs/m1-phone-app.md`, `docs/screens/m1/habits-m3-light-412.png`, `new-habit-m3-light-412.png`, `today-bottom-light-412.png`). Built 2026-12-12: `HabitRepository.day` (`HabitsDay`), `unlog`, `HabitsScreen`, `NewHabitSheet`, Today's Routines zone, the Hub sheet's Habits. A routine's question names its first routine. Not checked: a phone.
 
-**Acceptance:** `HabitsDayTest` places habits by block and the rest at any time; a routine's steps under its header in the block its window starts in, and a windowless routine's where its first step falls; folds a Logged occurrence into Done and takes back only its own Log; takes every Log naming an occurrence, and an unnamed Log for the occurrence it counted; takes back a moved occurrence by a Log naming where it was moved to, and by an unnamed Log of that day; makes a number habit one row, done at its goal; and hides habits above the filter, the routine saying how many show. `HabitsScreenTest` names the default blocks, shows a routine's name over its if and "2 of 3 steps", Logs a number habit again, Logs and takes back with Undo and from Done today, sets the filter, adds under a new if and joins a chosen one, steps the sentence back and forward, adds after the routine's question on a yes and keeps the sheet on a no, makes one habit from a second tap on Add while the first saves, keeps the sheet when an Add did not save, and lists Today's Routines zone.
+**Acceptance:** `HabitsDayTest` places habits by block and the rest at any time; a routine's steps under its header in the block its window starts in, and a windowless routine's where its first step falls; folds a Logged occurrence into Done and takes back only its own Log; takes every Log naming an occurrence, and an unnamed Log for the occurrence it counted; takes back a moved occurrence by a Log naming where it was moved to, and by an unnamed Log of that day; makes a number habit one row, done at its goal; hides habits above the filter, the routine saying how many show, a habit taken twice as one step; keeps a habit due after its last Log on the day it is Logged; and lists a habit at 01:00 last on the day before when the day starts at 04:00. `HabitsScreenTest` names the default blocks, shows a routine's name over its if and "2 of 3 steps", Logs a number habit again, Logs and takes back with Undo and from Done today, sets the filter, adds under a new if and joins a chosen one, steps the sentence back and forward, adds after the routine's question on a yes and keeps the sheet on a no, makes one habit from a second tap on Add while the first saves, keeps the sheet when an Add did not save, and lists Today's Routines zone.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-12 · builder · M1 step 4, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · a rolling habit on the day of its Log, a step's count and the order by the personal day; M1 step 4 of 2026-12-12, to be confirmed by the owner
 
 ### O-R243 · Routines never share time
 
@@ -2456,15 +2479,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R99 · Span field groups
 
-**Rule:** A span has five field groups, one per thing written apart: its start (with its owner, planned run and limit), its end, its deletion, when a long run was last kept, and its comment. Times are kept to the second, and a span stays on its owner, which is a task, habit or activity. A deleted span, or one on a deleted owner, is not edited again, and deleting twice changes nothing.
+**Rule:** A span has five field groups, one per thing written apart: its start (with its owner, planned run and limit), its end, its deletion, when a long run was last kept, and its comment. Times are kept to the second, and a span stays on its owner, which is a task, habit or activity. A deleted span, or one on a deleted owner, is not edited again; an edit given no end leaves the end as it is, and a stopped span runs again only when the person asks for that, never on a finished task.
 
-**Why:** Each write touches only what it changes, so a stop, a deletion, a keep, a start time and a comment made on different devices all survive the merge, and nothing reopens or revives a span.
+**Why:** Each write touches only what it changes, so a stop, a deletion, a keep, a start time and a comment made on different devices all survive the merge, and nothing revives a deleted span or reopens a stopped one unasked.
 
-**Evidence:** The limit (R107) is `run_limit` in the start group since Schema 29: it is written with `started_at` and never apart, as the planned run is, so it needs no group of its own, and an edit of the start copies it unchanged (`TimeSpan.kt:22`).
+**Evidence:** Running again is `TimeRepository.reopen`; no screen offers it yet. The limit (R107) is `run_limit` in the start group since Schema 29: it is written with `started_at` and never apart, as the planned run is, so it needs no group of its own, and an edit of the start copies it unchanged (`TimeSpan.kt:22`).
 
-**Acceptance:** `TimeCasesTest.aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each, the start's limit kept through its edit) pass.
+**Acceptance:** `TimeCasesTest.anEditBegunWhileATimerRanLeavesTheStopMadeSince_SPEC_R99`, `aSpanOfAFinishedTaskOrADeletedOneIsNotSetRunningAgain_SPEC_R99`, `aDeletedSpanOrOneOnADeletedOwnerIsNotEditedAndDeletingTwiceChangesNothing` (deleting twice changes nothing), `aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother`, `aStaleKeepOrStartEditDoesNotReopenOrReviveASpan` and `eachOfASpansFiveGroupsWrittenOnADifferentDeviceSurvives` (five devices, one group each, the start's limit kept through its edit) pass.
 
-**Since:** 2026-11-29 · builder · migrated
+**Since:** 2026-12-26 · builder · an edit with no end keeps the stop, and running again is its own request
 
 ### D-R100 · A span's end is checked where it is written
 
@@ -2472,9 +2495,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** Start and end merge apart, and a row the database refused would stop every later import.
 
+**Evidence:** Both times are the wall clock's (R66), so a clock changed while a timer runs changes its span: put back an hour, it counts an hour short, and as nothing when it is stopped at a time before its start; put forward, an hour over. An edit of the span sets it right. Not built: keeping the start's moment in time as well, which needs a new column.
+
 **Acceptance:** `TimeCasesTest.tendrilExactlyOneOwner_aSpanHasOneOwnerOfAKindThatIsTimed` refuses an end before the start locally, and `aMergedSpanEndingBeforeItStartsCountsAsNothing` counts a span merged to end before its start as nothing.
 
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-26 · builder · what a changed clock does to a running timer's span; the Rule unchanged since 2026-11-21 (migrated)
 
 ### D-R101 · Day totals
 
@@ -2807,6 +2832,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | how long a new reminder snoozes, 1 to 120 minutes | `snooze_length` | PERSONAL | 10 min | R226 |
 | how long before a firing a new reminder's upcoming notice comes, 5 minutes to 24 hours | `upcoming_lead` | PERSONAL | 60 min | R225 |
 | how loud a new reminder's upcoming notice is: QUIET, SOUND or POP_UP | `upcoming_loudness` | PERSONAL | QUIET | R225 |
+| the order of "Still open from earlier days", one of the six orders of day, time and importance | `earlier_order` | PERSONAL | day, time, importance | R231 |
 
 **Evidence:** Owner's answers 2026-10-02 (day boundary, reminders switch, app lock); decision 14 (regulation); owner, 2026-11-24 (the seven rows from `burnout_threshold` to `llm_model` as coded, crisis contacts syncing to every device). Keys and defaults checked against `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt` on 2026-11-24; owner, 2026-11-27 (`long_run_hours`, kept as R108's limit); owner, 2026-11-28 (the backup's two rows, R215 and R218), declared 2026-11-29; R206's value `force_stop_sentinel`, which R206 names, declared 2026-12-01 (`SettingsCasesTest` reads its scope and default). `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` kills mutants `Mixed mode kept per device` and `the app lock grace defaults to 5 s` (2026-11-21), and `crisis contacts kept per device`, `the burnout threshold defaults to 0.6`, `the default alert mode synced` and `the sync folder rides in a backup` (2026-11-24; `tools/mutants.py`, slice `gapA`). Not built: `default_alert_mode` is read by nothing yet, so a new reminder takes the mode in code, the same `SCHEDULE`.
 
@@ -2814,7 +2840,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Crisis contacts kept per device, out of the folder: the owner chose to have them on every device (2026-11-24); the folder reaches only the person's own devices (R20).
 
-**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-13 (two keys added (R225))
+**Since:** 2026-12-26 · builder · a key added (R231)
 
 ### D-R121 · Where each scope lives
 

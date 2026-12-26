@@ -378,7 +378,7 @@ private fun shift(date: LocalDate, time: LocalTime, offsetMin: Long): LocalDateT
     return LocalDateTime(date.plus(day, DateTimeUnit.DAY), LocalTime.fromSecondOfDay(total.mod(SECONDS_PER_DAY).toInt()))
 }
 
-private fun secondBefore(t: LocalDateTime): LocalDateTime =
+internal fun secondBefore(t: LocalDateTime): LocalDateTime =
     if (t.time.toSecondOfDay() > 0) LocalDateTime(t.date, LocalTime.fromSecondOfDay(t.time.toSecondOfDay() - 1))
     else LocalDateTime(t.date.plus(-1, DateTimeUnit.DAY), LocalTime(23, 59, 59))
 
