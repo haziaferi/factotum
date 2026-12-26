@@ -3130,7 +3130,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a database's text cell (text, link, email or phone) | its text, shown under its row's title |
 | a checklist | its name, then its items' text |
 
-**Evidence:** Owner, 2026-10-03 and 2026-12-26; decision 14 (checklists); `SearchIndex.kt`.
+**Evidence:** Owner, 2026-10-03 and 2026-12-26; decision 14 (checklists); `SearchIndex.kt`. Not built: a cell with nothing typed in it, which shows the picks its column left when it was a Multi-select.
 
 **Acceptance:** `SearchCasesTest`, `PageCasesTest`, `CanvasCasesTest`, `DatabaseCasesTest` and `ChecklistChartTest` find each source, and `JournalLinksTemplatesTest` finds a journal day by its date, renamed or not.
 

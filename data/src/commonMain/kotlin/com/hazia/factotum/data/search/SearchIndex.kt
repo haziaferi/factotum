@@ -48,13 +48,15 @@ private class Source(val kind: SearchKind, val table: String, val text: String, 
 /** A page's title, and a journal day's date after it, renamed or not (owner, 2026-12-26, SPEC:R125): the date is the day's id past "journal:". */
 private const val PAGE_TEXT = "TRIM($.title || CASE WHEN $.id GLOB 'journal:????-??-??' THEN ' ' || substr($.id, 9) ELSE '' END)"
 
+/** How many merges on an option is followed: a trigger takes no recursive query, and three devices that each made one name leave two. */
+private const val MERGES = 3
+
 /**
  * A cell's text as the cell shows it: what is typed in it, or, where its column was a Select before,
- * its option's name, for one merged into another that one's, and nothing for one in the Trash.
+ * its option's name, for one merged into another that of the one left, and nothing for one in the Trash.
  */
-private const val CELL_TEXT =
-    "COALESCE((SELECT COALESCE(CASE WHEN m.deleted_at IS NULL OR m.merged_into IS NOT NULL THEN m.name END, '') " +
-        "FROM property_option o LEFT JOIN property_option m ON m.id = COALESCE(o.merged_into, o.id) WHERE o.id = $.value), $.value, '')"
+private val CELL_TEXT = "COALESCE((SELECT COALESCE(" + (0..MERGES).joinToString { "CASE WHEN o$it.deleted_at IS NULL THEN o$it.name END" } + ", '') FROM property_option o0 " +
+    (1..MERGES).joinToString(" ") { "LEFT JOIN property_option o$it ON o$it.id = o${it - 1}.merged_into" } + " WHERE o0.id = $.value), $.value, '')"
 
 /** The types of column whose cells are text (SPEC:R125). */
 private const val TEXT_TYPES = "('TEXT', 'URL', 'EMAIL', 'PHONE')"

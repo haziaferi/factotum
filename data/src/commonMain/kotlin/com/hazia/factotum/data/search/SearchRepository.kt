@@ -126,9 +126,9 @@ internal class SearchRepository(db: FactotumDatabase) {
             }
         }
         val (names, inside) = found.partition { SearchKind.valueOf(it.kind).isName }
-        // The blocks of one journal day share its date: among them too the newest comes first.
+        // The blocks and cells of one journal day share its date: among them too the newest comes first.
         return names.sortedWith(NEWEST.thenBy { it.text }.thenBy { it.id }) +
-            inside.sortedWith(NEWEST.thenByDescending { blocks[it.id]?.madeHlc ?: 0L }.thenBy { it.id })
+            inside.sortedWith(NEWEST.thenByDescending { blocks[it.id]?.madeHlc ?: cells[it.id]?.madeHlc ?: 0L }.thenBy { it.id })
     }
 }
 

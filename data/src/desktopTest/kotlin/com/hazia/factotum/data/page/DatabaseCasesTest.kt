@@ -1006,6 +1006,63 @@ class DatabaseCasesTest {
         }
     }
 
+    /**
+     * SPEC:R125: a third device's option of the same name leaves a merged one merged again, and the cell
+     * that picked the first shows the last one's name, or nothing once that one is in the Trash.
+     */
+    @Test
+    fun aCellWhoseOptionWasMergedTwiceIsFoundByTheNameOfTheOneLeft_SPEC_R125() = two(25) { a, b ->
+        val c = Device("C")
+        val all = listOf(a, b, c)
+        syncthing.now = 1_000
+        val trips = go { a.databases.create("Trips") }
+        val status = go { a.databases.addProperty(trips, "Status", PropertyType.SELECT) }
+        val rome = go { a.pages.create("Rome", parentId = trips) }
+        settle(all)
+        val first = go { a.databases.addOption(status, "Booked") }
+        syncthing.now = 2_000
+        go { b.databases.addOption(status, "booked") }
+        syncthing.now = 3_000
+        val third = go { c.databases.addOption(status, "BOOKED") }
+        go { c.databases.setOption(rome, status, third) }
+        // The two later ones meet first, and the first made reaches them after.
+        settle(listOf(b, c))
+        settle(all)
+        syncthing.now = 4_000
+        go { a.databases.setType(status, PropertyType.TEXT) }
+        go { a.databases.renameOption(first, "Reserved") }
+        settle(all)
+
+        for (d in all) {
+            assertEquals("Reserved", go { d.databases.cells(trips, rome) }.getValue(status).text, d.name)
+            assertEquals(1 to 0, found("reserved", d.db).size to found("booked", d.db).size, d.name)
+        }
+        syncthing.now = 5_000
+        go { a.databases.deleteOption(first) }
+        settle(all)
+        for (d in all) {
+            assertNull(go { d.databases.cells(trips, rome) }.getValue(status).text, d.name)
+            assertEquals(emptyList(), found("reserved", d.db) + found("booked", d.db), d.name)
+        }
+    }
+
+    /** SPEC:R125, R126: an import can bring an option after the cell that picked it, whose column is text by then. */
+    @Test
+    fun aCellIsFoundByItsOptionsNameThoughTheOptionIsWrittenAfterIt_SPEC_R125() {
+        val trips = go { databases.create("Trips") }
+        val status = go { databases.addProperty(trips, "Status", PropertyType.SELECT) }
+        val booked = go { databases.addOption(status, "Booked") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.setOption(rome, status, booked) }
+        go { databases.setType(status, PropertyType.TEXT) }
+        fun sql(vararg statements: String) = go { db.useWriterConnection { c -> c.immediateTransaction { statements.forEach { execSQL(it) } } } }
+
+        sql("CREATE TABLE late AS SELECT * FROM property_option", "DELETE FROM property_option")
+        assertEquals(emptyList(), found("booked"))
+        sql("INSERT INTO property_option SELECT * FROM late", "DROP TABLE late")
+        assertEquals(listOf("Booked"), found("booked").map { it.text })
+    }
+
     /** SPEC:R125, R126: a merge can write a cell before its column, and a column's new type reaches the cells already here. */
     @Test
     fun aCellFromAnotherDeviceIsFoundWhicheverOfItAndItsColumnIsWrittenFirst_SPEC_R125() {

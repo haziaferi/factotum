@@ -564,6 +564,24 @@ class JournalLinksTemplatesTest {
         assertEquals(emptyList(), foundPages("2026-10-05"))
     }
 
+    /** SPEC:R128: a day's cells share its date with its blocks, and come among them by when each was made, the newest first. */
+    @Test
+    fun aJournalDaysCellsComeAmongItsBlocksNewestFirst_SPEC_R128() {
+        val page = go { journal.day(day) }
+        val trips = go { databases.create("Trips") }
+        val (note, place) = listOf("Note", "Place").map { go { databases.addProperty(trips, it, PropertyType.TEXT) } }
+        val travel = go { labels.create("travel") }
+        go { labels.labelPage(page, travel) }
+        go { databases.setDoorway(trips, travel) }
+
+        val early = go { pages.addBlock(page, content = "harbour at dawn") }
+        go { databases.setText(page, place, "harbour square") }
+        val late = go { pages.addBlock(page, after = early, content = "harbour at night") }
+        go { databases.setText(page, note, "harbour hotel") }
+
+        assertEquals(listOf(valueId(page, note), late, valueId(page, place), early), foundPages("harbour").map { it.first })
+    }
+
     /**
      * SPEC:R125: a version before the dates kept a renamed day by its title alone, so as many entries
      * as now, with other words. The first open with this one makes the index again, and the next does not.
