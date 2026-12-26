@@ -3000,7 +3000,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A typed registry names each setting's key, scope, default and the values it takes; a number has an upper bound, or a list of the values it takes, only where its row in R120 gives one (`burnout_threshold`, `snooze_length`, `upcoming_lead`, `alarm_length`). A stored value this version does not take, unreadable or out of range, reads as the default, even when a later version wrote it. Setting a value to its default clears it, so a later default reaches it, except a DEVICE_PREF's, which is kept as this device's own choice (R123).
 
-**Evidence:** `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt`. Not built: keeping a DEVICE_PREF set to its default, as `SettingsRepository.set` clears it. Not checked: a stored value above an upper bound.
+**Evidence:** `core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt`; `SettingsRepository.set`. Not checked: a stored value above an upper bound.
 
 **Acceptance:** `SettingsCasesTest.aValueThatDoesNotReadReadsAsTheDefaultAndOneOutOfRangeIsRefused` reads a day start of 25:99, a long-run limit of 0 hours and a threshold that is no number as their defaults, refuses to set a value out of range, and takes a limit of 72 hours. `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt` clears a PERSONAL value set to its default; a case of its own keeps a DEVICE_PREF set to its default.
 
@@ -3089,7 +3089,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | DEVICE_PREF, set by the person on this device, to its default too | keeps what is set here |
 | DEVICE_PREF, never set by the person on this device | takes the backup's, in place of one an earlier restore brought too (the builder's) |
 
-**Evidence:** Owner, 2026-10-02 (app lock per device) and 2026-12-26 (what is set on this phone stays); `SettingsRepository.export` and `restore`. Not built: keeping this device's own DEVICE_PREF value, which a restore still writes over; the app lock.
+**Evidence:** Owner, 2026-10-02 (app lock per device) and 2026-12-26 (what is set on this phone stays); `SettingsRepository.export` and `restore`; a value a restore brought is marked by a second `device_setting` row, `restored:<key>`, which the person's own choice removes. A value set before 2026-12-26 has no mark, so one an earlier restore brought counts as set here. Not built: the app lock.
 
 **Acceptance:** `SettingsCasesTest` restores an old backup on a phone and keeps the newer values; a backup with app lock on leaves it off; a second restore replaces a preference the first one brought; a preference set on the device, to its default too, stays, and one never set comes from the backup.
 
