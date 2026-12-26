@@ -454,7 +454,7 @@ class SettingsCasesTest {
         runBlocking {
             a.db.useWriterConnection {
                 it.execSQL("INSERT INTO setting (id, value, hlc, device) VALUES ('setting:alarm_length', '45', 1, 'X') ON CONFLICT(id) DO UPDATE SET value = '45'")
-                it.execSQL("INSERT INTO device_setting (key, value) VALUES ('theme', 'OLED'), ('default_alert_kind', 'ALERT')")
+                it.execSQL("INSERT OR REPLACE INTO device_setting (key, value) VALUES ('theme', 'OLED'), ('default_alert_kind', 'ALERT')")
             }
         }
         assertEquals(Triple(0, "SYSTEM", "NOTIFICATION"), runBlocking { Triple(a.settings.get(Settings.ALARM_LENGTH), a.settings.get(Settings.THEME), a.settings.get(Settings.DEFAULT_ALERT_KIND)) })
