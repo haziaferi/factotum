@@ -34,6 +34,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -310,6 +311,60 @@ class ReminderCasesTest {
 
         assertEquals(LocalDateTime(MONDAY, LocalTime(14, 10)), firesAt(reminder))
         assertEquals(LocalTime(14, 0), runBlocking { items.item(task) }?.at)
+    }
+
+    /** SPEC:R57: a snooze made on one device holds on the other, and the item's new time, set there, replaces it on both. */
+    @Test
+    fun aSnoozeReachesThePeerAndANewTimeThereReplacesItOnBoth_SPEC_R57() {
+        val w = World(tmp.newFolder("world"), 1)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            val task = runBlocking { a.items.createTask("pills", MONDAY, LocalTime(8, 0)) }
+            val reminder = runBlocking { a.reminders.add(task, 0) }
+            w.settle(listOf(a, b))
+            fun World.Device.at() = runBlocking { reminders.firings() }.single { it.reminderId == reminder }.at
+
+            runBlocking { a.reminders.snooze(reminder, LocalDateTime(MONDAY, LocalTime(8, 0)), LocalDateTime(MONDAY, LocalTime(8, 10))) }
+            w.settle(listOf(a, b))
+            assertEquals(LocalDateTime(MONDAY, LocalTime(8, 10)), b.at(), "the snooze did not reach B")
+            assertEquals(LocalTime(8, 0), runBlocking { b.items.item(task) }?.at)
+
+            w.syncthing.now = 10
+            runBlocking { b.items.reschedule(task, MONDAY, LocalTime(9, 0)) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(LocalDateTime(MONDAY, LocalTime(9, 0)), d.at(), d.name)
+        } finally {
+            w.close()
+        }
+    }
+
+    /** SPEC:R58: a reminder added on one device while the item lost its date on another is kept on both, silent until the item has a date again. */
+    @Test
+    fun aReminderWhoseItemLostItsDateElsewhereIsKeptSilent_SPEC_R58() {
+        val w = World(tmp.newFolder("world"), 1)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            val task = runBlocking { a.items.createTask("pills", MONDAY, LocalTime(8, 0)) }
+            w.settle(listOf(a, b))
+            w.syncthing.now = 10
+            runBlocking { a.items.reschedule(task, null) }
+            val reminder = runBlocking { b.reminders.add(task, 0) }
+            w.settle(listOf(a, b))
+
+            for (d in listOf(a, b)) {
+                assertNull(runBlocking { d.items.item(task) }?.start, d.name)
+                assertEquals(listOf(reminder), runBlocking { d.reminders.of(task) }.map { it.id }, d.name)
+                assertEquals(emptyList(), runBlocking { d.reminders.firings() }, d.name)
+            }
+            w.syncthing.now = 20
+            runBlocking { a.items.reschedule(task, MONDAY, LocalTime(9, 0)) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(LocalDateTime(MONDAY, LocalTime(9, 0)), runBlocking { d.reminders.firings() }.single().at, d.name)
+        } finally {
+            w.close()
+        }
     }
 
     /**

@@ -793,11 +793,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** A version no newer than the base is ignored, and a pending question is not replaced by an older replay of the other side's version.
 
-**Why:** A device log replays old versions. Merging one moved the base up to this device's own newer stamp, so the other side's next change looked uncontested and replaced this device's change without asking; the in-memory cases never replay, so only the folder tests found it.
+**Why:** A device log replays old versions. Merging one moved the base up to this device's own newer stamp, so the other side's next change looked uncontested and replaced this device's change without asking.
 
-**Acceptance:** Replaying an older version of the other side through the folder leaves the base and any pending question as they were, and the next change on the other side is still asked.
+**Acceptance:** `ResolutionTest.aReplayedOldVersionIsNotAskedAbout`, `aPendingQuestionIsNotReplacedByAnOlderReplay` and `anImportThatBringsNothingNewDoesNotHideALaterClash` replay in memory; `FolderSyncTest.anOldVersionReadAgainFromTheFolderMovesNoBaseAndNoQuestion` replays an older version of the other side through the folder: the base and the pending question stay as they were, and the other side's next change is still asked.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · Why and Acceptance name what the tests do; the Rule unchanged
 
 ### O-R27 · A permanent purge registry
 
@@ -2512,11 +2512,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** Owner, 2026-10-09: the owner chose Delete forever over the rule of 2026-10-02.
 
-**Acceptance:** `VocabularyTest` and `TimeCasesTest` delete, restore and purge an activity with a running timer; `TimeCasesTest.anActivityWithAVeryLongHistoryComesBackFromTheTrash` restores one with more spans than SQLite binds in one query (mutant `a restore reads every span in one query`).
+**Acceptance:** `TimeCasesTest.deletingAnActivityStopsItsRunningTimerAndARestoreBringsItBackEnded` deletes and restores one with a running timer, and `chronicleActivityDelete_anActivityGoesToTheTrashWithItsTimeAndIsDeletedForeverOnlyFromThere` purges one with a span and a goal. `FolderSyncTest.timeLoggedForAnActivityDeletedForeverElsewhereGoesWithIt` purges one another device had logged time for before they synced. `TimeCasesTest.anActivityWithAVeryLongHistoryComesBackFromTheTrash` restores one with more spans than SQLite binds in one query (mutant `a restore reads every span in one query`).
 
 **Not:** An activity never deleted forever, and a trigger refusing to delete one with spans (owner, 2026-10-02): replaced on 2026-10-09.
 
-**Since:** 2026-12-07 · builder · code review fix
+**Since:** 2026-12-26 · builder · Acceptance names the test of each part; the Rule unchanged since 2026-12-07
 
 ### D-R105 · What ends a running timer
 

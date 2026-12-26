@@ -750,6 +750,32 @@ class FolderSyncTest {
         assertEquals(emptyList(), runBlocking { b.db.syncDao().waiting() })
     }
 
+    /** SPEC:R104: time logged on one device for an activity deleted forever on another goes with it everywhere, and holds up no later sync. */
+    @Test
+    fun timeLoggedForAnActivityDeletedForeverElsewhereGoesWithIt() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val reading = runBlocking { a.activities.create("Reading") }
+        w.settle(listOf(a, b))
+        w.syncthing.now = 10
+        val span = runBlocking { b.time.logManual(reading, LocalDateTime(MONDAY, LocalTime(9, 0)), LocalDateTime(MONDAY, LocalTime(10, 0))) }
+        assertEquals(listOf(span), runBlocking { b.db.timeDao().allSpans() }.map { it.id })
+        w.syncthing.now = 20
+        runBlocking { a.activities.delete(reading); a.activities.purge(reading) }
+        w.settle(listOf(a, b))
+
+        w.syncthing.now = 30
+        val later = b.create()
+        w.settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertEquals(emptyList(), runBlocking { d.db.timeDao().allSpans() }, d.name)
+            assertEquals(emptyList(), runBlocking { d.db.syncDao().waiting() }, d.name)
+            assertTrue(later in d.rows(), d.name)
+        }
+    }
+
     @Test
     fun aRowThatBreaksItsKindsRulesIsDroppedNotKeptWaiting() {
         val w = world()
@@ -996,6 +1022,50 @@ class FolderSyncTest {
         val later = Stamp(held.hlc + 1, "X")
         assertEquals(ImportReport(changed = 1, skipped = 0), arrives(2L, later))
         assertEquals(listOf(id to later), registry())
+    }
+
+    /**
+     * SPEC:R26: a peer's older version read again from the folder, as a log or a slow device's snapshot brings it,
+     * moves no base and replaces no question, so the peer's next change is still asked about.
+     */
+    @Test
+    fun anOldVersionReadAgainFromTheFolderMovesNoBaseAndNoQuestion() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val task = runBlocking { a.items.createTask("dentist", MONDAY) }
+        w.settle(listOf(a, b))
+        val folder = w.syncthing.folder("A")
+        val first = "${RecordCodec.encode(RowRecord(b.rows().getValue(task)))}\n"
+        fun asked() = runBlocking { a.items.questions() }
+        fun replayed(seq: Long, line: String) {
+            folder.replace(FolderLayout.segment("X", seq), line.encodeToByteArray())
+            a.import()
+        }
+
+        // A changed it since: the version both had, read again, is no clash and is not taken for B's latest.
+        w.syncthing.now = 10
+        runBlocking { a.items.reschedule(task, TUESDAY) }
+        replayed(0, first)
+        assertEquals(emptyList(), asked())
+        w.syncthing.now = 20
+        runBlocking { b.items.reschedule(task, MONDAY.plus(2, DateTimeUnit.DAY)) }
+        val second = "${RecordCodec.encode(RowRecord(b.rows().getValue(task)))}\n"
+        b.export()
+        w.syncthing.session("A", "B")
+        a.import()
+        assertEquals(listOf(Question(task, SCHEDULE)), asked())
+
+        // The question then follows B's latest, and B's earlier answer to it, read again, does not take its place.
+        w.syncthing.now = 30
+        runBlocking { b.items.reschedule(task, MONDAY.plus(3, DateTimeUnit.DAY)) }
+        b.export()
+        w.syncthing.session("A", "B")
+        a.import()
+        replayed(1, second)
+        assertEquals(listOf(Question(task, SCHEDULE)), asked())
+        runBlocking { a.items.answer(Question(task, SCHEDULE), Answer.TAKE_THEIRS) }
+        assertEquals(MONDAY.plus(3, DateTimeUnit.DAY), runBlocking { a.items.item(task) }?.start)
     }
 
     /**
