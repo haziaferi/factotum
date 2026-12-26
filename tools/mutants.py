@@ -1921,7 +1921,7 @@ SLICES = {
         ("a weekday named on its day is next week's", CAPTURE, "(day.ordinal - today.dayOfWeek.ordinal + 7) % 7",
          "(day.ordinal - today.dayOfWeek.ordinal + 6) % 7 + 1",
          ":core:desktopTest", {"aWeekdayIsTheNearestOneTodayIncluded"}),
-        ("a bare hour counts anywhere", CAPTURE, "token.value.takeIf { follows }", "token.value.takeIf { true }",
+        ("a bare hour counts anywhere", CAPTURE, "takeIf { follows && ", "takeIf { ",
          ":core:desktopTest", {"aBareHourCountsOnlyRightAfterTheDayWord"}),
         ("a kept piece is read anyway", CAPTURE, "(range !in kept)", "true",
          ":core:desktopTest", {"keepAsTextLeavesAPieceInTheTitle", "aBareHourCountsOnlyRightAfterTheDayWord"}),
