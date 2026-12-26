@@ -1903,11 +1903,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | `week_days` | every week on those days, with no end; the interval, the until and the count of the rule before it do not carry over |
 | a rule | as that rule says, counting its interval and its count from that date |
 
-**Evidence:** Tendril's split series and its "weekly" move behave the same. `patternsOf` in `OccurrenceEdits.kt` (read 2026-12-25). No screen makes a FROM edit. A WEEK edit with `week_days` is no pattern: it confirms one week (R91).
+| Case | What happens |
+|---|---|
+| an added occurrence at the series' own time | both show, and one Done, Skip or Undo is for the two together: the completion log names an occurrence by its date-time (R50) |
 
-**Acceptance:** `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does: `fromNowOnReachesOccurrencesWhereTheyAreNow`, `aNewWeeklyPatternFromADate`, `aNewRuleFromADateRepeatsDifferentlyFromThen`, `aLaterCreatedRuleWithAnEarlierDateEndsTheEarlierCreatedOne`, `anAddedOccurrenceAtASeriesTimeKeepsBoth` and `aConfirmedWeekReplacesTheSeriesDaysAndKeepsWhatWasMovedOrAddedThere`. Not tested: `week_days` over a rule with an until or a count.
+**Evidence:** Tendril's split series and its "weekly" move behave the same. `patternsOf` in `OccurrenceEdits.kt` (read 2026-12-25). No screen makes a FROM edit or adds an occurrence, but "Keep both" of a clash can (R74). A WEEK edit with `week_days` is no pattern: it confirms one week (R91).
 
-**Since:** 2026-12-25 · builder · what a pattern of `week_days` keeps of the rule before it, which is nothing
+**Acceptance:** `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does: `fromNowOnReachesOccurrencesWhereTheyAreNow`, `aNewWeeklyPatternFromADate`, `aNewRuleFromADateRepeatsDifferentlyFromThen`, `aLaterCreatedRuleWithAnEarlierDateEndsTheEarlierCreatedOne`, `anAddedOccurrenceAtASeriesTimeKeepsBoth` and `aConfirmedWeekReplacesTheSeriesDaysAndKeepsWhatWasMovedOrAddedThere`. `HabitsScreenTest.twoOccurrencesAtOneTimeAreTwoRowsOnTodayAndInHabits_SPEC_R72` draws the two. Not tested: `week_days` over a rule with an until or a count.
+
+**Since:** 2026-12-26 · builder · an added occurrence at the series' own time is done together with it
 
 ### D-R73 · A clash on one occurrence asks
 
@@ -2190,9 +2194,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Acceptance:** `PlannerCasesTest.aWholeDayOccurrenceIsPausedOnItsOwnDateWhenTheDayStartsLater` and `aTimedOccurrenceBeforeTheDayStartBelongsToTheDayBefore` (a pause and its reminder read an occurrence before the day start as the day before's), `PlannerTest.aTimeBeforeTheDayStartIsPlacedLastOnTheDayBefore_SPEC_R94` (the week ends at 04:00 on Monday), `HabitsDayTest.habitsAfterMidnightAreTheEndOfTheirPersonalDay_SPEC_R94` (the list, two routines and a Log), `HabitCasesTest.aDaysProgressAndUndoReachItsHoursPastMidnight_SPEC_R94`, and `TodayTest` and `TodayOrderTest` (Today's rows) pass.
 
-**Acceptance:** `PlannerCasesTest.aWholeDayOccurrenceIsPausedOnItsOwnDateWhenTheDayStartsLater` and `aTimedOccurrenceBeforeTheDayStartBelongsToTheDayBefore` (a pause and its reminder read an occurrence before the day start as the day before's) pass.
-
-**Since:** 2026-11-21 · builder · migrated
+**Since:** 2026-12-26 · builder · the planner, Habits and routines follow it, and the order within a day
 
 ### D-R95 · An occurrence's block and order
 

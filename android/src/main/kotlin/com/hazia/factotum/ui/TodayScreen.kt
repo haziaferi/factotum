@@ -170,6 +170,20 @@ class RowHandlers(
     val page: @Composable (TodayRow) -> Unit,
 )
 
+/**
+ * Each row with a list key of its own, [key]'s, and a number after it from the second alike on: an occurrence added at
+ * the series' own time shares its item and date-time (SPEC:R72), and a lazy list given one key twice throws.
+ */
+internal fun <T> List<T>.keyed(key: (T) -> String): List<Pair<String, T>> {
+    val seen = mutableMapOf<String, Int>()
+    return map { row ->
+        val k = key(row)
+        val n = (seen[k] ?: 0) + 1
+        seen[k] = n
+        (if (n == 1) k else "$k#$n") to row
+    }
+}
+
 /** The key a row opens by: an occurrence opens alone, not its whole series. */
 private fun TodayRow.key() = "$itemId:${occurrence ?: ""}"
 
@@ -282,7 +296,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                     unlog = { line -> scope.launch { habits.unlog(line); version++ } },
                 )
                 if (r.open.isNotEmpty() || r.done.isNotEmpty()) item(key = "routines:heading") { Heading(HabitWords.ROUTINES) }
-                items(r.open, key = { "routines:${it.key()}" }) { HabitRow(it, hh) }
+                items(r.open.keyed { "routines:${it.key()}" }, key = { it.first }) { (_, line) -> HabitRow(line, hh) }
                 doneFold(r.done, "today:routines:done", hh)
             }
         }
@@ -468,7 +482,7 @@ private fun LazyListScope.todayZones(t: Today, h: RowHandlers) {
 private fun LazyListScope.zone(title: String, key: String, zone: TodayZone, h: RowHandlers) {
     if (zone.open.isEmpty() && zone.done.isEmpty()) return
     item(key = "$key:heading") { Heading(title) }
-    items(zone.open, key = { "$key:${it.itemId}:${it.occurrence}" }) { RowView(it, h) }
+    items(zone.open.keyed { "$key:${it.itemId}:${it.occurrence}" }, key = { it.first }) { (_, row) -> RowView(row, h) }
     if (zone.done.isNotEmpty()) {
         item(key = "$key:done") {
             Column {
