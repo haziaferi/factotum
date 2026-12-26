@@ -7,6 +7,7 @@ import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.ItemRepository
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.page.PageRepository
+import com.hazia.factotum.data.page.journalDate
 import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.time.ActivityRepository
 import com.hazia.factotum.data.tracker.TrackerRepository
@@ -60,7 +61,8 @@ internal class TrashRepository(
             trackerList.map { Trashed(TrashKind.TRACKER, it.id, it.name, trackerTimes.getValue(it.id)) } +
             activityList.map { Trashed(TrashKind.ACTIVITY, it.id, it.name, activityTimes.getValue(it.id)) } +
             checklistList.map { Trashed(TrashKind.CHECKLIST, it.id, it.name, checklistTimes.getValue(it.id)) } +
-            pageList.map { Trashed(TrashKind.PAGE, it.id, it.title, pageTimes.getValue(it.id)) } +
+            // A journal day has no title until the person names it: its date stands for one, as in Search.
+            pageList.map { Trashed(TrashKind.PAGE, it.id, it.title.ifBlank { journalDate(it.id)?.toString().orEmpty() }, pageTimes.getValue(it.id)) } +
             chartList.map { Trashed(TrashKind.CHART, it.id, it.name ?: "", chartTimes.getValue(it.id)) }
         return all.sortedWith(compareBy<Trashed> { it.kind.ordinal }.thenByDescending { it.deletedAt }.thenBy { it.id })
     }

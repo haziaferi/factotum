@@ -889,7 +889,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Choice | Value | Provisional |
 |---|---|---|
 | the groups | Items, Habits, Labels; then Trackers, Activities, Checklists, Pages, Charts | the last five: yes |
-| a row | its name, then "Deleted today", "Deleted yesterday", "Deleted 28 Nov", by the day it went here; the year when not this one | the year: yes |
+| a row | its name, an unnamed journal day's its date ("2026-10-05"), then "Deleted today", "Deleted yesterday", "Deleted 28 Nov", by the day it went here; the year when not this one | the year: yes |
 | Empty Trash | "Hold to empty Trash", top right of the list, held for 1 s | the time: yes |
 | selecting | press and hold a row, or the edit glyph; a header of the close glyph and "1 selected", Restore, and Delete forever held; under 360 dp the two on a second line | the width: yes |
 | the line | "Kept until you empty it. Restore or delete forever from a selection: press and hold a row, or" the edit glyph | no |
@@ -897,9 +897,9 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Evidence:** T1.8 and M1's Trash (`docs/m1-phone-app.md`, `docs/screens/m1/trash-m3-light-412.png`, `trash-select-m3-light-412.png`). Built 2026-12-13: `TrashRepository`, `TrashScreen`, `HoldButton`. Not checked: a phone; a Trash of thousands of rows; restoring a subtask whose parent is in the Trash, which R30 refuses and which stops a selection's restore at that row (no screen makes a subtask yet).
 
-**Acceptance:** `TrashTest` lists every kind by group and the latest first, empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
+**Acceptance:** `TrashTest` lists every kind by group and the latest first, a journal day with no name by its date, empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · an unnamed journal day listed by its date; the rest 2026-12-15 · builder · to be confirmed by the owner
 
 ### D-R32 · The device id
 
