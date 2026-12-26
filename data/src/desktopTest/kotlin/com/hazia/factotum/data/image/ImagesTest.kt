@@ -81,6 +81,19 @@ class ImagesTest {
         Unit
     }
 
+    /** SPEC:R169: the limit is on the file as picked, before it is scaled: a picture that would scale well is refused past it. */
+    @Test
+    fun aPictureOver64MbIsRefusedBeforeItIsScaledAndOneOfExactly64IsTaken_SPEC_R169() = two(11) { a, _ ->
+        // What follows a JPEG's end is not read, so padding makes the file as large as wanted.
+        val picture = encode(picture(10, 10, Color.GREEN), "jpg")
+        val refused = assertFailsWith<IllegalArgumentException> { go { a.images.store(picture.copyOf(64 * 1024 * 1024 + 1)) } }
+        assertEquals("a picture is at most 64 MB", refused.message)
+        assertEquals(emptyMap(), a.blobs.files)
+
+        val stored = go { a.images.store(picture.copyOf(64 * 1024 * 1024)) }
+        assertEquals(listOf(10, 10), listOf(stored.width, stored.height))
+    }
+
     @Test
     fun aGifABmpAndAnAnimationAreReadWebpHeicAndCmykRefusedAndAJpegIsWrittenAtQuality85_SPEC_R169() {
         val scaler = DesktopImageScaler()

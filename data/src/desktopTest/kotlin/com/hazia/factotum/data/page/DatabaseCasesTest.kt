@@ -894,6 +894,24 @@ class DatabaseCasesTest {
         assertEquals(setOf(red, blue), cell(milan).options.toSet())
     }
 
+    /** SPEC:R156: a page that only carries the label is a row and not a sub-page, so it stays where it is when the database goes. */
+    @Test
+    fun aPageThatOnlyCarriesTheLabelStaysWhenItsDatabaseIsTrashedAndDeletedForever_SPEC_R156() {
+        val trips = go { databases.create("Trips") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        val notes = go { pages.create("Packing notes") }
+        val travel = go { labels.create("travel") }
+        go { labels.labelPage(notes, travel) }
+        go { databases.setDoorway(trips, travel) }
+        assertEquals(listOf(rome, notes).sorted(), go { databases.members(trips) })
+
+        go { pages.trash(trips) }
+        assertEquals(listOf(true, false), listOf(rome, notes).map { go { pages.page(it) }!!.trashed })
+        go { pages.purge(trips) }
+        assertEquals(listOf(null, false), listOf(rome, notes).map { go { pages.page(it) }?.trashed })
+        assertEquals(listOf("travel"), go { labels.labelsOfPage(notes) }.map { it.name })
+    }
+
     // Search
 
     private fun found(query: String, d: FactotumDatabase = db) = go { SearchRepository(d).search(query, LocalDateTime(2026, 10, 5, 12, 0)) }.filter { it.kind == "CELL" }
