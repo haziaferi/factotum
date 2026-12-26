@@ -25,7 +25,10 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -118,6 +121,35 @@ class ReminderCasesTest {
         runBlocking { items.setStatus(task, TaskStatus.DONE) }
 
         assertEquals(null, firesAt(reminder))
+    }
+
+    @Test
+    fun aSkippedTasksReminderNoLongerFires_SPEC_R56() {
+        val task = runBlocking { items.createTask("call", MONDAY, LocalTime(14, 0)) }
+        val reminder = runBlocking { reminders.add(task, -5) }
+
+        runBlocking { items.setStatus(task, TaskStatus.SKIPPED) }
+        assertEquals(null, firesAt(reminder))
+
+        runBlocking { items.setStatus(task, TaskStatus.PENDING) }
+        assertEquals(LocalDateTime(MONDAY, LocalTime(13, 55)), firesAt(reminder))
+    }
+
+    /** SPEC:R56: the offset is wall-clock minutes, on the days the clocks change too. In Rome they skip 02:00 to 03:00 on 29 March 2026 and repeat it on 25 October. */
+    @Test
+    fun anOffsetIsWallClockMinutesOnTheDaysTheClocksChange_SPEC_R56() {
+        val spring = LocalDate(2026, 3, 29)
+        val autumn = LocalDate(2026, 10, 25)
+        fun fires(day: LocalDate, at: LocalTime, offset: Long) = requireNotNull(firesAt(runBlocking { reminders.add(items.createTask("call", day, at), offset) }))
+        for (day in listOf(spring, autumn)) {
+            assertEquals(LocalDateTime(day, LocalTime(13, 55)), fires(day, LocalTime(14, 0), -5))
+            assertEquals(LocalDateTime(day, LocalTime(0, 30)), fires(day, LocalTime(4, 30), -4 * 60), "four hours by the clock's face")
+        }
+        // A time in the hour skipped is read as an hour later: after the start it announces.
+        val skipped = fires(spring, LocalTime(3, 0), -5)
+        assertEquals(LocalDateTime(spring, LocalTime(2, 55)), skipped)
+        val rome = TimeZone.of("Europe/Rome")
+        assertEquals(LocalDateTime(spring, LocalTime(3, 55)), skipped.toInstant(rome).toLocalDateTime(rome))
     }
 
     /** SPEC:R208: a reminder counts as set while it and its item are live and the item is pending, as firings count it. */

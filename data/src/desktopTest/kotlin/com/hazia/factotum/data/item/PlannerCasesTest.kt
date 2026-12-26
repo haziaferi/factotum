@@ -157,6 +157,20 @@ class PlannerCasesTest {
     }
 
     @Test
+    fun aConfirmedWeekTakesTheSkipMadeBeforeItAndTheTimeSetAfter_SPEC_R91() {
+        val gym = runBlocking { habits.create("gym", monday, recurrence = threeAWeek(), blockId = "block-evening", durationMin = 60) }
+        runBlocking { occurrences.thisDay(gym, day(7), EditChanges(skip = true)) }
+        runBlocking { occurrences.confirmWeek(gym, monday, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.SATURDAY)) }
+        runBlocking { occurrences.thisDay(gym, monday, EditChanges(time = LocalTime(7, 0))) }
+
+        assertEquals(listOf(5, 10), plan().days.filter { it.where(gym).isNotEmpty() }.map { it.date.day })
+        assertEquals(listOf("block-morning"), onDay(5, gym))
+        assertEquals(listOf("block-evening"), onDay(10, gym))
+        val shown = runBlocking { occurrences.occurrences(gym, LocalDateTime(monday, LocalTime(0, 0)), LocalDateTime(day(12), LocalTime(0, 0))) }
+        assertEquals(listOf(LocalDateTime(monday, LocalTime(7, 0)), LocalDateTime(day(10), LocalTime(0, 0))), shown.map { it.at })
+    }
+
+    @Test
     fun aSuggestionAvoidsTheDaysOtherHabitsFillAndThePausedOnes() {
         runBlocking { habits.create("swim", monday, recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=WEEKLY;BYDAY=TU"))), durationMin = 90) }
         val gym = runBlocking { habits.create("gym", monday, recurrence = Recurrence.Planned(2, Recurrence.Planned.Per.WEEK), durationMin = 60) }

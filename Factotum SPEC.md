@@ -1363,16 +1363,16 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Case | Fires at |
 |---|---|
 | five minutes before 14:00 | 13:55 on any day, whatever the time zone does |
-| a time in the hour the spring change skips | later by the hour skipped (R64, R66): five minutes before 03:00 rings at 03:55, after the start it announces |
+| a time in the hour the spring change skips | later by the hour skipped (R64, R66): five minutes before 03:00 fires at 02:55, which no clock shows that day, so it rings at 03:55, after the start it announces |
 | a repeating item | R70 |
 | an "n a day" habit | R96 |
 | an edited occurrence | R77 |
 
 **Evidence:** The record of rung firings is built on Android: up to when they were read, in the `alarms` preferences (`Alarms`, R60). The skipped hour is read from `Alarms.apply` and not run (2026-12-25). Not built: the Windows shell's.
 
-**Acceptance:** `ReminderCasesTest.tendrilFollowsItem_aReminderMovesWithItsTask` and `tendrilAnchorDateOnly_theDayBeforeAtNine` compute fire times from the start and from the anchor; `tendrilQuietWhenDone_aDoneTasksReminderNoLongerFires`, `mnemoStandaloneDone_theRowStaysAndStopsFiring` and `tendrilCascade_aDeletedTaskSilencesItsReminderAndAPurgedOneRemovesIt` find no firing for an item done or deleted; `FolderSyncTest.aReminderFiringLeavesTheOutboxEmpty` finds the firing at 13:55 and no synced row written. Not tested: a skipped one-off, and an alarm in the hour a change of the clocks skips.
+**Acceptance:** `ReminderCasesTest.tendrilFollowsItem_aReminderMovesWithItsTask` and `tendrilAnchorDateOnly_theDayBeforeAtNine` compute fire times from the start and from the anchor; `tendrilQuietWhenDone_aDoneTasksReminderNoLongerFires`, `aSkippedTasksReminderNoLongerFires_SPEC_R56`, `mnemoStandaloneDone_theRowStaysAndStopsFiring` and `tendrilCascade_aDeletedTaskSilencesItsReminderAndAPurgedOneRemovesIt` find no firing for an item done, skipped or deleted; `anOffsetIsWallClockMinutesOnTheDaysTheClocksChange_SPEC_R56` keeps 13:55 on both days the clocks change and reads the skipped 02:55 as 03:55; `FolderSyncTest.aReminderFiringLeavesTheOutboxEmpty` finds the firing at 13:55 and no synced row written. Not tested: an alarm set on a phone in the hour a change of the clocks skips.
 
-**Since:** 2026-12-25 · builder · the hour a spring change skips, and Acceptance names its tests; the Rule unchanged since 2026-10-02 (migrated)
+**Since:** 2026-12-26 · builder · a skipped one-off and the clock changes tested; the Rule unchanged since 2026-10-02 (migrated)
 
 ### D-R57 · Snooze syncs
 
@@ -1953,9 +1953,9 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Why:** Factotum edits a rule with a FROM edit and pauses on the item.
 
-**Acceptance:** An edit carrying `sort_order`, `rule_patch` and `pause` round-trips through the folder unchanged.
+**Acceptance:** `OccurrenceEditSyncTest.habitFieldsThisVersionDoesNotApplyReachAPeerAndComeBackAsWritten_SPEC_R76` sends an edit with `sort_order`, `rule_patch` and `pause` to a second device, which undoes the edit and sends it back, and the three are as they were written.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · Acceptance names its test, which goes through the folder; the Rule unchanged since 2026-10-02 (migrated)
 
 ### D-R77 · Edits reach reminders
 
@@ -2149,11 +2149,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A confirmed week is laid out before the other edits, so every DAY, WEEK and FROM edit reaches its days whenever it was written, and a moved or added entry in that week stays. Confirmed days count only from the habit's start and on its own days. The days suggested leave out paused and skipped ones.
 
-**Acceptance:** `PlannerCasesTest` confirms a week, then applies an earlier skip and a later time, and both reach it.
+**Acceptance:** `PlannerCasesTest.aConfirmedWeekTakesTheSkipMadeBeforeItAndTheTimeSetAfter_SPEC_R91` skips a Wednesday, confirms Monday, Wednesday and Saturday, then moves Monday to 07:00: the week has Monday at 07:00 and Saturday. `PlannerTest.editsMadeBeforeAWeekIsConfirmedReachItsDays` does the same with a FROM edit's block.
 
 **Not:** Clearing whatever was in the week on confirmation (slice 11's rule).
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · Acceptance names its tests; the Rule unchanged since 2026-10-02 (migrated)
 
 ### D-R92 · PLANNED habits
 
