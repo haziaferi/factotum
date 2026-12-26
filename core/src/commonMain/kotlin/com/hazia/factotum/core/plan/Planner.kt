@@ -178,6 +178,6 @@ private fun placeDay(d: LocalDate, blocks: List<TimeBlock>, entries: List<Placed
         blocks = blocks.map { b -> PlacedBlock(b, timed.getValue(b.id).sortedWith(byTime), flexible.getValue(b.id).sortedWith(byOrder)) },
         outside = outside.sortedWith(byTime),
         anyTime = anyTime.sortedWith(byOrder),
-        overlaps = ordered.zipWithNext().filter { (a, b) -> b.start < a.end }.map { (a, b) -> a.id to b.id },
+        overlaps = ordered.flatMapIndexed { i, a -> ordered.drop(i + 1).filter { it.start < a.end }.map { a.id to it.id } },
     )
 }

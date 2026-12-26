@@ -2167,7 +2167,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R93 · Placing an occurrence
 
-**Rule:** An occurrence goes in the first block that applies, in the order below. Blocks that overlap on a day are reported. With every block deleted, "n a day" occurrences are at any time, and still exist to be Logged.
+**Rule:** An occurrence goes in the first block that applies, in the order below. Each pair of blocks that overlap on a day is reported. With every block deleted, "n a day" occurrences are at any time, and still exist to be Logged.
 
 **Values:**
 
@@ -2182,7 +2182,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Tendril placed no "n a day" occurrence once every block was deleted.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · every overlapping pair is reported, not only neighbours
 
 ### D-R94 · Timed and whole-day occurrences
 

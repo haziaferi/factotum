@@ -96,7 +96,7 @@ class PlannerTest {
     fun overlappingBlocksAreReportedOncePerOverlappingPair() {
         val plan = week(with = blocks + TimeBlock("nap", 840, 900, 5) + TimeBlock("walk", 870, 960, 6))
 
-        assertEquals(listOf("afternoon" to "nap", "nap" to "walk"), plan.on(5).overlaps)
+        assertEquals(listOf("afternoon" to "nap", "afternoon" to "walk", "nap" to "walk"), plan.on(5).overlaps)
     }
 
     @Test
