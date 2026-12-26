@@ -6,6 +6,8 @@ import com.hazia.factotum.data.page.BlockEntity
 import com.hazia.factotum.data.page.BlockImage
 import com.hazia.factotum.data.page.toBlockEntity
 import com.hazia.factotum.data.page.toRow
+import com.hazia.factotum.data.sync.SafDocuments
+import com.hazia.factotum.data.sync.SafSyncFolder
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import kotlinx.coroutines.runBlocking
@@ -270,6 +272,32 @@ class ImagesTest {
         // One round carries the deletion to A, and the next what A then publishes.
         repeat(2) { settle(listOf(a, b)) }
         assertContentEquals(a.blobs.read(image.name), b.images.bytes(image))
+    }
+
+    /**
+     * SPEC:R45: a phone stopped before the last step of putting a good copy in place of a cut one leaves the cut one set
+     * aside, and nobody writes that picture again. The next pass clears it; a swap whose file is not in place yet is left.
+     */
+    @Test
+    fun aPassClearsTheCopySetAsideForAPictureInItsPlace_SPEC_R45() = two(10) { a, _ ->
+        syncthing.now = day
+        go { a.images.insert(a.pages.create("Garden"), encode(picture(8, 8, Color.BLUE), "jpg")) }
+        val name = a.blobs.files.keys.single()
+        val docs = SafDocuments()
+        val folder = SafSyncFolder(docs)
+        val pass = { go { BlobSync(a.db, folder, a.blobs) { syncthing.now }.exchange() } }
+        folder.replace("blobs/$name", "cut".toByteArray())
+        docs.stopAt = docs.changesSoFar() + 5
+        assertFailsWith<java.io.IOException> { pass() }
+        docs.stopAt = null
+        assertEquals(setOf("blobs/.old-$name", "blobs/$name"), docs.paths().toSet())
+        val theirs = "${"0".repeat(64)}.jpg"
+        folder.replace("blobs/.old-$theirs", "theirs".toByteArray())
+
+        pass()
+
+        assertEquals(setOf("blobs/.old-$theirs", "blobs/$name"), docs.paths().toSet())
+        assertContentEquals(a.blobs.read(name), folder.read("blobs/$name"))
     }
 
     /** SPEC:R171: a pass reads only the kept versions of a page that name a picture, and still keeps each of those pictures. */

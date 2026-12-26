@@ -44,7 +44,8 @@ interface Documents {
  * goes back. Any other read changes nothing: a swap in another device's directory may only be half
  * carried by Syncthing, and a file written there by two devices at once is a clash. With `name` gone it
  * reads the `.old-` as `name` ([shown]). A reader therefore meets one whole version or the other, never
- * a file cut short.
+ * a file cut short. In a directory every device writes, any of them takes step 3 for another ([listShared]),
+ * and only that one: with `name` in its place, the `.old-` is read by nobody.
  */
 class SafSyncFolder(private val docs: Documents) : SyncFolder {
 
@@ -61,6 +62,12 @@ class SafSyncFolder(private val docs: Documents) : SyncFolder {
 
     override fun listOwn(dir: String): List<String> =
         cached(dir.parts()) { id -> heal(id).map { it.name }.ifEmpty { null } }.orEmpty()
+
+    override fun listShared(dir: String): List<String> = cached(dir.parts()) { id ->
+        val children = docs.children(id)
+        for (old in children) if (!old.directory && old.name.startsWith(OLD_PREFIX) && children.file(old.name.removePrefix(OLD_PREFIX)) != null) docs.delete(old.id)
+        shown(children).map { it.name }.ifEmpty { null }
+    }.orEmpty()
 
     override fun size(path: String): Long? = find(path)?.let(docs::size)
 
@@ -104,15 +111,14 @@ class SafSyncFolder(private val docs: Documents) : SyncFolder {
     }
 
     /** The children of [dir] with nothing in it changed: a file set aside in a swap stands for its name while that is gone. */
-    private fun shown(dir: String?): List<Documents.Doc> {
-        val children = docs.children(dir)
-        return children.mapNotNull { d ->
-            val name = d.name.removePrefix(OLD_PREFIX)
-            when {
-                d.directory || name == d.name -> d
-                children.file(name) != null -> null
-                else -> d.copy(name = name)
-            }
+    private fun shown(dir: String?): List<Documents.Doc> = shown(docs.children(dir))
+
+    private fun shown(children: List<Documents.Doc>): List<Documents.Doc> = children.mapNotNull { d ->
+        val name = d.name.removePrefix(OLD_PREFIX)
+        when {
+            d.directory || name == d.name -> d
+            children.file(name) != null -> null
+            else -> d.copy(name = name)
         }
     }
 

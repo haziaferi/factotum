@@ -2560,6 +2560,12 @@ SLICES = {
         ("a replace settles another file's swap", SAF,
          "heal(dir, only = name)", "heal(dir)",
          ":data:desktopTest", {"aDeletedFileIsNotReadAgainFromItsOldCopy"}),
+        ("an old copy left beside its picture", IMG,
+         "folder.listShared(BLOBS)", "folder.list(BLOBS)",
+         ":data:desktopTest", {"aPassClearsTheCopySetAsideForAPictureInItsPlace_SPEC_R45"}),
+        ("a swap another device has not finished cleared", SAF,
+         "old.name.startsWith(OLD_PREFIX) && children.file(old.name.removePrefix(OLD_PREFIX)) != null)", "old.name.startsWith(OLD_PREFIX))",
+         ":data:desktopTest", {"aPassClearsTheCopySetAsideForAPictureInItsPlace_SPEC_R45"}),
         # SPEC:R25: the phone's clock after a pass an error stopped.
         ("a stopped pass keeps the old clock", ANDROIDDATA,
          "(SPEC:R25).\n        current = null\n", "(SPEC:R25).\n",
