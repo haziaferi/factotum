@@ -178,7 +178,8 @@ class ChecklistChartTest {
         val chart = go { charts.create(ChartType.LINE, 3, listOf(SourceKind.ACTIVITY to walk, SourceKind.TRACKER to mood), "Week") }
 
         val (minutes, moods) = go { charts.series(chart, LocalDateTime(2026, 10, 5, 21, 0)) }
-        assertEquals(listOf(0.0, 30.0, 60.0), minutes.days.map { it.second })
+        // A day with nothing tracked is empty, never 0 (SPEC:R186).
+        assertEquals(listOf(null, 30.0, 60.0), minutes.days.map { it.second })
         assertEquals(20.0, minutes.goalLine)
         assertEquals(listOf(null, null, 3.0), moods.days.map { it.second })
         assertEquals("Mood", moods.name)

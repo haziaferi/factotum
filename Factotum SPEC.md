@@ -3927,7 +3927,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a deleted source | nothing drawn |
 | a live recurring goal | a daily line, the goal edited last when there are several; not drawn on Review (owner, 2026-10-28) |
 
-**Evidence:** `com.hazia.factotum.data.chart`, `com.hazia.factotum.core.chart`; decision 19 (T3b.5d, T3c.1). Not built: whether a tracker's readings add up, so every number tracker is averaged; an empty day, as an activity's reads 0 and the moving average takes none out.
+**Evidence:** `com.hazia.factotum.data.chart`, `com.hazia.factotum.core.chart`; decision 19 (T3b.5d, T3c.1). Not built: whether a tracker's readings add up, so every number tracker is averaged.
 
 **Acceptance:** `ChecklistChartTest` and `ChartsTest` pass, with a counted tracker summed, a weight averaged and an empty day left empty.
 
