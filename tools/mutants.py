@@ -1323,7 +1323,7 @@ SLICES = {
          ":data:desktopTest", {'aPictureGivenToABlockMadeWithoutOneThenReplacedInTurnLeavesNoNotice'}),
         ('a removed picture leaves an empty notice', PAGEREPO, ' || isImage && raw == null) return@write emptyMap()', ') return@write emptyMap()',
          ":data:desktopTest", {'aPictureGivenToABlockMadeWithoutOneThenReplacedInTurnLeavesNoNotice'}),
-        ('a damaged folder copy is fetched', IMG, '?.takeIf { sha256Hex(it) == BlobName.hashOf(name) } ?: continue', ' ?: continue',
+        ('a damaged folder copy is fetched', IMG, 'if (sha256Hex(bytes) != BlobName.hashOf(name)) {', 'if (false) {',
          ":data:desktopTest", {'aPictureWhoseBytesHaveNotArrivedReadsAsWaitingAndDamagedBytesAreNotTaken'}),
         ('a damaged folder copy stays', IMG, 'if (name in inFolder && folder.size("$BLOBS/$name") == size) continue', 'if (name in inFolder) continue',
          ":data:desktopTest", {'aPictureWhoseBytesHaveNotArrivedReadsAsWaitingAndDamagedBytesAreNotTaken'}),

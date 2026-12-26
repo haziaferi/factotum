@@ -243,6 +243,28 @@ class ImagesTest {
         assertEquals(listOf("blobs/${image.name}"), syncthing.paths("A").filter { it.startsWith("blobs/") })
     }
 
+    /** SPEC:R170: a folder copy damaged at its own size is no copy a holder would notice: the device that finds it takes it away, and the holder publishes a good one. */
+    @Test
+    fun aFolderCopyDamagedAtItsOwnSizeIsPublishedAgain_SPEC_R170() = two(8) { a, b ->
+        syncthing.now = day
+        val page = go { a.pages.create("Garden") }
+        go { a.images.insert(page, encode(picture(8, 8, Color.BLUE), "jpg")) }
+        a.export()
+        val image = requireNotNull(go { a.pages.outline(page) }.single().image)
+        val path = "blobs/${image.name}"
+        val folder = syncthing.folder("A")
+        folder.replace(path, ByteArray(requireNotNull(folder.size(path)).toInt()) { 7 })
+        syncthing.session("A", "B")
+
+        b.import()
+
+        assertNull(b.images.bytes(image))
+        assertFalse(path in syncthing.paths("B"), "the damaged copy stays in the folder")
+        // One round carries the deletion to A, and the next what A then publishes.
+        repeat(2) { settle(listOf(a, b)) }
+        assertContentEquals(a.blobs.read(image.name), b.images.bytes(image))
+    }
+
     @Test
     fun aPassReadsNoPictureAlreadyInTheFolderAndRepublishesOneWhoseFolderCopyIsCut() = two(7) { a, b ->
         syncthing.now = day
