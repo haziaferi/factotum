@@ -228,8 +228,7 @@ internal class PageRepository(
         }
     }
 
-    suspend fun revisions(pageId: String): List<Revision> =
-        dao.revisionsOf(pageId).map { Revision(it.id, it.reason, it.title, it.blockCount.toInt(), it.at, it.noticeId) }
+    suspend fun revisions(pageId: String): List<Revision> = dao.revisionsOf(pageId)
 
     /** Brings back the History version [revisionId]: the page's title and its blocks as they were, by their ids; blocks it did not have are deleted. */
     suspend fun restoreRevision(revisionId: Long) {

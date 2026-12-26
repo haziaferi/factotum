@@ -710,6 +710,28 @@ class DatabaseCasesTest {
         }
     }
 
+    /** SPEC:R149: no version holds a relation's links, so linking two rows or parting them keeps none of either; a rename then does. */
+    @Test
+    fun aRelationsLinksKeepNoVersionOfEitherPage_SPEC_R149() {
+        val trips = go { databases.create("Trips") }
+        val cities = go { databases.create("Cities") }
+        val stops = go { databases.addRelation(trips, "Stops", cities) }
+        val may = go { pages.create("May", parentId = trips) }
+        val rome = go { pages.create("Rome", parentId = cities) }
+        for (page in listOf(may, rome)) go { pages.addBlock(page, content = "Notes") }
+        // More than ten minutes on, any change a version holds would keep one.
+        go { db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        fun kept() = listOf(may, rome).map { go { pages.revisions(it) }.size }
+        val before = kept()
+
+        go { databases.link(may, stops, rome) }
+        go { databases.unlink(may, stops, rome) }
+
+        assertEquals(before, kept())
+        for (page in listOf(may, rome)) go { pages.rename(page, "Later") }
+        assertEquals(before.map { it + 1 }, kept())
+    }
+
     /** SPEC:R157, R146: two devices that each delete one of a database's last two views forever leave none to give back: each makes the same Table on opening it, again if that one went so too. */
     @Test
     fun aDatabaseWhoseLastTwoViewsAreDeletedForeverGetsOneTableTheSameEverywhere_SPEC_R157() = two(21) { a, b ->

@@ -330,7 +330,7 @@ class PageCasesTest {
             }
             // Each replaced text is a MERGE version in at least one device's History.
             for (text in replaced) {
-                val kept = listOf(a, b, c).filter { d -> runBlocking { d.db.pageDao().revisionsOf(page) }.any { it.reason == "MERGE" && "\"$text\"" in it.blocksJson } }
+                val kept = listOf(a, b, c).filter { d -> runBlocking { d.db.pageDao().run { revisionsOf(page).map { requireNotNull(revision(it.id)) } } }.any { it.reason == "MERGE" && "\"$text\"" in it.blocksJson } }
                 assertTrue(kept.isNotEmpty(), "$text is in no device's History")
             }
         } finally {

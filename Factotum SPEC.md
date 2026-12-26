@@ -3239,14 +3239,14 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Version | Written |
 |---|---|
-| EDIT | before a change to the page's title, to a block's text, kind, place, tick, indent or picture, to a cell, or to a card or line of its canvas; at most one every ten minutes, one dated ahead (kept before the clock was set back) holding up none |
+| EDIT | before a change to the page's title; before a block is added, deleted or moved, or its text, kind, picture or details change (a tick, a code block's language, a callout's look, the page or block it names, a toggle open or shut); before a change to a cell a version holds, or to a card, a line or the layout of its canvas; at most one every ten minutes, one dated ahead (kept before the clock was set back) holding up none |
 | MERGE | for a version a sync replaced, linked to its notice |
 | RESTORE | when a version is brought back, of the page as it was before |
-| none | for a change to the icon, the labels or the place in the tree, which no version holds, or to the title from its row's task (R162) |
+| none | for a change to the icon, the labels, the place in the tree, a relation's links or a cell showing a task field, which no version holds, or to the title from its row's task (R162) |
 
-**Acceptance:** `PageCasesTest.historyKeepsAnEditAtMostEveryTenMinutesFiftyKeptAndRestores` keeps fifty and restores one. `manyTextsReplacedByOneSyncAreAllKeptUntilTheirNoticesAreDismissed_SPEC_R149` has one sync replace sixty texts and finds all sixty and every edit kept, then only those past fifty with a dismissed notice gone; `aChangedKindOrTickKeepsThePageAsItWasFirst_SPEC_R149` and `aClockSetBackLeavesHistoryKeepingAVersionEveryTenMinutes_SPEC_R149` pass. `DatabaseCasesTest` and `CanvasCasesTest` restore cells, picks and cards.
+**Acceptance:** `PageCasesTest.historyKeepsAnEditAtMostEveryTenMinutesFiftyKeptAndRestores` keeps fifty and restores one. `manyTextsReplacedByOneSyncAreAllKeptUntilTheirNoticesAreDismissed_SPEC_R149` has one sync replace sixty texts and finds all sixty and every edit kept, then only those past fifty with a dismissed notice gone; `aChangedKindOrTickKeepsThePageAsItWasFirst_SPEC_R149` and `aClockSetBackLeavesHistoryKeepingAVersionEveryTenMinutes_SPEC_R149` pass. `DatabaseCasesTest` and `CanvasCasesTest` restore cells, picks and cards. `DatabaseCasesTest.aRelationsLinksKeepNoVersionOfEitherPage_SPEC_R149` and `RowTasksTest.aCellShowingATaskFieldKeepsNoVersion_SPEC_R149` find none kept.
 
-**Since:** 2026-12-26 · builder · replaced versions counted apart, the clock's part, and what keeps a version
+**Since:** 2026-12-26 · builder · replaced versions counted apart, the clock's part, and every change that keeps a version or none
 
 ### D-R150 · Database tables
 
