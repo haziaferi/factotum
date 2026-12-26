@@ -325,8 +325,13 @@ internal class Backups(
         for (file in dir.list(pictureDir(device))) if (file !in named) dir.delete(picturePath(device, file))
     }
 
-    private fun headerOf(cipher: BackupCipher, dir: SyncFolder, path: String): JsonObject? =
-        dir.read(path)?.let(cipher::header)?.let(::parseHeader)
+    /** The plain header of the backup at [path], read without the rest: every backup and export here is asked for its own after each new one. */
+    private fun headerOf(cipher: BackupCipher, dir: SyncFolder, path: String): JsonObject? {
+        val needs = dir.start(path, cipher.lead)?.let(cipher::headerNeeds) ?: return null
+        // Never more than the file holds, whatever length its header claims.
+        if (needs > (dir.size(path) ?: return null)) return null
+        return dir.start(path, needs.toInt())?.let(cipher::header)?.let(::parseHeader)
+    }
 
     private fun parseHeader(bytes: ByteArray): JsonObject? =
         runCatching { Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject }.getOrNull()

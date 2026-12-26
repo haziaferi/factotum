@@ -675,6 +675,43 @@ class BackupTest {
         assertEquals((others + made).toSet(), dir.list("").toSet())
     }
 
+    /**
+     * SPEC:R216, R217: a check for a change, and the look for pictures no backup names after each new one, read the plain
+     * header at a backup's start and never the rest: exports are kept forever. A length a header claims is never trusted.
+     */
+    @Test
+    fun noBackupIsReadWholeToLookAtItsHeader() = world(22) {
+        val a = Device("a")
+        go { a.images.insert(a.pages.create("Garden"), picture(Color.BLUE)) }
+        backups(a)
+        val dir = folder(a)
+        val read = mutableListOf<String>()
+        val asked = mutableListOf<Int>()
+        val watched = object : SyncFolder by dir {
+            override fun read(path: String) = dir.read(path).also { read += path }
+            override fun start(path: String, count: Int) = dir.start(path, count).also { asked += count }
+        }
+        val ab = Backups(a.app, a.id, { watched }, { PassphraseCipher(1_000) }, { syncthing.now }, BackupCheck())
+
+        val export = made(go { ab.export() })
+        syncthing.now += day
+        val auto = made(go { ab.backupIfDue() })
+        syncthing.now += day
+        assertEquals(BackupOutcome.Unchanged, go { ab.backupIfDue() })
+        val sealed = requireNotNull(dir.read(auto))
+        assertTrue(asked.max() < sealed.size - 16, "a backup of ${sealed.size} bytes was asked for ${asked.max()}")
+
+        // A header claiming two gigabytes, in a file under this device's own name: no header, and so no picture is collected.
+        dir.replace(BackupName(false, a.id, start - day).path, sealed.copyOf().also { java.nio.ByteBuffer.wrap(it).putInt(37, Int.MAX_VALUE) })
+        dir.delete(export)
+        dir.delete(auto)
+        syncthing.now += 1_000
+        made(go { ab.export() })
+        assertTrue(asked.max() < sealed.size, "a claimed length was asked for: ${asked.max()}")
+        assertEquals(1, dir.list(Backups.pictureDir(a.id)).size)
+        assertEquals(emptyList(), read)
+    }
+
     /** SPEC:R218: a file asking for more than ten times this version's iterations is no backup, refused before any key is derived. */
     @Test
     fun aFileAskingForTooManyIterationsIsNoBackup() = world(14) {
