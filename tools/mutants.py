@@ -2774,6 +2774,12 @@ SLICES = {
          "(!isDue(rung) && (recurrence != null || first(now) != null))",
          "!isDue(rung)",
          ":data:desktopTest", {"aRungOneOffIsAnsweredOnceItsItemIsDoneSkippedOrDeleted_SPEC_R56"}),
+        ("a reminder this database never held taken as gone", REMREPO,
+         "return quiet.filter { it.reminderId in held || it.itemId in purged || pageOfRowTask(it.itemId) in purged }.map { it.reminderId }.toSet()",
+         "return quiet.map { it.reminderId }.toSet()",
+         ":data:desktopTest", {"anUnknownReminderIsNotAnsweredAndAPurgedOneIs_SPEC_R56"}),
+        ("a purged item's reminder rings on", REMREPO, " || it.itemId in purged || pageOfRowTask(it.itemId) in purged }", " }",
+         ":data:desktopTest", {"anUnknownReminderIsNotAnsweredAndAPurgedOneIs_SPEC_R56"}),
         # SPEC:R60: Android's limit on an app's alarms, and what is kept when setting them fails.
         ("every alarm set however many", ALARMS,
          "upcoming.sortedBy { it.at }.take(MOST)",

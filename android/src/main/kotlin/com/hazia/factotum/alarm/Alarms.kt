@@ -81,7 +81,7 @@ object Alarms {
     private suspend fun takeDown(context: Context, data: AndroidDataLayer, upcoming: List<Ring>, now: LocalDateTime) {
         val showing = Notifier.showing(context)
         if (showing.isEmpty()) return
-        val answered = data.answered(showing.associate { it.reminderId to it.of }, now)
+        val answered = data.answered(showing, now)
         for (ring in showing) {
             val snoozed = upcoming.any { it.reminderId == ring.reminderId && it.of == ring.of && it.at != it.of && it.at > ring.at }
             // Read again: a later firing of the same reminder may have taken its place while the data was read.
