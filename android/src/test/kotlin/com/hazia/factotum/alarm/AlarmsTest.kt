@@ -1088,7 +1088,7 @@ class AlarmsTest {
     /** What a restart leaves: no notification, no alarm set, and the phone locked until it is unlocked. */
     private fun restart(locked: Boolean = false) {
         clearNotifications()
-        shadowOf(manager).scheduledAlarms.toList().forEach { manager.cancel(it.operation) }
+        shadowOf(manager).scheduledAlarms.toList().forEach { manager.cancel(checkNotNull(it.operation)) }
         shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(!locked)
     }
 
