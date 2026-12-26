@@ -3047,7 +3047,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the Hub's Pinned and recent | `hub_pinned_recent` | DEVICE_PREF | off | R191, R209 |
 | the order of "Still open from earlier days", one of the six orders of day, time and importance | `earlier_order` | PERSONAL | day, time, importance | R231 |
 
-**Evidence:** Owner, 2026-10-02, 2026-11-24, 2026-11-27, 2026-11-28 and 2026-12-26; decision 14. `Settings.kt` in `:core`; `SettingsCasesTest` reads each key's scope and default. Not built: `default_alert_kind`, in place of `default_alert_mode`, which the code declares and nothing reads (R53); an activity in `sleep_tracker` (R139); `alarm_length`, `theme`, `oled`, `typeface`, `spacing` and `hub_pinned_recent`.
+**Evidence:** Owner, 2026-10-02, 2026-11-24, 2026-11-27, 2026-11-28 and 2026-12-26; decision 14. `Settings.kt` in `:core`; `SettingsCasesTest` reads each key's scope and default. Not built: `default_alert_kind`, in place of `default_alert_mode`, which the code declares and nothing reads (R53); `alarm_length`, `theme`, `oled`, `typeface`, `spacing` and `hub_pinned_recent`.
 
 **Acceptance:** `SettingsCasesTest.eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync` reads each key's scope and default in the table and syncs the PERSONAL ones to a second device.
 
@@ -3280,7 +3280,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | sensory load | the mean of its logs' channel means |
 | sleep | that day's hours from the source named in `sleep_tracker`: a live activity's total, spans and amounts (R101), counted once that day is over and none of its spans runs, as its night starts late in it (the builder's), or the sum of a live number tracker's readings, each read as hours; none on a day with nothing logged |
 
-**Evidence:** Decision 14 (2026-10-03); sleep from an activity or a typed number, whichever the person names (owner, 2026-12-26). `LedgerRepository.burnout`, `BurnoutIndex`. Not built: reading an activity; the once-only alert. Provisional until the check-in screens: a partly answered day adds no masking load. Known limit: one ledger day or one sensory log alone can cross the threshold.
+**Evidence:** Decision 14 (2026-10-03); sleep from an activity or a typed number, whichever the person names (owner, 2026-12-26). `LedgerRepository.burnout` and `sleepHours`, `BurnoutIndex`. Not built: the once-only alert. Provisional until the check-in screens: a partly answered day adds no masking load. Known limit: one ledger day or one sensory log alone can cross the threshold.
 
 **Acceptance:** `BurnoutIndexSpikeTest`, `MaskingLoadSpikeTest` and `RegulationLedgerTest` pass; `RegulationLedgerTest` reads the same short nights from an activity's spans, from its amounts and from a number tracker, and no short night from one still running.
 
