@@ -355,8 +355,8 @@ class AndroidDataLayer internal constructor(
 
     /** Makes the item [line] reads as (SPEC:R247). */
     suspend fun capture(line: String, kept: Set<IntRange> = emptySet()): Captured = lock.withLock {
-        val today = app().today
-        today.capture(readCapture(line, today.personalDay(localNow()), kept))
+        val a = app()
+        a.today.capture(readCapture(line, a.today.personalDay(localNow()), kept, a.settings.dayStart()))
     }
 
     /** Today's habits under the energy filter in force (SPEC:R251, R223), for Habits and Today's Routines zone. */

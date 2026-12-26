@@ -2,15 +2,14 @@ package com.hazia.factotum.data.item
 
 import com.hazia.factotum.core.capture.Capture
 import com.hazia.factotum.core.capture.CaptureKind
-import com.hazia.factotum.core.capture.Repeat
+import com.hazia.factotum.core.capture.schedule
 import com.hazia.factotum.core.habit.dayOf
 import com.hazia.factotum.core.recurrence.Occurrence
-import com.hazia.factotum.core.recurrence.RRule
-import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.label.LabelRepository
+import com.hazia.factotum.data.label.labelKey
 import com.hazia.factotum.data.label.resolver
 import com.hazia.factotum.data.reminder.Firing
 import com.hazia.factotum.data.settings.SettingsRepository
@@ -211,24 +210,24 @@ internal class TodayRepository(
 
     /**
      * Makes the item a capture line read as (SPEC:R247): a task, or an event for `ev`, on its day and time, with
-     * its label, made if no live label has that name, and its repeat.
+     * its label, made if no live label has that name (SPEC:R112), and its repeat, from the first day it falls on.
      */
     suspend fun capture(line: Capture): Captured {
         val kind = line.kind ?: CaptureKind.TASK
         if (kind != CaptureKind.TASK && kind != CaptureKind.EVENT) return Captured.NotYet(kind)
         if (line.title.isBlank()) return Captured.NoTitle
-        val recurrence = line.repeat?.let { Recurrence.Rule(requireNotNull(RRule.parse(RULES.getValue(it)))) }
+        val made = line.schedule()
         // The label first, found again by its name on a retry; then the item with it, in one write, so a line
         // added again after a failure never makes the item twice.
         val labelId = line.label?.let { name ->
-            labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)
+            labels.labels().firstOrNull { labelKey(it.name) == labelKey(name) }?.id ?: labels.create(name)
         }
         val id = if (kind == CaptureKind.EVENT) {
-            items.createEvent(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)
+            items.createEvent(line.title, made.start, made.at, recurrence = made.recurrence, labelId = labelId)
         } else {
-            items.createTask(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)
+            items.createTask(line.title, made.start, made.at, recurrence = made.recurrence, labelId = labelId)
         }
-        return Captured.Made(id, dayOf(LocalDateTime(line.date, line.time ?: settings.dayStart()), settings.dayStart()))
+        return Captured.Made(id, dayOf(LocalDateTime(made.start, made.at ?: settings.dayStart()), settings.dayStart()))
     }
 
     private suspend fun labelsOf(items: List<ItemEntity>): (String?) -> RowLabel? {
@@ -287,15 +286,5 @@ internal class TodayRepository(
             .thenBy { it.itemId }
         val sorted = rows.sortedWith(order)
         return TodayZone(sorted.filter { !it.done }, sorted.filter { it.done })
-    }
-
-    private companion object {
-        val RULES = mapOf(
-            Repeat.DAILY to "FREQ=DAILY",
-            Repeat.WEEKLY to "FREQ=WEEKLY",
-            Repeat.MONTHLY to "FREQ=MONTHLY",
-            Repeat.YEARLY to "FREQ=YEARLY",
-            Repeat.WEEKDAYS to "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-        )
     }
 }

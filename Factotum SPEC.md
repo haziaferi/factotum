@@ -1276,16 +1276,19 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | monday to sunday in full; mon, tue, wed, thu, fri | the nearest such day, today included | "call mum fri" |
 | 21:00, 9am, 9:30pm (the first time word) | that time | "meds 21:00" |
 | a bare hour, 0 to 23, right after the day word | that hour | "dentist tomorrow 9" |
-| `#name` | the live label of that name, any case; made with R109's colour when none has it | "buy milk #home" |
-| `*daily`, `*weekly`, `*monthly`, `*yearly`, `*weekdays` | repeats from its day (R62) | "water plants *weekly" |
+| a time before the day starts, with no day word or one for the day itself | the end of the personal day (R94), on the next date | "meds 1am", the day starting at 04:00 |
+| a time before the day starts, after any other day word | that time on the date named | "taxi tomorrow 1am" |
+| `#name`: a letter, then letters of any alphabet, digits, `_` and `-` | the live label of that name (R112), any case and however its accents are typed; made with R109's colour when none has it | "buy milk #home", "paper #università" |
+| `*daily`, `*weekly`, `*monthly`, `*yearly` | repeats from its day, stored as the When sheet stores the same words (R249), so a day after the 28th falls on the last day of a shorter month | "water plants *weekly" |
+| `*weekdays` | repeats Monday to Friday, from the first of them on or after its day | "gym *weekdays 7am" |
 
-**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.3 v4 and the shorthand rules, owner 2026-10-07; the reference matcher `tools/screens/shorthand_rules.py`); M1's capture sheet (`docs/m1-phone-app.md`, owner 2026-11-30). Builder, 2026-12-11: the day and time words, the bare hour after a day word (the approved mockup `today-m3-light.html` highlights "tomorrow 9"), a line without a day landing on the day it is typed, and what M1 reads of the markers are provisional, to be confirmed. Built 2026-12-11: `readShorthand`, `readCapture`, `TodayRepository.capture`. Not read in M1: `!`, `~`, `@`, `^` and `*every`, which stay in the title. Not checked: a phone.
+**Evidence:** Decision 17 (`decisions/17-screens-t1.md`: T1.3 v4 and the shorthand rules, owner 2026-10-07; the reference matcher `tools/screens/shorthand_rules.py`); M1's capture sheet (`docs/m1-phone-app.md`, owner 2026-11-30). Builder, 2026-12-11: the day and time words, the bare hour after a day word (the approved mockup `today-m3-light.html` highlights "tomorrow 9"), a line without a day landing on the day it is typed, a time before the day starts landing on the night of that day, and what M1 reads of the markers are provisional, to be confirmed. Built 2026-12-11: `readShorthand`, `readCapture`, `Capture.schedule`, `TodayRepository.capture`. Not read in M1: `!`, `~`, `@`, `^` and `*every`, which stay in the title. Not checked: a phone.
 
-**Acceptance:** `ShorthandCasesTest` passes the 48 cases of `docs/screens/t1/shorthand-cases.jsonl`; `CaptureTest` reads the day, time, label and repeat words and leaves kept pieces in the title; `TodayTest` makes a task on today from a plain line, an event from `ev` on its day and time, a label once by name, a weekly repeat, and nothing from `j`.
+**Acceptance:** `ShorthandCasesTest` passes the 51 cases of `docs/screens/t1/shorthand-cases.jsonl`, decision 17's 48 and three names with accents; `CaptureTest` reads the day, time, label and repeat words, leaves kept pieces in the title, files a time before the day starts, starts `*weekdays` on a weekday, and repeats from the 29th to the 31st through the shorter months; `TodayTest` makes a task on today from a plain line and at 01:00 for tonight, an event from `ev` on its day and time, a label once by name whichever way its accent is typed, a weekly repeat, and nothing from `j`.
 
 **Not:** Matching a kind or a date by part of a word (Vikunja read a date out of "Renovation").
 
-**Since:** 2026-12-11 · builder · M1 step 1, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · a time before the day starts, names with accents, and repeats stored as R249's; M1 step 1 of 2026-12-11, to be confirmed by the owner
 
 ### D-R248 · Today in M1
 
