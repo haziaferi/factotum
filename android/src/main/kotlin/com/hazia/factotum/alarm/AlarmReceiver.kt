@@ -77,7 +77,7 @@ class AlarmReceiver : BroadcastReceiver() {
             action: String,
             key: String,
             data: AndroidDataLayer,
-            now: Instant = Clock.System.now(),
+            now: Instant? = null,
             zone: TimeZone = TimeZone.currentSystemDefault(),
         ) {
             if (action == NOTICE) Alarms.refresh(context, data, now = now, zone = zone, noticeDue = key)
@@ -112,25 +112,26 @@ class AlarmReceiver : BroadcastReceiver() {
             ring: Ring,
             data: Deferred<AndroidDataLayer>,
             until: LocalDateTime? = null,
-            now: Instant = Clock.System.now(),
+            now: Instant? = null,
             zone: TimeZone = TimeZone.currentSystemDefault(),
         ) {
-            if (action == STOP) return Sounding.stop(context, ring, now, zone)
+            val at = now ?: Clock.System.now()
+            if (action == STOP) return Sounding.stop(context, ring, at, zone)
             if (action == CLEARED) return Sounding.prune(context)
             val locked = !BeforeUnlock.unlocked(context)
             suspend fun picture() = if (locked) null else ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE)
-            if (action == SWIPED) return Notifier.post(context, ring, picture(), quiet = true, now = now)
-            val rings = action == FIRE && ring.at.toInstant(zone) <= now && !AlarmPlan.tooLate(ring, now, zone)
+            if (action == SWIPED) return Notifier.post(context, ring, picture(), quiet = true, now = at)
+            val rings = action == FIRE && ring.at.toInstant(zone) <= at && !AlarmPlan.tooLate(ring, at, zone)
             if (rings) {
                 val shown = picture()
                 // A refresh may have rung it late while its own alarm, held back by the phone, was still on its way.
-                BeforeUnlock.ring(context, ring) { Notifier.post(context, ring, shown, now = now) }
+                BeforeUnlock.ring(context, ring) { Notifier.post(context, ring, shown, now = at) }
             }
             if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)
-            val moment = until ?: snoozeUntil(ring.snoozeMin, now, zone)
+            val moment = until ?: snoozeUntil(ring.snoozeMin, at, zone)
             if (locked) {
                 if (action == SNOOZE) BeforeUnlock.snooze(context, ring, moment)
-                Alarms.refreshLocked(context, now, zone)
+                Alarms.refreshLocked(context, at, zone)
                 return
             }
             if (action == SNOOZE) {
@@ -253,12 +254,13 @@ class RescheduleReceiver : BroadcastReceiver() {
             context: Context,
             action: String?,
             data: Deferred<AndroidDataLayer>,
-            now: Instant = Clock.System.now(),
+            now: Instant? = null,
             zone: TimeZone = TimeZone.currentSystemDefault(),
         ) {
-            if (action in RESTARTS) Sounding.restore(context, now, zone)
+            val at = now ?: Clock.System.now()
+            if (action in RESTARTS) Sounding.restore(context, at, zone)
             if (BeforeUnlock.unlocked(context)) Alarms.refresh(context, data.await(), now = now, zone = zone)
-            else Alarms.refreshLocked(context, now, zone)
+            else Alarms.refreshLocked(context, at, zone)
         }
 
         /** The broadcasts after which Android has taken every notification of the app down. */

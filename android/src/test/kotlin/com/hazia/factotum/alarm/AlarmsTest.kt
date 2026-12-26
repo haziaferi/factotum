@@ -25,7 +25,11 @@ import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.reminder.Loudness
 import com.hazia.factotum.data.reminder.Upcoming
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -34,6 +38,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -1321,6 +1326,30 @@ class AlarmsTest {
 
         assertEquals(LocalDateTime(monday, LocalTime(8, 22)), next(data, reminder, LocalDateTime(monday, LocalTime(8, 12))))
         assertEquals(emptyList(), reminderNotifications())
+    }
+
+    /**
+     * SPEC:R262, R60: a refresh asked for while a sync pass holds the data goes by the moment it can read it. An alarm it
+     * rings late sounds for its whole length from then, and what rang meanwhile is not taken for a firing still to come.
+     */
+    @Test
+    fun aRefreshHeldUpByAPassGoesByTheMomentItReads_SPEC_R262() = withData { data ->
+        val here = TimeZone.currentSystemDefault()
+        val due = (Clock.System.now() - 10.minutes).toLocalDateTime(here).let { LocalDateTime(it.date, LocalTime(it.hour, it.minute)) }
+        data.set(Settings.ALARM_LENGTH, 5)
+        data.bins(start = due.date, time = due.time, recurrence = null)
+        Alarms.refresh(context, data, now = due.toInstant(here) - 1.hours)
+        val held = AndroidDataLayer::class.java.getDeclaredField("lock").apply { isAccessible = true }.get(data) as Mutex
+
+        held.lock()
+        val free = coroutineScope {
+            launch { Alarms.refresh(context, data) }
+            delay(1500)
+            Clock.System.now().also { held.unlock() }
+        }
+
+        val sounding = org.json.JSONArray(BeforeUnlock.prefs(context).getString("sounding", null)).getJSONObject(0)
+        assertTrue(sounding.getLong("stop") >= (free + 5.minutes).toEpochMilliseconds(), "it sounds for less than its length")
     }
 
     /**

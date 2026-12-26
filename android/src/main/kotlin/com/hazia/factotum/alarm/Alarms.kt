@@ -55,13 +55,15 @@ object Alarms {
     /**
      * Reads the firings and sets them, once what was snoozed before the unlock is written (SPEC:R60). [handled] is a
      * firing the caller has just rung itself, so it is not rung again as missed. [noticeDue] is the upcoming notice whose own alarm has
-     * just gone off: it is posted if its firings are still to come (SPEC:R225).
+     * just gone off: it is posted if its firings are still to come (SPEC:R225). It goes by the moment [now], or, with none,
+     * by that at which it could read the data: behind a sync pass that is minutes after it was asked for, and an alarm rung
+     * late would be some of its length short (SPEC:R262), and one that rang meanwhile would be forgotten and ring again.
      */
     suspend fun refresh(
         context: Context,
         data: AndroidDataLayer,
         handled: Ring? = null,
-        now: Instant = Clock.System.now(),
+        now: Instant? = null,
         zone: TimeZone = TimeZone.currentSystemDefault(),
         noticeDue: String? = null,
     ) = lock.withLock {
@@ -69,24 +71,25 @@ object Alarms {
         val unwritten = writeSnoozes(context, data)
         // Before anything rings: a sync may have brought another length (SPEC:R262).
         BeforeUnlock.setLength(context, data.get(Settings.ALARM_LENGTH))
+        val at = now ?: Clock.System.now()
         val checked = prefs.getString(CHECKED, null)?.let(LocalDateTime::parse)
-        val from = AlarmPlan.readFrom(now, zone)
-        val until = maxOf(from, now.toLocalDateTime(zone))
+        val from = AlarmPlan.readFrom(at, zone)
+        val until = maxOf(from, at.toLocalDateTime(zone))
         // The first refresh on a device rings nothing late: a fresh install would ring history.
         val missed = if (checked == null) emptyList() else data.missed(after = checked, until = until)
-        val plan = AlarmPlan.of(missed + unwritten, data.coming(after = from, through = ahead(from)) + unwritten, now, zone, handled) { BeforeUnlock.rang(context, it) }
+        val plan = AlarmPlan.of(missed + unwritten, data.coming(after = from, through = ahead(from)) + unwritten, at, zone, handled) { BeforeUnlock.rang(context, it) }
         takeDown(context, data, plan.coming, from)
         val pictures = ReminderPictures.ofAll(data, plan.late)
-        plan.late.forEach { BeforeUnlock.ring(context, it) { Notifier.post(context, it, pictures[it], now = now) } }
-        Notifier.postMissed(context, plan.silent, now, zone)
+        plan.late.forEach { BeforeUnlock.ring(context, it) { Notifier.post(context, it, pictures[it], now = at) } }
+        Notifier.postMissed(context, plan.silent, at, zone)
         BeforeUnlock.forget(context, until)
         Sounding.prune(context)
         val set = plan.upcoming.take(MOST).map { it.reminderId }.toSet()
         BeforeUnlock.keep(context, plan.coming.filter { it.reminderId in set })
         // Kept before the alarms are set: should setting one fail, what has just been listed is not listed again.
         prefs.edit().putString(CHECKED, from.toString()).apply()
-        apply(context, plan.upcoming, now)
-        notices(context, plan.coming, now, zone, noticeDue, data.get(Settings.DAY_START))
+        apply(context, plan.upcoming, at)
+        notices(context, plan.coming, at, zone, noticeDue, data.get(Settings.DAY_START))
         plan
     }
 
@@ -195,15 +198,16 @@ object Alarms {
         data: AndroidDataLayer,
         action: String,
         key: String,
-        now: Instant = Clock.System.now(),
+        now: Instant? = null,
         zone: TimeZone = TimeZone.currentSystemDefault(),
     ) {
         val notifications = context.getSystemService(NotificationManager::class.java)
         val shown = notifications.activeNotifications.firstOrNull { it.id == Notifier.noticeId(key) }?.notification
         Notifier.cancelNotice(context, key)
         try {
-            val from = AlarmPlan.readFrom(now, zone)
-            val coming = AlarmPlan.of(emptyList(), data.coming(after = from, through = ahead(from)), now, zone).coming
+            val at = now ?: Clock.System.now()
+            val from = AlarmPlan.readFrom(at, zone)
+            val coming = AlarmPlan.of(emptyList(), data.coming(after = from, through = ahead(from)), at, zone).coming
             val notice = Notices.of(coming).firstOrNull { it.key == key }
             if (notice != null) {
                 val first = notice.first
