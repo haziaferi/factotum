@@ -1,6 +1,7 @@
 package com.hazia.factotum.data.reminder
 
 import com.hazia.factotum.core.recurrence.Occurrence
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 
@@ -38,7 +39,7 @@ data class Upcoming(val on: Boolean, val leadMin: Long = DEFAULT_UPCOMING_LEAD, 
 
 enum class AlertKind { NOTIFICATION, ALARM }
 
-/** Mnemo's modes: how insistent a reminder is. */
+/** Mnemo's modes: each was a look of the reminder's own. Stored and synced, they change nothing (SPEC:R53). */
 enum class AlertMode { EASE, SCHEDULE, ALERT }
 
 /**
@@ -60,6 +61,17 @@ data class Alert(
 /**
  * When one reminder next fires, and for which item. [of] is the firing this one stands for: [at] itself,
  * or for a snoozed firing the one it snoozed, which a further snooze must name (SPEC:R57). [occurrence]
- * is the item's occurrence [of] fires for, which the Reminders list shows, ticks and skips (SPEC:R257).
+ * is the item's occurrence [of] fires for, which the Reminders list shows, ticks and skips (SPEC:R257), and [day]
+ * the personal day it is on (SPEC:R94), which an upcoming notice about another day names (SPEC:R225).
  */
-data class Firing(val reminderId: String, val itemId: String, val at: LocalDateTime, val of: LocalDateTime = at, val occurrence: Occurrence? = null)
+data class Firing(
+    val reminderId: String,
+    val itemId: String,
+    val at: LocalDateTime,
+    val of: LocalDateTime = at,
+    val occurrence: Occurrence? = null,
+    val day: LocalDate? = null,
+)
+
+/** The time of day a reminder on a whole-day item counts from when it has none of its own (SPEC:R56). */
+val WHOLE_DAY_ANCHOR = LocalTime(9, 0)

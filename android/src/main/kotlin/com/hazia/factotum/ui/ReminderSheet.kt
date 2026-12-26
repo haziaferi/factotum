@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.reminder.SNOOZE_MINUTES
-import kotlinx.datetime.LocalTime
+import com.hazia.factotum.data.reminder.WHOLE_DAY_ANCHOR
 
 /** The reminder editor's words. No mockup draws it, so every one is provisional (R07). */
 object ReminderWords {
@@ -65,8 +65,8 @@ val SNOOZE_CHOICES = listOf(5L, 10L, 15L, 30L)
 /** A custom offset's units in minutes, and the most of each a custom offset takes (provisional). */
 private val UNITS = listOf(Triple(ReminderWords.MIN, 1L, 999), Triple(ReminderWords.HOURS, 60L, 999), Triple(ReminderWords.DAYS, 1440L, 365))
 
-/** A whole-day item's reminder time when none is set yet (provisional). */
-val DEFAULT_ANCHOR = LocalTime(9, 0)
+/** A whole-day item's reminder time when none is set yet: the one it would count from (SPEC:R56, R250). */
+val DEFAULT_ANCHOR = WHOLE_DAY_ANCHOR
 
 /** "At the time", "10 min before", "1 h before", "1 day before", or "… after" for a later one. */
 fun offsetWords(offset: Long): String {
@@ -101,8 +101,8 @@ fun ReminderSheet(
     onRemove: (() -> Unit)?,
     onCancel: () -> Unit,
 ) {
-    // A new whole-day reminder starts at DEFAULT_ANCHOR; one already set without a time fires at midnight, and is
-    // shown so, since Done on what it opened with must write nothing.
+    // A new whole-day reminder starts at DEFAULT_ANCHOR and keeps it; one already set without a time fires then too, and
+    // is only shown so, since Done on what it opened with must write nothing (SPEC:R250).
     var r by remember { mutableStateOf(if (!timed && initial.id.isEmpty() && initial.anchor == null) initial.copy(anchor = DEFAULT_ANCHOR) else initial) }
     var customWhen by remember { mutableStateOf(false) }
     var customSnooze by remember { mutableStateOf(false) }
@@ -119,7 +119,7 @@ fun ReminderSheet(
                 }
                 if (!timed) {
                     Part(ReminderWords.AT)
-                    TimeField(r.anchor ?: LocalTime(0, 0), "reminder:at") { r = r.copy(anchor = it) }
+                    TimeField(r.anchor ?: DEFAULT_ANCHOR, "reminder:at") { r = r.copy(anchor = it) }
                 }
                 Part(ReminderWords.HOW)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

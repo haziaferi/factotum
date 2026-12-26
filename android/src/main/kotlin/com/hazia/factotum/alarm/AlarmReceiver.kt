@@ -26,7 +26,8 @@ import kotlin.time.Instant
 
 /**
  * A reminder's alarm going off (SPEC:R60): posts its notification, then sets the next firings. Also
- * the alarm notification's Snooze, by the reminder's own length (SPEC:R226), and its being swiped away.
+ * the alarm notification's Snooze, by the reminder's own length (SPEC:R226), its being swiped away, and the end of its
+ * sound when nobody answers (SPEC:R262).
  */
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -76,7 +77,7 @@ class AlarmReceiver : BroadcastReceiver() {
             action: String,
             key: String,
             data: AndroidDataLayer,
-            now: Instant = Clock.System.now(),
+            now: Instant? = null,
             zone: TimeZone = TimeZone.currentSystemDefault(),
         ) {
             if (action == NOTICE) Alarms.refresh(context, data, now = now, zone = zone, noticeDue = key)
@@ -98,8 +99,12 @@ class AlarmReceiver : BroadcastReceiver() {
          * What a firing or a snooze does once received: a firing posts its notification with the item's
          * picture (SPEC:R220), waiting [ReminderPictures.WAIT_MS] at most for the data layer, so it rings
          * without the picture rather than late or not at all; then the next firings are set. A firing's alarm
-         * that goes off before its time is a step toward it (Alarms.apply): it only sets the next. An alarm's
-         * notification swiped away is put back without a sound: only a snooze or the slide answers an alarm.
+         * that goes off before its time is a step toward it (Alarms.setAll): it only sets the next; one so late that the
+         * ALARM no longer rings, as after the clock was set forward, leaves it to the refresh, which lists it (SPEC:R60).
+         * An alarm's notification swiped away is put back without a sound: only a snooze or the slide answers an alarm.
+         *
+         * Before the phone's first unlock there is no data layer to wait for: the alarm rings without its picture, a
+         * snooze is kept until it can be written, and [BeforeUnlock] gives the next firings (SPEC:R60).
          */
         suspend fun handle(
             context: Context,
@@ -107,30 +112,45 @@ class AlarmReceiver : BroadcastReceiver() {
             ring: Ring,
             data: Deferred<AndroidDataLayer>,
             until: LocalDateTime? = null,
-            now: Instant = Clock.System.now(),
+            now: Instant? = null,
             zone: TimeZone = TimeZone.currentSystemDefault(),
         ) {
-            if (action == FIRE && ring.at.toInstant(zone) > now) {
-                Alarms.refresh(context, data.await(), now = now, zone = zone)
-                return
+            val at = now ?: Clock.System.now()
+            if (action == STOP) return Sounding.stop(context, ring, at, zone)
+            if (action == CLEARED) return Sounding.prune(context)
+            val locked = !BeforeUnlock.unlocked(context)
+            suspend fun picture() = if (locked) null else ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE)
+            if (action == SWIPED) return Notifier.post(context, ring, picture(), quiet = true, now = at)
+            val rings = action == FIRE && ring.at.toInstant(zone) <= at && !AlarmPlan.tooLate(ring, at, zone)
+            if (rings) {
+                val shown = picture()
+                // A refresh may have rung it late while its own alarm, held back by the phone, was still on its way.
+                BeforeUnlock.ring(context, ring) { Notifier.post(context, ring, shown, now = at) }
             }
-            if (action == SWIPED) {
-                Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE), quiet = true)
-                return
-            }
-            if (action == FIRE && !Notifier.shows(context, ring)) Notifier.post(context, ring, ReminderPictures.of(data, ring.itemId, ReminderPictures.NOTIFICATION_EDGE))
             if (action == SNOOZE) Notifier.cancel(context, ring.reminderId)
-            val layer = data.await()
-            if (action == SNOOZE) snoozeShown(context, ring) { snooze(layer, ring, until ?: snoozeUntil(ring.snoozeMin, now, zone)) }
-            Alarms.refresh(context, layer, handled = ring, now = now, zone = zone)
+            val moment = until ?: snoozeUntil(ring.snoozeMin, at, zone)
+            if (locked) {
+                if (action == SNOOZE) BeforeUnlock.snooze(context, ring, moment)
+                Alarms.refreshLocked(context, at, zone)
+                return
+            }
+            if (action == SNOOZE) {
+                // One chosen before the unlock and still to be written gives way: written after this one, it would undo it.
+                BeforeUnlock.drop(context, ring.reminderId)
+                snoozeShown(context, ring) { snooze(data.await(), ring, moment) }
+            }
+            Alarms.refresh(context, data.await(), handled = ring.takeIf { rings || action == SNOOZE }, now = now, zone = zone)
         }
 
         /**
          * A snooze not written within the receiver's budget: its work here stops, and [SnoozeJob] writes
-         * the same snooze (SPEC:R57). Stopped, it does not put the reminder back up, as the job takes it.
+         * the same snooze (SPEC:R57). Stopped, it does not put the reminder back up, as the job takes it. It is kept in
+         * [BeforeUnlock] too: a refresh that comes before the job, as after a restart, would read past a snooze it does
+         * not know of, and the alarm would never ring again.
          */
         fun handOff(context: Context, work: Job, ring: Ring, until: LocalDateTime) {
             work.cancel()
+            BeforeUnlock.snooze(context, ring, until)
             SnoozeJob.schedule(context, ring, until)
         }
 
@@ -155,6 +175,12 @@ class AlarmReceiver : BroadcastReceiver() {
         const val FIRE = "com.hazia.factotum.FIRE"
         const val SNOOZE = "com.hazia.factotum.SNOOZE"
         const val SWIPED = "com.hazia.factotum.SWIPED"
+
+        /** An alarm has sounded for as long as the setting says (SPEC:R262), or a step toward that. */
+        const val STOP = "com.hazia.factotum.STOP"
+
+        /** The silent notification an alarm left once its time was up was swiped away. */
+        const val CLEARED = "com.hazia.factotum.CLEARED"
         private const val REMINDER = "reminder"
         private const val ITEM = "item"
         private const val AT = "at"
@@ -186,6 +212,13 @@ class AlarmReceiver : BroadcastReceiver() {
         fun swipedIntent(context: Context, ring: Ring): Intent =
             putRing(Intent(context, AlarmReceiver::class.java).setAction(SWIPED).setData(android.net.Uri.parse("factotum://swiped/${ring.reminderId}")), ring)
 
+        fun clearedIntent(context: Context, ring: Ring): Intent =
+            putRing(Intent(context, AlarmReceiver::class.java).setAction(CLEARED).setData(android.net.Uri.parse("factotum://cleared/${ring.reminderId}")), ring)
+
+        /** The end of the sound of [reminderId]'s alarm, [ring], which taking that alarm back needs not name. */
+        fun stopIntent(context: Context, reminderId: String, ring: Ring?): Intent =
+            Intent(context, AlarmReceiver::class.java).setAction(STOP).setData(android.net.Uri.parse("factotum://stop/$reminderId")).apply { ring?.let { putRing(this, it) } }
+
         /**
          * Snoozes [ring] for its own length from now (SPEC:R226); the snooze syncs and holds for this firing
          * only (SPEC:R57). It names the firing the ring stands for, so snoozing a snoozed alarm snoozes it again.
@@ -200,8 +233,9 @@ class AlarmReceiver : BroadcastReceiver() {
 }
 
 /**
- * Sets the alarms again where Android clears or may have cleared them (SPEC:R60, R207). It is open
- * to the system's broadcasts, so another app could send it one: anything else is ignored.
+ * Sets the alarms again where Android clears or may have cleared them (SPEC:R60, R207), before the phone's first
+ * unlock after a restart too. It is open to the system's broadcasts, so another app could send it one: anything else
+ * is ignored.
  */
 class RescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -210,11 +244,30 @@ class RescheduleReceiver : BroadcastReceiver() {
         val done = goAsync()
         finishWithin(app.scope, RECEIVER_BUDGET_MS, done::finish) {
             try {
-                Alarms.refresh(context, app.data.await())
+                handle(context, intent.action, app.data)
             } catch (e: Exception) {
                 Log.e("Factotum", "alarm refresh failed after ${intent.action}", e)
             }
         }
+    }
+
+    companion object {
+        /** After a restart or an update the alarms nobody had answered come back first (SPEC:R262), so the refresh can take down one done meanwhile. */
+        suspend fun handle(
+            context: Context,
+            action: String?,
+            data: Deferred<AndroidDataLayer>,
+            now: Instant? = null,
+            zone: TimeZone = TimeZone.currentSystemDefault(),
+        ) {
+            val at = now ?: Clock.System.now()
+            if (action in RESTARTS) Sounding.restore(context, at, zone)
+            if (BeforeUnlock.unlocked(context)) Alarms.refresh(context, data.await(), now = now, zone = zone)
+            else Alarms.refreshLocked(context, at, zone)
+        }
+
+        /** The broadcasts after which Android has taken every notification of the app down. */
+        private val RESTARTS = setOf(Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)
     }
 }
 
@@ -241,6 +294,7 @@ internal const val RECEIVER_BUDGET_MS = 8_000L
 
 /** The broadcasts [RescheduleReceiver] acts on: the actions its manifest entry names. */
 internal val RESCHEDULE_ON = setOf(
+    Intent.ACTION_LOCKED_BOOT_COMPLETED,
     Intent.ACTION_BOOT_COMPLETED,
     Intent.ACTION_MY_PACKAGE_REPLACED,
     Intent.ACTION_TIME_CHANGED,

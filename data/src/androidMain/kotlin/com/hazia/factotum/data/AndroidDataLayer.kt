@@ -204,22 +204,33 @@ class AndroidDataLayer internal constructor(
      * Each live reminder's next firing after [after] (all of them when null), with what the alarm
      * shows: the item's title and the reminder's kind (SPEC:R56, R60). Reading writes nothing (SPEC:R36).
      */
-    suspend fun firings(after: LocalDateTime?): List<Ring> = lock.withLock {
-        val app = app()
+    suspend fun firings(after: LocalDateTime?): List<Ring> = lock.withLock { app().let { rings(it, it.reminders.firings(after)) } }
+
+    /** Each live reminder's latest firing after [after] and no later than [until], as [firings] gives one: what the phone missed (SPEC:R60). */
+    suspend fun missed(after: LocalDateTime, until: LocalDateTime): List<Ring> = lock.withLock { app().let { rings(it, it.reminders.missed(after, until)) } }
+
+    /** Each live reminder's firings from [after] to [through] and the first one beyond, soonest first, as [firings] gives one (SPEC:R60, R225). */
+    suspend fun coming(after: LocalDateTime, through: LocalDateTime): List<Ring> = lock.withLock { app().let { rings(it, it.reminders.coming(after, through)) } }
+
+    /** [firings] as the phone rings them; what they take from their reminder and its item is read once for each reminder. */
+    private suspend fun rings(app: Factotum, firings: List<Firing>): List<Ring> {
         // Whether an item has two or more reminders with their notice on: then one that does not merge is kept apart (SPEC:R225).
         val several = mutableMapOf<String, Boolean>()
-        app.reminders.firings(after).map { f ->
-            val item = app.items.item(f.itemId)
-            val kind = app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION
-            val upcoming = app.reminders.upcomingOf(f.reminderId) ?: Upcoming.before(kind)
-            Ring(
-                f.reminderId, f.itemId, f.at, item?.title.orEmpty(), kind, f.of,
-                app.reminders.snoozeOf(f.reminderId),
-                upcoming = upcoming,
-                occurrence = f.occurrence?.takeIf { item?.recurrence != null }?.let { it.original ?: it.at },
-                repeats = item?.recurrence != null,
-                keptApart = upcoming.on && !upcoming.merge && several.getOrPut(f.itemId) { app.reminders.asksMerge(f.itemId) },
-            )
+        val read = mutableMapOf<String, Ring>()
+        return firings.map { f ->
+            val ring = read.getOrPut(f.reminderId) {
+                val item = app.items.item(f.itemId)
+                val kind = app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION
+                val upcoming = app.reminders.upcomingOf(f.reminderId) ?: Upcoming.before(kind)
+                Ring(
+                    f.reminderId, f.itemId, f.at, item?.title.orEmpty(), kind, f.of,
+                    app.reminders.snoozeOf(f.reminderId),
+                    upcoming = upcoming,
+                    repeats = item?.recurrence != null,
+                    keptApart = upcoming.on && !upcoming.merge && several.getOrPut(f.itemId) { app.reminders.asksMerge(f.itemId) },
+                )
+            }
+            ring.copy(at = f.at, of = f.of, occurrence = f.occurrence?.takeIf { ring.repeats }?.let { it.original ?: it.at }, day = f.day)
         }
     }
 
@@ -253,6 +264,9 @@ class AndroidDataLayer internal constructor(
 
     /** How long a new reminder snoozes: the PERSONAL setting (SPEC:R226). */
     suspend fun snoozeLength(): Long = lock.withLock { app().settings.snoozeLength() }
+
+    /** Whether a new reminder is a notification or an alarm: this device's setting (SPEC:R53, R250). */
+    suspend fun alertKind(): AlertKind = lock.withLock { app().settings.alertKind() }
 
     /** Adds a reminder to [itemId] as [r] sets it (its id unused); returns the new reminder's id. */
     suspend fun addReminder(itemId: String, r: ItemReminder): String = lock.withLock {

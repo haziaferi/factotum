@@ -78,6 +78,7 @@ import com.hazia.factotum.data.item.sentence
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
+import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.DEFAULT_SNOOZE_MINUTES
 import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.label.Label
@@ -128,6 +129,8 @@ class TodayActions(
     val reminders: suspend (String) -> List<ItemReminder>? = { null },
     /** How long a new reminder snoozes (SPEC:R226). */
     val snoozeLength: suspend () -> Long = { DEFAULT_SNOOZE_MINUTES },
+    /** Whether a new reminder is a notification or an alarm, on this device (SPEC:R250). */
+    val alertKind: suspend () -> AlertKind = { AlertKind.NOTIFICATION },
     /** Adds a reminder to an item; its id, or null when the write failed. */
     val addReminder: suspend (String, ItemReminder) -> String? = { _, _ -> null },
     /** Saves a reminder's timing, kind and length; false when the write failed. */

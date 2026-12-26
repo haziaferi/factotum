@@ -1335,8 +1335,12 @@ class FolderSyncTest {
         runBlocking { a.items.setParent(jeans, trip) }
         runBlocking { b.items.delete(trip) }
         w.settle(listOf(a, b))
+        val midnight = LocalDateTime(MONDAY, LocalTime(0, 0))
+        val evening = LocalDateTime(MONDAY, LocalTime(20, 0))
         for (d in listOf(a, b)) {
             assertEquals(emptyList(), runBlocking { d.reminders.firings() }, d.name)
+            assertEquals(emptyList(), runBlocking { d.reminders.coming(midnight, evening) }, d.name)
+            assertEquals(emptyList(), runBlocking { d.reminders.missed(midnight, evening) }, d.name)
             assertEquals(emptyMap(), d.open(), d.name)
             assertEquals(emptyList(), runBlocking { d.app.today.reminders(MONDAY) { d.reminders.firings(it) } }.rows, d.name)
             assertEquals(emptyList(), d.found("shopping"), d.name)
@@ -1347,6 +1351,8 @@ class FolderSyncTest {
         w.settle(listOf(a, b))
         for (d in listOf(a, b)) {
             assertEquals(listOf(reminder), runBlocking { d.reminders.firings() }.map { it.reminderId }, d.name)
+            assertEquals(listOf(reminder), runBlocking { d.reminders.coming(midnight, evening) }.map { it.reminderId }, d.name)
+            assertEquals(listOf(reminder), runBlocking { d.reminders.missed(midnight, evening) }.map { it.reminderId }, d.name)
             assertEquals(mapOf("shopping trip" to 1), d.open(), d.name)
         }
     }

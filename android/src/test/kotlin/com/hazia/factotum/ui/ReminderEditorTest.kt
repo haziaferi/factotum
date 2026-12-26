@@ -43,14 +43,14 @@ class ReminderEditorTest {
         val log = mutableListOf<String>()
     }
 
-    private fun show(store: Store, item: Item = task, snooze: Long = 10) {
+    private fun show(store: Store, item: Item = task, snooze: Long = 10, kind: AlertKind = AlertKind.NOTIFICATION) {
         // The item as written: a When sheet's Done gives it its date.
         var current = item
-        compose.setContent { Screen(store, item, snooze, { current }, { current = it }) }
+        compose.setContent { Screen(store, item, snooze, kind, { current }, { current = it }) }
     }
 
     @androidx.compose.runtime.Composable
-    private fun Screen(store: Store, item: Item, snooze: Long, current: () -> Item, write: (Item) -> Unit) {
+    private fun Screen(store: Store, item: Item, snooze: Long, kind: AlertKind, current: () -> Item, write: (Item) -> Unit) {
         MaterialTheme {
             TodayScreen(
                 refresh = 0,
@@ -65,6 +65,7 @@ class ReminderEditorTest {
                     setSchedule = { _, s -> write(current().copy(start = s?.start, at = s?.at)); store.log += "schedule ${s?.start}"; true },
                     reminders = { store.live },
                     snoozeLength = { snooze },
+                    alertKind = { kind },
                     addReminder = { _, r -> store.live = store.live + r.copy(id = "new"); store.log += "add $r"; "new" },
                     updateReminder = { r -> store.live = store.live.map { if (it.id == r.id) r else it }; store.log += "update $r"; true },
                     deleteReminder = { id ->
@@ -107,6 +108,17 @@ class ReminderEditorTest {
         tap("toast:undo")
         assertEquals("delete new", store.log.last())
         compose.onNodeWithText("10 min before · Alarm · snooze 20 min").assertDoesNotExist()
+    }
+
+    /** SPEC:R250, R53: a new reminder is of the kind this device's setting gives. */
+    @Test
+    fun aNewReminderTakesTheKindTheSettingGives_SPEC_R250() {
+        val store = Store(emptyList())
+        show(store, kind = AlertKind.ALARM)
+        open()
+        tap("page:add-reminder")
+        tap("reminder:done")
+        assertEquals(listOf("add ${ItemReminder("", -10, null, AlertKind.ALARM, 10)}"), store.log)
     }
 
     @Test
@@ -177,13 +189,13 @@ class ReminderEditorTest {
     }
 
     @Test
-    fun aWholeDayReminderSetWithoutATimeIsLeftAtMidnight() {
-        // Such a reminder fires at midnight; the sheet shows that, and Done on it writes nothing.
+    fun aWholeDayReminderSetWithoutATimeShowsNineAndDoneWritesNothing_SPEC_R250() {
+        // Such a reminder counts from 09:00 (SPEC:R56); the sheet shows that, and Done on it writes nothing.
         val store = Store(listOf(ItemReminder("r1", -1440, null, AlertKind.NOTIFICATION, 10)))
         show(store, task.copy(at = null))
         open()
         tap("page:reminder:r1")
-        compose.onNodeWithTag("chip:00:00").assertExists()
+        compose.onNodeWithTag("chip:09:00").assertExists()
         tap("reminder:done")
         assertEquals(emptyList(), store.log)
     }

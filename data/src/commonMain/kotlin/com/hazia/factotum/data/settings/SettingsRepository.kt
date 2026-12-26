@@ -8,6 +8,7 @@ import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.Loudness
 import kotlinx.datetime.LocalTime
 import kotlin.time.Duration
@@ -42,6 +43,8 @@ internal class SettingsRepository(
     override suspend fun longRun(): Duration = get(Settings.LONG_RUN)
 
     override suspend fun snoozeLength(): Long = get(Settings.SNOOZE_LENGTH)
+
+    override suspend fun alertKind(): AlertKind = AlertKind.valueOf(get(Settings.DEFAULT_ALERT_KIND))
 
     override suspend fun upcomingLead(): Long = get(Settings.UPCOMING_LEAD)
 

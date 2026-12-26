@@ -35,6 +35,7 @@ private object DeviceSettings : PersonalSettings {
     override suspend fun dayStart() = LocalTime(0, 0)
     override suspend fun longRun() = LONG_RUN
     override suspend fun snoozeLength() = 10L
+    override suspend fun alertKind() = com.hazia.factotum.data.reminder.AlertKind.NOTIFICATION
     override suspend fun upcomingLead() = 60L
     override suspend fun upcomingLoudness() = com.hazia.factotum.data.reminder.Loudness.QUIET
 }

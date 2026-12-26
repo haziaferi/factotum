@@ -1,7 +1,11 @@
 package com.hazia.factotum
 
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.job.JobScheduler
+import android.content.Intent
+import android.os.Looper
+import android.os.UserManager
 import com.hazia.factotum.alarm.AlarmReceiver
 import com.hazia.factotum.alarm.Notice
 import com.hazia.factotum.alarm.SentinelJob
@@ -15,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -28,6 +33,7 @@ import kotlinx.datetime.todayIn
 import org.junit.After
 import org.junit.Before
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -108,6 +114,59 @@ class FactotumApplicationTest {
         // One whose screen waited for it is told by its own result.
         assertEquals("call the bank", app.writeOrNull { it.item(item)?.title })
         assertEquals(1, app.writesOutlived.value)
+    }
+
+    /** SPEC:R60: started by an alarm before the phone's first unlock, the process leaves the sealed data closed, and opens it at the unlock. */
+    @Test
+    fun startedBeforeTheFirstUnlockTheDataOpensAtTheUnlock_SPEC_R60() = runBlocking {
+        val item = (app.data.await().capture("call the bank") as Captured.Made).itemId
+        val users = shadowOf(app.getSystemService(UserManager::class.java))
+        startAgain { users.setUserUnlocked(false) }
+        delay(300)
+        assertFalse(app.data.isCompleted, "the data was opened, or given up, while the phone was locked")
+
+        users.setUserUnlocked(true)
+        app.sendBroadcast(Intent(Intent.ACTION_USER_UNLOCKED))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("call the bank", withTimeout(20_000) { app.data.await() }.item(item)?.title)
+    }
+
+    /**
+     * SPEC:R45, R60: an alarm's screen up across the first unlock keeps no later return to the app from its pass, which sets
+     * the alarms again. The library that says the app came to the front counts only from the unlock on, so on a phone it is
+     * one short from then on: here a screen from before the start keeps it as silent.
+     */
+    @Test
+    fun startedBeforeTheFirstUnlockEachReturnToTheAppStillSyncs_SPEC_R45() = runBlocking {
+        fun screen() = Robolectric.buildActivity(Activity::class.java).setup()
+        val before = screen()
+        val item = (app.data.await().capture("call the bank") as Captured.Made).itemId
+        app.data.await().setSchedule(item, Schedule(Clock.System.todayIn(TimeZone.currentSystemDefault()).plus(30, DateTimeUnit.DAY), LocalTime(8, 0)))
+        app.data.await().addReminder(item, ItemReminder("", 0, null, AlertKind.ALARM, 10))
+        val manager = app.getSystemService(AlarmManager::class.java)
+        fun set() = shadowOf(manager).scheduledAlarms.count { shadowOf(it.operation).savedIntent.action == AlarmReceiver.FIRE }
+        fun clear() = shadowOf(manager).scheduledAlarms.toList().forEach { manager.cancel(checkNotNull(it.operation)) }
+        val users = shadowOf(app.getSystemService(UserManager::class.java))
+        startAgain { users.setUserUnlocked(false) }
+        val ringing = screen()
+        users.setUserUnlocked(true)
+        app.sendBroadcast(Intent(Intent.ACTION_USER_UNLOCKED))
+        shadowOf(Looper.getMainLooper()).idle()
+        settle()
+        assertEquals(1, set(), "the alarm's own screen brought no pass")
+
+        ringing.pause().stop()
+        clear()
+        val opened = screen()
+        settle()
+        assertEquals(1, set(), "the app was opened and nothing synced")
+
+        clear()
+        opened.recreate()
+        settle()
+        assertEquals(0, set(), "a screen made again was taken for a return")
+        listOf(before, ringing, opened).forEach { it.close() }
     }
 
     /** SPEC:R61: the force-stop message goes when closed, and stays gone. */

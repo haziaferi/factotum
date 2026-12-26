@@ -33,6 +33,7 @@ import com.hazia.factotum.core.recurrence.Series
 import com.hazia.factotum.core.recurrence.occurrences
 import com.hazia.factotum.core.recurrence.inForceOn
 import com.hazia.factotum.core.recurrence.timed
+import com.hazia.factotum.core.habit.dayOf
 import com.hazia.factotum.core.plan.TimeBlock
 import com.hazia.factotum.core.plan.blockOf
 import com.hazia.factotum.core.plan.blockOrder
@@ -59,19 +60,26 @@ internal class ReminderRepository(
     private val sync = db.syncDao()
     private val clock = writes.clock
 
-    /** A standalone reminder: an item of kind REMINDER, firing at [date] [at] and as [recurrence] repeats. Returns the item's id. */
-    suspend fun createStandalone(text: String, date: LocalDate, at: LocalTime, alert: Alert = Alert(), recurrence: Recurrence? = null): String {
+    /**
+     * A standalone reminder: an item of kind REMINDER, firing at [date] [at] and as [recurrence] repeats. With no [alert]
+     * it is of the kind the setting `default_alert_kind` gives (SPEC:R53). Returns the item's id.
+     */
+    suspend fun createStandalone(text: String, date: LocalDate, at: LocalTime, alert: Alert? = null, recurrence: Recurrence? = null): String {
         val itemId = newId()
         val reminderId = newId()
+        val alerts = alert ?: newAlert()
         val snooze = personal.snoozeLength()
-        val upcoming = newUpcoming(alert.kind)
+        val upcoming = newUpcoming(alerts.kind)
         writes.write(mapOf(ITEM to listOf(itemId), REMINDER to listOf(reminderId))) { store ->
             val s = clock.tick()
             writes.merger.created(store, itemRow(itemId, s, ItemKind.REMINDER, text, null, schedule(date, at, null, null, null) + recurrenceValues(recurrence), TaskStatus.PENDING, 0, null))
-            writes.merger.created(store, reminderRow(reminderId, itemId, 0, null, alert, snooze, upcoming))
+            writes.merger.created(store, reminderRow(reminderId, itemId, 0, null, alerts, snooze, upcoming))
         }
         return itemId
     }
+
+    /** How a new reminder alerts when nothing says: as the kind `default_alert_kind` gives (SPEC:R53). */
+    private suspend fun newAlert() = Alert(kind = personal.alertKind())
 
     /** A new reminder's upcoming notice (SPEC:R225): on for an ALARM, at the PERSONAL settings' lead and loudness, kept apart until asked. */
     private suspend fun newUpcoming(kind: AlertKind) =
@@ -80,19 +88,20 @@ internal class ReminderRepository(
     /**
      * A reminder [offsetMinutes] from [itemId]'s start (negative is before). [anchor] is the time of
      * day used when the item has no start time. An item with no start date, or a deleted one, is
-     * refused: its reminder could never fire. It snoozes [snoozeMinutes], else the PERSONAL setting's
-     * length (SPEC:R226).
+     * refused: its reminder could never fire. It alerts as [alert] says, else as the kind the setting
+     * `default_alert_kind` gives (SPEC:R53), and snoozes [snoozeMinutes], else the PERSONAL setting's length (SPEC:R226).
      */
-    suspend fun add(itemId: String, offsetMinutes: Long, anchor: LocalTime? = null, alert: Alert = Alert(), snoozeMinutes: Long? = null): String {
+    suspend fun add(itemId: String, offsetMinutes: Long, anchor: LocalTime? = null, alert: Alert? = null, snoozeMinutes: Long? = null): String {
         val id = newId()
+        val alerts = alert ?: newAlert()
         val snooze = snoozeMinutes ?: personal.snoozeLength()
-        val upcoming = newUpcoming(alert.kind)
+        val upcoming = newUpcoming(alerts.kind)
         writes.write({
             val item = requireNotNull(items.items(listOf(itemId)).singleOrNull()) { "no item $itemId" }
             require(item.startDate != null && item.deletedAt == null) { "item $itemId has no start date or is deleted, so a reminder on it could never fire" }
             mapOf(REMINDER to listOf(id))
         }) { store, _ ->
-            writes.merger.created(store, reminderRow(id, itemId, offsetMinutes, anchor, alert, snooze, upcoming))
+            writes.merger.created(store, reminderRow(id, itemId, offsetMinutes, anchor, alerts, snooze, upcoming))
         }
         return id
     }
@@ -242,7 +251,7 @@ internal class ReminderRepository(
      * When each live reminder fires next, after [after] if given. A firing is an occurrence of the
      * item (its start, or each time its recurrence gives, ADR 04) at the occurrence's time (or the
      * start of its block that day for an "n a day" habit, owner 2026-10-02; else the reminder's
-     * anchor for a whole-day item, else midnight), moved by the offset in wall-clock minutes. An
+     * anchor for a whole-day item, else [WHOLE_DAY_ANCHOR]), moved by the offset in wall-clock minutes. An
      * occurrence resolved in the completion log does not fire, nor does any once the item is done,
      * skipped or deleted. A snooze replaces the one firing it snoozed. Nothing here writes, so a
      * firing leaves nothing to sync (SPEC:R36, requirement 1).
@@ -251,8 +260,28 @@ internal class ReminderRepository(
         val sources = sources()
         // Logs from the moment searched from: a habit's earlier Logs no longer quiet anything.
         val since = after ?: sources.minOfOrNull { dtstartOf(it.startDate, it.startTime) } ?: return emptyList()
-        return read(sources, since).mapNotNull { (s, f) -> f.next(after)?.let { (at, of, o) -> Firing(s.reminderId, s.itemId, at, of, o) } }
+        return read(sources, since).mapNotNull { (_, f) -> f.next(after)?.let(f::firing) }
             .sortedWith(compareBy({ it.at }, { it.reminderId }))
+    }
+
+    /**
+     * Each live reminder's latest firing after [after] and no later than [until]: the one that counts of those the phone
+     * missed (SPEC:R60). One snoozed counts at its snooze, one done, skipped, Logged or silenced not at all, as in [firings].
+     */
+    suspend fun missed(after: LocalDateTime, until: LocalDateTime): List<Firing> =
+        read(sources(), after).mapNotNull { (_, f) -> f.latest(after, until)?.let(f::firing) }.sortedBy { it.at }
+
+    /**
+     * Each live reminder's firings after [after] and no later than [through], and the first one beyond. An upcoming notice
+     * comes before its firing, so it can be due while an earlier firing of the same reminder is still to come (SPEC:R225):
+     * the next of each alone would miss it. An item's reminders are read as much further as their offsets lie apart, so
+     * those of one occurrence, which share a notice when they merge, are all here once the first of them is.
+     */
+    suspend fun coming(after: LocalDateTime, through: LocalDateTime): List<Firing> {
+        val sources = sources()
+        val apart = sources.groupBy { it.itemId }.mapValues { (_, of) -> of.maxOf { it.offsetMin } - of.minOf { it.offsetMin } }
+        return read(sources, after).flatMap { (s, f) -> f.coming(after, shift(through.date, through.time, apart.getValue(s.itemId))).map(f::firing) }
+            .sortedBy { it.at }
     }
 
     /**
@@ -316,20 +345,14 @@ internal class ReminderRepository(
     ) {
         private val dtstart = dtstartOf(s.startDate, s.startTime)
         private val order = blockOrder(blocks)
-        private val anchor = s.anchorTime?.let(LocalTime::parse) ?: MIDNIGHT
+        private val anchor = s.anchorTime?.let(LocalTime::parse) ?: WHOLE_DAY_ANCHOR
 
         /** The first firing after [after] (from the start when null) not in [skip], and its occurrence, searched in widening windows. */
         fun first(after: LocalDateTime?, skip: Set<LocalDateTime> = emptySet()): Pair<LocalDateTime, Occurrence>? {
-            // An occurrence fires up to its offset after itself, and a whole-day one hours into its day:
-            // search from the start of the day before, less the offset in whole days.
-            val back = maxOf(0L, s.offsetMin).let { (it + MINUTES_PER_DAY - 1) / MINUTES_PER_DAY } + 1
-            val from = after?.let { LocalDateTime(it.date.plus(-back, DateTimeUnit.DAY), MIDNIGHT) } ?: dtstart
+            val from = after?.let(::searchFrom) ?: dtstart
             for (days in SEARCH_DAYS) {
                 val to = LocalDateTime(from.date.plus(days, DateTimeUnit.DAY), from.time)
-                habit.unlogged(series.occurrences("", null, from, to), series, ::timed)
-                    .asSequence()
-                    .filter { !resolved.has(it) && !habit.paused(it, timed(it)) }
-                    .map { fire(it) to it }
+                firings(from, to)
                     // The earliest, as firings need not follow the occurrences' order: an "n a day" habit's blocks need not.
                     .filter { (at, _) -> (after == null || at > after) && at !in skip }
                     .minByOrNull { it.first }
@@ -338,26 +361,90 @@ internal class ReminderRepository(
             return null
         }
 
+        /** Every firing after [after] and no later than [until] not in [skip], soonest first, with its occurrence. */
+        private fun within(after: LocalDateTime, until: LocalDateTime, skip: Set<LocalDateTime>): List<Pair<LocalDateTime, Occurrence>> {
+            // An occurrence fires at most its offset before itself.
+            val ahead = maxOf(0L, -s.offsetMin).let { (it + MINUTES_PER_DAY - 1) / MINUTES_PER_DAY } + 1
+            return firings(searchFrom(after), LocalDateTime(until.date.plus(ahead, DateTimeUnit.DAY), MIDNIGHT))
+                .filter { (at, _) -> at > after && at <= until && at !in skip }
+                .sortedBy { it.first }.toList()
+        }
+
+        /**
+         * Where the occurrences firing after [after] begin: an occurrence fires up to its offset after itself, and a
+         * whole-day one hours into its day, so from the start of the day before, less the offset in whole days.
+         */
+        private fun searchFrom(after: LocalDateTime): LocalDateTime {
+            val back = maxOf(0L, s.offsetMin).let { (it + MINUTES_PER_DAY - 1) / MINUTES_PER_DAY } + 1
+            return LocalDateTime(after.date.plus(-back, DateTimeUnit.DAY), MIDNIGHT)
+        }
+
+        /** When each occurrence from [from] to [to] fires, less those that are resolved, Logged or paused. */
+        private fun firings(from: LocalDateTime, to: LocalDateTime): Sequence<Pair<LocalDateTime, Occurrence>> =
+            habit.unlogged(series.occurrences("", null, from, to), series, ::timed)
+                .asSequence()
+                .filter { !resolved.has(it) && !habit.paused(it, timed(it)) }
+                .map { fire(it) to it }
+
+        /** [due], as [next] gives one, with its reminder and its occurrence's day. */
+        fun firing(due: Triple<LocalDateTime, LocalDateTime, Occurrence?>): Firing {
+            val (at, of, o) = due
+            // An occurrence with no time of its own is on its date, whatever hour the day starts at.
+            return Firing(s.reminderId, s.itemId, at, of, o, o?.let { if (timed(it)) dayOf(it.at, dayStart) else it.at.date })
+        }
+
         /**
          * The next firing after [after], the firing it stands for, and that firing's occurrence: a snooze stands for
          * the firing it snoozed (SPEC:R57), and so for its occurrence. A firing "Skip this alarm" silenced rings
          * neither itself nor snoozed (SPEC:R225).
          */
         fun next(after: LocalDateTime?): Triple<LocalDateTime, LocalDateTime, Occurrence?>? {
-            val snoozedFrom = s.snoozedFrom?.let(LocalDateTime::parse)
-            val silenced = s.silenced?.let(LocalDateTime::parse)
-            val snoozed = s.snoozedUntil?.let(LocalDateTime::parse)?.takeIf { until ->
-                (after == null || until > after) && snoozedFrom != null && snoozedFrom != silenced && isDue(snoozedFrom)
-            }
+            val snoozed = snoozed(after)
             val natural = first(after, skip = setOfNotNull(snoozedFrom, silenced))
             return when {
-                snoozed != null && (natural == null || snoozed <= natural.first) -> {
-                    val from = snoozedFrom!!
-                    Triple(snoozed, from, first(secondBefore(from))?.second)
-                }
+                snoozed != null && (natural == null || snoozed <= natural.first) -> snoozedDue(snoozed)
                 natural != null -> Triple(natural.first, natural.first, natural.second)
                 else -> null
             }
+        }
+
+        /**
+         * The latest firing after [after] and no later than [until], as [next] gives one, searched back in widening
+         * windows. A snooze still to come stands for its firing here too: the ones before it are not the latest.
+         */
+        fun latest(after: LocalDateTime, until: LocalDateTime): Triple<LocalDateTime, LocalDateTime, Occurrence?>? {
+            val snoozed = snoozed(after)
+            val starts = SEARCH_DAYS.map { LocalDateTime(until.date.plus(-it, DateTimeUnit.DAY), until.time) }.filter { it > after } + after
+            val natural = starts.firstNotNullOfOrNull { within(it, until, setOfNotNull(snoozedFrom, silenced)).lastOrNull() }
+            return when {
+                snoozed != null && snoozed <= until && (natural == null || snoozed >= natural.first) -> snoozedDue(snoozed)
+                natural != null && (snoozed == null || natural.first > snoozedFrom!!) -> Triple(natural.first, natural.first, natural.second)
+                else -> null
+            }
+        }
+
+        /**
+         * The firings after [after] and no later than [through], and the first one beyond, each as [next] gives one. A
+         * snooze that ends at another firing's time stands before it, as in [next] and [latest]: the two ring as one.
+         */
+        fun coming(after: LocalDateTime, through: LocalDateTime): List<Triple<LocalDateTime, LocalDateTime, Occurrence?>> {
+            val skip = setOfNotNull(snoozedFrom, silenced)
+            val natural = within(after, through, skip) + listOfNotNull(first(through, skip))
+            return listOfNotNull(snoozed(after)?.let(::snoozedDue)) + natural.map { (at, o) -> Triple(at, at, o) }
+        }
+
+        private val snoozedFrom = s.snoozedFrom?.let(LocalDateTime::parse)
+        private val silenced = s.silenced?.let(LocalDateTime::parse)
+
+        /** When the firing snoozed rings again, if after [after]: none once that firing is no longer due or was silenced. */
+        private fun snoozed(after: LocalDateTime?): LocalDateTime? = s.snoozedUntil?.let(LocalDateTime::parse)?.takeIf { until ->
+            (after == null || until > after) && snoozedFrom != null && snoozedFrom != silenced && isDue(snoozedFrom)
+        }
+
+        /** The snooze until [until], standing for the firing it snoozed. */
+        private fun snoozedDue(until: LocalDateTime): Triple<LocalDateTime, LocalDateTime, Occurrence?> {
+            val from = snoozedFrom!!
+            return Triple(until, from, first(secondBefore(from))?.second)
         }
 
         /** Whether [at] is still one of this reminder's firings: a reschedule or a retime makes an old snooze stale. */
