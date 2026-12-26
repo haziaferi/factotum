@@ -1290,6 +1290,23 @@ class AlarmsTest {
         assertEquals(emptyList(), reminderNotifications(), "it rang again after the unlock")
     }
 
+    /** SPEC:R60, R57: snoozed again after the unlock, before anything wrote the first snooze, the alarm keeps the second. */
+    @Test
+    fun aSnoozeAfterTheUnlockIsNotUndoneByOneBeforeIt_SPEC_R60() = withData { data ->
+        val (_, reminder) = data.bins(recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        bootedLocked(at(monday, 7))
+        ringLocked(reminder)
+        AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, Notifier.showing(context).single(), sealed, now = at(monday, 8, 1), zone = zone)
+        ringLocked(reminder)
+
+        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(true)
+        AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, Notifier.showing(context).single(), CompletableDeferred(data), now = at(monday, 8, 12), zone = zone)
+
+        assertEquals(LocalDateTime(monday, LocalTime(8, 22)), next(data, reminder, LocalDateTime(monday, LocalTime(8, 12))))
+        assertEquals(emptyList(), reminderNotifications())
+    }
+
     /**
      * SPEC:R60: with the phone off over their times, an ALARM missed by 4 hours rings at the start, still locked; one missed
      * by 7 and a NOTIFICATION wait for the unlock, the first to be listed and the other to come.

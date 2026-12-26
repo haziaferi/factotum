@@ -133,7 +133,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 Alarms.refreshLocked(context, now, zone)
                 return
             }
-            if (action == SNOOZE) snoozeShown(context, ring) { snooze(data.await(), ring, moment) }
+            if (action == SNOOZE) {
+                // One chosen before the unlock and still to be written gives way: written after this one, it would undo it.
+                BeforeUnlock.drop(context, ring.reminderId)
+                snoozeShown(context, ring) { snooze(data.await(), ring, moment) }
+            }
             Alarms.refresh(context, data.await(), handled = ring.takeIf { rings || action == SNOOZE }, now = now, zone = zone)
         }
 

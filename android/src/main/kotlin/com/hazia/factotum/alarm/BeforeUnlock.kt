@@ -98,6 +98,11 @@ internal object BeforeUnlock {
         putString(SNOOZED, ringsJson(ringsOf(prefs.getString(SNOOZED, null)) - snooze))
     }
 
+    /** [reminderId]'s snooze, if one is still to be written, is not wanted any more: a later one takes its place. */
+    fun drop(context: Context, reminderId: String): Unit = change(context) { prefs ->
+        putString(SNOOZED, ringsJson(ringsOf(prefs.getString(SNOOZED, null)).filter { it.reminderId != reminderId }))
+    }
+
     /** A firing's name in the record of those that rang: a snoozed one rings again at its own time. */
     private fun nameOf(ring: Ring) = "${ring.reminderId}@${ring.of}@${ring.at}"
 
