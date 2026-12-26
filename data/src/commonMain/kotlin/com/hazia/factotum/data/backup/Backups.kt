@@ -143,8 +143,9 @@ internal class Backups(
      */
     private suspend fun opensLast(passphrase: String): Boolean {
         val dir = folder(settings.get(Settings.BACKUP_FOLDER).ifEmpty { return true })
+        val made = own(dir).sortedByDescending { it.first.madeAt }.ifEmpty { return true }
         val cipher = newCipher()
-        for ((_, path) in own(dir).sortedByDescending { it.first.madeAt }) {
+        for ((_, path) in made) {
             val header = headerOf(cipher, dir, path) ?: continue
             val id = keyIdOf(header) ?: return dir.read(path)?.let { cipher.open(passphrase, it) } != null
             return id == cipher.keyId(passphrase, device)
