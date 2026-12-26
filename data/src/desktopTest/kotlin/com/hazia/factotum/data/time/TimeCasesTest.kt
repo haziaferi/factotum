@@ -2,6 +2,8 @@ package com.hazia.factotum.data.time
 
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.core.time.GoalPeriod
 import com.hazia.factotum.data.FactotumDatabase
@@ -10,10 +12,12 @@ import com.hazia.factotum.data.FixedSettings
 import com.hazia.factotum.data.chart.ChartType
 import com.hazia.factotum.data.chart.SourceKind
 import com.hazia.factotum.data.isConstraintViolation
+import com.hazia.factotum.data.item.COMPLETION
 import com.hazia.factotum.data.item.HabitRepository
 import com.hazia.factotum.data.item.ItemRepository
 import com.hazia.factotum.data.item.Outcome
 import com.hazia.factotum.data.item.TaskStatus
+import com.hazia.factotum.data.item.WHOLE
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
@@ -66,6 +70,8 @@ class TimeCasesTest {
     private fun at(day: Int, hour: Int, minute: Int = 0) = LocalDateTime(2026, 10, day, hour, minute)
 
     private fun minutes(days: List<LocalDate> = listOf(monday), itemId: String? = null) = runBlocking { time.total(days, now, itemId) } / 60
+
+    private val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
 
     private fun task(title: String = "write report") = runBlocking { items.createTask(title, monday) }
 
@@ -333,6 +339,70 @@ class TimeCasesTest {
     }
 
     @Test
+    fun anEditBegunWhileATimerRanLeavesTheStopMadeSince_SPEC_R99() {
+        val reading = runBlocking { activities.create("Reading") }
+        val span = runBlocking { time.start(reading, at(5, 20)) }
+        runBlocking { time.stop(span, at(5, 21)) }
+
+        runBlocking { time.edit(span, at(5, 19, 30), null, "chapter 3") }
+        assertEquals(TrackedSpan(span, reading, at(5, 19, 30), at(5, 21), "chapter 3", null), runBlocking { time.spansOn(monday) }.single())
+        assertFailsWith<IllegalArgumentException>("a start after the end it has") { runBlocking { time.edit(span, at(5, 22), null, null) } }
+
+        // Setting it running again is asked for by name.
+        runBlocking { time.reopen(span) }
+        assertEquals(listOf(span), runBlocking { time.running() }.map { it.id })
+        val stamp = runBlocking { db.timeDao().spans(listOf(span)) }.single().endHlc
+        runBlocking { time.reopen(span) }
+        assertEquals(stamp, runBlocking { db.timeDao().spans(listOf(span)) }.single().endHlc, "one already running is left as it is")
+    }
+
+    /** An edit is of the parts it is given: what another device wrote to the others, held here or still to come, stands. */
+    @Test
+    fun anEditLeavesThePartsItIsNotGiven_SPEC_R99() {
+        val w = World(tmp.root, 41)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            val reading = runBlocking { a.activities.create("Reading") }
+            val span = runBlocking { a.time.logManual(reading, at(5, 20), at(5, 21)) }
+            w.settle(listOf(a, b))
+            fun says(start: String, end: String, comment: String?) {
+                w.settle(listOf(a, b))
+                for (d in listOf(a, b)) {
+                    val s = runBlocking { d.db.timeDao().spans(listOf(span)) }.single()
+                    assertEquals(listOf("2026-10-05T$start", "2026-10-05T$end", comment), listOf(s.startedAt, s.endedAt, s.comment), d.name)
+                }
+            }
+
+            runBlocking { a.time.edit(span, comment = "chapter 3") }
+            says("20:00", "21:00", "chapter 3")
+            runBlocking { b.time.edit(span, start = at(5, 19, 30)) }
+            says("19:30", "21:00", "chapter 3")
+            runBlocking { a.time.edit(span, comment = "chapters 3 and 4") }
+            says("19:30", "21:00", "chapters 3 and 4")
+            runBlocking { b.time.edit(span, end = at(5, 22)) }
+            says("19:30", "22:00", "chapters 3 and 4")
+            assertFailsWith<IllegalArgumentException>("an end before the start it has") { runBlocking { b.time.edit(span, end = at(5, 19)) } }
+            runBlocking { a.time.edit(span, comment = " ") }
+            says("19:30", "22:00", null)
+        } finally {
+            w.close()
+        }
+    }
+
+    @Test
+    fun aSpanOfAFinishedTaskOrADeletedOneIsNotSetRunningAgain_SPEC_R99() {
+        val report = task()
+        val span = runBlocking { time.logManual(report, at(5, 9), at(5, 10)) }
+        runBlocking { items.setStatus(report, TaskStatus.DONE) }
+        assertFailsWith<IllegalArgumentException> { runBlocking { time.reopen(span) } }
+        runBlocking { items.setStatus(report, TaskStatus.PENDING) }
+        runBlocking { time.delete(span) }
+        assertFailsWith<IllegalArgumentException> { runBlocking { time.reopen(span) } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { time.reopen("nowhere") } }
+    }
+
+    @Test
     fun aStaleKeepOrStartEditDoesNotReopenOrReviveASpan() {
         val w = World(tmp.root, 6)
         try {
@@ -414,6 +484,9 @@ class TimeCasesTest {
                 assertEquals("2026-10-05T21:00" to "2026-10-05T20:30", s.startedAt to s.endedAt, d.name)
                 assertEquals(10 * 60L, runBlocking { d.time.total(listOf(monday), at(6, 12)) }, d.name)
             }
+            // Its comment, which is no time, can still be written.
+            runBlocking { a.time.edit(span, comment = "chapter 3") }
+            assertEquals("chapter 3", runBlocking { a.db.timeDao().spans(listOf(span)) }.single().comment)
         } finally {
             w.close()
         }
@@ -466,6 +539,103 @@ class TimeCasesTest {
             w.settle(listOf(a, b))
 
             for (d in listOf(a, b)) assertEquals("2026-10-05T11:00", runBlocking { d.db.timeDao().spans(listOf(span)) }.single().endedAt)
+        } finally {
+            w.close()
+        }
+    }
+
+    /** SPEC:R105: whatever finished or deleted the timer's owner on another device ends the timer here as it arrives. */
+    @Test
+    fun eachFinishOrDeletionOnAnotherDeviceStopsTheTimerHereWhenItArrives_SPEC_R105() {
+        class Case(val make: suspend World.Device.() -> String, val end: suspend World.Device.(String) -> Unit, val owner: suspend World.Device.(String) -> String = { it })
+        val cases = mapOf(
+            "a task skipped" to Case({ items.createTask("report", monday) }, { items.setStatus(it, TaskStatus.SKIPPED) }),
+            "a task deleted" to Case({ items.createTask("report", monday) }, { items.delete(it) }),
+            "an occurrence resolved" to Case({ items.createTask("bins", monday, recurrence = daily) }, { items.resolve(it, at(5, 0), Outcome.DONE) }),
+            "a habit deleted" to Case({ habits.create("stretch", monday) }, { items.delete(it) }),
+            "a habit's tracker deleted" to Case({ habits.create("stretch", monday) }, { trackers.delete(requireNotNull(db.itemDao().items(listOf(it)).single().trackerId)) }),
+            "an activity deleted" to Case({ activities.create("Reading") }, { activities.delete(it) }),
+            "a row's database trashed" to Case(
+                { databases.create("Chores").also { pages.create("Bins", parentId = it); rowTasks.setRowsAsTasks(it, true) } }, { pages.trash(it) },
+                { requireNotNull(rowTasks.taskOf(pages.children(it).single().id)) },
+            ),
+        )
+        for ((n, entry) in cases.entries.withIndex()) {
+            val (name, case) = entry
+            val w = World(tmp.root.resolve("case-$n").also { it.mkdirs() }, 20 + n)
+            try {
+                val a = w.Device("A")
+                val b = w.Device("B")
+                val made = runBlocking { case.make(a) }
+                w.settle(listOf(a, b))
+                val span = runBlocking { b.time.start(case.owner(b, made), at(5, 9)) }
+                w.syncthing.now += 60_000
+                runBlocking { case.end(a, made) }
+                a.now = at(5, 11)
+                b.now = at(5, 11)
+                w.settle(listOf(a, b))
+                for (d in listOf(a, b)) assertEquals("2026-10-05T11:00", runBlocking { d.db.timeDao().spans(listOf(span)) }.single().endedAt, "$name, on ${d.name}")
+            } finally {
+                w.close()
+            }
+        }
+    }
+
+    /** SPEC:R105: an occurrence resolved elsewhere ends only a timer it can be about. */
+    @Test
+    fun anOccurrenceResolvedOnAnotherDeviceLeavesALaterTimerRunning_SPEC_R105() {
+        val w = World(tmp.root, 40)
+        try {
+            val a = w.Device("A")
+            val b = w.Device("B")
+            val bins = runBlocking { a.items.createTask("bins", monday, recurrence = daily) }
+            w.settle(listOf(a, b))
+            // Monday's, ticked while B times Tuesday's.
+            val tuesday = runBlocking { b.time.start(bins, at(6, 9)) }
+            w.syncthing.now += 60_000
+            runBlocking { a.items.resolve(bins, at(5, 0), Outcome.DONE) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(listOf(tuesday), runBlocking { d.time.running() }.map { it.id }, d.name)
+
+            // Tuesday's, ticked; the timer it ended is set running again, and no later import ends it for the same tick.
+            w.syncthing.now += 60_000
+            runBlocking { a.items.resolve(bins, at(6, 0), Outcome.DONE) }
+            b.now = at(6, 10)
+            a.now = at(6, 10)
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(emptyList(), runBlocking { d.time.running() }, d.name)
+            w.syncthing.now += 60_000
+            runBlocking { b.time.reopen(tuesday) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(listOf(tuesday), runBlocking { d.time.running() }.map { it.id }, d.name)
+
+            // A tick made before a timer, though it arrives after, is not about it; nor is one made before the person said to keep it.
+            val post = runBlocking { a.items.createTask("post", monday, recurrence = daily) }
+            w.settle(listOf(a, b))
+            w.syncthing.now += 60_000
+            runBlocking { a.items.resolve(post, at(6, 0), Outcome.DONE) }
+            w.syncthing.now += 60_000
+            val posting = runBlocking { b.time.start(post, at(6, 9)) }
+            w.settle(listOf(a, b))
+            val dishes = runBlocking { a.items.createTask("dishes", monday, recurrence = daily) }
+            w.settle(listOf(a, b))
+            val washing = runBlocking { b.time.start(dishes, at(6, 9)) }
+            w.syncthing.now += 60_000
+            runBlocking { a.items.resolve(dishes, at(6, 0), Outcome.DONE) }
+            w.syncthing.now += 60_000
+            runBlocking { b.time.keep(washing, at(6, 10)) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(setOf(tuesday, posting, washing), runBlocking { d.time.running() }.map { it.id }.toSet(), d.name)
+            runBlocking { listOf(posting, washing).forEach { b.time.stop(it, at(6, 11)) } }
+
+            // A tick taken back before the timer is known ends nothing.
+            val plants = runBlocking { a.items.createTask("plants", monday, recurrence = daily) }
+            w.settle(listOf(a, b))
+            val watering = runBlocking { b.time.start(plants, at(6, 9)) }
+            w.syncthing.now += 60_000
+            runBlocking { a.items.resolve(plants, at(6, 0), Outcome.DONE).let { id -> a.writes.edit(COMPLETION, id, WHOLE) { s -> mapOf("deleted_at" to s.hlc) } } }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(setOf(tuesday, watering), runBlocking { d.time.running() }.map { it.id }.toSet(), d.name)
         } finally {
             w.close()
         }

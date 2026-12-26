@@ -6,13 +6,13 @@ import com.hazia.factotum.core.recurrence.format
 import com.hazia.factotum.core.recurrence.schedule
 import com.hazia.factotum.core.recurrence.timed
 import com.hazia.factotum.core.schedule.OWN_RULE
+import com.hazia.factotum.core.schedule.WhenEnd
 import com.hazia.factotum.core.schedule.day
 import com.hazia.factotum.core.schedule.minutes
 import com.hazia.factotum.core.schedule.moment
 import com.hazia.factotum.core.schedule.patternText
 import com.hazia.factotum.core.schedule.placeText
 import com.hazia.factotum.core.schedule.text
-import com.hazia.factotum.core.schedule.weekday
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
@@ -142,7 +142,9 @@ private fun Item.scheduleText(whole: Boolean): String {
 /** The sentence with the years of its start and end, which it leaves out, and what a rule of its own holds. */
 private fun Item.fullText(): String {
     if (deleted || start == null) return scheduleText(true)
-    val years = listOfNotNull("from ${start.year}", recurrence?.until?.let { "ending ${day(it.date)} ${it.year}" })
+    // The end as the sentence says it: a window past midnight stores its last night's, on the day after (SPEC:R249).
+    val ending = (sentence()?.end as? WhenEnd.Until)?.date ?: recurrence?.until?.date
+    val years = listOfNotNull("from ${start.year}", ending?.let { "ending ${day(it)} ${it.year}" })
     return (listOf(scheduleText(true)) + years + listOfNotNull(recurrence?.takeIf { sentence() == null }?.ownText())).joinToString(", ")
 }
 
@@ -156,7 +158,7 @@ private val Recurrence.until: LocalDateTime?
 
 /** A rule the sentence cannot say, by what sets it apart: a planned habit's times, or the rule as iCalendar writes it. */
 private fun Recurrence.ownText(): String = when (this) {
-    is Recurrence.Planned -> "$n ${if (n == 1) "time" else "times"} a ${per.name.lowercase()} on ${days.sorted().joinToString(", ", transform = ::weekday)}"
+    is Recurrence.Planned -> text()
     is Recurrence.Rule -> rule.format()
     is Recurrence.RuleSet -> rules.joinToString(" and ") { it.format() }
     else -> toString()

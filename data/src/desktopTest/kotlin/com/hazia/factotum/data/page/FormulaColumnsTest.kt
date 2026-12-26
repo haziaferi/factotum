@@ -16,6 +16,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -143,13 +144,20 @@ class FormulaColumnsTest {
         val countA = go { databases.addRollup(a, "Count", ab, RollupAggregation.COUNT) }
         assertFailsWith<IllegalArgumentException> { go { databases.addRollup(b, "Theirs", ba, RollupAggregation.SHOW_ORIGINAL, countA) } }
         assertFailsWith<IllegalArgumentException> { go { databases.addRollup(b, "Theirs", ba, RollupAggregation.SHOW_ORIGINAL, ab) } }
-        // B rolls up a formula of A that reads A's rollup of B: A is read without its rollups, so the formula reads blank there.
+        // Nor through a formula, however many stand between.
         val twice = go { databases.addFormula(a, "Twice", """prop("Count") * 2""") }
-        val theirs = go { databases.addRollup(b, "Theirs", ba, RollupAggregation.SHOW_ORIGINAL, twice) }
+        val named = go { databases.addFormula(a, "Named", """"n" + prop("Twice")""") }
+        for (f in listOf(twice, named)) assertFailsWith<IllegalArgumentException> { go { databases.addRollup(b, "Theirs", ba, RollupAggregation.SHOW_ORIGINAL, f) } }
+        // A formula rolled up may come to read a rollup later, here or by a sync: A is read without its
+        // rollups, so it reads blank there, never as if the rollup were empty ("n").
+        val label = go { databases.addFormula(a, "Label", """"n" + 1""") }
+        val theirs = go { databases.addRollup(b, "Theirs", ba, RollupAggregation.SHOW_ORIGINAL, label) }
         val x = go { pages.create("x", parentId = a) }
         val y = go { pages.create("y", parentId = b) }
         go { databases.link(x, ab, y) }
-        assertEquals("1" to "2", cell(a, x, countA).text to cell(a, x, twice).text)
+        assertEquals("n1", cell(b, y, theirs).text)
+        go { databases.setFormula(label, """"n" + prop("Twice")""") }
+        assertEquals(listOf("1", "2", "n2"), listOf(countA, twice, label).map { cell(a, x, it).text })
         assertNull(cell(b, y, theirs).text)
     }
 
@@ -226,6 +234,27 @@ class FormulaColumnsTest {
         assertTrue("circular formula reference: A -> A" in cycle, cycle)
         val broken = assertFailsWith<FormulaInputException> { go { databases.setFormula(a, "\"x\"") } }.message.orEmpty()
         assertTrue("breaks the formula B" in broken, broken)
+    }
+
+    /** SPEC:R160: a formula is checked when written; a column it names that later changes type, or goes to the Trash, is read as what it is now. */
+    @Test
+    fun aFormulaReadsAColumnChangedOrTrashedSinceUnderWhatItIsNow_SPEC_R160() {
+        val trips = go { databases.create("Trips") }
+        val nights = go { databases.addProperty(trips, "Nights", PropertyType.NUMBER) }
+        val twice = go { databases.addFormula(trips, "Twice", """prop("Nights") * 2""") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.setNumber(rome, nights, 3.0) }
+        assertEquals("6", cell(trips, rome, twice).text)
+
+        go { databases.setType(nights, PropertyType.CHECKBOX) }
+        assertNotEquals("6", cell(trips, rome, twice).text)
+        go { databases.setType(nights, PropertyType.NUMBER) }
+        assertEquals("6", cell(trips, rome, twice).text)
+
+        go { databases.deleteProperty(nights) }
+        assertNull(cell(trips, rome, twice).text)
+        go { databases.restoreProperty(nights) }
+        assertEquals("6", cell(trips, rome, twice).text)
     }
 
     @Test

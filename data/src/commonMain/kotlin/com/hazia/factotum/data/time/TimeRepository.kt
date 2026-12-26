@@ -18,6 +18,8 @@ import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.MIDNIGHT
 import com.hazia.factotum.data.item.SCHEDULE
+import com.hazia.factotum.data.item.STATUS
+import com.hazia.factotum.data.item.TaskStatus
 import com.hazia.factotum.data.sync.StagedStore
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -99,28 +101,50 @@ internal class TimeRepository(
     }
 
     /**
-     * Changes a span's times and comment; [end] null keeps it running. Only what differs is written,
-     * each part on its own stamp, so an edit here never undoes a stop, a deletion or a comment made
-     * on another device. A deleted span, or one whose owner is deleted, is not changed (Chronicle).
-     * Unlike [logManual], [end] may equal [start]: a timer stopped as it started is such a span, and
-     * its comment can still be edited.
+     * Changes the parts of a span it is given; one left null stays as it is, so an edit begun before
+     * a stop, or before another device's start time or comment arrived, does not undo it. A blank
+     * [comment] takes the comment away, and [reopen] is what sets a span running again. Only what
+     * differs is written, each part on its own stamp, so an edit here never undoes a deletion made on
+     * another device either. A deleted span, or one whose owner is deleted, is not changed (Chronicle).
+     * Unlike [logManual], [end] may equal [start]: a timer stopped as it started is such a span.
      */
-    suspend fun edit(spanId: String, start: LocalDateTime, end: LocalDateTime?, comment: String?) {
-        require(end == null || end >= start) { "a span ends no earlier than it starts: $start..$end" }
-        val owner = requireNotNull(dao.spans(listOf(spanId)).singleOrNull()) { "no span $spanId" }.itemId
-        writes.write(mapOf(TIME_SPAN to listOf(spanId), ITEM to listOf(owner))) { store ->
-            val row = requireNotNull(store.row(spanId))
-            require(row.value(GONE, "deleted_at") == null) { "span $spanId is deleted" }
-            require(store.row(owner)?.groups?.getValue(SCHEDULE)?.values?.get("deleted_at") == null) { "span $spanId is on a deleted item" }
+    suspend fun edit(spanId: String, start: LocalDateTime? = null, end: LocalDateTime? = null, comment: String? = null) {
+        change(spanId) { store, row, _ ->
+            fun stored(group: String, field: String) = (row.value(group, field) as String?)?.let(LocalDateTime::parse)
+            val starts = start?.let { LocalDateTime.parse(seconds(it)) } ?: requireNotNull(stored(START, "started_at"))
+            val ends = end ?: stored(END, "ended_at")
+            // A comment alone asks nothing of the times, which two devices' edits may have crossed (SPEC:R100).
+            require((start == null && end == null) || ends == null || ends >= starts) { "a span ends no earlier than it starts: $starts..$ends" }
             val s = clock.tick()
             var edited = row
             fun set(group: String, field: String, value: Any?) {
                 if (row.value(group, field) != value) edited = edited.edit(group, s, mapOf(field to value))
             }
-            set(START, "started_at", seconds(start))
-            set(END, "ended_at", end?.let(::seconds))
-            set(NOTE, "comment", comment?.trim()?.ifEmpty { null })
+            if (start != null) set(START, "started_at", seconds(start))
+            if (end != null) set(END, "ended_at", seconds(end))
+            if (comment != null) set(NOTE, "comment", comment.trim().ifEmpty { null })
             store.put(edited)
+        }
+    }
+
+    /**
+     * Sets a stopped span running again, from the start it had: the one way back from a stop, asked for by the person
+     * (SPEC:R99). Not on a task that is done or skipped, whose timer the next import would end again (SPEC:R105).
+     */
+    suspend fun reopen(spanId: String) = change(spanId) { store, row, owner ->
+        require(owner.value(STATUS, "status").let { it == null || it == TaskStatus.PENDING.name }) { "the task of span $spanId is finished" }
+        if (row.value(END, "ended_at") != null) store.put(row.edit(END, clock.tick(), mapOf("ended_at" to null)))
+    }
+
+    /** Runs [write] on [spanId]'s row and its owner's, neither of them deleted. */
+    private suspend fun change(spanId: String, write: (StagedStore, Row, owner: Row) -> Unit) {
+        val ownerId = requireNotNull(dao.spans(listOf(spanId)).singleOrNull()) { "no span $spanId" }.itemId
+        writes.write(mapOf(TIME_SPAN to listOf(spanId), ITEM to listOf(ownerId))) { store ->
+            val row = requireNotNull(store.row(spanId))
+            require(row.value(GONE, "deleted_at") == null) { "span $spanId is deleted" }
+            val owner = requireNotNull(store.row(ownerId))
+            require(owner.value(SCHEDULE, "deleted_at") == null) { "span $spanId is on a deleted item" }
+            write(store, row, owner)
         }
     }
 
@@ -169,9 +193,9 @@ internal class TimeRepository(
     }
 
     /**
-     * Ends at [now] the timers whose task another device finished, or whose owner it deleted: a
-     * timer stops when its task is finished (owner, 2026-10-02), here once this device learns of
-     * it. Run after each import ([com.hazia.factotum.data.sync.FolderSync]'s `afterImport`).
+     * Ends at [now] the timers whose task another device finished, or an occurrence of it, or whose
+     * owner it deleted: a timer stops when its task is finished (owner, 2026-10-02), here once this
+     * device learns of it. Run after each import ([com.hazia.factotum.data.sync.FolderSync]'s `afterImport`).
      */
     suspend fun endFinished(now: LocalDateTime) = writes.write({ mapOf(TIME_SPAN to dao.runningOnFinished()) }) { store, targets ->
         val spans = targets.getValue(TIME_SPAN)

@@ -100,7 +100,9 @@ class DesktopImageScaler : ImageScaler {
     private fun transparent(image: BufferedImage): Boolean {
         val raster = image.alphaRaster ?: return image.colorModel.hasAlpha()
         val row = IntArray(raster.width)
-        return (0 until raster.height).any { y -> raster.getPixels(0, y, raster.width, 1, row).any { it < 255 } }
+        // A 16-bit picture's opaque is 65535, not 255.
+        val opaque = (1 shl raster.sampleModel.getSampleSize(0)) - 1
+        return (0 until raster.height).any { y -> raster.getPixels(0, y, raster.width, 1, row).any { it < opaque } }
     }
 
     /** [image] at [w] by [h], halved step by step first so a large reduction keeps its detail. */

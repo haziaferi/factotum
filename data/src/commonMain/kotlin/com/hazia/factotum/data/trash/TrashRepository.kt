@@ -7,6 +7,7 @@ import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.ItemRepository
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.page.PageRepository
+import com.hazia.factotum.data.page.shownTitle
 import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.time.ActivityRepository
 import com.hazia.factotum.data.tracker.TrackerRepository
@@ -14,7 +15,7 @@ import com.hazia.factotum.data.tracker.TrackerRepository
 /** The Trash's groups, in the order it lists them (SPEC:R253): what M1 deletes first, then the rest. */
 enum class TrashKind { ITEM, HABIT, LABEL, TRACKER, ACTIVITY, CHECKLIST, PAGE, CHART }
 
-/** One entry of the Trash: what it is, its name, and when it was deleted ([deletedAt], the deletion's clock, in milliseconds). */
+/** One entry of the Trash: what it is, its name or what stands for one ([shownTitle]), and when it was deleted ([deletedAt], the deletion's clock, in milliseconds). */
 data class Trashed(val kind: TrashKind, val id: String, val title: String, val deletedAt: Long)
 
 /**
@@ -55,13 +56,14 @@ internal class TrashRepository(
         val pageTimes = deletedAt(pageList.map { it.id }) { ids -> readChunked(ids) { pageDao.pages(it) }.map { it.id to it.deletedAt } }
         val chartList = charts.trashed()
         val chartTimes = deletedAt(chartList.map { it.id }) { ids -> readChunked(ids) { chartDao.charts(it) }.map { it.id to it.deletedAt } }
-        val all = gone.map { Trashed(if (it.kind == ItemKind.HABIT) TrashKind.HABIT else TrashKind.ITEM, it.id, it.title, itemTimes.getValue(it.id)) } +
+        val all = gone.map { Trashed(if (it.kind == ItemKind.HABIT) TrashKind.HABIT else TrashKind.ITEM, it.id, shownTitle(it.id, it.title), itemTimes.getValue(it.id)) } +
+            // A label always has a name, and [restore] looks for another by it.
             labelList.map { Trashed(TrashKind.LABEL, it.id, it.name, labelTimes.getValue(it.id)) } +
-            trackerList.map { Trashed(TrashKind.TRACKER, it.id, it.name, trackerTimes.getValue(it.id)) } +
-            activityList.map { Trashed(TrashKind.ACTIVITY, it.id, it.name, activityTimes.getValue(it.id)) } +
-            checklistList.map { Trashed(TrashKind.CHECKLIST, it.id, it.name, checklistTimes.getValue(it.id)) } +
-            pageList.map { Trashed(TrashKind.PAGE, it.id, it.title, pageTimes.getValue(it.id)) } +
-            chartList.map { Trashed(TrashKind.CHART, it.id, it.name ?: "", chartTimes.getValue(it.id)) }
+            trackerList.map { Trashed(TrashKind.TRACKER, it.id, shownTitle(it.id, it.name), trackerTimes.getValue(it.id)) } +
+            activityList.map { Trashed(TrashKind.ACTIVITY, it.id, shownTitle(it.id, it.name), activityTimes.getValue(it.id)) } +
+            checklistList.map { Trashed(TrashKind.CHECKLIST, it.id, shownTitle(it.id, it.name), checklistTimes.getValue(it.id)) } +
+            pageList.map { Trashed(TrashKind.PAGE, it.id, shownTitle(it.id, it.title), pageTimes.getValue(it.id)) } +
+            chartList.map { Trashed(TrashKind.CHART, it.id, shownTitle(it.id, it.name.orEmpty()), chartTimes.getValue(it.id)) }
         return all.sortedWith(compareBy<Trashed> { it.kind.ordinal }.thenByDescending { it.deletedAt }.thenBy { it.id })
     }
 

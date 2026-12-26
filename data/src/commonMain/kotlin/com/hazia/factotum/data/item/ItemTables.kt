@@ -9,6 +9,8 @@ import com.hazia.factotum.data.sync.RowTable
 import com.hazia.factotum.data.label.LABELLED
 import com.hazia.factotum.data.tracker.TRACKER
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 internal const val ITEM = "item"
 internal const val COMPLETION = "completion"
@@ -75,7 +77,12 @@ internal fun ItemEntity.toRow() = Row(ITEM, id, mapOf(
     energyHlc?.let { ENERGY to Group(Stamp(it, requireNotNull(energyDevice)), mapOf("energy" to energy)) },
     notesHlc?.let { NOTES to Group(Stamp(it, requireNotNull(notesDevice)), mapOf("notes" to notes)) }))
 
-/** Throws when [this] lacks an item's groups, holds a value of the wrong type, or a recurrence this version cannot read. */
+/** The date-times a row holds as text, which every reader parses: a row whose text is none does not fit its table (SPEC:R41). */
+internal fun dateOf(value: Any?): String? = (value as String?)?.also { LocalDate.parse(it) }
+internal fun timeOf(value: Any?): String? = (value as String?)?.also { LocalTime.parse(it) }
+internal fun momentOf(value: Any?): String? = (value as String?)?.also { LocalDateTime.parse(it) }
+
+/** Throws when [this] lacks an item's groups, holds a value of the wrong type, or a date, a time or a recurrence this version cannot read. */
 internal fun Row.toItemEntity(): ItemEntity {
     val d = groups.getValue(DETAILS)
     val s = groups.getValue(SCHEDULE)
@@ -114,15 +121,15 @@ internal fun Row.toItemEntity(): ItemEntity {
         sortOrder = d.values["sort_order"] as Double?,
         detailsHlc = d.stamp.hlc,
         detailsDevice = d.stamp.device,
-        startDate = s.values["start_date"] as String?,
-        startTime = s.values["start_time"] as String?,
-        endDate = s.values["end_date"] as String?,
-        endTime = s.values["end_time"] as String?,
-        dueDate = s.values["due_date"] as String?,
+        startDate = dateOf(s.values["start_date"]),
+        startTime = timeOf(s.values["start_time"]),
+        endDate = dateOf(s.values["end_date"]),
+        endTime = timeOf(s.values["end_time"]),
+        dueDate = dateOf(s.values["due_date"]),
         deletedAt = s.values["deleted_at"] as Long?,
         repeat = RecurrenceColumns.read({ s.values[it] as String? }, { s.values[it] as Long? }),
-        pauseFrom = s.values["pause_from"] as String?,
-        pauseUntil = s.values["pause_until"] as String?,
+        pauseFrom = dateOf(s.values["pause_from"]),
+        pauseUntil = dateOf(s.values["pause_until"]),
         durationMin = s.values["duration_min"] as Long?,
         scheduleHlc = s.stamp.hlc,
         scheduleDevice = s.stamp.device,
@@ -159,13 +166,13 @@ internal fun CompletionEntity.toRow() = Row(COMPLETION, id, mapOf(
     WHOLE to Group(Stamp(hlc, device), mapOf("item_id" to itemId, "occurrence" to occurrence, "status" to status, "deleted_at" to deletedAt)),
 ))
 
-/** Throws when [this] lacks a completion's group or holds a value of the wrong type. */
+/** Throws when [this] lacks a completion's group, holds a value of the wrong type or names no occurrence. */
 internal fun Row.toCompletionEntity(): CompletionEntity {
     val g = groups.getValue(WHOLE)
     return CompletionEntity(
         id = id,
         itemId = g.values["item_id"] as String,
-        occurrence = g.values["occurrence"] as String,
+        occurrence = requireNotNull(momentOf(g.values["occurrence"])),
         status = g.values["status"] as String,
         deletedAt = g.values["deleted_at"] as Long?,
         hlc = g.stamp.hlc,

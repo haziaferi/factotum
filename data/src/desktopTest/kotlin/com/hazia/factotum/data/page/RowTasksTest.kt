@@ -80,6 +80,21 @@ class RowTasksTest {
         assertEquals("Bins", go { a.items.item(task) }?.title)
     }
 
+    /** SPEC:R149: a cell that shows a task field is the task's, which no version holds, so a change to it keeps none. */
+    @Test
+    fun aCellShowingATaskFieldKeepsNoVersion_SPEC_R149() = two(32) { a, _ ->
+        val c = a.chores()
+        go { a.pages.rename(c.bins, "Bins out") }
+        go { a.db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        val before = go { a.pages.revisions(c.bins) }
+
+        go { a.rowTasks.setDone(c.bins, true) }
+        go { a.rowTasks.setDue(c.bins, oct5) }
+
+        assertTrue(before.isNotEmpty())
+        assertEquals(before, go { a.pages.revisions(c.bins) })
+    }
+
     @Test
     fun everyRowIsATaskWithOneTitleAndItsCellsShowTheTask() = two(1) { a, _ ->
         val c = a.chores()
@@ -344,13 +359,106 @@ class RowTasksTest {
         assertFalse(cells().getValue(c.done).checked)
     }
 
+    /** SPEC:R167: any write here that makes a page a row, or takes that from it, is followed at once by its task; no caller asks. */
+    @Test
+    fun aWriteThatChangesWhichPagesAreRowsIsFollowedByTheirTasks_SPEC_R167() = two(33) { a, _ ->
+        val c = a.chores()
+        fun tasked(page: String) = go { a.rowTasks.taskOf(page) } != null
+        val laundry = go { a.pages.create("Laundry", parentId = c.db) }
+        assertTrue(tasked(laundry), "made in the database")
+        go { a.pages.move(laundry, null) }
+        assertFalse(tasked(laundry), "moved out of it")
+        go { a.pages.move(laundry, c.db) }
+        assertTrue(tasked(laundry), "moved back")
+
+        val plants = go { a.pages.create("Plants") }
+        val home = go { a.labels.create("Home") }
+        go { a.labels.labelPage(plants, home) }
+        assertFalse(tasked(plants), "no doorway yet")
+        go { a.databases.setDoorway(c.db, home) }
+        assertTrue(tasked(plants), "the doorway set")
+        go { a.labels.unlabelPage(plants, home) }
+        assertFalse(tasked(plants), "its label taken off")
+        go { a.labels.labelPage(plants, home) }
+        assertTrue(tasked(plants), "labelled again")
+        go { a.labels.delete(home) }
+        assertFalse(tasked(plants), "the label deleted")
+        go { a.trash.restore(go { a.trash.list() }.single { it.id == home }) }
+        assertTrue(tasked(plants), "the label back from the Trash")
+
+        go { a.pages.trash(c.db) }
+        assertFalse(tasked(laundry) || tasked(plants), "the database in the Trash")
+        go { a.trash.restore(go { a.trash.list() }.single { it.id == c.db }) }
+        assertTrue(tasked(laundry) && tasked(plants), "the database back from the Trash")
+        go { a.databases.setDoorway(c.db, null) }
+        assertFalse(tasked(plants), "the doorway taken away")
+        assertTrue(tasked(laundry))
+    }
+
+    /**
+     * SPEC:R163, R167: after an import the tasks follow their rows only once a page's trash and its task's later edit
+     * are settled: a label merged first by the same import, which writes too, takes no task from a row coming back.
+     */
+    @Test
+    fun aRowBroughtBackByALaterEditKeepsItThoughLabelsMergeInTheSameImport_SPEC_R167() = two(34) { a, b ->
+        syncthing.now = 1_000
+        val c = a.chores()
+        settle(listOf(a, b))
+        syncthing.now = 2_000
+        go { a.labels.create("Home") }
+        go { b.labels.create("Home") }
+        go { a.pages.trash(c.bins) }
+        syncthing.now = 3_000
+        go { b.rowTasks.setDate(c.bins, oct5, DateScope.SERIES) }
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertEquals(1, go { d.labels.labels() }.size, d.name)
+            assertEquals(false, go { d.pages.page(c.bins) }?.trashed, d.name)
+            assertEquals(oct5, go { d.items.item(requireNotNull(d.rowTasks.taskOf(c.bins))) }?.start, d.name)
+        }
+    }
+
+    /** SPEC:R166: however long its interval, a repeating row has a next occurrence: eight years ahead held none of these. */
+    @Test
+    fun aRowRepeatingLessOftenThanEveryEightYearsStillShowsItsNextOccurrence_SPEC_R166(): Unit = two(16) { a, _ ->
+        val c = a.chores()
+        fun next() = go { a.databases.cells(c.db, c.bins) }.getValue(c.date).date
+        go { a.rowTasks.setInterval(c.bins, Interval(120, IntervalUnit.MONTH)) }
+        go { a.rowTasks.setDone(c.bins, true) }
+        assertEquals(LocalDate(2036, 10, 5), next())
+        go { a.rowTasks.setDone(c.bins, true) }
+        assertEquals(LocalDate(2046, 10, 5), next())
+        assertFalse(go { a.databases.cells(c.db, c.bins) }.getValue(c.done).checked)
+
+        // From a 31st, a step that lands in a month without one is skipped: 100 months on, then 200 more.
+        val pills = go { a.pages.create("Pills", parentId = c.db) }
+        go { a.rowTasks.settle() }
+        go { a.rowTasks.setDate(pills, LocalDate(2026, 1, 31), DateScope.SERIES) }
+        go { a.rowTasks.setInterval(pills, Interval(100, IntervalUnit.MONTH)) }
+        fun pillsNext() = go { a.databases.cells(c.db, pills) }.getValue(c.date).date
+        go { a.rowTasks.setDone(pills, true) }
+        assertEquals(LocalDate(2034, 5, 31), pillsNext())
+        go { a.rowTasks.setDone(pills, true) }
+        assertEquals(LocalDate(2051, 1, 31), pillsNext())
+        // The longest intervals a column takes.
+        go { a.rowTasks.setInterval(pills, Interval(10_000, IntervalUnit.MONTH)) }
+        assertNotNull(pillsNext())
+        go { a.rowTasks.setInterval(pills, Interval(10_000, IntervalUnit.DAY)) }
+        assertNotNull(pillsNext())
+    }
+
     @Test
     fun aPageThatStopsBeingARowHasItsTaskTrashed() = two(9) { a, _ ->
         val c = a.chores()
         val task = requireNotNull(go { a.rowTasks.taskOf(c.bins) })
+        val timer = go { a.time.start(task, LocalDateTime(2026, 10, 5, 9, 0)) }
         go { a.pages.move(c.bins, null) }
         go { a.rowTasks.settle() }
         assertEquals(true, go { a.items.item(task) }?.deleted)
+        // Its timer stops with it, as any trashed task's does (SPEC:R105, R163).
+        assertEquals(emptyList(), go { a.time.running() })
+        assertEquals(a.now, go { a.db.timeDao().spans(listOf(timer)) }.single().endedAt?.let(LocalDateTime::parse))
         go { a.pages.move(c.bins, c.db) }
         go { a.rowTasks.settle() }
         assertEquals(false, go { a.items.item(task) }?.deleted)
@@ -461,6 +569,16 @@ class RowTasksTest {
         settle(listOf(a, b))
 
         for (d in listOf(a, b)) for (c in listOf(unbound, off)) assertEquals(true, go { d.pages.page(c.bins) }?.trashed, d.name)
+    }
+
+    /** SPEC:R156: a database in the Trash is not edited, its task fields included. */
+    @Test
+    fun aColumnOfATrashedDatabaseOrOneInTheTrashKeepsItsTaskField_SPEC_R156(): Unit = two(17) { a, _ ->
+        val c = a.chores()
+        go { a.databases.deleteProperty(c.due) }
+        assertFailsWith<IllegalArgumentException> { go { a.rowTasks.unbind(c.due) } }
+        go { a.pages.trash(c.db) }
+        assertFailsWith<IllegalArgumentException> { go { a.rowTasks.unbind(c.date) } }
     }
 
     @Test

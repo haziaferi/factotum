@@ -61,6 +61,14 @@ class PassphraseCipher(
 
     override fun header(sealed: ByteArray): ByteArray? = parse(sealed)?.header
 
+    override val lead: Int get() = PREFIX
+
+    override fun headerNeeds(start: ByteArray): Long? {
+        if (start.size < PREFIX || !marked(start)) return null
+        val length = ByteBuffer.wrap(start, PREFIX - 4, 4).int
+        return if (length < 0) null else PREFIX + length.toLong() + TAG_BITS / 8
+    }
+
     /**
      * The first 8 bytes of a key derived from [passphrase] under a salt naming [device], at this
      * instance's iterations, in hex: the same for one passphrase on every run, and no quicker to guess
@@ -72,8 +80,10 @@ class PassphraseCipher(
 
     private class Parts(val iterations: Int, val salt: ByteArray, val nonce: ByteArray, val header: ByteArray, val bodyAt: Int)
 
+    private fun marked(bytes: ByteArray) = bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC) && bytes[MAGIC.size] == FORMAT
+
     private fun parse(sealed: ByteArray): Parts? {
-        if (sealed.size < PREFIX + TAG_BITS / 8 || !sealed.copyOfRange(0, MAGIC.size).contentEquals(MAGIC) || sealed[MAGIC.size] != FORMAT) return null
+        if (sealed.size < PREFIX + TAG_BITS / 8 || !marked(sealed)) return null
         val b = ByteBuffer.wrap(sealed, MAGIC.size + 1, sealed.size - MAGIC.size - 1)
         val iterations = b.int
         if (iterations !in 1..MAX_ITERATIONS) return null

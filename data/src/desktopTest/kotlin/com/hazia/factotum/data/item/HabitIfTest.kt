@@ -183,6 +183,10 @@ class HabitIfTest {
         val run = a.habit("Run", times = daily(LocalTime(18, 0)))
         val asked = assertFailsWith<StepsWouldLeave> { runBlocking { a.habits.join(run, IfChoice.Existing(routine)) } }
         assertEquals(listOf(Leaving(routine, run, shownOf(daily(LocalTime(18, 0))), morningWindow)), asked.leaving, "the question shows the habit's schedule beside the window")
+        assertEquals(
+            "18:00 every day falls outside \u201cMorning routine\u201d (07:30 to 08:30), so it would not show in that routine's run.",
+            asked.leaving.single().question("Morning routine").sentence, "both times, as the owner asked (SPEC:R242)",
+        )
         assertEquals(emptyList(), a.routinesOf(run), "and nothing is written")
         assertFailsWith<StepsWouldLeave> { a.habit("Vitamins", IfChoice.Existing(routine), daily(LocalTime(19, 0))) }
         assertTrue(runBlocking { a.db.itemDao().liveHabits() }.none { it.title == "Vitamins" }, "a refused habit is not made")

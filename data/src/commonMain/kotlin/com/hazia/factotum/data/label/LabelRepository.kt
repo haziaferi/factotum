@@ -14,6 +14,7 @@ import com.hazia.factotum.data.page.MADE
 import com.hazia.factotum.data.page.automatic
 import com.hazia.factotum.data.page.PAGE_LABEL
 import com.hazia.factotum.data.page.pageLabelId
+import com.hazia.factotum.data.page.shownTitle
 import com.hazia.factotum.data.sync.StagedStore
 import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.tracker.TRACKER
@@ -173,7 +174,7 @@ internal class LabelRepository(
 
     /**
      * What [carrying] counts, each once, with its name and kind (SPEC:R254): the items (a habit and an activity by their
-     * own kind), trackers, checklists, then pages, each kind by name.
+     * own kind), trackers, checklists, then pages, each kind by name, and one with none by what stands for it ([shownTitle]).
      */
     suspend fun carriers(labelId: String): List<Carrier> {
         val all = dao.allLabels()
@@ -192,10 +193,10 @@ internal class LabelRepository(
             else -> CarrierKind.ITEM
         }
         return (
-            itemRows.map { Carrier(kindOf(it.kind), it.id, it.title) } +
-                trackerRows.map { Carrier(CarrierKind.TRACKER, it.id, it.name) } +
-                checklistRows.map { Carrier(CarrierKind.CHECKLIST, it.id, it.name) } +
-                livePages.map { Carrier(CarrierKind.PAGE, it.id, it.title) }
+            itemRows.map { Carrier(kindOf(it.kind), it.id, shownTitle(it.id, it.title)) } +
+                trackerRows.map { Carrier(CarrierKind.TRACKER, it.id, shownTitle(it.id, it.name)) } +
+                checklistRows.map { Carrier(CarrierKind.CHECKLIST, it.id, shownTitle(it.id, it.name)) } +
+                livePages.map { Carrier(CarrierKind.PAGE, it.id, shownTitle(it.id, it.title)) }
             ).distinctBy { it.id }.sortedWith(compareBy({ it.kind.ordinal }, { it.title.lowercase() }, { it.id }))
     }
 
