@@ -3376,11 +3376,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | an edit that breaks a formula naming it | nothing; the message names that formula |
 | a cycle a sync made among other formulas | nothing; the message gives the cycle |
 
-**Evidence:** `checkedFormula` in `DatabaseRepository.kt`. Not checked: where a cycle through itself points, and that the last three point at nothing.
+**Evidence:** `checkedFormula` in `DatabaseRepository.kt`. No screen says which formulas read a column before its type changes or it goes to the Trash. Not checked: where a cycle through itself points, and that the last three point at nothing.
 
 **Acceptance:** `FormulaColumnsTest.aFormulaWithAnErrorIsRefusedWithItsMessageInNames` is refused for each error, a cycle through itself and a shared name; `aFormulaReadsARollupAndAnErrorPointsAtWhatThePersonTyped` reads where two errors are; `aFormulaNamingItselfIsACycleInNamesAndAnEditMayNotBreakAFormulaNamingIt` is refused for the formula it breaks, by name; and `aCycleASyncMadeLeavesNothingToCheckAgainstSoANewFormulaIsRefused` for a cycle a sync made. `aFormulaReadsAColumnChangedOrTrashedSinceUnderWhatItIsNow_SPEC_R160` changes and trashes a column a formula names, and puts it back.
 
-**Since:** 2026-12-26 · builder · what a column changed or trashed since reads as
+**Since:** 2026-12-26 · builder · what a column changed or trashed since reads as, and that no screen names the formulas reading it
 
 ### D-R161 · Where formulas differ from Tendril
 
