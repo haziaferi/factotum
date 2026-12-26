@@ -27,7 +27,7 @@ Imports (R16): Tendril's commonMain UI may be ported; Chronicle, Mnemo and Equip
 
 Agents and nested `claude -p`: `claude-opus-5-5` or above, set explicitly. Build exit codes from a file, not a pipe.
 
-Landing (`CLAUDE.md`): one commit per task on a branch, then a pull request against `main`; the owner reviews and merges. Never push to `main`. Before each commit: `python tools/schema_check.py`, which compares the schema files with HEAD and with the commit where the branch left `main`. Before the pull request: the checks in `.github/workflows/tests.yml` (its Gradle tasks and `tools/apicheck.py`) and `python tools/mutants.py --check`. When a tier waits on the owner, stop and report what was done and the open questions.
+Landing (`CLAUDE.md`): one commit per task on a branch, then a pull request against `main`; the owner reviews and merges. Never push to `main`. Before each commit: `python tools/schema_check.py`, which compares the schema files with HEAD, with the commit where the branch left `main`, and with each commit since that added one. Before the pull request: the checks in `.github/workflows/tests.yml` (its Gradle tasks and `tools/apicheck.py`) and `python tools/mutants.py --check`. When a tier waits on the owner, stop and report what was done and the open questions.
 ```
 
 ## The owner's choices behind it (2026-10-05)

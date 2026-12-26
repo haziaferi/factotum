@@ -51,7 +51,7 @@ jobs:
       # SPEC:R14: after the build, so a schema file the build rewrote or made is caught as well.
       - name: Check the committed schema files
         if: ${{ !cancelled() }}
-        run: python3 tools/schema_check.py --built
+        run: python3 tools/schema_check_test.py && python3 tools/schema_check.py --built
 
       - name: Keep the test reports
         if: failure()
