@@ -2,6 +2,9 @@ package com.hazia.factotum
 
 import android.app.AlarmManager
 import android.app.job.JobScheduler
+import android.content.Intent
+import android.os.Looper
+import android.os.UserManager
 import com.hazia.factotum.alarm.AlarmReceiver
 import com.hazia.factotum.alarm.Notice
 import com.hazia.factotum.alarm.SentinelJob
@@ -15,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -108,6 +112,22 @@ class FactotumApplicationTest {
         // One whose screen waited for it is told by its own result.
         assertEquals("call the bank", app.writeOrNull { it.item(item)?.title })
         assertEquals(1, app.writesOutlived.value)
+    }
+
+    /** SPEC:R60: started by an alarm before the phone's first unlock, the process leaves the sealed data closed, and opens it at the unlock. */
+    @Test
+    fun startedBeforeTheFirstUnlockTheDataOpensAtTheUnlock_SPEC_R60() = runBlocking {
+        val item = (app.data.await().capture("call the bank") as Captured.Made).itemId
+        val users = shadowOf(app.getSystemService(UserManager::class.java))
+        startAgain { users.setUserUnlocked(false) }
+        delay(300)
+        assertFalse(app.data.isCompleted, "the data was opened, or given up, while the phone was locked")
+
+        users.setUserUnlocked(true)
+        app.sendBroadcast(Intent(Intent.ACTION_USER_UNLOCKED))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("call the bank", withTimeout(20_000) { app.data.await() }.item(item)?.title)
     }
 
     /** SPEC:R61: the force-stop message goes when closed, and stays gone. */

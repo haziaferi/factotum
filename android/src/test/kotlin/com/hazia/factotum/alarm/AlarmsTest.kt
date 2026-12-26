@@ -35,6 +35,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import org.junit.Rule
@@ -80,7 +81,7 @@ class AlarmsTest {
         )
 
         assertEquals(listOf("a"), plan.late.map { it.reminderId })
-        assertEquals(listOf("2026-12-02T09:00", "2026-12-01T13:00"), plan.upcoming.map { it.at.toString() })
+        assertEquals(listOf("2026-12-01T13:00", "2026-12-02T09:00"), plan.upcoming.map { it.at.toString() })
     }
 
     /**
@@ -240,7 +241,8 @@ class AlarmsTest {
 
     /**
      * Owner, 2026-11-30: an alarm shown as a heads-up offers "Snooze 10 min" and "Open", and no Dismiss;
-     * it carries the ringing screen as its full-screen intent and keeps sounding until answered.
+     * it carries the ringing screen as its full-screen intent. Its sound repeats until the notification goes: when it is
+     * answered, or after the length the setting gives (SPEC:R262).
      */
     @Test
     fun anAlarmsNotificationOffersSnoozeAndOpenAndNoDismiss() {
@@ -308,7 +310,7 @@ class AlarmsTest {
             assertEquals("07:10", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(), kind.name)
         }
         val merged = UpcomingNotice(listOf(ring("a", "2026-12-01T07:00"), ring("b", "2026-12-02T07:00")).map { it.copy(at = LocalDateTime(it.at.date, snoozed.time)) }, NoticeAction.OPEN)
-        assertEquals("07:10, 2026-12-02 07:10", Notices.times(merged))
+        assertEquals("07:10, Wed 2 Dec 07:10", Notices.times(merged))
 
         compose.setContent { MaterialTheme { Ringing(ring("a", "2026-12-01T07:00", AlertKind.ALARM).copy(at = snoozed), {}, {}) } }
         compose.onNodeWithText("07:10").assertExists()
@@ -575,9 +577,9 @@ class AlarmsTest {
         }
     }
 
-    /** An item "Take the bins out" on [start] at [time], repeating when [recurrence] is given, with one reminder of [kind] [offset] minutes from it. */
-    private suspend fun AndroidDataLayer.bins(start: LocalDate = monday, time: LocalTime = LocalTime(8, 0), recurrence: Recurrence? = daily, kind: AlertKind = AlertKind.ALARM, offset: Long = 0): Pair<String, String> {
-        val item = (capture("Take the bins out") as Captured.Made).itemId
+    /** An item [title] on [start] at [time], repeating when [recurrence] is given, with one reminder of [kind] [offset] minutes from it. */
+    private suspend fun AndroidDataLayer.bins(start: LocalDate = monday, time: LocalTime = LocalTime(8, 0), recurrence: Recurrence? = daily, kind: AlertKind = AlertKind.ALARM, offset: Long = 0, title: String = "Take the bins out"): Pair<String, String> {
+        val item = (capture(title) as Captured.Made).itemId
         setSchedule(item, Schedule(start, time, recurrence = recurrence))
         return item to remind(item, offset, kind)
     }
@@ -648,6 +650,79 @@ class AlarmsTest {
         val today = Alarms.refresh(context, data, now = at(monday, 7, 6), zone = zone).upcoming.single { it.reminderId == reminder }
         assertEquals(monday.plus(1, DateTimeUnit.DAY), today.at.date)
         assertEquals(item, today.itemId)
+    }
+
+    /**
+     * SPEC:R225: a weekly item reminded the day before gets its notice on another day than its own, which the text and the
+     * button name: Monday's button would otherwise say it skips Monday. It skips that Tuesday, and only it.
+     */
+    @Test
+    fun aNoticeAboutAnotherDayNamesItInItsTextAndItsButton_SPEC_R225() = withData { data ->
+        val tuesday = monday.plus(1, DateTimeUnit.DAY)
+        val weekly = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=WEEKLY;BYDAY=TU")))
+        val (_, reminder) = data.bins(start = tuesday, time = LocalTime(19, 0), recurrence = weekly, offset = -1440)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+
+        val (key, posted) = postFirstNoticeAt(data, at(monday, 6))
+        assertEquals(at(monday, 18), posted)
+        val n = shownNotices().single()
+        assertEquals("19:00, for Tue 8 Jan", text(n))
+        assertEquals(listOf("Skip Tue 8 Jan", "Later"), actions(n))
+
+        AlarmReceiver.handleNotice(context, AlarmReceiver.NOTICE_SKIP_TODAY, key, data, at(monday, 18, 5), zone)
+        assertEquals(LocalDateTime(LocalDate(2030, 1, 14), LocalTime(19, 0)), next(data, reminder, LocalDateTime(monday, LocalTime(18, 5))))
+    }
+
+    /** SPEC:R225, R94: which day is another goes by the personal day: at 01:00, before a day that starts at 04:00, it is still the day before's. */
+    @Test
+    fun whichDayIsAnotherGoesByThePersonalDay_SPEC_R225() = withData { data ->
+        data.set(Settings.DAY_START, LocalTime(4, 0))
+        val tuesday = monday.plus(1, DateTimeUnit.DAY)
+        data.bins(start = tuesday, time = LocalTime(1, 0))
+        Alarms.refresh(context, data, now = at(monday, 22), zone = zone)
+
+        postFirstNoticeAt(data, at(monday, 22))
+        assertEquals("01:00", text(shownNotices().single()))
+        assertEquals(listOf("Skip for today", "Later"), actions(shownNotices().single()))
+    }
+
+    /**
+     * SPEC:R225: a daily item's merged reminders, a day before and at the time, have their next firings on two different
+     * occurrences: each occurrence's notice still names both its firings.
+     */
+    @Test
+    fun aRepeatingItemsMergedNoticeNamesBothFiringsOfItsOccurrence_SPEC_R225() = withData { data ->
+        val tuesday = monday.plus(1, DateTimeUnit.DAY)
+        val (item, _) = data.bins(start = tuesday)
+        data.remind(item, -1440)
+        data.setMerge(item, true)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        postFirstNotice(data)
+        assertEquals("08:00, Tue 8 Jan 08:00, for Tue 8 Jan", text(shownNotices().single()))
+
+        Alarms.refresh(context, data, now = at(monday, 8, 1), zone = zone)
+        assertEquals(emptyList(), shownNotices())
+        assertEquals(at(tuesday, 7), postFirstNoticeAt(data, at(monday, 8, 1)).second)
+        assertEquals("08:00, Wed 9 Jan 08:00, for Wed 9 Jan", text(shownNotices().single()))
+        assertEquals(listOf("Skip Wed 9 Jan", "Later"), actions(shownNotices().single()))
+    }
+
+    /**
+     * SPEC:R225: a daily alarm with its notice 24 hours ahead: each notice is due as the alarm before it rings, which is
+     * then still the reminder's next firing, and whose refresh takes nothing back.
+     */
+    @Test
+    fun aNoticeADayAheadOfADailyAlarmIsNotMissed_SPEC_R225() = withData { data ->
+        val (_, reminder) = data.bins()
+        data.setUpcoming(reminder, Upcoming(on = true, leadMin = 1440))
+        Alarms.refresh(context, data, now = at(monday, 7, 59), zone = zone)
+        assertEquals(listOf(at(monday, 8).toEpochMilliseconds()), noticeAlarms().map { it.second })
+        val key = noticeAlarms().single().first
+
+        ringNext(data, reminder, at(monday, 7, 59))
+        assertTrue(noticeAlarms().any { it.first == key }, "the alarm that rang took the notice's back")
+        AlarmReceiver.handleNotice(context, AlarmReceiver.NOTICE, key, data, at(monday, 8) + 40.seconds, zone)
+        assertEquals(listOf("08:00, for Tue 8 Jan"), shownNotices().map(::text))
     }
 
     /** SPEC:R225: a one-off's notice offers "Open", which opens the app, and "Later". */
@@ -788,7 +863,7 @@ class AlarmsTest {
         Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
         assertEquals(setFor(at(monday, 6), at(monday, 7)), noticeAlarms().map { it.second }, "not one notice, an hour before the first")
         val key = postFirstNotice(data)
-        assertEquals("08:00, 2030-01-08 08:00", shownNotices().single().extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("08:00, Tue 8 Jan 08:00, for Tue 8 Jan", shownNotices().single().extras.getCharSequence(Notification.EXTRA_TEXT).toString())
 
         AlarmReceiver.handleNotice(context, AlarmReceiver.NOTICE_LATER, key, data, at(monday, 7, 2), zone)
 
@@ -848,7 +923,8 @@ class AlarmsTest {
     fun noNoticeForAFiringSetInsideItsLeadOrMissedAcrossAReboot_SPEC_R225() = withData { data ->
         val (_, reminder) = data.bins()
         Alarms.refresh(context, data, now = at(monday, 7, 30), zone = zone)
-        assertEquals(emptyList(), noticeAlarms(), "today's firing, set inside its lead, got a notice")
+        val tuesday = monday.plus(1, DateTimeUnit.DAY)
+        assertEquals(setFor(at(monday, 7, 30), at(tuesday, 7)), noticeAlarms().map { it.second }, "today's firing, set inside its lead, got a notice, or tomorrow's did not")
         assertNotNull(shadowOf(manager).scheduledAlarms.singleOrNull { it.alarmClockInfo != null }, "the firing itself was not set")
 
         val (_, other) = data.bins(start = monday.plus(2, DateTimeUnit.DAY))
@@ -880,6 +956,379 @@ class AlarmsTest {
         data.tick(TodayRow(item, ItemKind.TASK, "Take the bins out", tuesday, LocalTime(8, 0), null, null, LocalDateTime(tuesday, LocalTime(8, 0)), false, 0, null))
         Alarms.refresh(context, data, now = at(tuesday, 7, 10), zone = zone)
         assertEquals(emptyList(), shownNotices(), "the notice stayed once its occurrence was done")
+    }
+
+    // SPEC:R60, the ALARMs missed: at most 6 hours late they ring, each reminder's latest alone.
+
+    /** The list of the ALARMs missed too long ago to ring, when it is up. */
+    private fun missedList(): Notification? =
+        notifications.allNotifications.filter { it.channelId == Notifier.MISSED && text(it).startsWith("Missed: ") }.let { assertTrue(it.size <= 1, "more than one list"); it.singleOrNull() }
+
+    private fun text(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+
+    private fun ringing() = Notifier.ringing(context).map { it.title }.toSet()
+
+    private fun clearNotifications() = context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+
+    /**
+     * SPEC:R60: with the phone off, an ALARM missed by 5 hours rings, and one by exactly 6; those missed by more are
+     * silent and share one quiet notification that says when each was due, and that a later one is added to. A
+     * NOTIFICATION comes however late. None comes twice.
+     */
+    @Test
+    fun aMissedAlarmRingsUpToSixHoursLateAndIsListedAfter_SPEC_R60() = withData { data ->
+        for ((title, time) in listOf("call" to LocalTime(9, 0), "door" to LocalTime(9, 59), "plants" to LocalTime(10, 0), "post" to LocalTime(11, 0))) data.bins(time = time, recurrence = null, title = title)
+        data.bins(time = LocalTime(9, 0), recurrence = null, kind = AlertKind.NOTIFICATION, title = "water")
+        val wednesday = monday.plus(2, DateTimeUnit.DAY)
+        data.bins(start = wednesday, time = LocalTime(7, 0), recurrence = null, title = "bins")
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+
+        Alarms.refresh(context, data, now = at(monday, 16), zone = zone)
+
+        assertEquals(setOf("plants", "post"), ringing())
+        assertTrue(Notifier.showing(context).any { it.title == "water" }, "a NOTIFICATION missed did not come")
+        val list = assertNotNull(missedList(), "nothing says which alarms did not ring")
+        assertEquals("Missed: call, Mon 09:00; door, Mon 09:59", text(list))
+        assertEquals(0, list.flags and Notification.FLAG_INSISTENT)
+        val channel = context.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(list.channelId)
+        assertEquals(android.app.NotificationManager.IMPORTANCE_LOW, channel.importance)
+
+        Alarms.refresh(context, data, now = at(wednesday, 15), zone = zone)
+        assertEquals("Missed: call, Mon 09:00; door, Mon 09:59; bins, Wed 07:00", text(assertNotNull(missedList())), "the list still up lost what it named")
+
+        clearNotifications()
+        Alarms.refresh(context, data, now = at(wednesday, 15, 1), zone = zone)
+        assertEquals(emptyList(), notifications.allNotifications, "it came twice")
+    }
+
+    /** SPEC:R60: of a daily ALARM missed for four days the latest counts: it rings once when that was 5 hours ago, and is listed once when it was 7. */
+    @Test
+    fun aDailyAlarmMissedForDaysCountsByItsLatest_SPEC_R60() = withData { data ->
+        data.bins(time = LocalTime(11, 0), title = "pill")
+        data.bins(time = LocalTime(9, 0), title = "plants")
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        val thursday = monday.plus(3, DateTimeUnit.DAY)
+
+        Alarms.refresh(context, data, now = at(thursday, 16), zone = zone)
+
+        assertEquals(listOf(LocalDateTime(thursday, LocalTime(11, 0))), Notifier.ringing(context).map { it.at })
+        assertEquals("Missed: plants, Thu 09:00", text(assertNotNull(missedList())))
+        // As it does for its own alarm, arriving this late: Android keeps one it could not deliver.
+        clearNotifications()
+        val old = Ring("late", "item-late", LocalDateTime(thursday, LocalTime(9, 0)), "late", AlertKind.ALARM)
+        AlarmReceiver.handle(context, AlarmReceiver.FIRE, old, CompletableDeferred(data), now = at(thursday, 16, 1), zone = zone)
+        assertEquals(emptySet(), ringing(), "an alarm 7 hours late rang")
+    }
+
+    /** SPEC:R60, R56: a firing in the hour a clock skips forward rings that much later, a refresh between or not, and once. */
+    @Test
+    fun aFiringInTheHourAClockSkipsRingsOnceAfterIt_SPEC_R56() = withData { data ->
+        val rome = TimeZone.of("Europe/Rome")
+        val night = LocalDate(2030, 3, 31)
+        val rings = LocalDateTime(night, LocalTime(3, 30)).toInstant(rome)
+        assertEquals(rings, LocalDateTime(night, LocalTime(2, 30)).toInstant(rome), "the clock does not go forward that night")
+        val (_, reminder) = data.bins(start = night, time = LocalTime(2, 30), recurrence = null)
+
+        for (now in listOf(rings - 2.hours, rings - 20.minutes)) {
+            val plan = Alarms.refresh(context, data, now = now, zone = rome)
+            assertEquals(listOf(reminder), plan.upcoming.map { it.reminderId }, "the alarm is no longer set at $now")
+            assertEquals(emptyList(), plan.late)
+        }
+        Alarms.refresh(context, data, now = rings + 1.minutes, zone = rome)
+        assertEquals(listOf(reminder), Notifier.ringing(context).map { it.reminderId })
+        clearNotifications()
+        Alarms.refresh(context, data, now = rings + 2.minutes, zone = rome)
+        assertEquals(emptySet(), ringing(), "it rang twice")
+    }
+
+    // SPEC:R262, how long an alarm sounds.
+
+    /** The alarm that ends [reminder]'s sound: when it goes off, and what it carries; null when none is set. */
+    private fun stopAlarm(reminder: String): Pair<Long, android.content.Intent>? = shadowOf(manager).scheduledAlarms
+        .map { it.triggerAtMs to shadowOf(it.operation).savedIntent }
+        .singleOrNull { (_, intent) -> intent.action == AlarmReceiver.STOP && intent.getStringExtra("reminder") == reminder }
+
+    /** Rings [reminder]'s next firing after [from], as its alarm does, and returns when. */
+    private suspend fun ringNext(data: AndroidDataLayer, reminder: String, from: Instant): Instant {
+        val ring = data.firings(from.toLocalDateTime(zone)).single { it.reminderId == reminder }
+        val now = ring.at.toInstant(zone)
+        AlarmReceiver.handle(context, AlarmReceiver.FIRE, ring, CompletableDeferred(data), now = now, zone = zone)
+        return now
+    }
+
+    /** Lets each alarm toward the end of [reminder]'s sound go off until it no longer sounds, and returns when that was. */
+    private suspend fun soundsUntil(data: AndroidDataLayer, reminder: String): Instant {
+        repeat(20) {
+            val (ms, intent) = assertNotNull(stopAlarm(reminder), "nothing ends the sound")
+            val now = Instant.fromEpochMilliseconds(ms)
+            AlarmReceiver.handle(context, intent.action, assertNotNull(AlarmReceiver.ringOf(intent)), CompletableDeferred(data), now = now, zone = zone)
+            if (Notifier.ringing(context).none { it.reminderId == reminder }) return now
+        }
+        error("the alarm never stopped")
+    }
+
+    /** What a restart leaves: no notification, no alarm set, and the phone locked until it is unlocked. */
+    private fun restart(locked: Boolean = false) {
+        clearNotifications()
+        shadowOf(manager).scheduledAlarms.toList().forEach { manager.cancel(it.operation) }
+        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(!locked)
+    }
+
+    private suspend fun booted(data: AndroidDataLayer, now: Instant) =
+        RescheduleReceiver.handle(context, android.content.Intent.ACTION_BOOT_COMPLETED, CompletableDeferred(data), now, zone)
+
+    /** SPEC:R262: with the setting as it comes, an alarm sounds until it is answered: nothing is set to end it. */
+    @Test
+    fun anAlarmSoundsUntilAnsweredWithTheSettingAsItComes_SPEC_R262() = withData { data ->
+        val (_, reminder) = data.bins(recurrence = null)
+        ringNext(data, reminder, at(monday, 6))
+        assertNull(stopAlarm(reminder))
+        Alarms.refresh(context, data, now = at(monday, 20), zone = zone)
+
+        val n = reminderNotifications().single()
+        assertEquals(Notifier.ALARMS, n.channelId)
+        assertTrue(n.flags and Notification.FLAG_INSISTENT != 0, "it stopped sounding")
+    }
+
+    /**
+     * SPEC:R262: with the setting at 5 minutes, an alarm nobody answers stops after 5: its item stays open, and one silent
+     * notification says what rang and when. It counts as rung, so no refresh rings it again, and its Snooze rings it for
+     * the whole length once more. The setting changed while it sounds is for the next.
+     */
+    @Test
+    fun anAlarmNobodyAnswersStopsAfterItsLength_SPEC_R262() = withData { data ->
+        data.set(Settings.ALARM_LENGTH, 5)
+        val (item, reminder) = data.bins(recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        ringNext(data, reminder, at(monday, 6))
+        data.set(Settings.ALARM_LENGTH, 30)
+        Alarms.refresh(context, data, now = at(monday, 8, 1), zone = zone)
+
+        assertEquals(at(monday, 8, 5), soundsUntil(data, reminder))
+
+        fun stays(): Notification = reminderNotifications().single().also { n ->
+            assertEquals(Notifier.MISSED, n.channelId)
+            assertEquals("Take the bins out", n.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals("Rang at 08:00, Mon 7 Jan", text(n))
+            assertEquals(0, n.flags and Notification.FLAG_INSISTENT)
+            assertNull(n.fullScreenIntent)
+            assertEquals(listOf("Snooze 10 min"), actions(n))
+        }
+        stays()
+        assertEquals(com.hazia.factotum.data.item.TaskStatus.PENDING, data.item(item)?.status, "its item did not stay open")
+        assertNull(stopAlarm(reminder))
+        Alarms.refresh(context, data, now = at(monday, 9), zone = zone)
+        val snooze = shadowOf(stays().actions.single().actionIntent).savedIntent
+
+        AlarmReceiver.handle(context, snooze.action, assertNotNull(AlarmReceiver.ringOf(snooze)), CompletableDeferred(data), now = at(monday, 9), zone = zone)
+        assertEquals(emptyList(), reminderNotifications())
+        assertEquals(at(monday, 9, 10), ringNext(data, reminder, at(monday, 9, 1)))
+        assertEquals(setOf("Take the bins out"), ringing())
+        assertEquals(at(monday, 9, 40), soundsUntil(data, reminder), "not the whole length once more")
+    }
+
+    /** SPEC:R262: each alarm has its own length, from its own start; one answered has nothing left to end. */
+    @Test
+    fun twoAlarmsEachSoundForTheirOwnLength_SPEC_R262() = withData { data ->
+        data.set(Settings.ALARM_LENGTH, 10)
+        val (_, first) = data.bins(recurrence = null, title = "pill")
+        val (_, second) = data.bins(time = LocalTime(8, 4), recurrence = null, title = "call")
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        ringNext(data, first, at(monday, 6))
+        ringNext(data, second, at(monday, 8, 1))
+
+        assertEquals(at(monday, 8, 10), soundsUntil(data, first))
+        assertEquals(setOf("call"), ringing())
+        Notifier.cancel(context, second)
+        assertNull(stopAlarm(second), "an alarm answered is still to be stopped")
+    }
+
+    /**
+     * SPEC:R262, R60: Android takes notifications and alarms down at a restart. An alarm nobody had answered sounds again
+     * for what was left of its time; one whose time was up meanwhile, or that had stopped, stays named. One that sounds
+     * until answered comes back up to 6 hours after its time, and one swiped away comes back as silent as it was.
+     */
+    @Test
+    fun anAlarmNobodyAnsweredComesBackAfterARestart_SPEC_R262() = withData { data ->
+        data.set(Settings.ALARM_LENGTH, 15)
+        val (_, reminder) = data.bins(recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        ringNext(data, reminder, at(monday, 6))
+
+        restart()
+        booted(data, at(monday, 8, 5))
+        assertEquals(setOf("Take the bins out"), ringing())
+        assertEquals(Steps.wakeAt(at(monday, 8, 15), at(monday, 8, 5)).toEpochMilliseconds(), stopAlarm(reminder)?.first, "it does not stop when its time is up")
+
+        restart()
+        booted(data, at(monday, 8, 20))
+        assertEquals(listOf("Rang at 08:00, Mon 7 Jan"), reminderNotifications().map(::text))
+        restart()
+        booted(data, at(monday, 8, 30))
+        assertEquals(listOf("Rang at 08:00, Mon 7 Jan"), reminderNotifications().map(::text), "the one that had stopped is gone")
+        // Swiped away, it is gone for good.
+        val cleared = shadowOf(reminderNotifications().single().deleteIntent).savedIntent
+        clearNotifications()
+        AlarmReceiver.handle(context, cleared.action, assertNotNull(AlarmReceiver.ringOf(cleared)), CompletableDeferred(data), now = at(monday, 8, 31), zone = zone)
+        restart()
+        booted(data, at(monday, 8, 40))
+        assertEquals(emptyList(), reminderNotifications())
+
+        data.set(Settings.ALARM_LENGTH, 0)
+        val (_, noon) = data.bins(time = LocalTime(12, 0), recurrence = null, title = "call")
+        Alarms.refresh(context, data, now = at(monday, 9), zone = zone)
+        val ring = data.firings(LocalDateTime(monday, LocalTime(9, 0))).single { it.reminderId == noon }
+        ringNext(data, noon, at(monday, 9))
+        AlarmReceiver.handle(context, AlarmReceiver.SWIPED, ring, CompletableDeferred(data), now = at(monday, 12, 1), zone = zone)
+        restart()
+        booted(data, at(monday, 13))
+        assertEquals(0, reminderNotifications().single().flags and Notification.FLAG_INSISTENT, "one swiped away sounds again")
+        Notifier.cancel(context, noon)
+
+        Notifier.post(context, ring, now = at(monday, 12))
+        restart()
+        booted(data, at(monday, 18))
+        assertEquals(setOf("call"), ringing())
+        restart()
+        booted(data, at(monday, 18, 1))
+        assertEquals(emptySet(), ringing(), "it rang more than 6 hours after its time")
+        assertEquals(listOf("Rang at 12:00, Mon 7 Jan"), reminderNotifications().map(::text))
+    }
+
+    // SPEC:R60, after a restart and before the phone's first unlock: the data layer cannot be opened, as [sealed] never is.
+
+    private val sealed = CompletableDeferred<AndroidDataLayer>()
+
+    private suspend fun bootedLocked(now: Instant) {
+        restart(locked = true)
+        RescheduleReceiver.handle(context, android.content.Intent.ACTION_LOCKED_BOOT_COMPLETED, sealed, now, zone)
+    }
+
+    /** The firing alarm set for [reminder] goes off with the phone locked. */
+    private suspend fun ringLocked(reminder: String): Instant {
+        val (ms, intent) = fireAlarm(reminder)
+        val now = Instant.fromEpochMilliseconds(ms)
+        AlarmReceiver.handle(context, intent.action, assertNotNull(AlarmReceiver.ringOf(intent)), sealed, now = now, zone = zone)
+        return now
+    }
+
+    private suspend fun unlock(data: AndroidDataLayer, now: Instant) {
+        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(true)
+        booted(data, now)
+    }
+
+    /**
+     * SPEC:R60, R262: after a restart an alarm rings before the phone is unlocked, with its name and for its length, and the
+     * day after too. Once unlocked the refresh sets the next, and rings nothing again.
+     */
+    @Test
+    fun anAlarmRingsWithItsNameBeforeTheFirstUnlock_SPEC_R60() = withData { data ->
+        data.set(Settings.ALARM_LENGTH, 5)
+        val (_, reminder) = data.bins()
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        val tuesday = monday.plus(1, DateTimeUnit.DAY)
+
+        bootedLocked(at(monday, 7))
+        assertEquals(emptyList(), notifications.allNotifications)
+        assertEquals(at(monday, 8), ringLocked(reminder))
+        val n = reminderNotifications().single()
+        assertEquals("Take the bins out", n.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(at(monday, 8, 5), soundsUntil(data, reminder))
+        assertEquals(at(tuesday, 8).toEpochMilliseconds(), fireAlarm(reminder).first, "tomorrow's is not set")
+        assertEquals(at(tuesday, 8), ringLocked(reminder))
+        Notifier.cancel(context, reminder)
+
+        unlock(data, at(tuesday, 8, 1))
+        assertEquals(emptyList(), reminderNotifications(), "an alarm dismissed before the unlock rang again after it")
+        assertEquals(at(tuesday.plus(1, DateTimeUnit.DAY), 8).toEpochMilliseconds(), fireAlarm(reminder).first)
+    }
+
+    /**
+     * SPEC:R60, R57: a snooze chosen before the unlock holds at once, a restart later too, and is written after it, once: a
+     * later one, from another device, is not written over by it.
+     */
+    @Test
+    fun aSnoozeBeforeTheUnlockHoldsAndIsWrittenOnceAfterIt_SPEC_R60() = withData { data ->
+        val (_, reminder) = data.bins(recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        bootedLocked(at(monday, 7))
+        ringLocked(reminder)
+        val snooze = shadowOf(reminderNotifications().single().actions.first().actionIntent).savedIntent
+
+        AlarmReceiver.handle(context, snooze.action, assertNotNull(AlarmReceiver.ringOf(snooze)), sealed, now = at(monday, 8, 1), zone = zone)
+        assertEquals(emptyList(), reminderNotifications(), "the alarm rang on")
+        bootedLocked(at(monday, 8, 2))
+        assertEquals(at(monday, 8, 11).toEpochMilliseconds(), fireAlarm(reminder).first, "the snooze was lost")
+
+        unlock(data, at(monday, 8, 3))
+        val until = LocalDateTime(monday, LocalTime(8, 11))
+        assertEquals(until, next(data, reminder, LocalDateTime(monday, LocalTime(8, 3))), "the snooze was not written")
+        assertEquals(emptyList(), reminderNotifications())
+        assertEquals(emptyList(), BeforeUnlock.snoozed(context), "it is still to be written")
+        data.snooze(reminder, LocalDateTime(monday, LocalTime(8, 0)), LocalDateTime(monday, LocalTime(9, 0)))
+        Alarms.refresh(context, data, now = at(monday, 8, 4), zone = zone)
+        assertEquals(LocalDateTime(monday, LocalTime(9, 0)), next(data, reminder, LocalDateTime(monday, LocalTime(8, 4))), "it was written twice")
+    }
+
+    /** SPEC:R60: a snooze that ended before the unlock rings then, and not again once it is written. */
+    @Test
+    fun aSnoozeThatEndsBeforeTheUnlockRingsOnce_SPEC_R60() = withData { data ->
+        val (_, reminder) = data.bins(recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        bootedLocked(at(monday, 7))
+        ringLocked(reminder)
+        val up = Notifier.showing(context).single()
+        AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, up, sealed, now = at(monday, 8, 1), zone = zone)
+
+        assertEquals(at(monday, 8, 11), ringLocked(reminder))
+        assertEquals(listOf("08:11"), reminderNotifications().map(::text))
+        Notifier.cancel(context, reminder)
+        unlock(data, at(monday, 8, 12))
+        assertEquals(emptyList(), reminderNotifications(), "it rang again after the unlock")
+    }
+
+    /**
+     * SPEC:R60: with the phone off over their times, an ALARM missed by 4 hours rings at the start, still locked; one missed
+     * by 7 and a NOTIFICATION wait for the unlock, the first to be listed and the other to come.
+     */
+    @Test
+    fun whatWasMissedAcrossARestartRingsLockedOrWaitsForTheUnlock_SPEC_R60() = withData { data ->
+        data.bins(time = LocalTime(12, 0), recurrence = null, title = "pill")
+        data.bins(time = LocalTime(9, 0), recurrence = null, title = "call")
+        data.bins(time = LocalTime(12, 0), recurrence = null, kind = AlertKind.NOTIFICATION, title = "post")
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+
+        bootedLocked(at(monday, 16))
+        assertEquals(setOf("pill"), Notifier.showing(context).map { it.title }.toSet())
+        val rung = reminderNotifications().single()
+
+        unlock(data, at(monday, 16, 1))
+        assertSame(rung, notifications.allNotifications.single { it.channelId == Notifier.ALARMS }, "it rang again after the unlock")
+        assertEquals(setOf("pill", "post"), Notifier.showing(context).map { it.title }.toSet())
+        assertEquals("Missed: call, Mon 09:00", text(assertNotNull(missedList())))
+    }
+
+    /** SPEC:R60, R19: what can be read before the unlock is the ALARMs to come, and no more: not a NOTIFICATION, nor what is over, done or deleted. */
+    @Test
+    fun onlyTheAlarmsToComeCanBeReadBeforeTheUnlock_SPEC_R60() = withData { data ->
+        val (_, call) = data.bins(recurrence = null, title = "call")
+        val (_, pill) = data.bins(title = "pill")
+        data.bins(recurrence = null, kind = AlertKind.NOTIFICATION, title = "post")
+        fun kept() = BeforeUnlock.coming(context).map { it.title }.toSet()
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        assertEquals(setOf("call", "pill"), kept())
+        assertFalse(BeforeUnlock.prefs(context).all.values.any { "post" in it.toString() }, "a NOTIFICATION's name can be read")
+
+        ringNext(data, call, at(monday, 6))
+        Notifier.cancel(context, call)
+        Alarms.refresh(context, data, now = at(monday, 8, 1), zone = zone)
+        assertEquals(setOf("pill"), kept())
+        assertFalse(BeforeUnlock.prefs(context).all.values.any { "call" in it.toString() }, "the name of one that is over is kept")
+
+        data.deleteReminder(pill)
+        Alarms.refresh(context, data, now = at(monday, 8, 2), zone = zone)
+        assertEquals(emptySet(), kept())
     }
 
     /** The ringing screen (owner, 2026-11-30): "Snooze 10 min", and a slide that dismisses only when taken nearly to the end. */

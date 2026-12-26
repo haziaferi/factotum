@@ -1,14 +1,19 @@
 package com.hazia.factotum
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.hazia.factotum.alarm.Alarms
+import com.hazia.factotum.alarm.BeforeUnlock
 import com.hazia.factotum.alarm.Notice
 import com.hazia.factotum.alarm.Notifier
 import com.hazia.factotum.alarm.Readiness
@@ -18,6 +23,7 @@ import com.hazia.factotum.data.sync.ContractDocuments
 import com.hazia.factotum.data.sync.pathOf
 import com.hazia.factotum.ui.RestoreFlow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +39,8 @@ import kotlinx.coroutines.sync.withLock
 /**
  * The process's one data layer (SPEC:R33), opened once, off the main thread, as the process starts:
  * every screen, receiver and job awaits [data] rather than opening its own. One that did not open (a full
- * phone, SPEC:R13) is tried again each time the app comes to the foreground.
+ * phone, SPEC:R13) is tried again each time the app comes to the foreground. An alarm can start the process before the
+ * phone's first unlock (SPEC:R60): the data then opens with the unlock, and what awaits it waits till then.
  *
  * - At each start of the process it reads R206's force-stop sentinel and sets it again.
  * - Each time the app comes to the foreground, the first start included, it runs a sync pass with its
@@ -98,7 +105,10 @@ class FactotumApplication : Application() {
 
     /** Opens the data layer, then reads what the start is to say: a force-stop (SPEC:R206), a damaged database set aside (SPEC:R13). */
     private fun openData() {
-        val opening = scope.async { AndroidDataLayer.open(this@FactotumApplication) }
+        val opening = scope.async {
+            unlocked()
+            AndroidDataLayer.open(this@FactotumApplication)
+        }
         data = opening
         scope.launch {
             val layer = opened(opening)
@@ -111,6 +121,22 @@ class FactotumApplication : Application() {
                     .onFailure { Log.e(TAG, "force-stop sentinel failed", it) }
             }
             readNotices(layer)
+        }
+    }
+
+    /** Waits for the phone's first unlock since it started, if it has not been yet: the app's files are sealed until then (SPEC:R60). */
+    private suspend fun unlocked() {
+        if (BeforeUnlock.unlocked(this)) return
+        val unlocked = CompletableDeferred<Unit>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { unlocked.complete(Unit) }
+        }
+        ContextCompat.registerReceiver(this, receiver, IntentFilter(Intent.ACTION_USER_UNLOCKED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        try {
+            // Unlocked while the receiver was being set, whose broadcast is then missed.
+            if (!BeforeUnlock.unlocked(this)) unlocked.await()
+        } finally {
+            unregisterReceiver(receiver)
         }
     }
 
