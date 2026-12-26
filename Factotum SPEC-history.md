@@ -847,3 +847,46 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-26 · R245 · changed · a routine with no live step stays quiet until it has one (R221) · owner
 - 2026-12-26 · spec · changed · the 42 answers' rules read again against the code and each other: gaps between them closed, Evidence shortened, what is not built said · builder
 - 2026-12-26 · R10 · changed · the source apps' folders are beside the repository; before, `Downloads/Builds/`, where none is · builder
+- 2026-12-26 · R19 · changed · Android's `before_unlock` preferences hold what ringing needs before the first unlock; before, the row said "not built" · builder
+- 2026-12-26 · R56 · changed · Evidence: 09:00 is built; Acceptance: an alarm in the hour a change of the clocks skips is tested now · builder
+- 2026-12-26 · R60 · changed · Evidence: ringing before the first unlock, the 6 hours and the list are built; the store's names can be read without the unlock code · builder
+- 2026-12-26 · R262 · changed · Evidence: built on Android (`Sounding`); its row in Settings is not, and no phone was checked · builder
+- 2026-12-26 · R225 · changed · Evidence: another day named, and merged notices read from the firings of the week ahead, are built · builder
+- 2026-12-26 · R250 · changed · Evidence: 09:00 without a time, and a new reminder's kind from `default_alert_kind`, are built · builder
+- 2026-12-26 · R120 · changed · Evidence: the seven missing keys are declared; `theme`, `oled`, `typeface`, `spacing` and `hub_pinned_recent` are read by nothing yet · builder
+- 2026-12-26 · R30 · changed · a task takes every subtask under it and brings each back; before, those directly under it · builder
+- 2026-12-26 · R50 · changed · Evidence: built in `Series.kt`; from Schema 37 a completion, a Log and an edit say whose day they name · builder
+- 2026-12-26 · R51 · changed · Evidence: one level, the four cases made apart, and Delete and Restore at every level are built · builder
+- 2026-12-26 · R72 · changed · Evidence: an edit of one occurrence follows its day when the series' time changes · builder
+- 2026-12-26 · R73 · changed · Evidence: a skip against a move asks; until it is answered the later applies · builder
+- 2026-12-26 · R74 · changed · Evidence: an answer sets a skip back; a version before Schema 37 keeps it skipped until updated · builder
+- 2026-12-26 · R85 · changed · Evidence: a task takes a length from Schema 37 on · builder
+- 2026-12-26 · R88 · changed · Evidence: a Log follows its day to another time and says whose occurrence it names · builder
+- 2026-12-26 · R229 · changed · Evidence: a length on a task is built; the count and the allowance are not · builder
+- 2026-12-26 · R247 · changed · Evidence: the bare hour's limits are built · builder
+- 2026-12-26 · R248 · changed · Evidence: due days, overdue reminders and the earlier zone's done rows are built in the data, not on a screen · builder
+- 2026-12-26 · R249 · changed · Evidence: the year of a date over a year away is built · builder
+- 2026-12-26 · R257 · changed · Evidence: Done on a standalone reminder is built · builder
+- 2026-12-26 · R260 · changed · Evidence: a skip on one side asks and offers no Keep both · builder
+- 2026-12-26 · R263 · changed · Evidence: the bundle's write, its Undo and its order are built; the selection on Today is not · builder
+- 2026-12-26 · R82 · changed · Evidence: a number or rating habit made before is read, any Log of a day marking it done; only trackers on Today are not built · builder
+- 2026-12-26 · R83 · changed · Evidence: a daily goal and its amount are the tracker's (`addDailyGoal`, `progress`); refusing other trackers is built · builder
+- 2026-12-26 · R221 · changed · Evidence: an empty if ends the list and `deleteIf` deletes it; the fold and its question are not built on the phone · builder
+- 2026-12-26 · R251 · changed · Evidence: a time no block holds is a section of its own; a block the day starts within stands first · builder
+- 2026-12-26 · R109 · changed · Evidence: a new label's colour is `nextColour`, taken inside its write · builder
+- 2026-12-26 · R252 · changed · Evidence: the next free colour is built; the wheel is not · builder
+- 2026-12-26 · R116 · changed · Evidence names the test of a label deleted on two devices apart · builder
+- 2026-12-26 · R119 · changed · Evidence: a DEVICE_PREF set to its default is kept · builder
+- 2026-12-26 · R120 · changed · Evidence: an activity in `sleep_tracker` is read (R139) · builder
+- 2026-12-26 · R123 · changed · Evidence: a value a restore brought is marked by a `restored:<key>` row; one set before this day has no mark · builder
+- 2026-12-26 · R139 · changed · Evidence: sleep is read from an activity too (`sleepHours`) · builder
+- 2026-12-26 · R125 · changed · Evidence: notes, canvas cards, text cells and a journal day's date are built · builder
+- 2026-12-26 · R127 · changed · Evidence: finding a live page left under one in the Trash is built · builder
+- 2026-12-26 · R156 · changed · Evidence: the page that only carries the label is tested · builder
+- 2026-12-26 · R169 · changed · Evidence: Android's JPEG for a picture with no transparent pixel is built, and the 64 MB limit is tested · builder
+- 2026-12-26 · R177 · changed · Evidence: the date in the Trash's list and among a label's carriers is built · builder
+- 2026-12-26 · R178 · changed · Evidence: a linked page's state is given; the map that marks it is not built · builder
+- 2026-12-26 · R180 · changed · Evidence: a done or skipped blocker frees the row, and names finishedRows · builder
+- 2026-12-26 · R186 · changed · Evidence: an empty day is none and left out of the average; only whether readings add up is not built · builder
+- 2026-12-26 · R259 · changed · Evidence: Search finds notes, so only the routine runner lacks them · builder
+- 2026-12-26 · R45 · changed · a return to an app started before the phone's first unlock syncs too · builder
