@@ -116,6 +116,7 @@ data class Occurrence(val original: LocalDateTime?, val at: LocalDateTime, val t
  * ones too, as `tools/occurrence_sim.py` applies them. Each occurrence shows the series' current
  * [title] and [durationMin] except where an edit sets them, so renaming a series renames its moved
  * occurrences. A moved occurrence is one occurrence, so two concurrent moves still leave one.
+ * [lastDone] and [dayStart] are [occurrences]'.
  */
 fun Recurrence?.occurrencesWithEdits(
     itemId: String,
@@ -126,6 +127,7 @@ fun Recurrence?.occurrencesWithEdits(
     from: LocalDateTime,
     to: LocalDateTime,
     lastDone: LocalDate? = null,
+    dayStart: LocalTime? = null,
 ): List<Occurrence> {
     val ordered = edits.sortedBy { it.created }
     val patterns = patternsOf(ordered)
@@ -137,7 +139,7 @@ fun Recurrence?.occurrencesWithEdits(
             val lo = maxOf(a, begin)
             val hi = minOf(b, end ?: b)
             if (lo >= hi) emptyList()
-            else rule?.occurrences(itemId, begin, lo, hi, lastDone) ?: listOf(begin).filter { it >= lo && it < hi }
+            else rule?.occurrences(itemId, begin, lo, hi, lastDone, dayStart) ?: listOf(begin).filter { it >= lo && it < hi }
         }.distinct().sorted()
     }
 

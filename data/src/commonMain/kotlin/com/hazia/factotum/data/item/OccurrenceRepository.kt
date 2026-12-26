@@ -91,13 +91,14 @@ internal class OccurrenceRepository(
     suspend fun occurrences(itemId: String, from: LocalDateTime, to: LocalDateTime): List<Occurrence> {
         val item = dao.items(listOf(itemId)).singleOrNull()?.takeIf { it.deletedAt == null } ?: return emptyList()
         val start = item.dtstart() ?: return emptyList()
+        val dayStart = personal.dayStart()
         val habit = item.trackerId?.let { t ->
             if (readings.trackers(listOf(t)).singleOrNull()?.deletedAt != null) return emptyList()
-            habitStates(readings, listOf(HabitRef(itemId, t, item.pauseFrom, item.pauseUntil)), personal.dayStart(), from, to).getValue(itemId)
+            habitStates(readings, listOf(HabitRef(itemId, t, item.pauseFrom, item.pauseUntil)), dayStart, from, to).getValue(itemId)
         } ?: HabitState.NONE
         val recurrence = item.recurrence()
         val edits = dao.liveEditsOf(itemId).map { it.toEdit() }
-        return recurrence.occurrencesWithEdits(itemId, start, item.title, item.durationMin, edits, from, to, habit.lastDone)
+        return recurrence.occurrencesWithEdits(itemId, start, item.title, item.durationMin, edits, from, to, habit.lastDone, dayStart.takeIf { item.startTime != null })
             .filter { !habit.paused(it, recurrence.timed(it, edits, item.startTime != null)) }
     }
 

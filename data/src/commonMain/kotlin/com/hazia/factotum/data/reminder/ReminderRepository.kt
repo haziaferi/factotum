@@ -260,12 +260,13 @@ internal class ReminderRepository(
     private suspend fun read(sources: List<FiringSource>, since: LocalDateTime): List<Pair<FiringSource, Firings>> {
         val editsByItem = items.liveEdits().groupBy { it.itemId }
         val habits = sources.mapNotNull { s -> s.trackerId?.let { HabitRef(s.itemId, it, s.pauseFrom, s.pauseUntil) } }.distinctBy { it.id }
-        val states = habitStates(readings, habits, personal.dayStart(), LocalDateTime(since.date.plus(-2, DateTimeUnit.DAY), since.time), FAR)
+        val dayStart = personal.dayStart()
+        val states = habitStates(readings, habits, dayStart, LocalDateTime(since.date.plus(-2, DateTimeUnit.DAY), since.time), FAR)
         val blocks = items.liveBlocks().map { it.toBlock() }
-        return sources.mapNotNull { s -> firingsOf(s, editsByItem[s.itemId].orEmpty(), states[s.itemId] ?: HabitState.NONE, blocks)?.let { s to it } }
+        return sources.mapNotNull { s -> firingsOf(s, editsByItem[s.itemId].orEmpty(), states[s.itemId] ?: HabitState.NONE, blocks, dayStart)?.let { s to it } }
     }
 
-    private suspend fun firingsOf(s: FiringSource, editRows: List<OccurrenceEditEntity>, habit: HabitState, blocks: List<TimeBlock>): Firings? {
+    private suspend fun firingsOf(s: FiringSource, editRows: List<OccurrenceEditEntity>, habit: HabitState, blocks: List<TimeBlock>, dayStart: LocalTime): Firings? {
         // A row this version cannot read (a rule from a newer peer) silences its own reminder, not all of them.
         val recurrence = try {
             s.repeat.recurrence()
@@ -273,7 +274,7 @@ internal class ReminderRepository(
             return null
         }
         val resolved = if (recurrence == null) emptySet() else items.completionsOf(s.itemId).map { LocalDateTime.parse(it.occurrence) }.toSet()
-        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks)
+        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks, dayStart)
     }
 
     /** One reminder's firings, from its item's start, [recurrence] and occurrence [edits] (ADR 11), less the [resolved] occurrence dates. */
@@ -284,6 +285,7 @@ internal class ReminderRepository(
         private val resolved: Set<LocalDateTime>,
         private val habit: HabitState,
         private val blocks: List<TimeBlock>,
+        private val dayStart: LocalTime,
     ) {
         private val dtstart = dtstartOf(s.startDate, s.startTime)
         private val order = blockOrder(blocks)
@@ -297,7 +299,7 @@ internal class ReminderRepository(
             val from = after?.let { LocalDateTime(it.date.plus(-back, DateTimeUnit.DAY), MIDNIGHT) } ?: dtstart
             for (days in SEARCH_DAYS) {
                 val to = LocalDateTime(from.date.plus(days, DateTimeUnit.DAY), from.time)
-                habit.unlogged(recurrence.occurrencesWithEdits(s.itemId, dtstart, "", null, edits, from, to, habit.lastDone), ::timed)
+                habit.unlogged(recurrence.occurrencesWithEdits(s.itemId, dtstart, "", null, edits, from, to, habit.lastDone, dayStart.takeIf { s.startTime != null }), ::timed)
                     .asSequence()
                     .filter { (it.original ?: it.at) !in resolved && !habit.paused(it, timed(it)) }
                     .map { fire(it) to it }

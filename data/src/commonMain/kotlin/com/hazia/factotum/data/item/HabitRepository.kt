@@ -407,7 +407,7 @@ internal class HabitRepository(
                 blockId = h.blockId,
                 durationMin = (h.durationMin ?: 0).toInt(),
                 setTime = h.startTime != null,
-                occurrences = recurrence.occurrencesWithEdits(h.id, start, h.title, h.durationMin, mine, from, to, state.lastDone)
+                occurrences = recurrence.occurrencesWithEdits(h.id, start, h.title, h.durationMin, mine, from, to, state.lastDone, dayStart.takeIf { h.startTime != null })
                     .filter { o -> recurrence.timed(o, mine, h.startTime != null).let { t -> !state.paused(o, t) && ownerOf(o, t, routines[h.id].orEmpty()) == null } },
                 pool = week.filter { d ->
                     val r = rules.getValue(d) as? Recurrence.Planned
@@ -448,7 +448,7 @@ internal class HabitRepository(
             val recurrence = runCatching { h.recurrence() }.getOrElse { return@forEach }
             val mine = edits[h.id].orEmpty()
             val state = states.getValue(h.id)
-            recurrence.occurrencesWithEdits(h.id, requireNotNull(h.dtstart()), h.title, h.durationMin, mine, from, to, state.lastDone).forEach { o ->
+            recurrence.occurrencesWithEdits(h.id, requireNotNull(h.dtstart()), h.title, h.durationMin, mine, from, to, state.lastDone, dayStart.takeIf { h.startTime != null }).forEach { o ->
                 val timed = recurrence.timed(o, mine, h.startTime != null)
                 val owner = ownerOf(o, timed, routines.getValue(h.id)) ?: return@forEach
                 val window = windows.getValue(owner)

@@ -87,6 +87,21 @@ class HabitPresenceTest {
         assertEquals(LocalDateTime(2026, 11, 30, 10, 0), next.first())
     }
 
+    /** The last Log is a personal day, and a time before the day starts is on the date after its own. */
+    @Test
+    fun aRollingHabitBeforeTheDayStartIsDueThePersonalDaysAfterItsLastLog_SPEC_R94() {
+        val four = LocalTime(4, 0)
+        fun next(rule: Recurrence.Rolling, time: LocalTime, lastDone: LocalDate, dayStart: LocalTime?) =
+            rule.occurrences("h", LocalDateTime(LocalDate(2026, 1, 5), time), LocalDateTime(2026, 1, 5, 0, 0), LocalDateTime(2027, 1, 1, 0, 0), lastDone, dayStart).first()
+        val threeDays = Recurrence.Rolling(3, RollUnit.DAY)
+        val monday = LocalDate(2026, 10, 5)
+        assertEquals(at(9, 1), next(threeDays, LocalTime(1, 0), monday, four))
+        assertEquals(at(8, 4), next(threeDays, four, monday, four))
+        assertEquals(at(8, 1), next(threeDays, LocalTime(1, 0), monday, null))
+        // A month on from 30 January is 28 February, whose end is on 1 March.
+        assertEquals(LocalDateTime(2026, 3, 1, 1, 0), next(Recurrence.Rolling(1, RollUnit.MONTH), LocalTime(1, 0), LocalDate(2026, 1, 30), four))
+    }
+
     @Test
     fun anOverdueRollingHabitIsDueToday() {
         val weekly = Recurrence.Rolling(7, RollUnit.DAY)
