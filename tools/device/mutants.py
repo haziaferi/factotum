@@ -3,8 +3,13 @@ claim to check, the tests run on one device, and the mutant counts as killed onl
 named for it fails; the file is restored whatever happens. A control run with no mutant must pass.
 
     python tools/device/mutants.py emulator-5554
+
+`--check` in place of a device builds nothing and only confirms that every pattern is still found
+exactly once and that a device test declares every test named.
 """
+import glob
 import os
+import re
 import subprocess
 import sys
 
@@ -34,6 +39,20 @@ MUTANTS = [
 ]
 
 
+def stale():
+    """Mutants whose pattern is not in its file exactly once, or that expect a test no device test declares."""
+    declared = set()
+    for path in glob.glob(os.path.join(glob.escape(ROOT), "data/src/androidDeviceTest/**/*.kt"), recursive=True):
+        declared |= set(re.findall(r"fun\s+(\w+)\s*\(", open(path, encoding="utf-8").read()))
+    bad = []
+    for name, path, before, _, expected in MUTANTS:
+        found = open(os.path.join(ROOT, path), encoding="utf-8").read().count(before)
+        if found != 1:
+            bad.append("%s: pattern found %d times in %s" % (name, found, path))
+        bad += ["%s: no device test named %s" % (name, test) for test in sorted(expected - declared)]
+    return bad
+
+
 def device_failures(serial):
     """Builds and installs the device tests, runs them, and returns (ran, failed test names)."""
     gradle = os.path.join(ROOT, "gradlew.bat" if os.name == "nt" else "gradlew")
@@ -59,11 +78,17 @@ def device_failures(serial):
 
 
 def main(serial):
+    # Every pattern and test name first: a stale one stops the run before any build, not halfway through.
+    bad = stale()
+    assert not bad, "stale mutants:\n" + "\n".join(bad)
     survived = 0
     for name, path, before, after, expected in MUTANTS:
         full = os.path.join(ROOT, path)
         with open(full, encoding="utf-8", newline="") as f:
             original = f.read()
+        # stale() reads with universal newlines; a pattern spanning a line end matches a CRLF file only as CRLF.
+        if before not in original and "\r\n" in original:
+            before, after = before.replace("\n", "\r\n"), after.replace("\n", "\r\n")
         assert original.count(before) == 1, "%s: pattern found %d times" % (name, original.count(before))
         try:
             with open(full, "w", encoding="utf-8", newline="") as f:
@@ -82,4 +107,8 @@ def main(serial):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--check"]:
+        problems = stale()
+        print("\n".join(problems) or "%d device mutants: every pattern found once, every expected test declared" % len(MUTANTS))
+        sys.exit(1 if problems else 0)
     sys.exit(main(sys.argv[1]))
