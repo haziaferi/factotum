@@ -238,17 +238,34 @@ internal class ReminderRepository(
      */
     suspend fun firings(after: LocalDateTime? = null): List<Firing> {
         val sources = dao.firingSources()
-        val editsByItem = items.liveEdits().groupBy { it.itemId }
         // Logs from the moment searched from: a habit's earlier Logs no longer quiet anything.
         val since = after ?: sources.minOfOrNull { dtstartOf(it.startDate, it.startTime) } ?: return emptyList()
-        val habits = sources.mapNotNull { s -> s.trackerId?.let { HabitRef(s.itemId, it, s.pauseFrom, s.pauseUntil) } }.distinctBy { it.id }
-        val states = habitStates(readings, habits, personal.dayStart(), LocalDateTime(since.date.plus(-2, DateTimeUnit.DAY), since.time), FAR)
-        val blocks = items.liveBlocks().map { it.toBlock() }
-        return sources.mapNotNull { s -> firing(s, editsByItem[s.itemId].orEmpty(), states[s.itemId] ?: HabitState.NONE, blocks, after) }
+        return read(sources, since).mapNotNull { (s, f) -> f.next(after)?.let { (at, of, o) -> Firing(s.reminderId, s.itemId, at, of, o) } }
             .sortedWith(compareBy({ it.at }, { it.reminderId }))
     }
 
-    private suspend fun firing(s: FiringSource, editRows: List<OccurrenceEditEntity>, habit: HabitState, blocks: List<TimeBlock>, after: LocalDateTime?): Firing? {
+    /**
+     * Of [rung], reminders and the firing each has rung for, those with nothing left to say at [now] (SPEC:R56): the
+     * reminder removed, or its item done, skipped or deleted; that occurrence done, skipped, Logged or moved; or that
+     * firing silenced (SPEC:R225). A one-off moved to a time already gone is not one: nothing would ring for it again.
+     */
+    suspend fun answered(rung: Map<String, LocalDateTime>, now: LocalDateTime): Set<String> {
+        val since = rung.values.minOrNull() ?: return emptySet()
+        val sources = dao.firingSources().filter { it.reminderId in rung }
+        val gone = rung.keys - sources.map { it.reminderId }.toSet()
+        return gone + read(sources, since).filter { (s, f) -> f.answered(rung.getValue(s.reminderId), now) }.map { (s, _) -> s.reminderId }
+    }
+
+    /** Each of [sources] with what its firings are computed from, a habit's Logs from two days before [since] on. */
+    private suspend fun read(sources: List<FiringSource>, since: LocalDateTime): List<Pair<FiringSource, Firings>> {
+        val editsByItem = items.liveEdits().groupBy { it.itemId }
+        val habits = sources.mapNotNull { s -> s.trackerId?.let { HabitRef(s.itemId, it, s.pauseFrom, s.pauseUntil) } }.distinctBy { it.id }
+        val states = habitStates(readings, habits, personal.dayStart(), LocalDateTime(since.date.plus(-2, DateTimeUnit.DAY), since.time), FAR)
+        val blocks = items.liveBlocks().map { it.toBlock() }
+        return sources.mapNotNull { s -> firingsOf(s, editsByItem[s.itemId].orEmpty(), states[s.itemId] ?: HabitState.NONE, blocks)?.let { s to it } }
+    }
+
+    private suspend fun firingsOf(s: FiringSource, editRows: List<OccurrenceEditEntity>, habit: HabitState, blocks: List<TimeBlock>): Firings? {
         // A row this version cannot read (a rule from a newer peer) silences its own reminder, not all of them.
         val recurrence = try {
             s.repeat.recurrence()
@@ -256,7 +273,7 @@ internal class ReminderRepository(
             return null
         }
         val resolved = if (recurrence == null) emptySet() else items.completionsOf(s.itemId).map { LocalDateTime.parse(it.occurrence) }.toSet()
-        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks).next(after)?.let { (at, of, o) -> Firing(s.reminderId, s.itemId, at, of, o) }
+        return Firings(s, recurrence, editRows.map { it.toEdit() }, resolved, habit, blocks)
     }
 
     /** One reminder's firings, from its item's start, [recurrence] and occurrence [edits] (ADR 11), less the [resolved] occurrence dates. */
@@ -316,6 +333,10 @@ internal class ReminderRepository(
 
         /** Whether [at] is still one of this reminder's firings: a reschedule or a retime makes an old snooze stale. */
         private fun isDue(at: LocalDateTime): Boolean = first(after = secondBefore(at))?.first == at
+
+        /** Whether the firing [rung], which has rung, has nothing left to say at [now] ([ReminderRepository.answered]). */
+        fun answered(rung: LocalDateTime, now: LocalDateTime): Boolean =
+            rung == s.silenced?.let(LocalDateTime::parse) || (!isDue(rung) && (recurrence != null || first(now) != null))
 
         private fun timed(o: Occurrence) = recurrence.timed(o, edits, s.startTime != null)
 

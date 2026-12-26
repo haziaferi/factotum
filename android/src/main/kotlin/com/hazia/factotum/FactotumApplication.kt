@@ -1,6 +1,7 @@
 package com.hazia.factotum
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
@@ -24,13 +25,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
  * The process's one data layer (SPEC:R33), opened once, off the main thread, as the process starts:
- * every screen, receiver and job awaits [data] rather than opening its own.
+ * every screen, receiver and job awaits [data] rather than opening its own. One that did not open (a full
+ * phone, SPEC:R13) is tried again each time the app comes to the foreground.
  *
  * - At each start of the process it reads R206's force-stop sentinel and sets it again.
  * - Each time the app comes to the foreground, the first start included, it runs a sync pass with its
@@ -40,6 +43,7 @@ import kotlinx.coroutines.sync.withLock
 class FactotumApplication : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Volatile
     lateinit var data: Deferred<AndroidDataLayer>
         private set
 
@@ -47,6 +51,7 @@ class FactotumApplication : Application() {
     private val notices = MutableStateFlow<Set<Notice>>(emptySet())
     private val forceStopped = MutableStateFlow(false)
     private val reminders = MutableStateFlow(false)
+    private val outlived = MutableStateFlow(0)
     private val reading = Mutex()
 
     /** The last pass's report, for the screens to say what it found (an unreachable folder, a new id). */
@@ -57,6 +62,9 @@ class FactotumApplication : Application() {
 
     /** Whether a reminder is set, read at start, after each write and after each pass (SPEC:R208). */
     val hasReminders: StateFlow<Boolean> get() = reminders
+
+    /** Counts the writes that ended after the screen that made them had gone, so the screen now up reads its list again. */
+    val writesOutlived: StateFlow<Int> get() = outlived
 
     /** "Restore from a backup" (SPEC:R218, R219): here, as the restore runs on [scope], past a screen made again by a rotation. */
     val restoring by lazy {
@@ -75,18 +83,64 @@ class FactotumApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Notifier.createChannels(this)
-        data = scope.async { AndroidDataLayer.open(this@FactotumApplication) }
-        scope.launch {
-            runCatching { forceStopped.value = Readiness.forceStopped(this@FactotumApplication, data.await()) }
-                .onFailure { Log.e(TAG, "force-stop sentinel failed", it) }
-            readNotices(runCatching { data.await() }.getOrNull())
-        }
+        openData()
         // ON_START for the process: the first activity started, and each return from the background.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) {
-                syncNow()
-            }
+            override fun onStart(owner: LifecycleOwner) = cameToFront()
         })
+    }
+
+    internal fun cameToFront() {
+        // Cancelled is what a data layer that did not open reads as: a full phone may have room by now.
+        if (data.isCancelled) openData()
+        syncNow()
+    }
+
+    /** Opens the data layer, then reads what the start is to say: a force-stop (SPEC:R206), a damaged database set aside (SPEC:R13). */
+    private fun openData() {
+        val opening = scope.async { AndroidDataLayer.open(this@FactotumApplication) }
+        data = opening
+        scope.launch {
+            val layer = opened(opening)
+            if (layer?.recovered == true) {
+                Log.w(TAG, "a damaged database was set aside and a new one made")
+                startedAgain = true
+            }
+            if (layer != null) {
+                runCatching { if (Readiness.forceStopped(this@FactotumApplication, layer)) forceStopped.value = true }
+                    .onFailure { Log.e(TAG, "force-stop sentinel failed", it) }
+            }
+            readNotices(layer)
+        }
+    }
+
+    /** The data layer [opening] gives, or null, logged, when it did not open. */
+    private suspend fun opened(opening: Deferred<AndroidDataLayer> = data): AndroidDataLayer? = try {
+        opening.await()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "the data layer did not open", e)
+        null
+    }
+
+    /**
+     * Whether [Notice.STARTED_AGAIN] is still to be closed. Kept in this device's own `notices` prefs (SPEC:R19): a
+     * reminder's alarm can be what found the damage, with nobody looking, and the new database knows nothing of the old.
+     */
+    private var startedAgain: Boolean
+        get() = getSharedPreferences(NOTICES, Context.MODE_PRIVATE).getBoolean(STARTED_AGAIN, false)
+        set(value) = getSharedPreferences(NOTICES, Context.MODE_PRIVATE).edit().putBoolean(STARTED_AGAIN, value).apply()
+
+    /** Closes [notice], one of those that stay until closed. */
+    fun close(notice: Notice) {
+        when (notice) {
+            Notice.STARTED_AGAIN -> startedAgain = false
+            Notice.FORCE_STOPPED -> forceStopped.value = false
+            else -> return
+        }
+        notices.update { it - notice }
+        refreshNotices()
     }
 
     /** [read] over the data layer, or null, logged, when it did not open or the read failed: a screen shows its defaults. */
@@ -113,26 +167,37 @@ class FactotumApplication : Application() {
             false
         }
         reminders.value = hasReminders
-        notices.value = Readiness.missing(this, hasReminders) + if (forceStopped.value) setOf(Notice.FORCE_STOPPED) else emptySet()
+        notices.value = Readiness.missing(this, hasReminders) + listOfNotNull(
+            Notice.NOT_OPENED.takeIf { layer == null },
+            Notice.STARTED_AGAIN.takeIf { startedAgain },
+            Notice.FORCE_STOPPED.takeIf { forceStopped.value },
+        )
     }
 
     /** Reads the alarm notices again, as after the person answers a permission, without a sync pass. */
     fun refreshNotices() {
-        scope.launch {
-            val layer = try {
-                data.await()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "the data layer did not open", e)
-                null
-            }
-            readNotices(layer)
+        scope.launch { readNotices(opened()) }
+    }
+
+    /**
+     * Runs [work] to its end whatever becomes of the screen that asked for it: a write waits out a sync pass, and
+     * leaving the screen meanwhile ends the wait for its result, not the write.
+     */
+    suspend fun <T> outliving(work: suspend () -> T): T {
+        val running = scope.async { work() }
+        try {
+            return running.await()
+        } catch (e: CancellationException) {
+            running.invokeOnCompletion { outlived.update { it + 1 } }
+            throw e
         }
     }
 
-    /** A screen's [write] through the data layer, then the alarms set again; null, logged, when it failed. */
-    suspend fun <T> writeOrNull(write: suspend (AndroidDataLayer) -> T): T? = readOrNull(write)?.also { afterWrite() }
+    /**
+     * A screen's [write] through the data layer, then the alarms set again; null, logged, when it failed. Both are
+     * done even if the screen is left first ([outliving]).
+     */
+    suspend fun <T> writeOrNull(write: suspend (AndroidDataLayer) -> T): T? = outliving { readOrNull(write)?.also { afterWrite() } }
 
     /** Sets the alarms again after a screen's write, which may add, move or end a reminder's item (SPEC:R60). */
     fun afterWrite() {
@@ -152,10 +217,7 @@ class FactotumApplication : Application() {
     /** Runs a sync pass now, as at a start, then sets the alarms again; a running pass finishes first. */
     fun syncNow() {
         scope.launch {
-            val layer = runCatching { data.await() }.getOrElse {
-                Log.e(TAG, "the data layer did not open", it)
-                return@launch
-            }
+            val layer = opened() ?: return@launch
             runCatching { layer.syncPass() }
                 .onSuccess { passes.value = it }
                 .onFailure { Log.e(TAG, "sync pass failed", it) }
@@ -167,5 +229,7 @@ class FactotumApplication : Application() {
 
     private companion object {
         const val TAG = "Factotum"
+        const val NOTICES = "notices"
+        const val STARTED_AGAIN = "started_again"
     }
 }

@@ -493,15 +493,22 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R13 · Corruption guard
 
-**Rule:** Both database drivers carry a guard that keeps a corrupt database file instead of deleting it, recovering only from `SQLITE_CORRUPT` and `SQLITE_NOTADB`. A locked or full database is rethrown, and its file left in place. The guard moves the `-journal`, `-wal` and `-shm` files with the database.
+**Rule:** Both database drivers carry a guard that keeps a corrupt database file instead of deleting it, recovering only from `SQLITE_CORRUPT` and `SQLITE_NOTADB`. A locked or full database is rethrown and its file left in place; the guard moves the `-journal`, `-wal` and `-shm` files with the database it sets aside. The phone says which of the two happened, as below.
 
-**Why:** Room's corruption handler deletes the database file before any recovery code runs.
+**Why:** Room's corruption handler deletes the database file before any recovery code runs. Without a word, either case shows as an app with nothing in it, and after a recovery the data comes back only once the sync folder is chosen again (R34).
 
-**Evidence:** All three syncing source apps guard against it: Tendril with `shared/src/androidMain/.../KeepFileOnCorruptionDriver.kt` (the starting point, already KMP), Chronicle and Mnemo each with a `DatabaseRecovery.kt`. The guard is wired into Room's open path (slice 01).
+**Values:**
 
-**Acceptance:** `KeepFileOnCorruptionDriverTest` and `BundledDriverCorruptionTest` cover the two drivers, with a control showing that the stock Android driver deletes a corrupt file; `DatabaseRecoveryTest` checks the order of build, probe and set-aside.
+| Case | What the phone says | Until |
+|---|---|---|
+| a corrupt database set aside | that it started again empty and kept the damaged file, and that choosing the sync folder or restoring a backup brings the data back | the person closes it, across restarts |
+| a database that did not open | that its screens are empty, nothing was deleted, and the phone may need free space | it opens; it is tried again each time the app comes to the front |
 
-**Since:** 2026-10-01 · builder · migrated
+**Evidence:** All three syncing source apps guard against it: Tendril with `shared/src/androidMain/.../KeepFileOnCorruptionDriver.kt` (the starting point, already KMP), Chronicle and Mnemo each with a `DatabaseRecovery.kt`. The guard is wired into Room's open path (slice 01). The two messages are `Notice.STARTED_AGAIN` and `Notice.NOT_OPENED`, read by `FactotumApplication`; their words are provisional (R07).
+
+**Acceptance:** `KeepFileOnCorruptionDriverTest` and `BundledDriverCorruptionTest` cover the two drivers, with a control showing that the stock Android driver deletes a corrupt file; `DatabaseRecoveryTest` checks the order of build, probe and set-aside. `FactotumApplicationTest.aDamagedDatabaseStartedAgainIsSaidUntilClosed_SPEC_R13` and `aDatabaseThatDoesNotOpenIsSaidAndTriedAgain_SPEC_R13` read the two messages.
+
+**Since:** 2026-12-26 · builder · the phone says when a database was started again or did not open
 
 ### D-R14 · Committed schema files
 
@@ -681,6 +688,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | `sync_id_owed`, `sync_base`, `sync_ask`, `sync_read`, `sync_written`, `sync_outbox`, `sync_tables` | the sync's own bookkeeping: a new id owed, merge bases, open questions, what was read, written and is queued | R23, R37, R38 |
 | `blob_seen` | since when this device has found a picture that nothing names, which the 30 days count from | R171 |
 | Android's `alarms` preferences | up to when the firings were read, and what is set with the system | R56, R60 |
+| Android's `notices` preferences | whether the message about a database started again is still to be closed | R13 |
 | `device_setting` | DEVICE_PREF and DEVICE_STATE keys | R121 |
 | the secret store | SECRET keys, in the Keystore or DPAPI | R121 |
 | the device id file | this device's identity | R32 |
@@ -689,7 +697,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** No export trigger names a store in this table: `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` finds the synced tables in the outbox and no other (R18), and `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder.
 
-**Since:** 2026-12-25 · builder · `calendar_link` marked as not built, and Acceptance names its tests
+**Since:** 2026-12-26 · builder · Android's `notices` preferences
 
 ## 4. Sync
 
@@ -1369,11 +1377,18 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | an "n a day" habit | R96 |
 | an edited occurrence | R77 |
 
+| A reminder that has rung and still shows | At the next refresh (R60) |
+|---|---|
+| its item is done, skipped or deleted, or the reminder removed | it goes |
+| its occurrence is done, skipped or Logged, here or on another device | it goes |
+| it was snoozed on another device (R57), or moved to a time still to come | it goes, and rings again then |
+| a one-off moved to a time already gone | it stays, as nothing would ring for it again |
+
 **Evidence:** The record of rung firings is built on Android: up to when they were read, in the `alarms` preferences (`Alarms`, R60). The skipped hour is read from `Alarms.apply` and not run (2026-12-25). Not built: the Windows shell's.
 
-**Acceptance:** `ReminderCasesTest.tendrilFollowsItem_aReminderMovesWithItsTask` and `tendrilAnchorDateOnly_theDayBeforeAtNine` compute fire times from the start and from the anchor; `tendrilQuietWhenDone_aDoneTasksReminderNoLongerFires`, `aSkippedTasksReminderNoLongerFires_SPEC_R56`, `mnemoStandaloneDone_theRowStaysAndStopsFiring` and `tendrilCascade_aDeletedTaskSilencesItsReminderAndAPurgedOneRemovesIt` find no firing for an item done, skipped or deleted; `anOffsetIsWallClockMinutesOnTheDaysTheClocksChange_SPEC_R56` keeps 13:55 on both days the clocks change and reads the skipped 02:55 as 03:55; `FolderSyncTest.aReminderFiringLeavesTheOutboxEmpty` finds the firing at 13:55 and no synced row written. Not tested: an alarm set on a phone in the hour a change of the clocks skips.
+**Acceptance:** `ReminderCasesTest.tendrilFollowsItem_aReminderMovesWithItsTask` and `tendrilAnchorDateOnly_theDayBeforeAtNine` compute fire times from the start and from the anchor; `tendrilQuietWhenDone_aDoneTasksReminderNoLongerFires`, `aSkippedTasksReminderNoLongerFires_SPEC_R56`, `mnemoStandaloneDone_theRowStaysAndStopsFiring` and `tendrilCascade_aDeletedTaskSilencesItsReminderAndAPurgedOneRemovesIt` find no firing for an item done, skipped or deleted; `anOffsetIsWallClockMinutesOnTheDaysTheClocksChange_SPEC_R56` keeps 13:55 on both days the clocks change and reads the skipped 02:55 as 03:55; `FolderSyncTest.aReminderFiringLeavesTheOutboxEmpty` finds the firing at 13:55 and no synced row written. `ReminderCasesTest.aRungOneOffIsAnsweredOnceItsItemIsDoneSkippedOrDeleted_SPEC_R56` and `aRungOccurrenceIsAnsweredByItsOwnResolutionOnly_SPEC_R56` tell a rung firing that is answered from one that is not, and `AlarmsTest.aReminderShowingGoesOnceItsOccurrenceIsDone_SPEC_R56` and `anAlarmSnoozedOnAnotherDeviceGoesHereAndRingsAgain_SPEC_R57` take its notification down. Not tested: an alarm in the hour a change of the clocks skips.
 
-**Since:** 2026-12-26 · builder · a skipped one-off and the clock changes tested; the Rule unchanged since 2026-10-02 (migrated)
+**Since:** 2026-12-26 · builder · a reminder that has rung goes once it is answered, a skipped one-off and the clock changes tested; the Rule unchanged since 2026-10-02 (migrated)
 
 ### D-R57 · Snooze syncs
 
