@@ -3,8 +3,11 @@ it; the restored tree must pass. Run from the repo root:  python tools/mutants.p
 (`--check` builds nothing and only confirms every pattern is still found exactly once.)
 
 A mutant counts as killed only when a named test appears as a failure in the JUnit XML, never on a
-bare non-zero exit (a build that did not run would otherwise look like a kill).
+bare non-zero exit (a build that did not run would otherwise look like a kill). Each mutant runs only
+the test classes that declare its named tests, and a named test that did not run is an error of its
+own, never a kill; the control runs are of every test.
 """
+import functools
 import glob
 import os
 import re
@@ -2532,18 +2535,46 @@ SLICES = {
 # Gradle test filters from `--tests PATTERN` (repeatable): every run, controls included, runs only those classes.
 TESTS = []
 
+# The source sets each test task runs, under the module's src/.
+TEST_SOURCES = {
+    "desktopTest": ("commonTest", "desktopTest"),
+    "testAndroidHostTest": ("commonTest", "androidHostTest"),
+    "testDebugUnitTest": ("test",),
+    "test": ("test",),
+}
 
-def run(task):
+
+@functools.lru_cache(None)
+def declared(task):
+    """Every function in the test files [task] runs: {name: the test classes of the files that declare it}."""
+    _, module, name = task.split(":")
+    found = {}
+    for source in TEST_SOURCES[name]:
+        for path in glob.glob("%s/src/%s/**/*Test*.kt" % (module, source), recursive=True):
+            text = open(path, encoding="utf-8").read()
+            package = re.search(r"^package ([\w.]+)", text, re.M).group(1)
+            # Every class of the file, not only the test's own: running one too many loses no kill.
+            classes = {"%s.%s" % (package, c) for c in re.findall(r"^(?:@\S+ |\w+ )*class (\w+)", text, re.M)}
+            # \w is Unicode in Python, so a name like chronicleAccentsFolded_perché... is read whole.
+            for a, b in re.findall(r"fun\s+(?:`([^`]+)`|(\w+))\s*\(", text):
+                found.setdefault(a or b, set()).update(classes)
+    return found
+
+
+def run(task, classes=()):
+    """Runs [task], or only [classes] of it: (exit code, the tests that ran, those that failed)."""
     # `:data:desktopTest` reports in data/build/test-results/desktopTest, `:windows:test` in windows/build/test-results/test.
     _, module, name = task.split(":")
     results = "%s/build/test-results/%s" % (module, name)
     shutil.rmtree(results, ignore_errors=True)
     with open("mutants.log", "w") as log:
-        code = subprocess.call([GRADLEW, "--offline", task] + [a for p in TESTS for a in ("--tests", p)], stdout=log, stderr=log)
-    failed = set()
+        code = subprocess.call([GRADLEW, "--offline", task] + [a for p in TESTS or classes for a in ("--tests", p)], stdout=log, stderr=log)
+    ran, failed = set(), set()
     for xml in glob.glob(results + "/*.xml"):
-        failed |= set(re.findall(r'testcase name="([^"\[]+)[^"]*"[^>]*>\s*<failure', open(xml, encoding="utf-8").read()))
-    return code, failed
+        text = open(xml, encoding="utf-8").read()
+        ran |= set(re.findall(r'<testcase name="([^"\[]+)', text))
+        failed |= set(re.findall(r'testcase name="([^"\[]+)[^"]*"[^>]*>\s*<failure', text))
+    return code, ran, failed
 
 
 def stale(slices):
@@ -2554,15 +2585,10 @@ def stale(slices):
 
 
 def unnamed(slices):
-    """Mutants that expect a test no test file declares: a renamed test, whose mutant could then never be killed."""
-    declared = set()
-    for path in glob.glob("**/src/**/*Test*.kt", recursive=True):
-        # \w is Unicode in Python, so a name like chronicleAccentsFolded_perché... is read whole.
-        declared |= set(re.findall(r"fun\s+(?:`([^`]+)`|(\w+))\s*\(", open(path, encoding="utf-8").read()))
-    names = {a or b for a, b in declared}
-    return ["%s | %s: no test named %s" % (key, name, test)
-            for key in slices for name, _, _, _, _, expected in SLICES[key]
-            for test in sorted(expected) if test not in names]
+    """Mutants that expect a test their task does not run: a renamed test, whose mutant could then never be killed."""
+    return ["%s | %s: %s runs no test named %s" % (key, name, task, test)
+            for key in slices for name, _, _, _, task, expected in SLICES[key]
+            for test in sorted(expected) if not declared(task).get(test)]
 
 
 def main(slices, only=None):
@@ -2571,7 +2597,7 @@ def main(slices, only=None):
     assert not bad, "stale mutants:\n" + "\n".join(bad)
     unknown = (only or set()) - {m[0] for key in slices for m in SLICES[key]}
     assert not unknown, "no such mutant in these slices: %s" % unknown
-    survivors = []
+    survivors, unproved = [], []
     for key in slices:
         for name, path, old, new, task, expected in SLICES[key]:
             if only and name not in only:
@@ -2585,20 +2611,25 @@ def main(slices, only=None):
             assert text.count(old) == 1, "%s: pattern found %d times in %s" % (name, text.count(old), path)
             try:
                 open(path, "wb").write(text.replace(old, new).encode("utf-8"))
-                code, failed = run(task)
+                code, ran, failed = run(task, sorted(set().union(*(declared(task)[t] for t in expected))))
             finally:
                 open(path, "wb").write(original)
-            missed = expected - failed
-            print("%-36s exit=%d failed: %s%s" % (name, code, ", ".join(sorted(failed)) or "NOTHING",
-                                                  "  MISSED: " + ", ".join(sorted(missed)) if missed else ""))
+            # A build that broke or a filter that missed the test: neither a kill nor a survivor.
+            unrun = expected - ran
+            missed = expected - failed - unrun
+            print("%-36s exit=%d ran=%d failed: %s%s%s" % (name, code, len(ran), ", ".join(sorted(failed)) or "NOTHING",
+                                                           "  MISSED: " + ", ".join(sorted(missed)) if missed else "",
+                                                           "  DID NOT RUN: " + ", ".join(sorted(unrun)) if unrun else ""))
             if missed:
                 survivors.append(name)
+            if unrun:
+                unproved.append(name)
     for task in sorted({m[4] for key in slices for m in SLICES[key] if not only or m[0] in only}):
-        code, failed = run(task)
-        print("%-36s exit=%d failures: %s" % ("control " + task, code, ", ".join(sorted(failed)) or "none"))
-        assert code == 0 and not failed, "control must pass, or no kill above means anything"
+        code, ran, failed = run(task)
+        print("%-36s exit=%d ran=%d failures: %s" % ("control " + task, code, len(ran), ", ".join(sorted(failed)) or "none"))
+        assert code == 0 and ran and not failed, "control must pass, or no kill above means anything"
     os.remove("mutants.log")
-    assert not survivors, "survived: %s" % survivors
+    assert not survivors and not unproved, "survived: %s, named tests that did not run: %s" % (survivors, unproved)
 
 
 if __name__ == "__main__":
@@ -2608,7 +2639,7 @@ if __name__ == "__main__":
         i = sys.argv.index("--only")
         only = set(sys.argv[i + 1].split("|"))
         del sys.argv[i:i + 2]
-    # --tests "*FolderSyncTest*" narrows each run to the classes that should kill (faster; the other tests are not run).
+    # --tests "*FolderSyncTest*" runs only those classes, in the controls too (faster; the other tests are not run).
     while "--tests" in sys.argv:
         i = sys.argv.index("--tests")
         TESTS.append(sys.argv[i + 1])
