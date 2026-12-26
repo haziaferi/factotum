@@ -457,12 +457,12 @@ internal class HabitRepository(
     }
 
     /**
-     * The personal day [day]'s habits as Habits lists them (SPEC:R251): each time block's, then those outside every block or at
-     * any time. A routine's steps sit under its header, in the block its window starts in or, with no window,
-     * where its first step falls; a lone habit's if is on its row; one that rolls is due by its Logs of the days
-     * before, so the day's own Log marks it done and leaves it there. Rows
-     * [filter] hides are left out, a routine keeping its header while it hides any (SPEC:R223), and Logged rows
-     * are folded into [HabitsDay.done].
+     * The personal day [day]'s habits as Habits lists them (SPEC:R251): each time block's in the day's order, from its start
+     * hour, those at a time no block holds where that time falls among them, and last those at any time. A
+     * routine's steps sit under its header, where its window starts or, with no window, where its first step
+     * falls; a lone habit's if is on its row; one that rolls is due by its Logs of the days before, so the day's
+     * own Log marks it done and leaves it there. Rows [filter] hides are left out, a routine keeping its header
+     * while it hides any (SPEC:R223), and Logged rows are folded into [HabitsDay.done].
      */
     suspend fun day(day: LocalDate, filter: Energy): HabitsDay {
         val dayStart = personal.dayStart()
@@ -473,16 +473,22 @@ internal class HabitRepository(
         val windows = ifs.mapNotNull { f -> f.window?.let { f.id to it } }.toMap()
         val held = heldOn(day, live, items.memberSteps().filter { it.habitId in live }, windows)
 
-        // Every occurrence of the day and where it goes: a section (a block's id, or null) and, held by a run, a routine.
-        class Spot(val habitId: String, val o: Occurrence, val minute: Int?, val section: String?, val order: Int, val routine: String?)
-        val sections = plan.blocks.map { it.block.id } + null
+        /** How far into the personal day [minute] of the clock is (SPEC:R94); none comes after them all. */
+        fun inDay(minute: Int?) = minute?.let { (it - dayStart.hour * 60 - dayStart.minute).mod(MINUTES_A_DAY) } ?: MINUTES_A_DAY
+        // The day's places in order: the blocks by their start at the odd numbers, what falls between them at the even ones, and any time last.
+        val blocks = plan.blocks.map { it.block }.sortedBy { inDay(it.start) }
+        val anyTime = blocks.size * 2 + 1
+        fun placeOf(blockId: String) = blocks.indexOfFirst { it.id == blockId } * 2 + 1
+        fun placeAt(minute: Int) = plan.blocks.firstOrNull { minute >= it.block.start && minute < it.block.end }?.let { placeOf(it.block.id) }
+            ?: (blocks.count { inDay(it.start) <= inDay(minute) } * 2)
+
+        // Every occurrence of the day and where it goes: a place and, held by a run, a routine.
+        class Spot(val habitId: String, val o: Occurrence, val minute: Int?, val place: Int, val order: Int, val routine: String?)
         val spots = mutableListOf<Spot>()
-        plan.blocks.forEach { pb -> (pb.timed + pb.flexible).forEach { p -> spots += Spot(p.itemId, p.occurrence, p.minute, pb.block.id, spots.size, null) } }
-        (plan.outside + plan.anyTime).forEach { p -> spots += Spot(p.itemId, p.occurrence, p.minute, null, spots.size, null) }
+        plan.blocks.forEach { pb -> (pb.timed + pb.flexible).forEach { p -> spots += Spot(p.itemId, p.occurrence, p.minute, placeOf(pb.block.id), spots.size, null) } }
+        (plan.outside + plan.anyTime).forEach { p -> spots += Spot(p.itemId, p.occurrence, p.minute, p.minute?.let(::placeAt) ?: anyTime, spots.size, null) }
         held.forEach { (ifId, run) ->
-            val w = windows.getValue(ifId)
-            val starts = w.start?.let { it.hour * 60 + it.minute }
-            val home = starts?.let { m -> plan.blocks.firstOrNull { m >= it.block.start && m < it.block.end }?.block?.id }
+            val home = windows.getValue(ifId).start?.let { placeAt(it.hour * 60 + it.minute) } ?: anyTime
             run.forEach { h -> spots += Spot(h.habitId, h.occurrence, h.occurrence.at.time.takeIf { h.timed }?.let { it.hour * 60 + it.minute }, home, spots.size, ifId) }
         }
 
@@ -494,9 +500,7 @@ internal class HabitRepository(
             readings, live.values.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, dayStart,
             LocalDateTime(day, MIDNIGHT), LocalDateTime(day.plus(1, DateTimeUnit.DAY), MIDNIGHT),
         )
-        /** How far into the personal day [minute] of the clock is (SPEC:R94); none comes after them all. */
-        fun inDay(minute: Int?) = minute?.let { (it - dayStart.hour * 60 - dayStart.minute).mod(MINUTES_A_DAY) } ?: MINUTES_A_DAY
-        fun sorted(of: List<Spot>) = of.sortedWith(compareBy({ sections.indexOf(it.section) }, { inDay(it.minute) }, { it.order }))
+        fun sorted(of: List<Spot>) = of.sortedWith(compareBy({ it.place }, { inDay(it.minute) }, { it.order }))
 
         class Placed(val line: HabitLine, val spot: Spot, val routine: String?)
         val placed = spots.groupBy { it.habitId }.flatMap { (id, mine) ->
@@ -513,10 +517,10 @@ internal class HabitRepository(
         }
         val shown = placed.filter { it.line.energy.shownUnder(filter) }
 
-        val entries = mutableMapOf<String?, MutableList<Pair<Int, HabitEntry>>>()
+        val entries = mutableMapOf<Int, MutableList<Pair<Int, HabitEntry>>>()
         fun key(s: Spot) = inDay(s.minute) * spots.size + s.order
         placed.filter { it.routine == null && it.line.energy.shownUnder(filter) && !it.line.done }.forEach { p ->
-            entries.getOrPut(p.spot.section) { mutableListOf() } += key(p.spot) to HabitEntry.Single(p.line)
+            entries.getOrPut(p.spot.place) { mutableListOf() } += key(p.spot) to HabitEntry.Single(p.line)
         }
         val ifById = ifs.associateBy { it.id }
         placed.filter { it.routine != null }.groupBy { it.routine!! }.forEach { (ifId, mine) ->
@@ -528,12 +532,15 @@ internal class HabitRepository(
             val at = inDay(f.window?.start?.let { it.hour * 60 + it.minute } ?: first.minute)
             // A step is a habit, however many of its times the routine holds (SPEC:R221).
             fun List<Placed>.steps() = distinctBy { it.spot.habitId }.size
-            entries.getOrPut(first.section) { mutableListOf() } += at * spots.size + first.order to
+            entries.getOrPut(first.place) { mutableListOf() } += at * spots.size + first.order to
                 HabitEntry.Routine(ifId, f.name, Cue(f.connective, f.premise), steps, visible.steps(), mine.steps())
         }
         return HabitsDay(
             day, filter,
-            sections.mapNotNull { id -> entries[id]?.sortedBy { it.first }?.map { it.second }?.let { HabitSection(id, id?.let(names::get), it) } },
+            entries.keys.sorted().map { place ->
+                val block = blocks.getOrNull(place / 2)?.id?.takeIf { place % 2 == 1 }
+                HabitSection(block, block?.let(names::get), entries.getValue(place).sortedBy { it.first }.map { it.second }, anyTime = place == anyTime)
+            },
             sorted(shown.filter { it.line.done }.map { it.spot }).map { s -> shown.first { it.spot == s }.line },
         )
     }

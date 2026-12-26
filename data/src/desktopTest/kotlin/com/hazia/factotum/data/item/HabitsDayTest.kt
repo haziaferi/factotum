@@ -10,6 +10,7 @@ import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.sync.World
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -67,6 +68,44 @@ class HabitsDayTest {
         assertEquals(listOf("Floss"), d.section(null).entries.flatMap { it.titles() })
         assertNull((d.section(null).entries.single() as HabitEntry.Single).line.at)
         assertEquals(listOf("Drink a glass of water", "Take vitamins", "Read 10 pages", "Floss"), d.open.map { it.title }, "Today's Routines zone, in order")
+    }
+
+    /** The day's places in order, each block by its id, a time no block holds as none and any time as such, with what stands in it. */
+    private fun HabitsDay.places() = sections.map { s -> (s.blockId ?: if (s.anyTime) "any time" else null) to s.entries.flatMap { it.titles() } }
+
+    @Test
+    fun aTimeNoBlockHoldsStandsAmongTheBlocksWhereItFalls_SPEC_R251() {
+        val a = device()
+        a.habit("Night cream", listOf(LocalTime(23, 45)))
+        a.habit("Floss")
+        a.habit("Read 10 pages", listOf(LocalTime(22, 0)))
+        a.habit("Take vitamins", listOf(LocalTime(8, 30)))
+        a.habit("Feed the cat", listOf(LocalTime(6, 15)))
+        a.habit("Open the window", listOf(LocalTime(6, 0)))
+        // With Midday gone, 11:00 falls in the gap it leaves; a routine sits where its window starts, its late step with it.
+        runBlocking { a.habits.deleteBlock("block-midday") }
+        a.habit("Stretch", listOf(LocalTime(11, 0)))
+        val lunch = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(12, 30), LocalTime(14, 0))
+        a.habit("Eat", listOf(LocalTime(13, 30)), IfChoice.New(Connective.WHEN, "it is noon", "Lunch", lunch))
+        assertEquals(
+            listOf(
+                null to listOf("Open the window", "Feed the cat"),
+                "block-morning" to listOf("Take vitamins"),
+                null to listOf("Stretch", "Eat"),
+                "block-night" to listOf("Read 10 pages"),
+                null to listOf("Night cream"),
+                "any time" to listOf("Floss"),
+            ),
+            a.habitsDay().places(),
+        )
+
+        // Blocks stand by their hours, whichever was made first, and an all-day routine at any time.
+        val dawn = runBlocking { a.habits.addBlock(5 * 60, 6 * 60 + 30, "Dawn") }
+        val mondays = RoutineWindow(setOf(DayOfWeek.MONDAY))
+        a.habit("Clean", listOf(LocalTime(10, 0)), IfChoice.New(Connective.WHEN, "it is Monday", "Clean", mondays))
+        val places = a.habitsDay().places()
+        assertEquals(dawn to listOf("Open the window", "Feed the cat"), places.first())
+        assertEquals("any time" to listOf("Clean", "Floss"), places.last())
     }
 
     @Test

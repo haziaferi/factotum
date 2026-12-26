@@ -37,8 +37,11 @@ sealed interface HabitEntry {
     data class Routine(val ifId: String, val name: String?, val cue: Cue, val steps: List<HabitLine>, val shown: Int, val total: Int) : HabitEntry
 }
 
-/** A time block's habits, by its name; [blockId] null holds those outside every block or at any time. */
-data class HabitSection(val blockId: String?, val name: String?, val entries: List<HabitEntry>)
+/**
+ * A time block's habits, by its name. With [blockId] null, those at a time no block holds, under no name where that time
+ * falls among the blocks, or, last, those at [anyTime] (SPEC:R251).
+ */
+data class HabitSection(val blockId: String?, val name: String?, val entries: List<HabitEntry>, val anyTime: Boolean = blockId == null)
 
 /** One day's habits under the energy filter in force (SPEC:R251), the done ones folded apart. */
 data class HabitsDay(val day: LocalDate, val filter: Energy, val sections: List<HabitSection>, val done: List<HabitLine>) {

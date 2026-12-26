@@ -157,6 +157,23 @@ class HabitsScreenTest {
         assertEquals(listOf(pills), calls.logged)
     }
 
+    /** SPEC:R251: habits at a time no block holds stand under no heading, in more than one place of the day. */
+    @Test
+    fun habitsAtATimeNoBlockHoldsStandUnderNoHeading_SPEC_R251() {
+        val loose = HabitsDay(
+            day, Energy.HIGH,
+            listOf(
+                HabitSection(null, null, listOf(HabitEntry.Single(stretch)), anyTime = false),
+                HabitSection("block-midday", null, listOf(HabitEntry.Single(water))),
+                HabitSection(null, null, listOf(HabitEntry.Single(pills)), anyTime = false),
+            ),
+            emptyList(),
+        )
+        compose.setContent { MaterialTheme { HabitsScreen(0, HabitActions(load = { loose })) } }
+        listOf("Stretch", "Midday", "Water the plants", "Take pills").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onAllNodesWithText("Any time").assertCountEquals(0)
+    }
+
     /** SPEC:R72: an occurrence added at the series' own time, as "Keep both" can leave one, has a row beside the series'. */
     @Test
     fun twoOccurrencesAtOneTimeAreTwoRowsOnTodayAndInHabits_SPEC_R72() {

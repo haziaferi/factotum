@@ -177,7 +177,8 @@ private fun LazyListScope.habitSections(d: HabitsDay, h: HabitHandlers) {
         }
     }
     d.sections.forEach { s ->
-        item(key = "section:${s.blockId}") { Heading(sectionName(s.blockId, s.name)) }
+        // Habits at a time no block holds stand where it falls, under no block's name.
+        if (s.blockId != null || s.anyTime) item(key = "section:${s.blockId}") { Heading(sectionName(s.blockId, s.name)) }
         s.entries.keyed { if (it is HabitEntry.Single) "line:${it.line.key()}" else "routine:${(it as HabitEntry.Routine).ifId}" }.forEach { (key, e) ->
             when (e) {
                 is HabitEntry.Single -> item(key = key) { HabitRow(e.line, h) }
