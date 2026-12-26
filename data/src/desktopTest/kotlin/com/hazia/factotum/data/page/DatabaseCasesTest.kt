@@ -710,6 +710,64 @@ class DatabaseCasesTest {
         }
     }
 
+    /** SPEC:R157, R146: two devices that each delete one of a database's last two views forever leave none to give back: each makes the same Table on opening it, again if that one went so too. */
+    @Test
+    fun aDatabaseWhoseLastTwoViewsAreDeletedForeverGetsOneTableTheSameEverywhere_SPEC_R157() = two(21) { a, b ->
+        syncthing.now = 1_000
+        val trips = go { a.databases.create("Trips") }
+        settle(listOf(a, b))
+        // The second time, the view that goes is the one made here.
+        val made = (1..2).map { round ->
+            syncthing.now += 1_000
+            val table = go { a.databases.views(trips) }.single().id
+            val board = go { a.databases.addView(trips, "Board", ViewType.BOARD) }
+            settle(listOf(a, b))
+            syncthing.now += 1_000
+            go { a.databases.deleteView(table) }
+            go { a.databases.purgeView(table) }
+            go { b.databases.deleteView(board) }
+            go { b.databases.purgeView(board) }
+            settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(emptyList(), go { d.db.databaseDao().viewsOf(trips) }, "${d.name}, time $round")
+
+            val (here, there) = listOf(a, b).map { go { it.databases.views(trips) } }
+            assertEquals(listOf("Table" to ViewType.TABLE), here.map { it.name to it.type }, "time $round")
+            assertEquals(here, there, "time $round")
+            settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(here, go { d.databases.views(trips) }, "${d.name}, time $round")
+            here.single().id
+        }
+        // A device that joins later reads it too, not only the deletion before it.
+        val c = Device("C")
+        settle(listOf(a, b, c))
+        assertEquals(listOf(made.last()), go { c.db.databaseDao().viewsOf(trips) }.map { it.id })
+    }
+
+    /** SPEC:R157: a database that was in the Trash when its last two views' deletions met shows, once restored, the one deleted last, with no sync in between. */
+    @Test
+    fun aRestoredDatabaseWithAllItsViewsDeletedShowsTheOneDeletedLast_SPEC_R157() = two(22) { a, b ->
+        syncthing.now = 1_000
+        val trips = go { a.databases.create("Trips") }
+        val table = go { a.databases.views(trips) }.single().id
+        val board = go { a.databases.addView(trips, "Board", ViewType.BOARD) }
+        settle(listOf(a, b))
+        syncthing.now = 2_000
+        go { a.databases.deleteView(table) }
+        syncthing.now = 3_000
+        go { b.databases.deleteView(board) }
+        syncthing.now = 4_000
+        go { a.pages.trash(trips) }
+        settle(listOf(a, b))
+        assertEquals(emptyList(), go { a.databases.views(trips) })
+        syncthing.now = 5_000
+
+        go { a.pages.restore(trips) }
+
+        assertEquals(listOf(board), go { a.databases.views(trips) }.map { it.id })
+        settle(listOf(a, b))
+        for (d in listOf(a, b)) assertEquals(listOf(board), go { d.databases.views(trips) }.map { it.id }, d.name)
+    }
+
     /** SPEC:R151, R154: a value written over what a Multi-select left takes its picks out too, so an old one does not show again once the new option is deleted. */
     @Test
     fun aValueWrittenOverAMultiSelectsPicksLeavesNoneUnderIt_SPEC_R151() {

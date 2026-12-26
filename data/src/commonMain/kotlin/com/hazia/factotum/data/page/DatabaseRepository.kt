@@ -498,8 +498,12 @@ internal class DatabaseRepository(
     /** The cells of [pageId] for [databaseId]'s properties, read under their types now. */
     suspend fun cells(databaseId: String, pageId: String): Map<String, Cell> = read(databaseId, listOf(pageId)).single().cells
 
-    /** The live views, in order; a shown property deleted since is left out. */
+    /** The live views, in order; a shown property deleted since is left out. A live database found with none is given one first (SPEC:R157). */
     suspend fun views(databaseId: String): List<View> {
+        if (dao.viewsOf(databaseId).none { it.deletedAt == null } && shellOrNull(databaseId) != null) {
+            giveViewsBack()
+            makeView(databaseId)
+        }
         val properties = dao.propertiesOf(databaseId).map { it.id }.toSet()
         return dao.viewsOf(databaseId).filter { it.deletedAt == null }.sortedWith(compareBy({ it.sortKey }, { it.id }))
             .map { v -> v.toView().let { it.copy(shown = it.shown?.filter(properties::contains)) } }
@@ -619,7 +623,7 @@ internal class DatabaseRepository(
      * the merged option's own last stamp, not with a fresh tick: every device writes the same row, and
      * a merge is never an edit that would bring back a trashed database (ADR 12's revive). Last, a
      * live database whose views are all in the Trash, as two devices each deleting one can leave it,
-     * gets back the one deleted last (SPEC:R157).
+     * gets back the one deleted last ([giveViewsBack]).
      */
     suspend fun settle() {
         var revived = emptyMap<String, Stamp>()
@@ -674,6 +678,11 @@ internal class DatabaseRepository(
                 store.put(requireNotNull(store.row(id)).edit(GONE, automatic(last), mapOf("deleted_at" to last.hlc, "merged_into" to survivor)))
             }
         }
+        giveViewsBack()
+    }
+
+    /** Gives every live database whose views are all in the Trash the one deleted last, stamped just above its deletion (SPEC:R157). */
+    private suspend fun giveViewsBack() {
         var shown = emptyMap<String, Stamp>()
         writes.write({
             shown = dao.viewsWithNoneLive().groupBy { it.databaseId }.values
@@ -681,6 +690,31 @@ internal class DatabaseRepository(
             mapOf(PAGE_VIEW to shown.keys.toList())
         }) { store, _ ->
             for ((id, gone) in shown) store.put(requireNotNull(store.row(id)).edit(GONE, automatic(gone), mapOf("deleted_at" to null)))
+        }
+    }
+
+    /**
+     * Makes the live database [databaseId] one Table when it has no view at all, as two devices each deleting one of its
+     * last two forever leave it (SPEC:R157). Its id is the database's and its stamp the app's lowest, so every device makes
+     * the same row; one known to have been deleted for good is made again with a fresh stamp, as a journal day is. Made as
+     * the database is opened, never after an import, which may have read only part of what a peer wrote.
+     */
+    private suspend fun makeView(databaseId: String) {
+        val id = "view:$databaseId"
+        var none = false
+        var purged = false
+        writes.write({
+            none = shellOrNull(databaseId) != null && dao.viewsOf(databaseId).isEmpty()
+            purged = db.syncDao().purges(listOf(id)).isNotEmpty()
+            if (none) mapOf(PAGE_VIEW to listOf(id)) else emptyMap()
+        }) { store, _ ->
+            fun table(s: Stamp) = newView(id, databaseId, s, "Table", ViewType.TABLE, keyBetween(null, null))
+            if (none && purged) {
+                store.removePurge(id)
+                store.put(table(automatic(clock.tick())))
+            } else if (none) {
+                writes.merger.created(store, table(VIEW_STAMP))
+            }
         }
     }
 
@@ -904,7 +938,9 @@ internal class DatabaseRepository(
         require(it.type == PropertyType.SELECT.name || it.type == PropertyType.MULTI_SELECT.name) { "${it.name} has no options" }
     }
 
-    private suspend fun shell(id: String) = requireNotNull(dao.databases(listOf(shellId(id))).singleOrNull()?.takeIf { pageDao.pages(listOf(id)).singleOrNull()?.deletedAt == null }) { "no database $id" }
+    private suspend fun shell(id: String) = requireNotNull(shellOrNull(id)) { "no database $id" }
+
+    private suspend fun shellOrNull(id: String) = dao.databases(listOf(shellId(id))).singleOrNull()?.takeIf { pageDao.pages(listOf(id)).singleOrNull()?.deletedAt == null }
 
     /** A live property of a live database: an edit to a trashed one's would bring it back (ADR 12's revive). */
     private suspend fun property(id: String) = requireNotNull(dao.properties(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no property $id" }.also { shell(it.databaseId) }
@@ -917,6 +953,9 @@ internal class DatabaseRepository(
 }
 
 internal const val DATABASE_KIND = "DATABASE"
+
+/** The stamp a view is made with for a database left with none: the lowest there is, and the app's, as the journal's pages have. */
+private val VIEW_STAMP = Stamp(0, "view~")
 
 /**
  * Writes [pageId]'s cell of [propertyId] as [value], stamped [s], when it differs; an empty cell
