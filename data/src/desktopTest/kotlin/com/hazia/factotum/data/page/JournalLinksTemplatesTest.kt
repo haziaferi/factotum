@@ -171,17 +171,17 @@ class JournalLinksTemplatesTest {
         go { a.relations.relate(rome, milan) }
         go { b.relations.relate(milan, rome) }
         settle(listOf(a, b))
-        for (d in listOf(a, b)) assertEquals(listOf(milan) to listOf(rome), go { d.relations.related(rome) to d.relations.related(milan) })
+        for (d in listOf(a, b)) assertEquals(mapOf(milan to PageState.LIVE) to mapOf(rome to PageState.LIVE), go { d.relations.related(rome) to d.relations.related(milan) })
         assertEquals(1, go { a.db.linkDao().allRelations() }.size)
 
         syncthing.now = 2_000
         go { a.relations.unrelate(rome, milan) }
         settle(listOf(a, b))
-        assertEquals(emptyList(), go { b.relations.related(rome) })
+        assertEquals(emptyMap(), go { b.relations.related(rome) })
         syncthing.now = 3_000
         go { b.relations.relate(rome, milan) }
         settle(listOf(a, b))
-        assertEquals(listOf(milan), go { a.relations.related(rome) })
+        assertEquals(mapOf(milan to PageState.LIVE), go { a.relations.related(rome) })
         assertFailsWith<IllegalArgumentException> { go { a.relations.relate(rome, rome) } }
         Unit
     }
@@ -199,6 +199,35 @@ class JournalLinksTemplatesTest {
         settle(listOf(a, b))
 
         for (d in listOf(a, b)) assertEquals(false, go { d.pages.page(milan) }!!.trashed)
+    }
+
+    /** SPEC:R178: a page in the Trash is still on the map, marked, and one deleted for good takes its links with it, on every device. */
+    @Test
+    fun aLinkedPageInTheTrashIsMarkedAndOneDeletedForeverTakesItsLinks_SPEC_R178() = two(10) { a, b ->
+        syncthing.now = 1_000
+        val rome = go { a.pages.create("Rome") }
+        val milan = go { a.pages.create("Milan") }
+        val turin = go { a.pages.create("Turin") }
+        go { a.relations.relate(rome, milan) }
+        go { a.relations.relate(turin, rome) }
+        settle(listOf(a, b))
+        syncthing.now = 2_000
+        go { a.pages.trash(milan) }
+        settle(listOf(a, b))
+        for (d in listOf(a, b)) assertEquals(mapOf(milan to PageState.TRASHED, turin to PageState.LIVE), go { d.relations.related(rome) }, d.name)
+
+        syncthing.now = 3_000
+        go { b.pages.restore(milan) }
+        settle(listOf(a, b))
+        assertEquals(mapOf(milan to PageState.LIVE, turin to PageState.LIVE), go { a.relations.related(rome) })
+        syncthing.now = 4_000
+        go { a.pages.trash(milan) }
+        go { a.pages.purge(milan) }
+        settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertEquals(mapOf(turin to PageState.LIVE), go { d.relations.related(rome) }, d.name)
+            assertEquals(1, go { d.db.linkDao().allRelations() }.size, d.name)
+        }
     }
 
     // Database relations

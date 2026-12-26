@@ -3776,7 +3776,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A Road Map link is one undirected `page_relation` row per pair (`relation:<lower>:<higher>`), removed and made again by its deletion. A link made, or made again, counts for both pages in revive, so a link made to a trashed page brings it back; one taken off does not. A link to a page in the Trash shows it marked, and a page deleted forever takes its links with it.
 
-**Evidence:** Owner, 2026-10-03 and 2026-12-26; `RelationRepository`. Not built: showing a linked page in the Trash, as `related` gives live pages only.
+**Evidence:** Owner, 2026-10-03 and 2026-12-26; `RelationRepository.related`, which says of each linked page whether it is live or in the Trash. Not built: the map that marks it.
 
 **Acceptance:** `JournalLinksTemplatesTest` removes and remakes a link, links a trashed page, shows a linked page in the Trash marked, and finds its links gone once it is deleted forever.
 
