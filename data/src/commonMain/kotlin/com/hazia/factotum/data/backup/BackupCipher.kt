@@ -14,8 +14,14 @@ interface BackupCipher {
     /** The plain bytes, or null when [passphrase] does not open [sealed], or it was changed, or it is no sealed file. */
     fun open(passphrase: String, sealed: ByteArray): ByteArray?
 
-    /** The plain header of [sealed], unchecked, or null when it is no sealed file. */
+    /** The plain header of [sealed], unchecked, or null when it is no sealed file; its first [headerNeeds] bytes are enough. */
     fun header(sealed: ByteArray): ByteArray?
+
+    /** How many of a sealed file's first bytes [headerNeeds] reads. */
+    val lead: Int
+
+    /** How many of a sealed file's first bytes [header] needs, told by its first [lead] of them, or null when they start no sealed file. */
+    fun headerNeeds(start: ByteArray): Long?
 
     /**
      * A name for [passphrase]'s key on [device], the same at every run: two passphrases get two, so their

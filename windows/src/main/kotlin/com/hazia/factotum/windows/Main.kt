@@ -29,12 +29,8 @@ fun run(args: Array<String>, localAppData: String?, out: PrintStream, err: Print
         err.println("LOCALAPPDATA is not set.")
         return 1
     }
-    // `"D:\Sync\"`, as cmd completes a folder, reaches Java as `D:\Sync"`, and through factotum.bat as
-    // `D:\Sync" `: the quote left open takes the space before the launcher's `& call`. No Windows name
-    // ends in a space or holds a quote.
-    val folder = args.firstOrNull()?.trimEnd()?.removeSuffix("\"")
     val report = try {
-        syncPass(DeviceFiles.inFolder(File(localAppData, "Factotum")), ::openFactotumDatabase, DesktopImageScaler(), folder)
+        syncPass(DeviceFiles.inFolder(File(localAppData, "Factotum")), ::openFactotumDatabase, DesktopImageScaler(), folderGiven(args))
     } catch (e: SyncPassRefused) {
         // Another pass running, or a sync folder that does not exist: say so, without a stack trace.
         err.println(e.message)
@@ -43,6 +39,17 @@ fun run(args: Array<String>, localAppData: String?, out: PrintStream, err: Print
     out.println(said(report))
     return 0
 }
+
+/**
+ * The sync folder the arguments give, or null. `"D:\Sync\"`, as cmd completes a folder, reaches Java as
+ * `D:\Sync"`, and through factotum.bat as `D:\Sync" `: the quote left open takes the space before the
+ * launcher's `& call`. No Windows name ends in a space or holds a quote. A drive's `"D:\"` loses its
+ * backslash the same way, and `D:` alone would mean the folder last open on that drive, not its top.
+ */
+internal fun folderGiven(args: Array<String>): String? =
+    args.firstOrNull()?.trimEnd()?.removeSuffix("\"")?.let { if (DRIVE.matches(it)) "$it\\" else it }
+
+private val DRIVE = Regex("[A-Za-z]:")
 
 /** The line a pass that ran prints (SPEC:R205). */
 fun said(report: SyncPassReport): String {

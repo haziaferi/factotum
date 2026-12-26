@@ -235,7 +235,8 @@ internal interface PageDao {
     @Query("SELECT * FROM block WHERE deleted_at IS NOT NULL") suspend fun deletedBlocks(): List<BlockEntity>
     @Query("SELECT * FROM block WHERE image IS NOT NULL") suspend fun pictured(): List<BlockEntity>
     @Query("SELECT lost_image FROM page_notice WHERE lost_image IS NOT NULL AND dismissed_at IS NULL") suspend fun lostImages(): List<String>
-    @Query("SELECT blocks_json FROM page_revision") suspend fun revisionBlocks(): List<String>
+    /** The blocks of the versions that name a picture; the others are left unread, as History can be large. */
+    @Query("SELECT blocks_json FROM page_revision WHERE blocks_json LIKE '%\"image\":\"%'") suspend fun revisionBlocks(): List<String>
     @Query("SELECT * FROM page WHERE parent_id = :parentId") suspend fun childrenOf(parentId: String): List<PageEntity>
     @Query("SELECT * FROM block WHERE page_id = :pageId") suspend fun blocksOf(pageId: String): List<BlockEntity>
     @Query("SELECT * FROM block WHERE page_id IN (:pageIds)") suspend fun blocksOfPages(pageIds: List<String>): List<BlockEntity>

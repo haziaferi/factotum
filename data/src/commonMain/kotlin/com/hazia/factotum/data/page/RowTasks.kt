@@ -66,8 +66,8 @@ private val SEED = Stamp(0, "rowtask~")
  * while bound and get the task's value when unbound.
  *
  * [settle] makes the tasks match the rows. It runs after every import, and the composition root
- * runs it after a local write that changes which pages are rows (a page made, moved, trashed or
- * restored, a label, a doorway); a row's own edits here seed its task first if it has none yet.
+ * runs it after a local write that can change which pages are rows ([settleIfOn]); a row's own edits
+ * here seed its task first if it has none yet.
  */
 internal class RowTaskRepository(
     private val db: FactotumDatabase,
@@ -269,6 +269,11 @@ internal class RowTaskRepository(
             gone.forEach(store::remove)
             for ((id, title) in retitled) store.put(requireNotNull(store.row(id)).edit(DETAILS, s, mapOf("title" to title)))
         }
+    }
+
+    /** [settle] after a local write that can change which pages are rows (SPEC:R167); nothing to do while no database has rows as tasks on. */
+    suspend fun settleIfOn() {
+        if (dao.allDatabases().any { it.tasksOn == true }) settle()
     }
 
     /** Every page that is a row of a live database with rows as tasks. */

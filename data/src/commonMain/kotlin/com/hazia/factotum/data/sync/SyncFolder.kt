@@ -8,6 +8,13 @@ interface SyncFolder {
     /** The names of the files and directories directly under [dir]; empty when [dir] does not exist. */
     fun list(dir: String): List<String>
 
+    /**
+     * [list] of a directory only this device writes, once what a stopped [replace] left there is finished
+     * or undone. No other call may change a file the person's other devices write: Syncthing would carry
+     * the change to them, against their own writing.
+     */
+    fun listOwn(dir: String): List<String> = list(dir)
+
     /** The file's length in bytes, or null when it does not exist. */
     fun size(path: String): Long?
 

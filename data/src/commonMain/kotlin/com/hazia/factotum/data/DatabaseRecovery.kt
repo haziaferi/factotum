@@ -42,5 +42,5 @@ expect fun isCorruptDatabase(failure: Throwable): Boolean
 /** True when [failure] or one of its causes reports SQLITE_CONSTRAINT: a CHECK trigger, a foreign key or a unique key refused a write. */
 expect fun isConstraintViolation(failure: Throwable): Boolean
 
-/** Marks a file set aside because it would not open; not `.bak`, since the app makes no backups. */
+/** Marks a file set aside because it would not open; not `.bak`, as it is no backup: the app's own are `.fbak` (SPEC:R213). */
 const val UNOPENABLE_SUFFIX = ".unopenable-"

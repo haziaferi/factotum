@@ -2,7 +2,10 @@ package com.hazia.factotum.data.trash
 
 import com.hazia.factotum.core.habit.HabitTimes
 import com.hazia.factotum.data.label.CarrierKind
+import com.hazia.factotum.data.chart.ChartType
+import com.hazia.factotum.data.chart.SourceKind
 import com.hazia.factotum.data.sync.World
+import com.hazia.factotum.data.tracker.TrackerType
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import org.junit.After
@@ -43,17 +46,24 @@ class TrashTest {
         val errands = go { a.labels.create("Errands") }
         val notes = go { a.pages.create("Notes") }
         val packing = go { a.checklists.create("Packing") }
+        val mood = go { a.trackers.create("Mood", TrackerType.RATING) }
+        val reading = go { a.activities.create("Reading") }
+        val hours = go { a.charts.create(ChartType.BAR, 7, listOf(SourceKind.ACTIVITY to reading), "Hours read") }
         go { a.items.delete(book) }
         go { a.labels.delete(errands) }
         go { a.items.delete(plumber) }
         go { a.items.delete(floss) }
         go { a.pages.trash(notes) }
         go { a.checklists.delete(packing) }
+        go { a.charts.delete(hours) }
+        go { a.activities.delete(reading) }
+        go { a.trackers.delete(mood) }
         val trash = go { a.trash.list() }
         assertEquals(
             listOf(
                 TrashKind.ITEM to "Call the plumber", TrashKind.ITEM to "Return the library book", TrashKind.HABIT to "Floss",
-                TrashKind.LABEL to "Errands", TrashKind.CHECKLIST to "Packing", TrashKind.PAGE to "Notes",
+                TrashKind.LABEL to "Errands", TrashKind.TRACKER to "Mood", TrashKind.ACTIVITY to "Reading",
+                TrashKind.CHECKLIST to "Packing", TrashKind.PAGE to "Notes", TrashKind.CHART to "Hours read",
             ),
             trash.map { it.kind to it.title },
         )
@@ -79,6 +89,18 @@ class TrashTest {
         assertEquals(listOf("Water the plants"), go { a.trash.list() }.map { it.title })
         assertTrue(go { a.db.itemDao().items(listOf(plumber)) }.isEmpty(), "the plumber is gone for good")
         assertTrue(go { a.db.labelDao().labels(listOf(errands)) }.isEmpty())
+    }
+
+    /** SPEC:R177, R253: a journal day with no name of its own is listed by its date, as Search shows it. */
+    @Test
+    fun aJournalDayWithNoNameIsListedByItsDate_SPEC_R253() {
+        val a = device()
+        val named = go { a.journal.day(LocalDate(2026, 10, 4)) }
+        go { a.pages.rename(named, "The move") }
+        val plain = go { a.journal.day(day) }
+        go { a.pages.trash(named) }
+        go { a.pages.trash(plain) }
+        assertEquals(listOf("2026-10-05", "The move"), go { a.trash.list() }.map { it.title })
     }
 
     @Test

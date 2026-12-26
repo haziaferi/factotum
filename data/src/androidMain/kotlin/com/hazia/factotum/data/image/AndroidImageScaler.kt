@@ -1,6 +1,7 @@
 package com.hazia.factotum.data.image
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import com.hazia.factotum.core.image.storedSize
@@ -27,10 +28,19 @@ class AndroidImageScaler : ImageScaler {
         } catch (e: IOException) {
             throw IllegalArgumentException("not a picture this device can read", e)
         }
-        val alpha = bitmap.hasAlpha()
+        val alpha = bitmap.hasAlpha() && transparent(bitmap)
         val out = ByteArrayOutputStream()
         bitmap.compress(if (alpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (alpha) 100 else JPEG_QUALITY, out)
         return ScaledImage(out.toByteArray(), if (alpha) "png" else "jpg", bitmap.width, bitmap.height).also { bitmap.recycle() }
+    }
+
+    /** Whether any pixel lets what is behind it show: an RGBA picture with none, a screenshot most often, is stored as a JPEG, as on the desktop. */
+    private fun transparent(bitmap: Bitmap): Boolean {
+        val row = IntArray(bitmap.width)
+        return (0 until bitmap.height).any { y ->
+            bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+            row.any { Color.alpha(it) < 255 }
+        }
     }
 
     private companion object {

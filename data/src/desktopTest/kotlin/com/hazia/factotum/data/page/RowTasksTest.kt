@@ -344,6 +344,66 @@ class RowTasksTest {
         assertFalse(cells().getValue(c.done).checked)
     }
 
+    /** SPEC:R167: any write here that makes a page a row, or takes that from it, is followed at once by its task; no caller asks. */
+    @Test
+    fun aWriteThatChangesWhichPagesAreRowsIsFollowedByTheirTasks_SPEC_R167() = two(33) { a, _ ->
+        val c = a.chores()
+        fun tasked(page: String) = go { a.rowTasks.taskOf(page) } != null
+        val laundry = go { a.pages.create("Laundry", parentId = c.db) }
+        assertTrue(tasked(laundry), "made in the database")
+        go { a.pages.move(laundry, null) }
+        assertFalse(tasked(laundry), "moved out of it")
+        go { a.pages.move(laundry, c.db) }
+        assertTrue(tasked(laundry), "moved back")
+
+        val plants = go { a.pages.create("Plants") }
+        val home = go { a.labels.create("Home") }
+        go { a.labels.labelPage(plants, home) }
+        assertFalse(tasked(plants), "no doorway yet")
+        go { a.databases.setDoorway(c.db, home) }
+        assertTrue(tasked(plants), "the doorway set")
+        go { a.labels.unlabelPage(plants, home) }
+        assertFalse(tasked(plants), "its label taken off")
+        go { a.labels.labelPage(plants, home) }
+        assertTrue(tasked(plants), "labelled again")
+        go { a.labels.delete(home) }
+        assertFalse(tasked(plants), "the label deleted")
+        go { a.trash.restore(go { a.trash.list() }.single { it.id == home }) }
+        assertTrue(tasked(plants), "the label back from the Trash")
+
+        go { a.pages.trash(c.db) }
+        assertFalse(tasked(laundry) || tasked(plants), "the database in the Trash")
+        go { a.trash.restore(go { a.trash.list() }.single { it.id == c.db }) }
+        assertTrue(tasked(laundry) && tasked(plants), "the database back from the Trash")
+        go { a.databases.setDoorway(c.db, null) }
+        assertFalse(tasked(plants), "the doorway taken away")
+        assertTrue(tasked(laundry))
+    }
+
+    /**
+     * SPEC:R163, R167: after an import the tasks follow their rows only once a page's trash and its task's later edit
+     * are settled: a label merged first by the same import, which writes too, takes no task from a row coming back.
+     */
+    @Test
+    fun aRowBroughtBackByALaterEditKeepsItThoughLabelsMergeInTheSameImport_SPEC_R167() = two(34) { a, b ->
+        syncthing.now = 1_000
+        val c = a.chores()
+        settle(listOf(a, b))
+        syncthing.now = 2_000
+        go { a.labels.create("Home") }
+        go { b.labels.create("Home") }
+        go { a.pages.trash(c.bins) }
+        syncthing.now = 3_000
+        go { b.rowTasks.setDate(c.bins, oct5, DateScope.SERIES) }
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertEquals(1, go { d.labels.labels() }.size, d.name)
+            assertEquals(false, go { d.pages.page(c.bins) }?.trashed, d.name)
+            assertEquals(oct5, go { d.items.item(requireNotNull(d.rowTasks.taskOf(c.bins))) }?.start, d.name)
+        }
+    }
+
     @Test
     fun aPageThatStopsBeingARowHasItsTaskTrashed() = two(9) { a, _ ->
         val c = a.chores()

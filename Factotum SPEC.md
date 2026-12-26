@@ -783,21 +783,21 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R25 · The clock never goes back
 
-**Rule:** The clock resumes from its stored high-water mark (table `clock`), so a wall clock set backwards cannot reissue an older stamp. Each write saves the clock in the same transaction.
+**Rule:** The clock resumes from its stored high-water mark (table `clock`), so a wall clock set backwards cannot reissue an older stamp. Each write saves the clock in the same transaction. The phone's data layer, which holds the clock between passes, is built again from the stored mark after every pass, one an error stopped included.
 
-**Acceptance:** `ClockAndIdTest` sets the wall clock back and gets a newer stamp.
+**Acceptance:** `ClockAndIdTest` sets the wall clock back and gets a newer stamp. `AndroidDataLayerTest.aChangeAfterAPassThatStoppedIsStampedAfterWhatItMerged_SPEC_R25` stops a pass after its import and stamps the next change after the peer's (mutant `a stopped pass keeps the old clock`, slice `fe_store`).
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · a pass that stops by an error leaves no older clock in use
 
 ### D-R26 · Old versions do not move the base
 
 **Rule:** A version no newer than the base is ignored, and a pending question is not replaced by an older replay of the other side's version.
 
-**Why:** A device log replays old versions. Merging one moved the base up to this device's own newer stamp, so the other side's next change looked uncontested and replaced this device's change without asking; the in-memory cases never replay, so only the folder tests found it.
+**Why:** A device log replays old versions. Merging one moved the base up to this device's own newer stamp, so the other side's next change looked uncontested and replaced this device's change without asking.
 
-**Acceptance:** Replaying an older version of the other side through the folder leaves the base and any pending question as they were, and the next change on the other side is still asked.
+**Acceptance:** `ResolutionTest.aReplayedOldVersionIsNotAskedAbout`, `aPendingQuestionIsNotReplacedByAnOlderReplay` and `anImportThatBringsNothingNewDoesNotHideALaterClash` replay in memory; `FolderSyncTest.anOldVersionReadAgainFromTheFolderMovesNoBaseAndNoQuestion` replays an older version of the other side through the folder: the base and the pending question stay as they were, and the other side's next change is still asked.
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · Why and Acceptance name what the tests do; the Rule unchanged
 
 ### O-R27 · A permanent purge registry
 
@@ -889,7 +889,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Choice | Value | Provisional |
 |---|---|---|
 | the groups | Items, Habits, Labels; then Trackers, Activities, Checklists, Pages, Charts | the last five: yes |
-| a row | its name, then "Deleted today", "Deleted yesterday", "Deleted 28 Nov", by the day it went here; the year when not this one | the year: yes |
+| a row | its name, an unnamed journal day's its date ("2026-10-05"), then "Deleted today", "Deleted yesterday", "Deleted 28 Nov", by the day it went here; the year when not this one | the year: yes |
 | Empty Trash | "Hold to empty Trash", top right of the list, held for 1 s | the time: yes |
 | selecting | press and hold a row, or the edit glyph; a header of the close glyph and "1 selected", Restore, and Delete forever held; under 360 dp the two on a second line | the width: yes |
 | the line | "Kept until you empty it. Restore or delete forever from a selection: press and hold a row, or" the edit glyph | no |
@@ -897,9 +897,9 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Evidence:** T1.8 and M1's Trash (`docs/m1-phone-app.md`, `docs/screens/m1/trash-m3-light-412.png`, `trash-select-m3-light-412.png`). Built 2026-12-13: `TrashRepository`, `TrashScreen`, `HoldButton`. Not checked: a phone; a Trash of thousands of rows; restoring a subtask whose parent is in the Trash, which R30 refuses and which stops a selection's restore at that row (no screen makes a subtask yet).
 
-**Acceptance:** `TrashTest` lists every kind by group and the latest first, empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
+**Acceptance:** `TrashTest` lists every kind by group and the latest first, a journal day with no name by its date, empties only what was shown and by the deletion shown, a lone habit too, passes over a habit gone with its tracker, restores a habit's tracker with it, and keeps a label whose name was taken. `TrashScreenTest` says the day each row went, groups the rows, empties on a hold but not a tap and only what was shown, selects on a long press, restores the selection, names a label kept back, deletes forever on a hold, and drops the actions to a second line at 320 dp.
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-12-13 · builder · M1 step 5, to be confirmed by the owner
+**Since:** 2026-12-26 · builder · an unnamed journal day listed by its date; the rest 2026-12-15 · builder · to be confirmed by the owner
 
 ### D-R32 · The device id
 
@@ -913,7 +913,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R33 · The composition root
 
-**Rule:** `com.hazia.factotum.data.Factotum` builds every repository over one database and sync over one folder, and runs the after-import rules in the order below. It publishes pictures before an export and fetches them after an import (R170), and offers `rowsChanged()` (R167).
+**Rule:** `com.hazia.factotum.data.Factotum` builds every repository over one database and sync over one folder, and runs the after-import rules in the order below. It publishes pictures before an export and fetches them after an import (R170), and has rows' tasks follow a local write that can change which pages are rows (R167).
 
 **Values:**
 
@@ -930,7 +930,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** Every two-device test runs through `Factotum` (`World.Device` delegates to it).
 
-**Since:** 2026-12-15 · builder · brought into line with the code and the later rules, to be confirmed by the owner; before, 2026-10-04 · builder · migrated
+**Since:** 2026-12-26 · builder · rows' tasks follow a local write without a call; the rest 2026-12-15 · builder · to be confirmed by the owner
 
 ### D-R34 · Recovery re-reads its own files
 
@@ -1056,13 +1056,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R42 · A row whose parent has not arrived waits
 
-**Rule:** Each table names the parents a row needs (`RowTable.parents`); before a chunk is applied, a line whose parent is neither here nor in the chunk is kept once in `sync_waiting`. After every import the waiting lines whose parents have arrived are applied, and a line whose parent was purged is dropped. Foreign keys are deferred, and a snapshot lists parents first.
+**Rule:** Each table names the parents a row needs (`RowTable.parents`); before a chunk is applied, a line whose parent is neither here nor in the chunk is kept once in `sync_waiting`. After every import the waiting lines whose parents have arrived are applied, a line whose parent was purged is dropped, and one refused because its parent is itself still waiting goes on waiting. Foreign keys are deferred, and a snapshot lists parents first.
 
 **Why:** Sync gives no order between files, so a subtask or a completion can arrive before its parent; a purge of the parent already meant the cascade.
 
-**Acceptance:** A completion imported before its item waits, then applies once the item arrives; one whose item was purged is dropped.
+**Acceptance:** `FolderSyncTest.aSubtaskThatArrivesBeforeItsParentWaitsForIt` and `aCompletionThatArrivesBeforeItsItemWaitsAndIsDroppedOnceTheItemIsPurged`: a line waits, applies once its parent arrives, and is dropped once the parent is purged. `aReminderWaitsWhileItsHabitWaitsForTheTracker` and `aChainOfPagesWhoseTopHasNotArrivedWaitsWhole` keep a line whose parent waits too, and `aRefusedLineCostsNoPageListedBeforeItsParent` drops only the line its table refuses (`tools/mutants.py`, slice `fe_store`).
 
-**Since:** 2026-10-02 · builder · migrated
+**Since:** 2026-12-26 · builder · a line whose parent is itself waiting is kept, not dropped
 
 ### D-R43 · A deleted row takes its merge state
 
@@ -1084,17 +1084,18 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### D-R45 · Folder implementations
 
-**Rule:** The folder is `DirectorySyncFolder` on Windows and in app storage, and `SafSyncFolder` on Android's shared storage, over a tree the system folder picker granted, whose read and write grant the app keeps across restarts. SAF cannot rename onto a name in use, so every file is written whole under a temporary name first; a file that exists is then set aside under an old name, the new one renamed into place and the old one deleted, and a swap a stop left part way is finished or undone the next time the directory is read, so a reader meets one whole version or the other, never a file cut short. The Android app syncs at each start and each return to the foreground, and only once a folder is chosen.
+**Rule:** The folder is `DirectorySyncFolder` on Windows and in app storage, and `SafSyncFolder` on Android's shared storage, over a tree the system folder picker granted, whose read and write grant the app keeps across restarts. SAF cannot rename onto a name in use, so every file is written whole under a temporary name first; a file that exists is then set aside under an old name, the new one renamed into place and the old one deleted, and a swap a stop left part way is finished or undone by the device the directory belongs to when it next reads it, or by the next write of that file, while any other reader changes nothing and takes the file set aside for the missing one, so it meets one whole version or the other, never a file cut short. The Android app syncs at each start and each return to the foreground, and only once a folder is chosen.
 
-**Evidence:** Built 2026-11-30: `SafSyncFolder` (`data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt`) over `Documents`, which `ContractDocuments` gives through `DocumentsContract` with the write mode `wt`; `AndroidDataLayer.syncPass` runs `devicePass` from `FactotumApplication` each time the app comes to the foreground, the first start included (`ProcessLifecycleOwner`). Android's external storage provider renames onto a name in use by taking a new one, `name (1)`; `SafSyncFolderTest` runs over `SafDocuments`, a model of that whose renamed documents take new ids, as path-named ones do, and whose writes can be stopped part way; `aReplaceStoppedAtAnyPointLeavesTheOldFileOrTheNewOneWhole` stops a replace at each of its changes and kills mutants `an existing file written in place` and `a swap stopped part way is not healed`, and the others kill `an existing file renamed over`, `the old copy deleted by its id before the rename` and `a temporary file left behind is doubled`; `DevicePassTest.aTaskWrittenOnOnePhoneReachesAnotherThroughTheFolder` kills `the phone's pass never exports`, and `anUnreachableSyncFolderIsReportedAndTheBackupStillRuns` kills `an unreachable sync folder stops the pass` (`tools/mutants.py`, slice `r45`). The pass takes a new id as R37 rules, at start and after the import (`aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne` kills `a clone the import finds keeps its id`); the backup folder is chosen with the same picker (R215) and saved through `AndroidDataLayer.chooseBackupFolder`, which is `Backups.chooseFolder`. On the OnePlus 9 Pro (Android 14), 2026-12-01: a folder made and chosen in the system folder picker was kept across a force-stop and a restart; a PC device's log pushed into it was imported (1 row changed), and the phone wrote its own log through SAF, then, after the swap replaced the write in place (2026-12-01), swapped it for one with a second row through the real provider's renames: two whole lines, and no `.old-`, `.tmp-` or `name (1)` file left; the PC read the phone's log back; the folder deleted, the next pass said it could not be reached, made nothing and went on. A task captured and ticked on the 9 Pro reached the PC's database through its log on 2026-12-13 (`docs/m1-phone-app.md`, the builder's check). Not checked: a grant revoked in Settings.
+**Evidence:** Built 2026-11-30: `SafSyncFolder` (`data/src/commonMain/kotlin/com/hazia/factotum/data/sync/SafSyncFolder.kt`) over `Documents`, which `ContractDocuments` gives through `DocumentsContract` with the write mode `wt`; `AndroidDataLayer.syncPass` runs `devicePass` from `FactotumApplication` each time the app comes to the foreground, the first start included (`ProcessLifecycleOwner`). Android's external storage provider renames onto a name in use by taking a new one, `name (1)`; `SafSyncFolderTest` runs over `SafDocuments`, a model of that whose renamed documents take new ids, as path-named ones do, and whose writes can be stopped part way; `aReplaceStoppedAtAnyPointLeavesTheOldFileOrTheNewOneWhole` stops a replace at each of its changes and kills mutants `an existing file written in place` and `a swap stopped part way is not healed`; `anotherDevicesHalfDoneSwapIsReadWithoutTouchingItsFolder` and `aDeletedFileIsNotReadAgainFromItsOldCopy` kill `a reader heals another device's swap` and `a delete leaves the old copy` (slice `fe_store`), and the others kill `an existing file renamed over`, `the old copy deleted by its id before the rename` and `a temporary file left behind is doubled`; `DevicePassTest.aTaskWrittenOnOnePhoneReachesAnotherThroughTheFolder` kills `the phone's pass never exports`, and `anUnreachableSyncFolderIsReportedAndTheBackupStillRuns` kills `an unreachable sync folder stops the pass` (`tools/mutants.py`, slice `r45`). The pass takes a new id as R37 rules, at start and after the import (`aClonedIdFoundByTheImportIsRenewedAndEverythingPublishedUnderTheNewOne` kills `a clone the import finds keeps its id`); the backup folder is chosen with the same picker (R215) and saved through `AndroidDataLayer.chooseBackupFolder`, which is `Backups.chooseFolder`. On the OnePlus 9 Pro (Android 14), 2026-12-01: a folder made and chosen in the system folder picker was kept across a force-stop and a restart; a PC device's log pushed into it was imported (1 row changed), and the phone wrote its own log through SAF, then, after the swap replaced the write in place (2026-12-01), swapped it for one with a second row through the real provider's renames: two whole lines, and no `.old-`, `.tmp-` or `name (1)` file left; the PC read the phone's log back; the folder deleted, the next pass said it could not be reached, made nothing and went on. A task captured and ticked on the 9 Pro reached the PC's database through its log on 2026-12-13 (`docs/m1-phone-app.md`, the builder's check). Not checked: a grant revoked in Settings.
 
 **Acceptance:** `DirectorySyncFolderTest`, `SafSyncFolderTest` and `DevicePassTest` pass; on the phone, a folder chosen with the system folder picker carries a change to the PC at the next pass.
 
 **Not:**
 - Writing a file that exists in place: a write stopped part way leaves it cut short, the next export builds on what is left, the lines cut off reach no peer until a snapshot, and a peer that had read past the cut resumes mid-line (review, 2026-12-01).
-- Deleting the old file before renaming the new one in: a stop between the two would leave neither under its name. The swap sets the old one aside first, so the next read can put back whichever is whole. Between its first two renames the file is missing for a moment, which Syncthing may carry to peers as a deletion followed by the file again.
+- Deleting the old file before renaming the new one in: a stop between the two would leave neither under its name. The swap sets the old one aside first, so whichever is whole can be put back. Between its first two renames the file is missing for a moment, which Syncthing may carry to peers as a deletion followed by the file again.
+- Finishing a swap found in another device's directory: Syncthing would carry the reader's renames and deletes back to the device still writing there.
 
-**Since:** 2026-12-15 · builder · Evidence brought up to date by the builder 2026-12-15; the Rule unchanged since 2026-12-01 (migrated)
+**Since:** 2026-12-26 · builder · a swap in another device's directory is read, never finished
 
 ## 5. Items
 
@@ -2511,11 +2512,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** Owner, 2026-10-09: the owner chose Delete forever over the rule of 2026-10-02.
 
-**Acceptance:** `VocabularyTest` and `TimeCasesTest` delete, restore and purge an activity with a running timer; `TimeCasesTest.anActivityWithAVeryLongHistoryComesBackFromTheTrash` restores one with more spans than SQLite binds in one query (mutant `a restore reads every span in one query`).
+**Acceptance:** `TimeCasesTest.deletingAnActivityStopsItsRunningTimerAndARestoreBringsItBackEnded` deletes and restores one with a running timer, and `chronicleActivityDelete_anActivityGoesToTheTrashWithItsTimeAndIsDeletedForeverOnlyFromThere` purges one with a span and a goal. `FolderSyncTest.timeLoggedForAnActivityDeletedForeverElsewhereGoesWithIt` purges one another device had logged time for before they synced. `TimeCasesTest.anActivityWithAVeryLongHistoryComesBackFromTheTrash` restores one with more spans than SQLite binds in one query (mutant `a restore reads every span in one query`).
 
 **Not:** An activity never deleted forever, and a trigger refusing to delete one with spans (owner, 2026-10-02): replaced on 2026-10-09.
 
-**Since:** 2026-12-07 · builder · code review fix
+**Since:** 2026-12-26 · builder · Acceptance names the test of each part; the Rule unchanged since 2026-12-07
 
 ### D-R105 · What ends a running timer
 
@@ -3392,13 +3393,15 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R167 · Rows changed
 
-**Rule:** The composition root's `rowsChanged()` runs after a local write that changes which pages are rows, and the screens call it. A row's own edits seed its task first, so nothing is refused meanwhile.
+**Rule:** A local write to a table that says which pages are rows (pages, their labels, the labels themselves, databases) is followed at once by the rows' tasks (R163): the data layer does it, and no screen has to ask. What the after-import rules write is left to the rows' own rule there (R33), which runs after them. A row's own edits seed its task first, so nothing is refused meanwhile.
 
-**Evidence:** Not checked: no screen calls `rowsChanged()` yet.
+**Evidence:** `LocalWrites.afterWrite`, set by `Factotum`, calls `RowTaskRepository.settleIfOn`, which does nothing while no database has rows as tasks on. A stop between the write and the tasks is made good by the next such write or the next import.
 
-**Acceptance:** A write that adds a page to a database through the screens is followed by `rowsChanged()`, and the new row has its task.
+**Acceptance:** `RowTasksTest.aWriteThatChangesWhichPagesAreRowsIsFollowedByTheirTasks_SPEC_R167` makes, moves, labels and unlabels a page, sets and clears a doorway, and deletes and restores a label and the database. `aRowBroughtBackByALaterEditKeepsItThoughLabelsMergeInTheSameImport_SPEC_R167` holds the order after an import (mutants `a row's task waits for the next sync`, `a deleted label leaves its rows' tasks` and `tasks follow in the middle of an import`, slice `fe_store`).
 
-**Since:** 2026-10-04 · builder · migrated
+**Not:** `rowsChanged()`, called by each screen after such a write: no screen called it, and one that forgot would leave a row without its task until the next sync.
+
+**Since:** 2026-12-26 · builder · the data layer matches the tasks itself
 
 ### D-R168 · Pictures in pages
 
