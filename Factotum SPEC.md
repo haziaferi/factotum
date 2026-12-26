@@ -2242,7 +2242,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A habit is yes/no only: each of its occurrences is Logged or it is not. Anything counted or rated is a tracker of its own, never a habit, and the trackers the person wants in sight stand on Today as rows. A habit's presence is derived as in `HabitPresence`: the days this month, the last date, and the usual time, withheld below 3; it counts a "yes", and a "no" counts for nothing.
 
-**Evidence:** ADR 06; owner's answer 2026-10-02; owner, 2026-10-13 (`decisions/19-screens-t3.md`, T3a, answer 1: habits are yes/no only) and 2026-12-26; `HabitPresence`, from Chronicle. Not built: trackers on Today; the data layer still takes number and rating habits, and `HabitPresence` still counts their Logs.
+**Evidence:** ADR 06; owner's answer 2026-10-02; owner, 2026-10-13 (`decisions/19-screens-t3.md`, T3a, answer 1: habits are yes/no only) and 2026-12-26; `HabitPresence`, from Chronicle. A number or rating habit an older version made is still read, any Log of a day marking that day's occurrences done, and none of its Logs is deleted (`HabitCasesTest.aHabitMadeOnANumberOrARatingBeforeIsDoneOnceItHasALogThatDay_SPEC_R82`). Not built: trackers on Today.
 
 **Acceptance:** `HabitPresenceTest` counts a habit's "yes" Logs and none of its "no" ones, for the days this month, the last date and the usual time; `HabitCasesTest` refuses a habit on any tracker but a yes/no one (R83).
 
@@ -2252,7 +2252,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A habit is a yes/no habit (R82): the app makes one only on a live yes/no tracker, its own or one it shares, and a Log must be of its tracker's kind. A habit's Log with no value is a "yes". A number tracker's daily amount is Chronicle's recurring, automatic DAY goal, one per tracker; of two made on devices apart, the one edited last counts, as it does for a chart's line.
 
-**Evidence:** Owner, 2026-10-13 and 2026-12-26 (R82); `HabitRepository.create` and `log`. Not built: refusing a number or a rating tracker, or a choice tracker made before.
+**Evidence:** Owner, 2026-10-13 and 2026-12-26 (R82); `HabitRepository.create` and `log`; `TrackerRepository.addDailyGoal` and `progress`. A number habit an older version made still Logs its tracker's own amount per Log.
 
 **Acceptance:** `HabitCasesTest` Logs a yes/no habit without a value and refuses a habit on a number and a rating tracker, and `aYesNoHabitLoggedWithAnExplicitValueKeepsIt` keeps an explicit no and an explicit yes; `aHabitTakesOnlyALiveTrackerItCanLog_SPEC_R83` refuses a choice tracker, a deleted one and one that does not exist; `ofTwoDailyGoalsMadeApartTheLastEditedCountsOnBothDevices_SPEC_R83` reads one goal on both devices.
 
@@ -2585,7 +2585,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | the sheet's words | "Available ifs · n", "Empty · n", "Joins “…” as step n", "A new if, with this one habit", "+ time", "Add anyway", "Habit added", "Add a habit", "No habits yet." | yes |
 | reorder in Edit, the label filter row, a habit's page | later in M1 | yes |
 
-**Evidence:** T3a.1 and T3a.2 (`decisions/19-screens-t3.md`), M1's Habits (`docs/m1-phone-app.md`) and the owner, 2026-12-26. `HabitRepository.day` and `unlog`, `HabitsScreen`, `NewHabitSheet`; a routine's question names its first routine. Not built: a time no block holds in its place (it stands under "Any time"), the empty ifs (R221), and the number habit's row taken out (R82). Not checked: a phone.
+**Evidence:** T3a.1 and T3a.2 (`decisions/19-screens-t3.md`), M1's Habits (`docs/m1-phone-app.md`) and the owner, 2026-12-26. `HabitRepository.day` and `unlog`, `HabitsScreen`, `NewHabitSheet`; a routine's question names its first routine. Not built: a time no block holds in its place (it stands under "Any time"), and the empty ifs (R221). Not checked: a phone.
 
 **Acceptance:** `HabitsDayTest` places habits by block, one at 06:00 above Morning, one at 23:45 after Night, and one with no time at any time; a routine's steps under its header in the block its window starts in, and a windowless routine's where its first step falls; folds a Logged occurrence into Done and takes back only its own Log; takes every Log naming an occurrence, and an unnamed Log for the occurrence it counted; takes back a moved occurrence by a Log naming where it was moved to, and by an unnamed Log of that day; hides habits above the filter, the routine saying how many show, a habit taken twice as one step; keeps a habit due after its last Log on the day it is Logged; and lists a habit at 01:00 last on the day before when the day starts at 04:00. `HabitsScreenTest` names the default blocks, shows a routine's name over its if and "2 of 3 steps", Logs and takes back with Undo and from Done today, sets the filter, adds under a new if and joins a chosen one, steps the sentence back and forward, adds after the routine's question on a yes and keeps the sheet on a no, makes one habit from a second tap on Add while the first saves, keeps the sheet when an Add did not save, and lists Today's Routines zone.
 

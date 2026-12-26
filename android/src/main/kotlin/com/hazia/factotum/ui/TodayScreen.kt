@@ -304,7 +304,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         }
         habitUndo?.let { line ->
             UndoToast(1, onUndo = { habitUndo = null; scope.launch { habits.unlog(line); version++ } }, onGone = { habitUndo = null },
-                Modifier.align(Alignment.BottomCenter), text = if (line.counted != null) HabitWords.LOGGED else "1 ${TodayWords.DONE}")
+                Modifier.align(Alignment.BottomCenter))
         }
         if (toast.isNotEmpty()) {
             UndoToast(

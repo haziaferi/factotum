@@ -8,7 +8,6 @@ import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.RollUnit
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.sync.World
-import com.hazia.factotum.data.tracker.TrackerType
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -105,7 +104,7 @@ class HabitsDayTest {
         val a = device()
         val threeDays = Recurrence.Rolling(3, RollUnit.DAY)
         val plants = runBlocking { a.habits.create("Water the plants", day, recurrence = threeDays) }
-        val water = runBlocking { a.habits.create("Descale", day, recurrence = threeDays, type = TrackerType.NUMBER, amountPerLog = 1.0) }
+        val water = runBlocking { a.habits.create("Descale", day, recurrence = threeDays) }
         val first = a.habitsDay().open.single { it.habitId == plants }
         runBlocking { a.habits.log(plants, LocalDateTime(day, LocalTime(10, 0)), occurrence = first.occurrence) }
         runBlocking { a.habits.log(water, LocalDateTime(day, LocalTime(10, 0))) }
@@ -115,7 +114,7 @@ class HabitsDayTest {
         // The days after are due by that Log.
         assertTrue(a.habitsDay(day.plus(1, DateTimeUnit.DAY)).let { it.open + it.done }.isEmpty())
         assertEquals(setOf("Water the plants", "Descale"), a.habitsDay(day.plus(3, DateTimeUnit.DAY)).open.map { it.title }.toSet())
-        assertTrue(runBlocking { a.habits.unlog(plants, first.occurrence!!, timed = false) })
+        assertTrue(runBlocking { a.habits.unlog(plants, first.occurrence, timed = false) })
         assertEquals(listOf("Water the plants"), a.habitsDay().open.map { it.title })
     }
 
@@ -212,7 +211,7 @@ class HabitsDayTest {
     fun aLogNamingNoOccurrenceIsTakenBackForTheOccurrenceItCounted() {
         val a = device()
         val walk = a.habit("Walk")
-        val occurrence = a.habitsDay().open.single().occurrence!!
+        val occurrence = a.habitsDay().open.single().occurrence
         runBlocking { a.habits.log(walk, LocalDateTime(day, LocalTime(9, 0))) }
         // The day before's, written later: the latest Log, but not of this day.
         runBlocking { a.habits.log(walk, LocalDateTime(day.minus(1, DateTimeUnit.DAY), LocalTime(21, 0))) }
@@ -239,28 +238,12 @@ class HabitsDayTest {
         // An unnamed Log counts the day the occurrence now falls on, not the day it came from.
         val walk = a.habit("Walk")
         val next = day.plus(1, DateTimeUnit.DAY)
-        val first = a.habitsDay().open.single { it.title == "Walk" }.occurrence!!
+        val first = a.habitsDay().open.single { it.title == "Walk" }.occurrence
         runBlocking { a.occurrences.move(walk, first, next) }
         runBlocking { a.habits.log(walk, LocalDateTime(next, LocalTime(10, 0))) }
         val moved = a.habitsDay(next).done.single { it.title == "Walk" }.moved
         assertTrue(runBlocking { a.habits.unlog(walk, first, timed = false, moved = moved) })
         assertEquals(2, a.habitsDay(next).open.count { it.title == "Walk" })
-    }
-
-    @Test
-    fun aNumberHabitIsOneRowCountingTheDayDoneAtItsGoal() {
-        val a = device()
-        val water = runBlocking {
-            val (at, rule) = daily(LocalTime(9, 0), LocalTime(14, 0))
-            a.habits.create("Water", day, at = at, recurrence = rule, type = TrackerType.NUMBER, unit = "CUSTOM", unitLabel = "glasses", amountPerLog = 1.0, dailyGoal = 3.0)
-        }
-        val row = a.habitsDay().open.single()
-        assertEquals(Counted(0.0, 3.0, "glasses"), row.counted)
-        assertNull(row.occurrence, "a number habit's Log adds to the day, naming no occurrence")
-        repeat(2) { runBlocking { a.habits.log(water, LocalDateTime(day, LocalTime(10, it))) } }
-        assertEquals(Counted(2.0, 3.0, "glasses"), a.habitsDay().open.single().counted)
-        runBlocking { a.habits.log(water, LocalDateTime(day, LocalTime(15, 0))) }
-        assertEquals(listOf("Water"), a.habitsDay().done.map { it.title })
     }
 
     @Test

@@ -33,29 +33,22 @@ class HabitPresenceTest {
         assertEquals(TimeOfDay.MORNING, p.usualTime)
     }
 
+    /** The days this month, the last date and the usual time are the "yes" Logs' alone. */
     @Test
-    fun aYesAnyRatingAndANumberAboveZeroCountAndANoDoesNot() {
-        val logs = listOf(Log(at(1, 9), yes = false), Log(at(2, 9), rating = 1), Log(at(3, 9), number = 0.0), Log(at(4, 9), number = 2.0), Log(at(5, 9), yes = true))
+    fun aYesCountsAndANoCountsForNothing_SPEC_R82() {
+        val yes = listOf(Log(at(5, 7), yes = true), Log(at(6, 8), yes = true), Log(at(7, 7, 30), yes = true))
+        val no = (8..12).map { Log(at(it, 19), yes = false) }
+
+        assertEquals(HabitPresence(3, LocalDate(2026, 10, 7), TimeOfDay.MORNING), presenceOf(yes + no, today))
+        assertEquals(HabitPresence(0, null, null), presenceOf(no, today))
+    }
+
+    /** An older version's number or rating habit is still read: a Log of it says it happened, whatever its value. */
+    @Test
+    fun aLogOfAHabitMadeBeforeYesOrNoOnlyIsAPresence_SPEC_R82() {
+        val logs = listOf(Log(at(2, 9), rating = 1), Log(at(3, 9), number = 0.0), Log(at(4, 9), number = 2.0))
 
         assertEquals(3, presenceOf(logs, today).daysThisMonth)
-    }
-
-    @Test
-    fun aNumberHabitShowsTodaysAndThisMonthsAmounts() {
-        val glasses = (0 until 6).map { Log(at(14, 8 + it), number = 1.0) } + Log(at(13, 9), number = 2.0) + Log(LocalDateTime(2026, 9, 30, 9, 0), number = 5.0)
-
-        val p = presenceOf(glasses, today)
-
-        assertEquals(6.0, p.amountToday)
-        assertEquals(8.0, p.amountThisMonth)
-    }
-
-    @Test
-    fun aHabitWithNoNumbersHasNoAmounts() {
-        val p = presenceOf(listOf(Log(at(14, 9), yes = true)), today)
-
-        assertNull(p.amountToday)
-        assertNull(p.amountThisMonth)
     }
 
     @Test

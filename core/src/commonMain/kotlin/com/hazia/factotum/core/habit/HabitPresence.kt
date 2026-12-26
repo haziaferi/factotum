@@ -18,10 +18,11 @@ data class Log(
     val choiceId: String? = null,
 ) {
     /**
-     * Whether this Log says the habit happened (owner, 2026-10-02): a "yes", any rating, or a
-     * number above 0. A "no" is a person saying it did not happen, which is not counted either way.
+     * Whether this Log says the habit happened (SPEC:R82): a "yes". A "no" is a person saying it did
+     * not happen, which is not counted either way. A habit made before habits were yes/no only may
+     * have a number or a rating here, which says it happened whatever its value.
      */
-    val isPresence: Boolean get() = yes == true || rating != null || (number ?: 0.0) > 0.0
+    val isPresence: Boolean get() = yes != false
 }
 
 enum class TimeOfDay { MORNING, AFTERNOON, EVENING, NIGHT }
@@ -49,8 +50,7 @@ private const val SECONDS_PER_DAY = 86_400
 /**
  * What a habit's Logs are allowed to say: presence, never absence. There is no streak, no count
  * of misses and nothing a screen could draw a chain from (SPEC:R81). Ported from Chronicle's
- * `HabitPresence` (`domain/stats/HabitPresence.kt`), with the owner's counting rule and
- * Tendril's amounts for number habits.
+ * `HabitPresence` (`domain/stats/HabitPresence.kt`), with the owner's counting rule (SPEC:R82).
  */
 data class HabitPresence(
     /** Distinct days with a presence this month: "four days this month". */
@@ -59,10 +59,6 @@ data class HabitPresence(
     val lastDate: LocalDate?,
     /** When it is usually done, or null until there is enough to say: three presences, more than half in one part of the day. */
     val usualTime: TimeOfDay?,
-    /** The sum of today's numbers ("6 of 8 glasses"), or null when today has none. */
-    val amountToday: Double?,
-    /** The sum of this month's numbers, or null when the month has none. */
-    val amountThisMonth: Double?,
 )
 
 fun presenceOf(logs: List<Log>, today: LocalDate, dayStart: LocalTime = LocalTime(0, 0)): HabitPresence {
@@ -71,12 +67,9 @@ fun presenceOf(logs: List<Log>, today: LocalDate, dayStart: LocalTime = LocalTim
     fun inMonth(d: LocalDate) = d.year == today.year && d.month == today.month
     val usual = live.groupingBy { timeOfDayOf(it.at.hour) }.eachCount().maxByOrNull { it.value }
         ?.takeIf { live.size >= 3 && it.value * 2 > live.size }?.key
-    val numbers = live.filter { it.number != null }.map { dayOf(it.at, dayStart) to requireNotNull(it.number) }
     return HabitPresence(
         daysThisMonth = days.filter(::inMonth).toSet().size,
         lastDate = days.maxOrNull(),
         usualTime = usual,
-        amountToday = numbers.filter { it.first == today }.takeIf { it.isNotEmpty() }?.sumOf { it.second },
-        amountThisMonth = numbers.filter { inMonth(it.first) }.takeIf { it.isNotEmpty() }?.sumOf { it.second },
     )
 }

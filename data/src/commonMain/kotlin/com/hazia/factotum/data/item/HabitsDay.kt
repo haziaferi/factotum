@@ -9,23 +9,18 @@ import kotlinx.datetime.LocalTime
 /** A habit's if as its line reads it: "After" and "the walk" (SPEC:R221). */
 data class Cue(val connective: Connective, val premise: String)
 
-/** A number habit's amount today, against its daily goal when it has one, in its unit: "3 glasses today". */
-data class Counted(val amount: Double, val goal: Double?, val unit: String?)
-
 /**
- * One row on Habits and in Today's Routines zone (SPEC:R251): a habit's occurrence of the day, or a number
- * habit's whole day. [occurrence] is what a Log names; a number habit's row names none, as each Log adds to
- * the day. [at] is the time column: the occurrence's time, or a number habit's next block's start. [moved] is
- * where a moved occurrence now falls, as a Log naming it there counts it too.
+ * One row on Habits and in Today's Routines zone (SPEC:R251): a habit's occurrence of the day, Logged or not
+ * (SPEC:R82). [occurrence] is what a Log names. [at] is the time column: the occurrence's time, when it has one.
+ * [moved] is where a moved occurrence now falls, as a Log naming it there counts it too.
  */
 data class HabitLine(
     val habitId: String,
     val title: String,
-    val occurrence: LocalDateTime?,
+    val occurrence: LocalDateTime,
     val at: LocalTime?,
     val timed: Boolean,
     val cue: Cue?,
-    val counted: Counted?,
     val done: Boolean,
     val energy: Energy,
     val moved: LocalDateTime? = null,
