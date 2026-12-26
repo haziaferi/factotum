@@ -2,7 +2,7 @@
 
 Asked for by the owner: a fresh look at the project's status, its SPEC and everything that could be improved or fixed, with the current rules put to the test. Readers who had not seen the project each read one part of the code or the documents against the rules. Before that, 20 defects were planted in a copy to measure them: they found all 20. The readers brought 387 findings. Each then went to a second reader told to refute it, and those that held were read again in the code before anything changed. Six more readers then tried to break the fixes, and two of the fixes' own second readers tried to break the corrections.
 
-This file holds what was fixed and what was left. The rule changes the owner decided are in `decisions/21-rule-answers.md`; the screens are in their own pull requests.
+This file holds what was fixed and what was left. The rules the owner changed on 2026-12-26 and the new screens come in the pull requests after it.
 
 ## For the owner
 
@@ -224,5 +224,5 @@ Withdrawn: "a Ledger tap made after an unseen clearing stays hidden" is what R13
 ## Not covered
 
 - Nothing here was seen on a phone. The alarm fixes and the clash card are to be tried on one before they are merged.
-- `lintDebug` could not run without the network; GitHub runs it.
+- Android lint could not run on this PC without the network; GitHub runs it on the pull request.
 - The source apps were read only where a rule names them.
