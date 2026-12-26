@@ -5,6 +5,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.YearMonth
 import kotlinx.datetime.plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -130,6 +131,19 @@ class RandomKindsTest {
         val got = rule.occurrences(id, start, start, LocalDateTime(2027, 6, 1, 0, 0))
         for ((a, b) in got.zipWithNext()) assertTrue((b.date.toEpochDays() - a.date.toEpochDays()).let { it % 7 == 0L && it / 7 in 1..3 }, "$a -> $b")
         assertTrue(got.all { it.time == start.time })
+    }
+
+    @Test
+    fun gapsOfMonthsKeepTheDayTheyStartedOn_SPEC_R65() {
+        val from = LocalDateTime(2027, 1, 31, 9, 0)
+        val monthly = Recurrence.RandomDays(1, 1, GapUnit.MONTH).occurrences(id, from, from, LocalDateTime(2027, 6, 1, 0, 0))
+        assertEquals(listOf(LocalDate(2027, 1, 31), LocalDate(2027, 2, 28), LocalDate(2027, 3, 31), LocalDate(2027, 4, 30), LocalDate(2027, 5, 31)), monthly.map { it.date })
+
+        val drawn = Recurrence.RandomDays(1, 2, GapUnit.MONTH).occurrences(id, from, from, LocalDateTime(2032, 1, 1, 0, 0))
+        fun months(d: LocalDate) = d.year * 12 + d.month.ordinal
+        for ((a, b) in drawn.zipWithNext()) assertTrue(months(b.date) - months(a.date) in 1..2, "$a -> $b")
+        for (at in drawn) assertEquals(minOf(31, YearMonth(at.year, at.month).numberOfDays), at.day, "$at is the 31st or its month's last day")
+        assertTrue(drawn.dropWhile { it.day == 31 }.any { it.day == 31 }, "a short month does not stick: $drawn")
     }
 
     @Test

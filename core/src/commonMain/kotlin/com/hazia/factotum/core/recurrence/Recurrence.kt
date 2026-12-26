@@ -211,12 +211,15 @@ fun Recurrence.occurrences(
                     else -> DateTimeUnit.DAY
                 }
                 var date = dtstart.date
+                var drawn = 0
                 while (true) {
                     val at = window?.let { it.at(date, SeededDraw.between(key(itemId, date, "RANDOM_GAP_TIME"), 0, it.minutes)) } ?: LocalDateTime(date, dtstart.time)
                     if (at >= to || !ends.allow(at)) break
                     if (at >= from && at >= dtstart) add(at)
                     // the same key as Chronicle's form, so its gaps do not move
-                    date = date.plus(SeededDraw.between(key(itemId, date, "RANDOM_DAYS"), minDays, maxDays + 1), step)
+                    drawn += SeededDraw.between(key(itemId, date, "RANDOM_DAYS"), minDays, maxDays + 1)
+                    // Counted from the start, so a day a short month cuts comes back in the next long one (SPEC:R65).
+                    date = dtstart.date.plus(drawn, step)
                 }
             }
         }
