@@ -2911,7 +2911,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Rule:** A deleted label goes to the Trash, and its deletion takes it, and any label merged into it, off the items, trackers and checklists that carried them in an automatic stamp just above its own (a page keeps its row, read as none: R115), so a restore gives it back to exactly those, unless they were labelled otherwise since; when two devices deleted the label apart, it goes back only to what the later deletion took it off. A restore is refused while a live label has its name. After Delete forever, whatever still names it (an item, a page's label row, a doorway) reads it as none.
 
-**Evidence:** Owner, 2026-10-09; `LabelRepository.delete` and `restore`. Not tested: a label deleted on two devices apart.
+**Evidence:** Owner, 2026-10-09; `LabelRepository.delete` and `restore`; `LabelCasesTest.aLabelDeletedOnTwoDevicesApartGoesBackToWhatTheLaterDeletionTookItOff_SPEC_R116`.
 
 **Acceptance:** `LabelCasesTest.aRestoredLabelIsBackOnWhatItsDeletionTookItOffAndOneDeletedForeverReadsAsNone`, `deletingASurvivorClearsWhatCarriedTheLabelsMergedIntoItAndADeadLabelIsNotEdited` and `VocabularyTest` pass.
 

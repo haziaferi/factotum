@@ -478,6 +478,40 @@ class LabelCasesTest {
         assertEquals(1, runBlocking { db.syncDao().purges() }.count { it.id == leisure })
     }
 
+    /** SPEC:R116: deleted on two devices apart, a label goes back only to what the deletion made last took it off. */
+    @Test
+    fun aLabelDeletedOnTwoDevicesApartGoesBackToWhatTheLaterDeletionTookItOff_SPEC_R116() {
+        for (later in listOf("A", "B")) {
+            val w = World(tmp.root.resolve(later).also { it.mkdirs() }, 14)
+            try {
+                val a = w.Device("A")
+                val b = w.Device("B")
+                val leisure = runBlocking { a.labels.create("Leisure") }
+                val both = runBlocking { a.activities.create("Reading") }
+                runBlocking { a.labels.label(both, leisure) }
+                w.settle(listOf(a, b))
+
+                // Each labels one the other has not seen, then deletes the label.
+                val (first, last) = if (later == "A") b to a else a to b
+                val early = runBlocking { first.activities.create("Chess").also { first.labels.label(it, leisure) } }
+                runBlocking { first.labels.delete(leisure) }
+                w.syncthing.now += 60_000
+                val late = runBlocking { last.activities.create("Films").also { last.labels.label(it, leisure) } }
+                runBlocking { last.labels.delete(leisure) }
+                w.settle(listOf(a, b))
+
+                runBlocking { a.labels.restore(leisure) }
+                w.settle(listOf(a, b))
+                for (d in listOf(a, b)) {
+                    val on = listOf(both, early, late).map { runBlocking { d.labels.labelOf(it) } }
+                    assertEquals(listOf(leisure, null, leisure), on, "$later last, on ${d.name}")
+                }
+            } finally {
+                w.close()
+            }
+        }
+    }
+
     @Test
     fun aVersion9DatabaseKeepsItsItemsAndTrackersWhenLabelsArrive() {
         val file = File(tmp.root, "v9.db")
