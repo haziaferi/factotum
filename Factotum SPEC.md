@@ -422,7 +422,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** The app id and every package are `com.hazia.factotum`. Builds install with no `.debug` suffix.
 
-**Evidence:** `android/build.gradle.kts:11` (`applicationId = "com.hazia.factotum"`) and its no-suffix note at line 33; the Room schema folder moved unchanged with the rename (f901399).
+**Evidence:** `android/build.gradle.kts:12` (`applicationId = "com.hazia.factotum"`) and its no-suffix note at line 33; the Room schema folder moved unchanged with the rename (f901399).
 
 **Acceptance:** `applicationId` is `com.hazia.factotum` with no suffix, and every Kotlin package starts with `com.hazia.factotum`.
 
