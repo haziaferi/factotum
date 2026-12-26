@@ -206,8 +206,8 @@ internal class ItemRepository(
 
     /**
      * Turns [moves] back in one write, as Undo does: each task to where it was, without the day its move gave it, and
-     * the [bundle] made for them to the Trash. One whose parent is gone since stands on its own,
-     * on the day it was given.
+     * the [bundle] made for them to the Trash. One whose parent is gone since, or that was given a repeat since
+     * (SPEC:R51), stands on its own, on the day it was given.
      */
     suspend fun undoMoves(moves: List<TaskMove>, bundle: String? = null) {
         val back = mutableMapOf<String, Pair<String?, Boolean>>()
@@ -216,7 +216,7 @@ internal class ItemRepository(
             val rows = readChunked((moves.flatMap { listOfNotNull(it.itemId, it.parentId) } + listOfNotNull(bundle)).distinct()) { dao.items(it) }.associateBy { it.id }
             for (m in moves) {
                 val item = rows[m.itemId] ?: continue
-                val parent = m.parentId?.takeIf { rows[it]?.deletedAt == null && it in rows && !tree.gone(it) }
+                val parent = m.parentId?.takeIf { item.repeat.kind == null && rows[it]?.deletedAt == null && it in rows && !tree.gone(it) }
                 val given = parent != null && m.day != null && item.startDate == m.day.toString() && item.startTime == null && reminders.remindersOf(item.id).isEmpty()
                 back[item.id] = parent to given
             }

@@ -389,6 +389,13 @@ class ItemCasesTest {
         runBlocking { items.delete(tour) }
         runBlocking { items.undoMoves(listOf(alone)) }
         assertEquals(MONDAY to null, runBlocking { items.item(tickets) }!!.let { it.start to it.parentId })
+        // One that repeats since goes under no task, and keeps the day it repeats from.
+        val chores = runBlocking { items.createTask("chores", MONDAY) }
+        val bins = runBlocking { items.createTask("bins", parentId = chores) }
+        val single = requireNotNull(runBlocking { items.setParent(bins, null) })
+        runBlocking { items.setRecurrence(bins, Recurrence.Rule(requireNotNull(RRule.parse("FREQ=WEEKLY")))) }
+        runBlocking { items.undoMoves(listOf(single)) }
+        assertEquals(MONDAY to null, runBlocking { items.item(bins) }!!.let { it.start to it.parentId })
     }
 
     /** SPEC:R51: under a task with no day of its own it is seen on the day that is due; under one that repeats, on no day before today. */
