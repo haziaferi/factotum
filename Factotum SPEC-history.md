@@ -789,3 +789,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-26 · R220 · changed · an alarm that rings before the first unlock shows no picture (R60) · builder
 - 2026-12-26 · R245 · changed · a routine with no live step stays quiet until it has one (R221) · owner
 - 2026-12-26 · spec · changed · the 42 answers' rules read again against the code and each other: gaps between them closed, Evidence shortened, what is not built said · builder
+- 2026-12-26 · R10 · changed · the source apps' folders are beside the repository; before, `Downloads/Builds/`, where none is · builder

@@ -449,7 +449,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 ### I-R10 · Source apps
 
-**Rule:** The four source apps live under `Downloads/Builds/`, on the platforms and with the concepts each row gives.
+**Rule:** The four source apps live beside this repository, in the folder that holds it, on the platforms and with the concepts each row gives.
 
 **Values:**
 
@@ -460,7 +460,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | Mnemo | `mnemo_pass4/mnemo/` (not git) | Android | reminders: cron and stochastic schedules, nag, modes and skins |
 | Equipoise | `Personal assistant project/` | Android | check-in circumplex, regulation, burnout index, on-device LLM, capacity-ranked tasks |
 
-**Since:** 2026-10-01 · unrecorded · migrated
+**Since:** 2026-12-26 · builder · where the folders are; the rest 2026-10-01 · unrecorded · migrated
 
 ### D-R11 · Modules split by layer
 
