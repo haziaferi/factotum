@@ -96,6 +96,7 @@ internal class PageRepository(
         changeTitle(id, "title" to title)
     }
 
+    /** Sets a page's icon, which no version in its History holds, so none is kept for it. */
     suspend fun setIcon(id: String, icon: String?) = changeTitle(id, "icon" to icon)
 
     /** Moves [id] under [parentId], or to the top; never under itself or one of its own sub-pages. */
@@ -184,9 +185,15 @@ internal class PageRepository(
         writes.edit(BLOCK, id, BLOCK_TEXT) { mapOf("content" to content, "spans" to spans) }
     }
 
-    suspend fun setType(id: String, type: BlockType) = writes.edit(BLOCK, id, BLOCK_TYPE) { mapOf("type" to type.name) }
+    suspend fun setType(id: String, type: BlockType) {
+        snapshotIfDue(block(id).pageId)
+        writes.edit(BLOCK, id, BLOCK_TYPE) { mapOf("type" to type.name) }
+    }
 
-    suspend fun setAttrs(id: String, attrs: BlockAttrs) = writes.edit(BLOCK, id, ATTRS) { attrValues(attrs) }
+    suspend fun setAttrs(id: String, attrs: BlockAttrs) {
+        snapshotIfDue(block(id).pageId)
+        writes.edit(BLOCK, id, ATTRS) { attrValues(attrs) }
+    }
 
     /** Moves block [id] after its sibling [after] (first when null), under the block [parent]; never under itself. */
     suspend fun moveBlock(id: String, after: String? = null, parent: String? = null) {
@@ -368,7 +375,7 @@ internal class PageRepository(
             // A picture taken away that lost to one put back offers nothing to bring back.
             if ((lost.tbl == PROPERTY_VALUE || isImage) && current == raw || isImage && raw == null) return@write emptyMap()
             val notice = noticeId(lost.rowId, loser.stamp)
-            if (page == null || (lost.tbl != PROPERTY_VALUE && !isImage && current == text) || dao.revisionsOf(page.id).any { it.noticeId == notice }) return@write emptyMap()
+            if (page == null || (lost.tbl != PROPERTY_VALUE && !isImage && current == text) || dao.keptFor(page.id, notice)) return@write emptyMap()
             val blocks = dao.blocksOf(page.id).filter { it.deletedAt == null || it.id == lost.rowId }.map {
                 when {
                     it.id != lost.rowId -> it
@@ -424,7 +431,7 @@ internal class PageRepository(
             val under = pages.filter { it.deletedAt == null }.groupBy { it.parentId }
             val byId = pages.associateBy { it.id }
             val found = HashMap<String, Stamp>()
-            for (b in dao.deletedBlocks()) {
+            for (b in dao.blocksEditedSinceDeleted()) {
                 if ((latestByHand(b.edits()) ?: continue) > Stamp(b.goneHlc, b.goneDevice)) found[b.id] = Stamp(b.goneHlc, b.goneDevice)
             }
             for (p in trashed) {
@@ -527,7 +534,7 @@ internal class PageRepository(
 
     private suspend fun changeTitle(id: String, change: Pair<String, String?>) = changePageTitle(db, writes, id, change)
 
-    /** Keeps [pageId] in History as it is now; fifty kept. */
+    /** Keeps [pageId] in History as it is now; the last fifty stay ([PageDao.keepRevisions]). */
     private suspend fun keep(pageId: String, reason: String, notice: String?) {
         val page = dao.pages(listOf(pageId)).singleOrNull() ?: return
         val blocks = dao.blocksOf(pageId).filter { it.deletedAt == null }
@@ -536,10 +543,13 @@ internal class PageRepository(
         dao.keepRevisions(pageId, KEPT)
     }
 
-    /** An EDIT revision before a change, unless one was kept in the last ten minutes (Tendril). */
+    /**
+     * An EDIT revision before a change, unless one was kept in the last ten minutes (Tendril). One
+     * dated ahead was kept before the clock was set back, and holds nothing up.
+     */
     suspend fun snapshotIfDue(pageId: String) {
-        val last = dao.revisionsOf(pageId).firstOrNull { it.reason == "EDIT" }
-        if (last == null || wallMillis() - last.at >= EDIT_EVERY_MS) keep(pageId, "EDIT", null)
+        val last = dao.lastEditKeptAt(pageId)
+        if (last == null || wallMillis() - last !in 0 until EDIT_EVERY_MS) keep(pageId, "EDIT", null)
     }
 
     private suspend fun block(id: String) = requireNotNull(dao.blocks(listOf(id)).singleOrNull()) { "no block $id" }
@@ -619,7 +629,8 @@ internal suspend fun purgePage(db: FactotumDatabase, writes: LocalWrites, id: St
         mapOf(PAGE to gone + kept, ITEM to rowTasks(db, gone) { true })
     }) { store, targets ->
         if (kept.isNotEmpty()) {
-            val s = writes.clock.tick()
+            // The app's move, not a person's: one trashed elsewhere meanwhile stays in the Trash.
+            val s = automatic(writes.clock.tick())
             kept.forEach { store.put(requireNotNull(store.row(it)).edit(PLACE, s, mapOf("parent_id" to null))) }
         }
         // A task goes on this device alone, with no purge of its own: a page a later edit elsewhere

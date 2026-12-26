@@ -144,11 +144,11 @@ fun carriedBy(carriers: List<Carrier>): String = when {
 /** A stored colour's name: its guided swatch's, or "Custom". */
 fun colourName(argb: Long): String = GUIDED_SWATCHES.firstOrNull { it.argb == argb }?.name ?: LabelWords.CUSTOM_NAME
 
-/** What the colour sheet's "close to" line says for one label (owner, 2026-12-03: never blocked, only named). */
-fun closeWords(name: String, vision: Vision): String = when (vision) {
-    Vision.NORMAL -> "Close to $name"
-    Vision.PROTAN, Vision.DEUTAN -> "Close to $name for red-green colour blindness"
-    Vision.TRITAN -> "Close to $name for blue-yellow colour blindness"
+/** What the colour sheet's "close to" line says for one label (owner, 2026-12-03: never blocked, only named): for whom, unless it is close for everyone. */
+fun closeWords(name: String, visions: Set<Vision>): String {
+    if (Vision.NORMAL in visions) return "Close to $name"
+    val kinds = visions.sorted().map { if (it == Vision.TRITAN) "blue-yellow" else "red-green" }.distinct()
+    return "Close to $name for ${joined(kinds)} colour blindness"
 }
 
 /** What Settings › Labels and a label's page do. */
@@ -408,8 +408,8 @@ private fun CustomColour(label: Label, labels: List<Label>, onPick: (Long) -> Un
     Slider(hue, { hue = it; moved = true }, valueRange = 0f..359f, modifier = Modifier.testTag("custom:hue"))
     Text(LabelWords.LIGHTNESS, style = MaterialTheme.typography.labelMedium)
     Slider(tone, { tone = it; moved = true }, valueRange = 0f..100f, modifier = Modifier.testTag("custom:tone"))
-    close.forEach { (name, vision) ->
-        Text(closeWords(name, vision), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("custom:close"))
+    close.forEach { (name, visions) ->
+        Text(closeWords(name, visions), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("custom:close"))
     }
     TextButton({ onPick(argb.toLong() and 0xFFFFFFFF) }, Modifier.testTag("custom:use")) { Text(LabelWords.USE) }
 }

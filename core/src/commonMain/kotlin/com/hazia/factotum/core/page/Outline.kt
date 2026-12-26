@@ -51,11 +51,34 @@ private const val DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
  * sorts character by character (ADR 12's fractional order, after Greenspan's fractional indexing).
  * There is always room: a key grows a digit where its neighbours are adjacent, so placing a block
  * never re-keys its siblings, and so never writes over a move or a deletion made on another device.
- * No key ends in `0`, which is what keeps a key between any two.
+ * At either end the key steps by one digit, so a list only ever added to grows its keys by a digit
+ * in 35, not by one in five. No key ends in `0`, which is what keeps a key between any two.
  */
 fun keyBetween(before: String?, after: String?): String {
     require(after == null || (before ?: "") < after) { "keys out of order: $before, $after" }
-    return midpoint(before ?: "", after)
+    return when {
+        before.isNullOrEmpty() && after == null -> DIGITS[DIGITS.length / 2].toString()
+        after == null -> above(before!!)
+        before.isNullOrEmpty() -> below(after)
+        else -> midpoint(before, after)
+    }
+}
+
+/** A key after [key] and any other: its first digit that can go up does, by one; a key all `z` grows a digit. */
+private fun above(key: String): String {
+    val n = key.indexOfFirst { it != DIGITS.last() }
+    return if (n < 0) key + DIGITS[1] else key.substring(0, n) + DIGITS[DIGITS.indexOf(key[n]) + 1]
+}
+
+/** A key before [key] and after nothing: the digits past its first that is not `0` go, or that one goes down by one; a `1` becomes `0z`. */
+private fun below(key: String): String {
+    val n = key.indexOfFirst { it != DIGITS.first() }
+    val digit = DIGITS.indexOf(key[n])
+    return when {
+        key.length > n + 1 -> key.substring(0, n + 1)
+        digit > 1 -> key.substring(0, n) + DIGITS[digit - 1]
+        else -> key.substring(0, n) + DIGITS.first() + DIGITS.last()
+    }
 }
 
 private fun midpoint(a: String, b: String?): String {

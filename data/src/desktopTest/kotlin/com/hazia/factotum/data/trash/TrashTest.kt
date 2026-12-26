@@ -207,4 +207,17 @@ class TrashTest {
         assertEquals(listOf(CarrierKind.ITEM to "Dentist", CarrierKind.HABIT to "Water", CarrierKind.PAGE to "Notes"), carriers.map { it.kind to it.title })
         assertEquals(3, go { a.labels.carrying(health) })
     }
+
+    /** SPEC:R254: a page with no title is named by its journal day, and any other as "Untitled", never by nothing. */
+    @Test
+    fun aPageWithNoTitleIsNamedByItsJournalDayAmongALabelsCarriers_SPEC_R254() {
+        val a = device()
+        val health = go { a.labels.create("Health") }
+        val day = go { a.journal.day(LocalDate(2026, 10, 4)) }
+        val blank = go { a.pages.create("") }
+        for (p in listOf(blank, day)) go { a.labels.labelPage(p, health) }
+        assertEquals(listOf("2026-10-04" to day, "Untitled" to blank), go { a.labels.carriers(health) }.map { it.title to it.id })
+        go { a.pages.rename(day, "Rome, day one") }
+        assertEquals(listOf("Rome, day one", "Untitled"), go { a.labels.carriers(health) }.map { it.title })
+    }
 }

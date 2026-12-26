@@ -50,8 +50,8 @@ import androidx.sqlite.execSQL
  *   (ADR 13), so no write path can forget to; a deleted row's base and pending questions go too.
  *
  * A new database also gets the default time blocks, before the triggers exist ([seedBlocks]).
- * The search index's triggers are made with the rest, and the index is rebuilt when it does not
- * hold what it should ([rebuildSearchIfStale], ADR 10).
+ * The search index is rebuilt when it does not hold what it should ([rebuildSearchIfStale], ADR 10),
+ * and its triggers are made again with the rest.
  */
 internal object SchemaTriggers : RoomDatabase.Callback() {
 
@@ -331,8 +331,8 @@ internal object SchemaTriggers : RoomDatabase.Callback() {
 
     override fun onOpen(connection: SQLiteConnection) {
         statements.forEach(connection::execSQL)
-        searchTriggers.forEach(connection::execSQL)
         rebuildSearchIfStale(connection)
+        searchTriggers.forEach(connection::execSQL)
     }
 
     /** Every trigger [onOpen] makes, by name; the device tests hold the Android driver to it (SPEC:R196). */

@@ -12,6 +12,7 @@ import com.hazia.factotum.core.formula.evaluateFormula
 import com.hazia.factotum.core.formula.formatNumber
 import com.hazia.factotum.core.formula.formulasOnCycles
 import com.hazia.factotum.core.formula.parseFormula
+import com.hazia.factotum.core.formula.propertyReferences
 import com.hazia.factotum.core.formula.rewriteKeys
 import com.hazia.factotum.core.formula.rewriteKeysMapped
 import com.hazia.factotum.core.formula.rollup
@@ -204,6 +205,8 @@ internal class DatabaseRepository(
                 require(p.databaseId == r.targetDatabaseId) { "the property a rollup reads is in the related database" }
                 // A rollup of a rollup, or of links, would read blank: the related rows are read without their rollups.
                 require(p.type != PropertyType.RELATION.name && (p.type != PropertyType.COMPUTED.name || p.formula != null)) { "a rollup reads a value, not a relation or another rollup" }
+                val there = dao.propertiesOf(p.databaseId)
+                require(t !in readingRollups(parsedFormulas(there), there.associateBy { it.id })) { "a rollup reads a value, and ${p.name} reads another rollup" }
             }
             key = keyBetween(dao.propertiesOf(databaseId).maxOfOrNull { it.sortKey }, null)
             mapOf(PROPERTY to listOf(id))
@@ -532,12 +535,14 @@ internal class DatabaseRepository(
     }) { mapOf("shown" to shown?.joinToString(",")) }
 
     suspend fun setSort(id: String, propertyId: String?, descending: Boolean = false) = writes.edit(PAGE_VIEW, id, VIEW_SORT, {
-        propertyId?.let { ofType(liveView(id).databaseId, it, null) }
+        val view = liveView(id)
+        propertyId?.let { ofType(view.databaseId, it, null) }
     }) { mapOf("sort_property" to propertyId, "sort_descending" to descending) }
 
     suspend fun setFilter(id: String, propertyId: String?, op: FilterOp? = null, value: String? = null) = writes.edit(PAGE_VIEW, id, VIEW_FILTER, {
+        val view = liveView(id)
         require((propertyId == null) == (op == null)) { "a filter has a property and a test" }
-        propertyId?.let { ofType(liveView(id).databaseId, it, null) }
+        propertyId?.let { ofType(view.databaseId, it, null) }
     }) { mapOf("filter_property" to propertyId, "filter_op" to op?.name, "filter_value" to value) }
 
     suspend fun moveView(id: String, after: String?) {
@@ -548,7 +553,7 @@ internal class DatabaseRepository(
         }) { mapOf("sort_key" to key) }
     }
 
-    /** Moves a view to the Trash; a database keeps at least one. */
+    /** Moves a view to the Trash; a database keeps at least one, after a sync too ([settle]). */
     suspend fun deleteView(id: String) = writes.edit(PAGE_VIEW, id, GONE, {
         val view = liveView(id)
         require(dao.viewsOf(view.databaseId).count { it.deletedAt == null } > 1) { "a database keeps one view" }
@@ -612,7 +617,9 @@ internal class DatabaseRepository(
      * 2026-10-03); each stamped just above its deletion as a revived page is; then live options of one property with one name merge into the one with the
      * lowest id, the one made first (owner, 2026-10-03, ADR 08's rule). A merge is stamped just above
      * the merged option's own last stamp, not with a fresh tick: every device writes the same row, and
-     * a merge is never an edit that would bring back a trashed database (ADR 12's revive).
+     * a merge is never an edit that would bring back a trashed database (ADR 12's revive). Last, a
+     * live database whose views are all in the Trash, as two devices each deleting one can leave it,
+     * gets back the one deleted last (SPEC:R157).
      */
     suspend fun settle() {
         var revived = emptyMap<String, Stamp>()
@@ -635,7 +642,7 @@ internal class DatabaseRepository(
         }
         var back = emptyMap<String, Stamp>()
         writes.write({
-            // Every option is read only when one waits to come back: most imports have none.
+            // Most imports have none waiting to come back: this step then reads nothing. The merge below reads every option each time.
             if (!dao.anyOptionDeleted()) return@write emptyMap()
             val all = dao.allOptions()
             val byId = all.associateBy { it.id }
@@ -666,6 +673,14 @@ internal class DatabaseRepository(
                 val (survivor, last) = merge
                 store.put(requireNotNull(store.row(id)).edit(GONE, automatic(last), mapOf("deleted_at" to last.hlc, "merged_into" to survivor)))
             }
+        }
+        var shown = emptyMap<String, Stamp>()
+        writes.write({
+            shown = dao.viewsWithNoneLive().groupBy { it.databaseId }.values
+                .associate { gone -> gone.maxWith(compareBy({ Stamp(it.goneHlc, it.goneDevice) }, { it.id })).let { it.id to Stamp(it.goneHlc, it.goneDevice) } }
+            mapOf(PAGE_VIEW to shown.keys.toList())
+        }) { store, _ ->
+            for ((id, gone) in shown) store.put(requireNotNull(store.row(id)).edit(GONE, automatic(gone), mapOf("deleted_at" to null)))
         }
     }
 
@@ -714,10 +729,12 @@ internal class DatabaseRepository(
             val byId = properties.associateBy { it.id }
             if (rollups) fillRollups(computed.filter { it.formula == null }, byId, rows)
             val formulas = computed.filter { it.formula != null }
-            val parsed = formulas.associate { it.id to runCatching { parseFormula(requireNotNull(it.formula)) }.getOrNull() }
+            val parsed = parsedFormulas(formulas)
             val cyclic = formulasOnCycles(parsed.mapNotNull { (id, ast) -> ast?.let { FormulaNode(id, it) } })
+            // Read without its rollups, a formula over one could give a wrong answer, not only a blank: it reads blank whole.
+            val blank = if (rollups) cyclic else cyclic + readingRollups(parsed, byId)
             for ((_, cells) in rows) {
-                val memo = cyclic.associateWithTo(HashMap<String, FormulaValue>()) { FormulaValue.Empty }
+                val memo = blank.associateWithTo(HashMap<String, FormulaValue>()) { FormulaValue.Empty }
                 for (p in formulas) cells[p.id] = formulaValue(p, cells, byId, parsed, memo).asCell()
             }
         }
@@ -751,7 +768,7 @@ internal class DatabaseRepository(
      * cell (a number, a checkbox, a date, a rollup as what it holds, text; a Select's option by name),
      * another formula worked out once per row ([memo]), a relation as blank. Every formula on a cycle
      * a sync made is in [memo] as blank before any is worked out, so each reads blank whatever order
-     * they come in, and none is entered twice.
+     * they come in, and none is entered twice; so is one over a rollup that is not read here.
      */
     private fun formulaValue(
         p: PropertyEntity, cells: Map<String, Cell>, byId: Map<String, PropertyEntity>, parsed: Map<String, FormulaAst?>,
@@ -818,6 +835,10 @@ internal class DatabaseRepository(
         PropertyEntity(id, databaseId, s.hlc, s.device, name, s.hlc, s.device, PropertyType.COMPUTED.name, s.hlc, s.device, key, s.hlc, s.device,
             formula = formula, rollupRelation = relation, rollupTarget = target, rollupAggregation = aggregation, formulaHlc = s.hlc, formulaDevice = s.device).toRow()
 
+    /**
+     * Writes a cell under one of [types]. A cell cleared where picks left from a Multi-select would
+     * still show takes them out too, as [unpick] does: the type change kept them, the person did not.
+     */
     private suspend fun setCell(pageId: String, propertyId: String, types: Set<PropertyType>, value: suspend () -> String?) {
         pages.snapshotIfDue(pageId)
         var v: String? = null
@@ -826,8 +847,14 @@ internal class DatabaseRepository(
             member(pageId, p, types)
             require(bindingsOf(db, p.databaseId).values.none { it.id == propertyId }) { "a column showing a task field is set through the row's task" }
             v = value()
-            mapOf(PROPERTY_VALUE to listOf(valueId(pageId, propertyId)))
-        }) { store, _ -> putCell(store, pageId, propertyId, v, clock.tick()) }
+            val left = if (v != null || PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()
+            else dao.picksOfPages(listOf(pageId)).filter { it.propertyId == propertyId && it.deletedAt == null }.map { it.id }
+            mapOf(PROPERTY_VALUE to listOf(valueId(pageId, propertyId)), VALUE_PICK to left)
+        }) { store, targets ->
+            val s = clock.tick()
+            putCell(store, pageId, propertyId, v, s)
+            targets.getValue(VALUE_PICK).forEach { store.put(requireNotNull(store.row(it)).edit(GONE, s, mapOf("deleted_at" to s.hlc))) }
+        }
     }
 
     /**
@@ -907,6 +934,21 @@ internal fun putCell(store: StagedStore, pageId: String, propertyId: String, val
 
 private fun checkedName(name: String): String = nfc(name.trim()).also { require(it.isNotEmpty()) { "a name is needed" } }
 
+
+/** The types, besides a Multi-select, whose cell with no stored value reads the picks a Multi-select left ([cellOf]). */
+private val SHOWS_PICKS = setOf(PropertyType.SELECT, PropertyType.TEXT, PropertyType.URL, PropertyType.EMAIL, PropertyType.PHONE, PropertyType.INTERVAL)
+
+private fun parsedFormulas(properties: List<PropertyEntity>): Map<String, FormulaAst?> =
+    properties.filter { it.formula != null }.associate { it.id to runCatching { parseFormula(requireNotNull(it.formula)) }.getOrNull() }
+
+/** Which of the formulas [parsed] read a rollup of [byId]'s, itself or through another formula. */
+private fun readingRollups(parsed: Map<String, FormulaAst?>, byId: Map<String, PropertyEntity>): Set<String> {
+    val found = byId.values.filter { it.type == PropertyType.COMPUTED.name && it.formula == null }.map { it.id }.toMutableSet()
+    do {
+        val more = parsed.filter { (id, ast) -> id !in found && ast?.propertyReferences().orEmpty().any { it.key in found } }.keys
+    } while (found.addAll(more))
+    return found.filterTo(mutableSetOf()) { it in parsed }
+}
 
 /** A stored text read as a Multi-select's: its comma-separated parts. */
 private fun tokensOf(raw: String?): List<String> = raw?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()

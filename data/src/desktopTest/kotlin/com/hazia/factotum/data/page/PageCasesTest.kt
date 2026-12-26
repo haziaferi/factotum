@@ -211,6 +211,25 @@ class PageCasesTest {
         for (d in listOf(a, b)) assertEquals(listOf("Hotel Roma"), d.texts(page))
     }
 
+    /** SPEC:R145: an edit made in the same millisecond as the deletion is after it when its device sorts later, and before it when it sorts earlier. */
+    @Test
+    fun anEditInTheMillisecondOfADeletionBringsTheBlockBackWhenItsDeviceSortsLater_SPEC_R145() = two(19) { a, b ->
+        syncthing.now = 1_000
+        val page = runBlocking { a.pages.create("Trip") }
+        val hotel = runBlocking { a.pages.addBlock(page, content = "Hotel") }
+        val seats = runBlocking { a.pages.addBlock(page, after = hotel, content = "Seats") }
+        settle(listOf(a, b))
+        syncthing.now = 5_000
+        runBlocking { a.pages.deleteBlock(hotel) }
+        runBlocking { b.pages.setText(hotel, "Hotel Roma") }
+        syncthing.now = 6_000
+        runBlocking { b.pages.deleteBlock(seats) }
+        runBlocking { a.pages.setText(seats, "Seats 12") }
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) assertEquals(listOf("Hotel Roma"), d.texts(page), d.name)
+    }
+
     @Test
     fun aLaterEditToASubPageBringsBackItsTrashedParents() = two(8) { a, b ->
         syncthing.now = 1_000
@@ -384,6 +403,89 @@ class PageCasesTest {
         assertEquals(80, added.distinct().size)
         runBlocking { pages.moveBlock(last) }
         assertEquals(listOf("last", "child", "first"), runBlocking { pages.outline(page) }.map { it.content }.take(3))
+    }
+
+    /** SPEC:R149: a block's kind and its tick are the page's content too: a change to either keeps the page as it was, as a change to its text does. */
+    @Test
+    fun aChangedKindOrTickKeepsThePageAsItWasFirst_SPEC_R149() {
+        val page = runBlocking { pages.create("Trip") }
+        val pack = runBlocking { pages.addBlock(page, content = "Pack", type = BlockType.TODO) }
+        fun shown() = runBlocking { pages.outline(page) }.single().let { it.type to (it.attrs.checked == true) }
+        wall += 10 * 60 * 1000
+        runBlocking { pages.setAttrs(pack, BlockAttrs(checked = true)) }
+        val unticked = runBlocking { pages.revisions(page) }.first()
+        wall += 10 * 60 * 1000
+        runBlocking { pages.setType(pack, BlockType.BULLETED) }
+        val todo = runBlocking { pages.revisions(page) }.first()
+
+        runBlocking { pages.restoreRevision(todo.id) }
+        assertEquals(BlockType.TODO to true, shown())
+        runBlocking { pages.restoreRevision(unticked.id) }
+        assertEquals(BlockType.TODO to false, shown())
+
+        // An icon is in no version, so a change to it keeps none.
+        wall += 10 * 60 * 1000
+        val kept = runBlocking { pages.revisions(page) }
+        runBlocking { pages.setIcon(page, "plane") }
+        assertEquals(kept, runBlocking { pages.revisions(page) })
+    }
+
+    /** SPEC:R149: versions dated ahead, kept before the clock was set back, neither stop new ones, nor let every edit keep one, nor push the new ones out. */
+    @Test
+    fun aClockSetBackLeavesHistoryKeepingAVersionEveryTenMinutes_SPEC_R149() {
+        val ten = 10 * 60 * 1000L
+        wall = 1_000 * ten
+        val page = runBlocking { pages.create("Trip") }
+        val hotel = runBlocking { pages.addBlock(page, content = "Hotel") }
+        repeat(60) { wall += ten; runBlocking { pages.setText(hotel, "ahead $it") } }
+
+        wall = ten
+        runBlocking { pages.setText(hotel, "back 1") }
+        runBlocking { pages.setText(hotel, "back 2") }
+        wall += ten
+        runBlocking { pages.setText(hotel, "back 3") }
+
+        val versions = runBlocking { pages.revisions(page) }
+        assertEquals(50, versions.size)
+        // Newest first, in the order they were kept: "back 2" as it was, then "ahead 59", then those dated ahead.
+        assertEquals(listOf(2 * ten, ten, 1_060 * ten), versions.take(3).map { it.at })
+        runBlocking { pages.restoreRevision(versions.first().id) }
+        assertEquals(listOf("back 2"), runBlocking { pages.outline(page) }.map { it.content })
+    }
+
+    /**
+     * SPEC:R143, R149: one sync that replaces sixty texts of a page keeps all sixty, and pushes no
+     * edit's version out; a replaced one goes, past fifty, only once its notice is dismissed.
+     */
+    @Test
+    fun manyTextsReplacedByOneSyncAreAllKeptUntilTheirNoticesAreDismissed_SPEC_R149() = two(20) { a, b ->
+        val ten = 10 * 60 * 1000L
+        syncthing.now = ten
+        val page = runBlocking { a.pages.create("Trip") }
+        val blocks = (1..60).map { runBlocking { a.pages.addBlock(page, content = "n$it") } }
+        settle(listOf(a, b))
+        for (i in 2..4) { syncthing.now = i * ten; runBlocking { a.pages.setText(blocks[0], "draft $i") } }
+        fun kept(reason: String) = runBlocking { a.pages.revisions(page) }.filter { it.reason == reason }
+        settle(listOf(a, b))
+        syncthing.now = 5 * ten
+        blocks.forEachIndexed { i, id -> runBlocking { a.pages.setText(id, "A $i") } }
+        val edits = kept("EDIT")
+        syncthing.now += 1_000
+        blocks.forEachIndexed { i, id -> runBlocking { b.pages.setText(id, "B $i") } }
+        settle(listOf(a, b))
+
+        assertEquals(edits, kept("EDIT"))
+        val notices = runBlocking { a.pages.notices(page) }
+        assertEquals(60, notices.size)
+        assertEquals(notices.map { it.id }.toSet(), kept("MERGE").map { it.noticeId }.toSet())
+
+        // The five oldest and the newest dismissed: at the next version those five go, past fifty as they are, and no other.
+        val merges = kept("MERGE")
+        (merges.takeLast(5) + merges.first()).forEach { m -> runBlocking { a.pages.dismiss(requireNotNull(m.noticeId)) } }
+        syncthing.now += ten
+        runBlocking { a.pages.setText(blocks[0], "after") }
+        assertEquals(merges.dropLast(5), kept("MERGE"))
+        assertEquals(edits.size + 1, kept("EDIT").size)
     }
 
     @Test
@@ -679,6 +781,35 @@ class PageCasesTest {
         assertEquals(false, runBlocking { a.pages.page(hotels) }?.trashed)
         runBlocking { a.pages.restore(trip) }
         assertEquals(true, runBlocking { a.pages.page(rome) }?.trashed, "Rome went to the Trash on its own, before")
+    }
+
+    /**
+     * SPEC:R146, R148: "delete forever" moves a live page a sync left under the purged one to the top.
+     * The move is the app's: one trashed on another device meanwhile stays in the Trash.
+     */
+    @Test
+    fun aDeleteForeverBringsBackNoPageTrashedElsewhereMeanwhile_SPEC_R146() = two(21) { a, b ->
+        syncthing.now = 1_000
+        val trip = runBlocking { a.pages.create("Trip") }
+        val hotels = runBlocking { a.pages.create("Hotels") }
+        settle(listOf(a, b))
+        // B's move comes before A's trash, so it does not bring Trip back: Hotels is live under it.
+        syncthing.now = 2_000
+        runBlocking { b.pages.move(hotels, parentId = trip) }
+        syncthing.now = 3_000
+        runBlocking { a.pages.trash(trip) }
+        settle(listOf(a, b))
+        syncthing.now = 4_000
+        runBlocking { a.pages.trash(hotels) }
+        syncthing.now = 5_000
+        runBlocking { b.pages.purge(trip) }
+        assertEquals(null to false, runBlocking { b.pages.page(hotels) }!!.let { it.parentId to it.trashed })
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertNull(runBlocking { d.pages.page(trip) }, d.name)
+            assertEquals(null to true, runBlocking { d.pages.page(hotels) }!!.let { it.parentId to it.trashed }, d.name)
+        }
     }
 
     /**

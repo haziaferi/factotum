@@ -48,13 +48,12 @@ enum class Vision(private val m: List<Double>?) {
 /**
  * The labels a colour is close to (SPEC:R252): each of [others] (a name and its stored colour) whose dot, drawn as
  * every one of [drawn] draws a stored colour (one per mode), comes within [CLOSE_DELTA_E] of [argb]'s for some
- * vision, with the vision it is closest in; normal vision first when that is close too. Never a refusal: the line
- * only names them.
+ * vision, with every vision it is close for. Never a refusal: the line only names them.
  */
-fun closeLabels(argb: Int, others: List<Pair<String, Int>>, drawn: List<(Int) -> Int>): List<Pair<String, Vision>> =
+fun closeLabels(argb: Int, others: List<Pair<String, Int>>, drawn: List<(Int) -> Int>): List<Pair<String, Set<Vision>>> =
     others.mapNotNull { (name, other) ->
         val near = drawn.flatMap { d -> Vision.entries.filter { v -> deltaE2000(lab(v.seen(d(argb))), lab(v.seen(d(other)))) < CLOSE_DELTA_E } }
-        near.minByOrNull { it.ordinal }?.let { name to it }
+        near.toSet().takeIf { it.isNotEmpty() }?.let { name to it }
     }
 
 private fun rgb(argb: Int) = doubleArrayOf(((argb shr 16) and 0xFF) / 255.0, ((argb shr 8) and 0xFF) / 255.0, (argb and 0xFF) / 255.0)
