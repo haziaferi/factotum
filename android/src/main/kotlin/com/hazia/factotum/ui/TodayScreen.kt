@@ -86,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlinx.datetime.LocalTime
 import kotlin.math.abs
@@ -370,7 +371,7 @@ internal fun ItemPage(
                 when {
                     i.start == null -> Text(ItemWords.ADD_DATE, color = colors.primary)
                     sentence == null -> Text(ItemWords.OWN_RULE, color = colors.onSurface)
-                    else -> Text(sentenceText(sentence.words(), colors.primary), color = colors.onSurface)
+                    else -> Text(sentenceText(sentence.words(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date), colors.primary), color = colors.onSurface)
                 }
             }
         }
@@ -566,7 +567,7 @@ fun rowDescription(row: TodayRow, day: String? = null): String = buildList {
 }.joinToString(", ")
 
 /**
- * An item row (T1.2 D in Material 3): 56 dp, the left column, the title wrapping, the Done circle for a task. [day]
+ * An item row (T1.2 D in Material 3): 56 dp, the left column, the title wrapping, the Done circle for a task or a reminder. [day]
  * tops the left column on the Reminders list's later days (SPEC:R257); the column is as wide on every row of a list
  * as the widest of [days], so the titles line up.
  */
@@ -603,7 +604,7 @@ internal fun RowView(row: TodayRow, h: RowHandlers, day: String? = null, days: L
                 .semantics { contentDescription = rowDescription(row, day); stateDescription = if (open) "open" else "closed" }
                 .testTag("title:${row.itemId}"),
         )
-        if (row.kind == ItemKind.TASK) DoneCircle(row, h.tick, h.untick)
+        if (row.kind != ItemKind.EVENT) DoneCircle(row, h.tick, h.untick)
     }
     if (open) h.page(row)
     }

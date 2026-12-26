@@ -20,6 +20,9 @@ import com.hazia.factotum.core.recurrence.EditScope
 import com.hazia.factotum.core.recurrence.Occurrence
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.inForceOn
+import com.hazia.factotum.core.recurrence.OccurrenceName
+import com.hazia.factotum.core.recurrence.OccurrenceRecords
+import com.hazia.factotum.core.recurrence.Series
 import com.hazia.factotum.core.recurrence.occurrencesWithEdits
 import com.hazia.factotum.core.recurrence.timed
 import com.hazia.factotum.core.sync.Group
@@ -31,6 +34,7 @@ import com.hazia.factotum.data.settings.PersonalSettings
 import com.hazia.factotum.data.tracker.GOAL
 import com.hazia.factotum.data.tracker.TRACKER
 import com.hazia.factotum.data.tracker.TRACKER_READING
+import com.hazia.factotum.data.tracker.TrackerReadingEntity
 import com.hazia.factotum.data.tracker.TrackerRepository
 import com.hazia.factotum.data.tracker.toLog
 import com.hazia.factotum.data.tracker.TrackerType
@@ -350,7 +354,9 @@ internal class HabitRepository(
         require(given || type == TrackerType.BOOLEAN || type == TrackerType.NUMBER) { "a ${type.name.lowercase()} habit Logs a value" }
         val y = if (!given && type == TrackerType.BOOLEAN) true else yes
         val n = if (!given && type == TrackerType.NUMBER) requireNotNull(tracker.defaultNumber) { "say how much: ${habit.title} has no amount per Log" } else number
-        return trackers.log(tracker.id, at, yes = y, rating = rating, number = n, occurrence = occurrence)
+        // One its series does not give is a moved one's new place, which it names by that alone (SPEC:R50).
+        val day = occurrence?.let { habit.series(items.liveEditsOf(habitId).map { e -> e.toEdit() }, personal.dayStart())?.name(it)?.day ?: "" }
+        return trackers.log(tracker.id, at, yes = y, rating = rating, number = n, occurrence = occurrence, habitId = habitId.takeIf { occurrence != null }, occurrenceDay = day)
     }
 
     /** Undoes the latest Log of [habitId] counting for [day]: one glass less, or the day's "yes" gone. */
@@ -407,12 +413,12 @@ internal class HabitRepository(
                 blockId = h.blockId,
                 durationMin = (h.durationMin ?: 0).toInt(),
                 setTime = h.startTime != null,
-                occurrences = recurrence.occurrencesWithEdits(h.id, start, h.title, h.durationMin, mine, from, to, state.lastDone, dayStart.takeIf { h.startTime != null })
+                occurrences = recurrence.occurrencesWithEdits(h.id, start, h.title, h.durationMin, mine, from, to, state.lastDone, dayStart, h.startTime != null)
                     .filter { o -> recurrence.timed(o, mine, h.startTime != null).let { t -> !state.paused(o, t) && ownerOf(o, t, routines[h.id].orEmpty()) == null } },
                 pool = week.filter { d ->
                     val r = rules.getValue(d) as? Recurrence.Planned
                     r?.per == Recurrence.Planned.Per.WEEK && d.dayOfWeek in r.days && d >= start.date && !state.pausedOn(d) &&
-                        mine.none { it.changes.skip && it.reaches(LocalDateTime(d, start.time)) }
+                        mine.none { it.changes.skip == true && it.reaches(LocalDateTime(d, start.time)) }
                 },
                 confirmed = mine.any { it.scope == EditScope.WEEK && it.date == monday && it.changes.weekDays != null },
                 sortOrder = h.sortOrder ?: 0.0,
@@ -448,7 +454,7 @@ internal class HabitRepository(
             val recurrence = runCatching { h.recurrence() }.getOrElse { return@forEach }
             val mine = edits[h.id].orEmpty()
             val state = states.getValue(h.id)
-            recurrence.occurrencesWithEdits(h.id, requireNotNull(h.dtstart()), h.title, h.durationMin, mine, from, to, state.lastDone, dayStart.takeIf { h.startTime != null }).forEach { o ->
+            recurrence.occurrencesWithEdits(h.id, requireNotNull(h.dtstart()), h.title, h.durationMin, mine, from, to, state.lastDone, dayStart, h.startTime != null).forEach { o ->
                 val timed = recurrence.timed(o, mine, h.startTime != null)
                 val owner = ownerOf(o, timed, routines.getValue(h.id)) ?: return@forEach
                 val window = windows.getValue(owner)
@@ -495,6 +501,7 @@ internal class HabitRepository(
         val looseRoutine = ifs.filter { it.isRoutine && it.window == null }.flatMap { f -> f.steps.map { it.habitId to f.id } }
             .groupBy({ it.first }, { it.second }).mapValues { (_, f) -> f.min() }
         val cueOf = ifs.filter { !it.isRoutine }.flatMap { f -> f.steps.map { it.habitId to Cue(f.connective, f.premise) } }.toMap()
+        val edits = readChunked(live.keys.toList()) { items.liveEditsOfItems(it) }.groupBy({ it.itemId }, { it.toEdit() })
         val states = habitStates(
             readings, live.values.map { HabitRef(it.id, requireNotNull(it.trackerId), it.pauseFrom, it.pauseUntil) }, dayStart,
             LocalDateTime(day, MIDNIGHT), LocalDateTime(day.plus(1, DateTimeUnit.DAY), MIDNIGHT),
@@ -508,7 +515,7 @@ internal class HabitRepository(
             val h = live.getValue(id)
             val tracker = trackerOf.getValue(requireNotNull(h.trackerId))
             val ordered = sorted(mine)
-            val open = states.getValue(id).unlogged(ordered.map { it.o }) { o -> ordered.first { it.o == o }.minute != null }.toSet()
+            val open = states.getValue(id).unlogged(ordered.map { it.o }, h.series(edits[id].orEmpty(), dayStart)) { o -> ordered.first { it.o == o }.minute != null }.toSet()
             fun line(s: Spot, counted: Counted?, done: Boolean) = HabitLine(
                 id, h.title, s.o.original ?: s.o.at, s.minute?.let { s.o.at.time }, s.minute != null, cueOf[id], counted, done, h.energyLevel(),
                 s.o.at.takeIf { s.o.original != null },
@@ -552,7 +559,7 @@ internal class HabitRepository(
     }
 
     /**
-     * Takes back [habitId]'s Log of [occurrence] (SPEC:R251): every live Log naming it, so one made on another
+     * Takes back [habitId]'s Log of [occurrence] (SPEC:R251): every live Log naming it (SPEC:R88), so one made on another
      * device goes too; when none names it, the Log naming none that counted it, the latest of its personal day
      * ([timed]: the day its time counts for). A [moved] occurrence is also taken back by a Log naming where it
      * now falls, and its day is the one it falls on. False when there was none.
@@ -560,12 +567,14 @@ internal class HabitRepository(
     suspend fun unlog(habitId: String, occurrence: LocalDateTime, timed: Boolean, moved: LocalDateTime? = null): Boolean {
         var any = false
         writes.write({
-            val tracker = habitAndTracker(habitId).second.id
-            val presence = readings.liveReadingsOf(listOf(tracker)).filter { it.toLog().isPresence }
+            val (habit, tracker) = habitAndTracker(habitId)
+            val presence = readings.liveReadingsOf(listOf(tracker.id)).filter { it.toLog().isPresence }
             val dayStart = personal.dayStart()
             val falls = moved ?: occurrence
             val day = if (timed) dayOf(falls, dayStart) else falls.date
-            val named = presence.filter { r -> r.occurrence?.let(LocalDateTime::parse).let { it == occurrence || it != null && it == moved } }
+            val series = habit.series(items.liveEditsOf(habitId).map { it.toEdit() }, dayStart)
+            val by = OccurrenceRecords(series, presence.filter { it.occurrence != null }) { it.nameFor(habitId) }
+            val named = (by.of(occurrence) + presence.filter { r -> moved != null && r.occurrence?.let(LocalDateTime::parse) == moved }).distinctBy { it.id }
             val going = named.ifEmpty {
                 listOfNotNull(presence.filter { it.occurrence == null && dayOf(LocalDateTime.parse(it.at), dayStart) == day }.maxByOrNull { Stamp(it.hlc, it.device) })
             }
@@ -634,7 +643,7 @@ internal class HabitState(
     private val pauseFrom: LocalDate?,
     private val pauseUntil: LocalDate?,
     private val dayStart: LocalTime,
-    private val named: Set<LocalDateTime>,
+    private val named: List<OccurrenceName>,
     private val unnamedPerDay: Map<LocalDate, Int>,
 ) {
     fun pausedOn(day: LocalDate): Boolean = pauseFrom != null && day >= pauseFrom && (pauseUntil == null || day <= pauseUntil)
@@ -644,13 +653,15 @@ internal class HabitState(
     private fun dayOf(o: Occurrence, timed: Boolean): LocalDate = if (timed) dayOf(o.at, dayStart) else o.at.date
 
     /**
-     * [occurrences] (in time order) less those already Logged: one a presence Log names, and for each
-     * Log that names none, the first other occurrence of its day. Three doses a day, one Logged, leave two.
+     * [occurrences] (in time order) less those already Logged: one a presence Log names, as [series] has it since its
+     * time changed (SPEC:R88), and for each Log that names none, the first other occurrence of its day. Three doses a
+     * day, one Logged, leave two.
      */
-    fun unlogged(occurrences: List<Occurrence>, timed: (Occurrence) -> Boolean): List<Occurrence> {
+    fun unlogged(occurrences: List<Occurrence>, series: Series? = null, timed: (Occurrence) -> Boolean): List<Occurrence> {
         val left = unnamedPerDay.toMutableMap()
+        val by = OccurrenceRecords(series, named) { it }
         return occurrences.filter { o ->
-            if (o.original in named || o.at in named) return@filter false
+            if (by.has(o) || named.any { it.at == o.at }) return@filter false
             val day = dayOf(o, timed(o))
             val n = left[day] ?: 0
             if (n > 0) left[day] = n - 1
@@ -659,7 +670,7 @@ internal class HabitState(
     }
 
     companion object {
-        val NONE = HabitState(null, null, null, LocalTime(0, 0), emptySet(), emptyMap())
+        val NONE = HabitState(null, null, null, LocalTime(0, 0), emptyList(), emptyMap())
     }
 }
 
@@ -693,11 +704,17 @@ internal suspend fun habitStates(
             pauseFrom = h.pauseFrom?.let(LocalDate::parse),
             pauseUntil = h.pauseUntil?.let(LocalDate::parse),
             dayStart = dayStart,
-            named = window.mapNotNull { it.occurrence?.let(LocalDateTime::parse) }.toSet(),
+            named = window.filter { it.occurrence != null }.map { it.nameFor(h.id) },
             unnamedPerDay = window.filter { it.occurrence == null }.groupingBy { dayOf(LocalDateTime.parse(it.at), dayStart) }.eachCount(),
         )
     }
 }
+
+/**
+ * The occurrence of [habitId] this Log names. It names another habit's on the same tracker, or one from before Schema 37
+ * whose habit is not known, by its date-time alone: a day followed to the wrong habit would silence it.
+ */
+private fun TrackerReadingEntity.nameFor(habitId: String) = OccurrenceName(LocalDateTime.parse(requireNotNull(occurrence)), if (this.habitId == habitId) occurrenceDay else "")
 
 /**
  * The routine of [routines] an occurrence [o] belongs to (SPEC:R221): the one whose window holds it, a

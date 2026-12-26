@@ -7,6 +7,7 @@ import com.hazia.factotum.data.item.EntityTable
 import com.hazia.factotum.data.item.WHOLE
 import com.hazia.factotum.data.item.momentOf
 import com.hazia.factotum.data.label.LABELLED
+import kotlinx.datetime.LocalDate
 
 internal const val TRACKER = "tracker"
 internal const val TRACKER_CHOICE = "tracker_choice"
@@ -81,12 +82,15 @@ internal fun Row.toChoiceEntity() = Values(this).run {
 internal fun TrackerReadingEntity.toRow() = whole(TRACKER_READING, id, hlc, device, mapOf(
     "tracker_id" to trackerId, "at" to at, "number_value" to numberValue, "bool_value" to boolValue, "rating_value" to ratingValue,
     "choice_id" to choiceId, "label" to label, "note" to note, "occurrence" to occurrence, "deleted_at" to deletedAt,
+    "habit_id" to habitId, "occurrence_day" to occurrenceDay,
 ))
 
+/** A Log written before Schema 37 has no `habit_id` and no `occurrence_day`. */
 internal fun Row.toReadingEntity() = Values(this).run {
     TrackerReadingEntity(
         id, s("tracker_id"), requireNotNull(momentOf(v["at"])), dOrNull("number_value"), bOrNull("bool_value"), lOrNull("rating_value"), sOrNull("choice_id"),
         sOrNull("label"), sOrNull("note"), momentOf(v["occurrence"]), lOrNull("deleted_at"), group.stamp.hlc, group.stamp.device,
+        sOrNull("habit_id"), sOrNull("occurrence_day")?.also { if (it.isNotEmpty()) LocalDate.parse(it) },
     )
 }
 

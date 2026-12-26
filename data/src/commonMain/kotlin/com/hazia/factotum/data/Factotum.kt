@@ -80,7 +80,7 @@ internal class Factotum(
     val items = ItemRepository(db, writes, newId, now)
     val reminders = ReminderRepository(db, writes, newId, settings)
     val occurrences = OccurrenceRepository(db, writes, newId, settings)
-    val clashes = ClashRepository(db, items, occurrences, device)
+    val clashes = ClashRepository(db, items, occurrences, device, now)
     val trackers = TrackerRepository(db, writes, newId)
     val habits = HabitRepository(db, writes, newId, settings, trackers)
     val time = TimeRepository(db, writes, newId, settings)

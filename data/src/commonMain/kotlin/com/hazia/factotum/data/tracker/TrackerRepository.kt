@@ -76,7 +76,10 @@ internal class TrackerRepository(
         return id
     }
 
-    /** One Log, at the local time it was made; exactly one value, as the tracker's type takes. */
+    /**
+     * One Log, at the local time it was made; exactly one value, as the tracker's type takes. A habit's Log names its
+     * [occurrence], if any, with whose it is, [habitId], and [occurrenceDay], as `Series.name` gives it (SPEC:R50).
+     */
     suspend fun log(
         trackerId: String,
         at: LocalDateTime,
@@ -86,6 +89,8 @@ internal class TrackerRepository(
         choiceId: String? = null,
         occurrence: LocalDateTime? = null,
         note: String? = null,
+        habitId: String? = null,
+        occurrenceDay: String? = null,
     ): String {
         val type = requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no tracker $trackerId" }.type
         val fits = when (TrackerType.valueOf(type)) {
@@ -108,7 +113,7 @@ internal class TrackerRepository(
             writes.merger.created(store, Row(TRACKER_READING, id, mapOf(WHOLE to Group(clock.tick(), mapOf(
                 "tracker_id" to trackerId, "at" to at.toString(), "number_value" to number, "bool_value" to yes,
                 "rating_value" to rating?.toLong(), "choice_id" to picked, "label" to null, "note" to note,
-                "occurrence" to occurrence?.toString(), "deleted_at" to null,
+                "occurrence" to occurrence?.toString(), "deleted_at" to null, "habit_id" to habitId, "occurrence_day" to occurrenceDay,
             )))))
         }
         return id

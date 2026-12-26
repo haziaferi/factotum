@@ -14,6 +14,7 @@ import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.sync.StagedStore
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
 internal const val HABIT_IF = "habit_if"
@@ -74,8 +75,8 @@ data class ScheduleShown(val at: LocalTime?, val rule: Recurrence?)
  * routine [ifId], whose [window] would miss every occurrence of its [schedule].
  */
 data class Leaving(val ifId: String, val habitId: String, val schedule: ScheduleShown, val window: RoutineWindow) {
-    /** What the question says of it, [routine] being the routine's name as its screen shows it. */
-    fun question(routine: String): LeaveQuestion = leaveQuestion(schedule.at, schedule.rule, routine, window)
+    /** What the question says of it as [read] on a day, [routine] being the routine's name as its screen shows it. */
+    fun question(routine: String, read: LocalDate): LeaveQuestion = leaveQuestion(schedule.at, schedule.rule, routine, window, read)
 }
 
 /** A [Leaving] as the consent holds it: the step's days and times (TIMES) as they were when asked. */

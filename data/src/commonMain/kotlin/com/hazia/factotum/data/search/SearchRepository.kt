@@ -9,6 +9,7 @@ import com.hazia.factotum.data.item.MIDNIGHT
 import com.hazia.factotum.data.item.TaskStatus
 import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.item.dtstartOf
+import com.hazia.factotum.data.item.taskTree
 import com.hazia.factotum.data.page.PageEntity
 import com.hazia.factotum.data.page.journalDate
 import com.hazia.factotum.data.page.shownTitle
@@ -94,9 +95,10 @@ internal class SearchRepository(db: FactotumDatabase) {
         // A merge can leave two pages under each other; the walk stops where it would repeat.
         fun pageLive(id: String): Boolean =
             generateSequence(pageRows[id]) { it.parentId?.let(pageRows::get) }.take(pageRows.size).all { it.deletedAt == null && it.isTemplate != true } && id in pageRows
-        // An item is gone when deleted, under a deleted parent, or a habit whose tracker is deleted (ADR 06).
+        // An item is gone when deleted, under a deleted parent (SPEC:R51), or a habit whose tracker is deleted (ADR 06).
+        val tree = items.taskTree()
         fun itemLive(id: String): Boolean = itemRows[id]?.let {
-            it.deletedAt == null && (it.trackerId == null || trackerRows[it.trackerId]?.deletedAt == null) && (it.parentId == null || itemLive(it.parentId))
+            it.deletedAt == null && (it.trackerId == null || trackerRows[it.trackerId]?.deletedAt == null) && !tree.gone(id)
         } == true
 
         val found = hits.mapNotNull { h ->

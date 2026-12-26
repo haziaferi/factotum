@@ -16,12 +16,13 @@ class LeaveWordsTest {
 
     private val everyDay = HabitTimes.EVERY_DAY
     private val morning = RoutineWindow(everyDay, LocalTime(7, 30), LocalTime(8, 30))
+    private val dec1 = LocalDate(2026, 12, 1)
     private val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
 
     private fun ask(days: Set<DayOfWeek>, vararg times: LocalTime, window: RoutineWindow = morning, routine: String = "Morning routine") =
-        HabitTimes(days, times.toList()).schedule().let { (at, rule) -> leaveQuestion(at, rule, routine, window) }
+        HabitTimes(days, times.toList()).schedule().let { (at, rule) -> leaveQuestion(at, rule, routine, window, dec1) }
 
-    private fun ask(at: LocalTime?, rule: String) = leaveQuestion(at, Recurrence.Rule(RRule.parse(rule)!!), "Morning routine", morning).times
+    private fun ask(at: LocalTime?, rule: String) = leaveQuestion(at, Recurrence.Rule(RRule.parse(rule)!!), "Morning routine", morning, dec1).times
 
     @Test
     fun oneTimeIsShownBesideTheRoutinesWindow_SPEC_R242() {
@@ -50,9 +51,10 @@ class LeaveWordsTest {
     @Test
     fun theWholeScheduleIsShownItsEndAndKindIncluded_SPEC_R242() {
         assertEquals("20:00 every day until 12 Oct", ask(LocalTime(20, 0), "FREQ=DAILY;UNTIL=20261012T235959"))
+        assertEquals("20:00 every day until 30 Jun 2028", ask(LocalTime(20, 0), "FREQ=DAILY;UNTIL=20280630T235959"))
         assertEquals("20:00 every 2 days, 10 times in all", ask(LocalTime(20, 0), "FREQ=DAILY;INTERVAL=2;COUNT=10"))
         assertEquals("20:00 by its own rule", ask(LocalTime(20, 0), "FREQ=DAILY;BYMONTH=6"))
-        fun kind(at: LocalTime?, rule: Recurrence) = leaveQuestion(at, rule, "Morning routine", morning)
+        fun kind(at: LocalTime?, rule: Recurrence) = leaveQuestion(at, rule, "Morning routine", morning, dec1)
         assertEquals("09:00 every 3 days after it's done", kind(LocalTime(9, 0), Recurrence.Rolling(3, RollUnit.DAY)).times)
         val random = kind(null, Recurrence.RandomWindow(everyDay, LocalTime(13, 0), LocalTime(17, 0), count = 3))
         assertEquals("3 random times between 13:00 and 17:00 every day fall outside “Morning routine” (07:30 to 08:30), so they would not show in that routine's run.", random.sentence)

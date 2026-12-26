@@ -51,9 +51,9 @@ internal fun timeWord(word: String): LocalTime? {
     return LocalTime(hour, m.groupValues[2].ifEmpty { "0" }.toInt())
 }
 
-private val BARE_HOUR = Regex("""^([01]?\d|2[0-3])$""")
+private val BARE_HOUR = Regex("""^(0?[7-9]|1\d|2[0-3])$""")
 
-/** A bare hour, 0 to 23, as on the 24-hour clock. */
+/** A bare hour, 7 to 23 on the 24-hour clock: a smaller number more often counts something, or means the afternoon. */
 internal fun bareHour(word: String): LocalTime? = BARE_HOUR.matchEntire(word)?.let { LocalTime(it.groupValues[1].toInt(), 0) }
 
 /** The day [word] names from [today]: today, tomorrow, or the nearest such weekday, today included. */
@@ -86,14 +86,16 @@ fun readCapture(line: String, today: LocalDate, kept: Set<IntRange> = emptySet()
     var date: LocalDate? = null
     var time: LocalTime? = null
     val markerRanges = shorthand.markers.map { it.range }
+    fun isMarker(token: MatchResult) = markerRanges.any { token.range.first in it }
+    val tokens = TOKEN.findAll(line).toList()
     var afterDay = false
-    for (token in TOKEN.findAll(line)) {
+    for ((i, token) in tokens.withIndex()) {
         val follows = afterDay
         afterDay = false
-        if (token.range == shorthand.kindRange || markerRanges.any { token.range.first in it }) continue
+        if (token.range == shorthand.kindRange || isMarker(token)) continue
         val day = if (date == null) dayWord(token.value, today) else null
-        // A bare hour counts only right after the day word: "fri 9" is 09:00, "ate 9 apples" stays text.
-        val clock = if (day == null && time == null) timeWord(token.value) ?: token.value.takeIf { follows }?.let(::bareHour) else null
+        // A bare hour counts only right after the day word, with nothing but markers after it: "fri 9" is 09:00, "tomorrow 8 eggs" stays text.
+        val clock = if (day == null && time == null) timeWord(token.value) ?: token.value.takeIf { follows && tokens.drop(i + 1).all(::isMarker) }?.let(::bareHour) else null
         if (day != null && take(token.range)) {
             date = day
             afterDay = true

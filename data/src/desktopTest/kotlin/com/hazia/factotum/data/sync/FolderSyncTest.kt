@@ -19,11 +19,13 @@ import com.hazia.factotum.data.item.Outcome
 import com.hazia.factotum.data.item.Question
 import com.hazia.factotum.data.item.SCHEDULE
 import com.hazia.factotum.data.item.STATUS
+import com.hazia.factotum.data.item.TaskStatus
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.page.PropertyType
 import com.hazia.factotum.data.page.ViewType
 import com.hazia.factotum.data.reminder.Alert
 import com.hazia.factotum.data.reminder.AlertKind
+import com.hazia.factotum.data.search.SearchRepository
 import com.hazia.factotum.data.syncedTables
 import com.hazia.factotum.data.tracker.TrackerType
 import com.hazia.factotum.core.checkin.Outcome as RegulationOutcome
@@ -1220,6 +1222,155 @@ class FolderSyncTest {
             assertEquals(2, runBlocking { d.db.itemDao().completionsOf(task) }.size, d.name)
             assertEquals(mapOf(nine to Outcome.DONE), runBlocking { d.items.outcomes(task) }, d.name)
         }
+    }
+
+    /** What Today lists as open on Monday, each with how many subtasks it has. */
+    private fun World.Device.open(): Map<String, Int> =
+        runBlocking { app.today.today(MONDAY) }.let { it.earlier.open + it.agenda.open }.associate { it.title to it.subtasks }
+
+    private fun World.Device.found(word: String): List<String> = runBlocking { SearchRepository(db).search(word, LocalDateTime(2026, 10, 5, 12, 0)) }.map { it.id }
+
+    private fun World.Device.gone(ids: List<String>): List<Boolean> = ids.map { runBlocking { items.item(it) }!!.deleted }
+
+    /** SPEC:R51: two moves apart make a second level: it shows under the top task, and goes and comes back with it. */
+    @Test
+    fun aSecondLevelMadeApartGoesWithTheTopTask_SPEC_R51() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val ids = runBlocking { listOf("move house", "kitchen", "pack pans").map { a.items.createTask(it, MONDAY) } }
+        val (house, kitchen, pans) = ids
+        w.settle(listOf(a, b))
+
+        runBlocking { a.items.setParent(pans, kitchen) }
+        runBlocking { b.items.setParent(kitchen, house) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertEquals(mapOf("move house" to 2), d.open(), d.name)
+            assertEquals(setOf(kitchen, pans), runBlocking { d.items.subtasks(house) }.map { it.id }.toSet(), d.name)
+        }
+
+        runBlocking { a.items.delete(house) }
+        w.settle(listOf(a, b))
+        assertEquals(listOf(true, true, true), b.gone(ids))
+        assertEquals(listOf(house), runBlocking { b.items.trashed() }.map { it.id })
+        assertFailsWith<IllegalArgumentException> { runBlocking { b.items.restore(pans) } }
+
+        runBlocking { b.items.restore(house) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) assertEquals(listOf(false, false, false), d.gone(ids), d.name)
+    }
+
+    /** SPEC:R51: two tasks put under each other apart both stand on their own, and neither goes with the other. */
+    @Test
+    fun tasksPutUnderEachOtherApartStandOnTheirOwn_SPEC_R51() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val bank = runBlocking { a.items.createTask("call bank", MONDAY, LocalTime(9, 0)) }
+        val post = runBlocking { a.items.createTask("call post", MONDAY, LocalTime(10, 0)) }
+        val reminder = runBlocking { a.reminders.add(post, 0) }
+        w.settle(listOf(a, b))
+
+        runBlocking { a.items.setParent(bank, post) }
+        runBlocking { b.items.setParent(post, bank) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertEquals(mapOf("call bank" to 0, "call post" to 0), d.open(), d.name)
+            assertEquals(setOf(bank, post), d.found("call").toSet(), d.name)
+        }
+
+        runBlocking { a.items.delete(bank) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertEquals(mapOf("call post" to 0), d.open(), d.name)
+            assertEquals(listOf(post), d.found("call"), d.name)
+            assertEquals(listOf(bank), runBlocking { d.items.trashed() }.map { it.id }, d.name)
+        }
+
+        runBlocking { a.items.purge(bank) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertEquals(setOf(post), d.rows().keys, d.name)
+            assertEquals(listOf(reminder), runBlocking { d.reminders.firings() }.map { it.reminderId }, d.name)
+        }
+    }
+
+    /** SPEC:R51: a task put under one the other device ticks Done stays open and shows on its own until that one is open again. */
+    @Test
+    fun aTaskPutUnderOneDoneApartShowsOnItsOwn_SPEC_R51() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val trip = runBlocking { a.items.createTask("shopping trip", MONDAY) }
+        val jeans = runBlocking { a.items.createTask("shopping jeans", MONDAY) }
+        w.settle(listOf(a, b))
+
+        runBlocking { a.items.setParent(jeans, trip) }
+        // One with no day of its own shows on its task's.
+        runBlocking { a.items.createTask("shopping bags", parentId = trip) }
+        runBlocking { b.items.setStatus(trip, TaskStatus.DONE) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertEquals(mapOf("shopping jeans" to 0, "shopping bags" to 0), d.open(), d.name)
+            assertEquals(3, d.found("shopping").size, d.name)
+        }
+
+        runBlocking { b.items.setStatus(trip, TaskStatus.PENDING) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) assertEquals(mapOf("shopping trip" to 2), d.open(), d.name)
+    }
+
+    /** SPEC:R51, R127: a task put under one the other device deletes reads as deleted with it, its reminder quiet, until that one is restored. */
+    @Test
+    fun aTaskPutUnderOneDeletedApartIsQuietUntilThatOneIsBack_SPEC_R51() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val trip = runBlocking { a.items.createTask("shopping trip", MONDAY) }
+        val jeans = runBlocking { a.items.createTask("shopping jeans", MONDAY, LocalTime(9, 0)) }
+        val reminder = runBlocking { a.reminders.add(jeans, 0) }
+        w.settle(listOf(a, b))
+
+        runBlocking { a.items.setParent(jeans, trip) }
+        runBlocking { b.items.delete(trip) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertEquals(emptyList(), runBlocking { d.reminders.firings() }, d.name)
+            assertEquals(emptyMap(), d.open(), d.name)
+            assertEquals(emptyList(), runBlocking { d.app.today.reminders(MONDAY) { d.reminders.firings(it) } }.rows, d.name)
+            assertEquals(emptyList(), d.found("shopping"), d.name)
+            assertEquals(listOf(trip), runBlocking { d.items.trashed() }.map { it.id }, d.name)
+        }
+
+        runBlocking { a.items.restore(trip) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(reminder), runBlocking { d.reminders.firings() }.map { it.reminderId }, d.name)
+            assertEquals(mapOf("shopping trip" to 1), d.open(), d.name)
+        }
+    }
+
+    /** SPEC:R51: a task given a repeat while the other device puts it under another stands on its own, for a subtask does not repeat. */
+    @Test
+    fun aTaskThatRepeatsApartStandsOnItsOwn_SPEC_R51() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val trip = runBlocking { a.items.createTask("trip", MONDAY) }
+        val bins = runBlocking { a.items.createTask("bins", MONDAY, LocalTime(9, 0)) }
+        w.settle(listOf(a, b))
+
+        runBlocking { a.items.setParent(bins, trip) }
+        runBlocking { b.items.setRecurrence(bins, Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))) }
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) assertEquals(mapOf("trip" to 0, "bins" to 0), d.open(), d.name)
+
+        // The trip's Done, Delete and Delete forever are the trip's alone.
+        runBlocking { a.items.setStatus(trip, TaskStatus.DONE) }
+        a.purge(trip)
+        w.settle(listOf(a, b))
+        for (d in listOf(a, b)) assertEquals(TaskStatus.PENDING, runBlocking { d.items.item(bins) }?.status, d.name)
     }
 
     /** A record of a row in a table only [MemoryTable] would take: one group, no item fields. */

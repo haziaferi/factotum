@@ -716,7 +716,8 @@ class TimeCasesTest {
         val report = task()
         refused("UPDATE item SET icon = 'book' WHERE id = '$report'")
         refused("UPDATE item SET color = 1 WHERE id = '$report'")
-        refused("UPDATE item SET sort_order = 1.0 WHERE id = '$report'")
+        val dentist = runBlocking { items.createEvent("dentist", LocalDate(2026, 10, 5)) }
+        refused("UPDATE item SET sort_order = 1.0 WHERE id = '$dentist'")
         refused("UPDATE item SET start_date = '2026-10-05' WHERE id = '$reading'")
     }
 

@@ -12,6 +12,8 @@ import com.hazia.factotum.data.item.ItemRepository
 import com.hazia.factotum.data.item.Outcome
 import com.hazia.factotum.data.item.TaskStatus
 import com.hazia.factotum.data.openFactotumDatabase
+import com.hazia.factotum.data.settings.MemorySecretStore
+import com.hazia.factotum.data.settings.SettingsRepository
 import com.hazia.factotum.data.sync.loadClock
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
@@ -73,6 +75,33 @@ class ReminderCasesTest {
         runBlocking { items.reschedule(task, MONDAY, LocalTime(16, 0)) }
 
         assertEquals(LocalDateTime(MONDAY, LocalTime(15, 55)), firesAt(reminder))
+    }
+
+    /** SPEC:R50: done at 08:00 and then set to 20:00, a daily task rings again the next day, not that evening. */
+    @Test
+    fun aDayDoneDoesNotRingAtItsNewTime_SPEC_R50() {
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        val task = runBlocking { items.createTask("stretch", MONDAY, LocalTime(8, 0), recurrence = daily) }
+        val reminder = runBlocking { reminders.add(task, 0) }
+        runBlocking { items.resolve(task, LocalDateTime(MONDAY, LocalTime(8, 0)), Outcome.DONE) }
+        runBlocking { items.reschedule(task, MONDAY, LocalTime(20, 0)) }
+        assertEquals(LocalDateTime(TUESDAY, LocalTime(20, 0)), firesAt(reminder))
+    }
+
+    /** Set to 01:00 with the day starting at 04:00, Monday's is the one that night: done already, so Tuesday's night is next. */
+    @Test
+    fun aDayDoneDoesNotRingThatNight_SPEC_R50() {
+        val writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 1_000 } })
+        val settings = SettingsRepository(db, writes, MemorySecretStore())
+        runBlocking { settings.set(Settings.DAY_START, LocalTime(4, 0)) }
+        val owl = ReminderRepository(db, writes, { "owl" }, settings)
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        val task = runBlocking { items.createTask("stretch", MONDAY, LocalTime(8, 0), recurrence = daily) }
+        val reminder = runBlocking { owl.add(task, 0) }
+        runBlocking { items.resolve(task, LocalDateTime(MONDAY, LocalTime(8, 0)), Outcome.DONE) }
+        runBlocking { items.reschedule(task, MONDAY, LocalTime(1, 0)) }
+        val next = runBlocking { owl.firings(after = LocalDateTime(MONDAY, LocalTime(9, 0))) }.single { it.reminderId == reminder }.at
+        assertEquals(LocalDateTime(TUESDAY.plus(1, DateTimeUnit.DAY), LocalTime(1, 0)), next)
     }
 
     @Test
@@ -811,5 +840,6 @@ class ReminderCasesTest {
 
     private companion object {
         val MONDAY = LocalDate(2026, 10, 5)
+        val TUESDAY = LocalDate(2026, 10, 6)
     }
 }

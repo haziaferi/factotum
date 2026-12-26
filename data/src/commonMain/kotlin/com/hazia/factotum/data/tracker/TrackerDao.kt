@@ -68,7 +68,10 @@ internal data class TrackerChoiceEntity(
 
 /**
  * One Log on a tracker: exactly one value, as its type allows. [occurrence] names the habit
- * occurrence it was logged for, when a habit has several a day (Tendril's occurrence key).
+ * occurrence it was logged for, when a habit has several a day (Tendril's occurrence key), with
+ * [occurrenceDay] as [com.hazia.factotum.core.recurrence.OccurrenceName] says and [habitId] the habit
+ * whose occurrence it is: habits sharing a tracker share its Logs, but a day followed to another time
+ * is that habit's alone (SPEC:R50, R88).
  */
 @Entity(
     tableName = "tracker_reading",
@@ -90,6 +93,8 @@ internal data class TrackerReadingEntity(
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
     val hlc: Long,
     val device: String,
+    @ColumnInfo(name = "habit_id") val habitId: String? = null,
+    @ColumnInfo(name = "occurrence_day") val occurrenceDay: String? = null,
 )
 
 /** A goal on a tracker or an activity, polymorphic as in Chronicle (ADR 07: an activity goal names the item). */
