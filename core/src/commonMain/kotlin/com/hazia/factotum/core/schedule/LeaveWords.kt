@@ -17,14 +17,14 @@ data class LeaveQuestion(val times: String, val routine: String, val window: Str
         }
 }
 
-/** What the question says of a step at [at] repeating by [rule], in the routine named [routine] whose [window] misses it. */
-fun leaveQuestion(at: LocalTime?, rule: Recurrence?, routine: String, window: RoutineWindow): LeaveQuestion {
+/** What the question, [read] on a day, says of a step at [at] repeating by [rule], in the routine named [routine] whose [window] misses it. */
+fun leaveQuestion(at: LocalTime?, rule: Recurrence?, routine: String, window: RoutineWindow, read: LocalDate): LeaveQuestion {
     // Several set times are kept in the rules alone (SPEC:R224); a sentence opens at the first of them.
     val opens = at ?: (rule as? Recurrence.RuleSet)?.rules?.mapNotNull { r -> r.byHour.firstOrNull()?.let { LocalTime(it, r.byMinute.firstOrNull() ?: 0) } }?.minOrNull()
     val w = rule?.let { Schedule(ANY_START, opens, recurrence = it).sentence() }
     val time = w?.time
     val (times, several) = when {
-        w != null -> w.timesFirst() to ((time as? WhenTime.At)?.times?.size ?: (time as? WhenTime.Random)?.count ?: 1).let { it > 1 }
+        w != null -> w.timesFirst(read) to ((time as? WhenTime.At)?.times?.size ?: (time as? WhenTime.Random)?.count ?: 1).let { it > 1 }
         rule is Recurrence.Planned -> rule.text() to (rule.n > 1)
         else -> listOfNotNull(at?.let(::hm), "by its own rule").joinToString(" ") to false
     }
@@ -43,8 +43,8 @@ fun RoutineWindow.text(): String {
 fun Recurrence.Planned.text(): String = "$n ${if (n == 1) "time" else "times"} a ${per.name.lowercase()} on ${days.sorted().joinToString(", ", transform = ::weekday)}"
 
 /** A repeat's sentence with its times first, "18:00 and 20:00 every day until 12 Oct"; an end that never comes, and a day without a time, are not said. */
-private fun When.timesFirst(): String {
-    val said = words()
+private fun When.timesFirst(read: LocalDate): String {
+    val said = words(read)
     val every = said.dropLast(2).filter { it.slot != Slot.TIME && it.text != AT }.joinToString("") { it.text }.trim().replaceFirstChar(Char::lowercase)
     val times = said.firstOrNull { it.slot == Slot.TIME }?.text.takeIf { time != WhenTime.None }
     val repeat = if (time is WhenTime.Span) "$every $times" else listOfNotNull(times, every).joinToString(" ")
