@@ -33,6 +33,8 @@ class WhenTest {
     private fun t(h: Int, m: Int = 0) = LocalTime(h, m)
     private fun at(vararg times: LocalTime) = WhenTime.At(times.toList())
     private fun every(n: Int, unit: WhenUnit, start: LocalDate = dec1) = When(true, start, n, unit)
+    /** The sentence as it is read on 1 December 2026. */
+    private fun When.text(showStart: Boolean = false) = text(dec1, showStart)
 
     /** Every row of R249's table but "for [n] days", which reads back as its until, and the edges of each. */
     private val sentences: List<When> = listOf(
@@ -370,6 +372,31 @@ class WhenTest {
     }
 
     @Test
+    fun aDateOverAYearAwayShowsItsYear_SPEC_R249() {
+        val inAYear = LocalDate(2027, 12, 1)
+        val dayMore = LocalDate(2027, 12, 2)
+        val yearAgo = LocalDate(2025, 12, 1)
+        val dayLess = LocalDate(2025, 11, 30)
+        val days = listOf(dayLess, yearAgo, inAYear, dayMore)
+        assertEquals(listOf("Sun 30 Nov 2025", "Mon 1 Dec", "Wed 1 Dec", "Thu 2 Dec 2027"), days.map { day(it, dec1) })
+        assertEquals(listOf("Once on Wed 1 Dec all day", "Once on Thu 2 Dec 2027 all day"), listOf(inAYear, dayMore).map { When(false, it).text() })
+        val daily = every(1, WhenUnit.DAY)
+        assertEquals(
+            listOf("Every day all day, until 1 Dec", "Every day all day, until 2 Dec 2027", "Every day all day, until 30 Jun 2028"),
+            listOf(inAYear, dayMore, LocalDate(2028, 6, 30)).map { daily.copy(end = WhenEnd.Until(it)).text() },
+        )
+        assertEquals("Every day all day, starting Sun 30 Nov 2025, forever", every(1, WhenUnit.DAY, dayLess).text(showStart = true))
+        assertEquals("Once on Tue 1 Dec all day to Thu 2 Dec 2027", When(false, dec1, lastDay = dayMore).text())
+        assertEquals("Once on Tue 1 Dec from 18:00 to 12:00 on Thu 2 Dec 2027", When(false, dec1, time = WhenTime.Span(t(18), t(12)), lastDay = dayMore).text())
+        // The date a yearly repeat falls on is every year's, however far its start.
+        assertEquals("Every year on 2 Dec all day, forever", every(1, WhenUnit.YEAR, dayMore).text())
+        assertEquals(
+            "Next: Thu 2 Dec 2027 · last: Fri 30 Jun 2028",
+            every(1, WhenUnit.DAY, dayMore).copy(end = WhenEnd.Until(LocalDate(2028, 6, 30))).readout(id, LocalDateTime(dec1, t(8))),
+        )
+    }
+
+    @Test
     fun theReadoutSaysTheNextAndTheLast_SPEC_R249() {
         val now = LocalDateTime(dec1, t(12))
         assertEquals("Next: none", When(false, dec1, time = at(t(10, 30))).readout(id, now))
@@ -393,7 +420,7 @@ class WhenTest {
         val mondays = When(true, LocalDate(2026, 11, 30), 1, WhenUnit.WEEK, time = WhenTime.Random(1, t(22), t(2)), end = WhenEnd.Until(LocalDate(2026, 12, 14)))
         assertEquals("last: Tue 15 Dec", mondays.readout(id, now).substringAfter(" · "))
         assertEquals("Next: Thu 31 Dec · the last day in shorter months", every(1, WhenUnit.MONTH).copy(monthDay = MonthDay.Day(31)).readout(id, now))
-        assertEquals("Next: Tue 29 Feb · 28 Feb in other years", every(1, WhenUnit.YEAR, LocalDate(2028, 2, 29)).readout(id, now))
+        assertEquals("Next: Tue 29 Feb 2028 · 28 Feb in other years", every(1, WhenUnit.YEAR, LocalDate(2028, 2, 29)).readout(id, now))
         assertEquals("Random gaps of 2–4 days at 09:00", every(1, WhenUnit.DAY).copy(random = 2..4, time = at(t(9))).readout(id, now))
         assertEquals("3 days after each time it is marked done at 09:00", every(3, WhenUnit.DAY).copy(afterDone = true, time = at(t(9))).readout(id, now))
     }

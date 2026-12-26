@@ -2044,7 +2044,7 @@ SLICES = {
          "val unchanged = false", ":android:testDebugUnitTest", {"doneOnARuleTheSentenceCannotSayLeavesItAsItWas_SPEC_R249"}),
         ("Done on an undated item writes nothing", PAGESHEETS, "val unchanged = item.start != null && chosen == initial.normalised()",
          "val unchanged = chosen == initial.normalised()", ":android:testDebugUnitTest", {"doneOnAnItemWithNoDateGivesItTheDateShown_SPEC_R249"}),
-        ("the readout leaves out the last", WHENWORDS, '        last?.let { parts += "last: " + day(it.date) }\n', "",
+        ("the readout leaves out the last", WHENWORDS, '        last?.let { parts += "last: " + day(it.date, now.date) }\n', "",
          ":core:desktopTest", {"theApprovedMockupsSentencesRead_SPEC_R249", "theReadoutSaysTheNextAndTheLast_SPEC_R249"}),
     ],
     # The review's low-severity items that change behaviour: C10, F8, L3.
@@ -2353,7 +2353,7 @@ SLICES = {
          '(texts + q.clash.seen.sorted()).joinToString("\\n")', '""',
          ":data:desktopTest", {"anAnswerToAnOccurrencesOldVersionChangesNothing_SPEC_R260"}),
         ("an occurrence skipped or gone asks", CLASHES,
-         "item.durationMin) } ?: return@mapNotNull null", 'item.durationMin) } ?: "Skipped"',
+         "item.durationMin, read) } ?: return@mapNotNull null", 'item.durationMin, read) } ?: "Skipped"',
          ":data:desktopTest", {"anOccurrenceSkippedOnBothOrGoneAsksNothing_SPEC_R260"}),
         ("versions read alike are not told apart", CLASHES,
          "texts.firstOrNull { it.first != it.second } ?: texts.first()", "texts.first()",
@@ -3051,7 +3051,7 @@ SLICES = {
          "else if (version.skipped) SKIPPED\n", "",
          ":data:desktopTest", {"aSkipAgainstAMoveIsAskedAbout_SPEC_R260"}),
         ("a clash on an item in the Trash asks", CLASHES,
-         "dao.items(it) }.filter { it.deletedAt == null }.associateBy { it.id }\n        return asked", "dao.items(it) }.associateBy { it.id }\n        return asked",
+         "dao.items(it) }.filter { it.deletedAt == null }.associateBy { it.id }\n        val read", "dao.items(it) }.associateBy { it.id }\n        val read",
          ":data:desktopTest", {"aClashOnAnItemInTheTrashIsAskedOnceItIsRestored_SPEC_R260"}),
         # SPEC:R51, R263: one level of subtasks, and what two devices make apart.
         ("a subtask has subtasks", REPO,

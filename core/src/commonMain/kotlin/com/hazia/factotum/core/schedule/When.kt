@@ -50,7 +50,7 @@ val WhenTime.kind: TimeKind
 
 /**
  * What an item's kind can hold (the item rules of ADR 02, 03 and 06): only an event has an end of its own ([ends]), only a
- * habit rolls after it's done ([rolls]), and a standalone reminder always has a time ([timed]).
+ * habit that rolls already keeps "after it's done" ([rolls], SPEC:R87), and a standalone reminder always has a time ([timed]).
  */
 data class WhenLimits(val ends: Boolean = true, val rolls: Boolean = true, val timed: Boolean = false)
 
@@ -102,7 +102,7 @@ data class When(
     /** Whether an occurrence may span days: an item that has ends, on Once and on a fixed repeat by days or longer, all day or from–to. */
     fun spansDays(): Boolean = limits.ends && spanIsEnd() && (time is WhenTime.None || time is WhenTime.Span)
 
-    /** Whether "after it's done" is offered: only where the item's kind rolls. */
+    /** Whether "after it's done" is offered: only where the item rolls already (SPEC:R87). */
     fun afterDoneOffered(): Boolean = limits.rolls
 
     /** The units this sentence may count in: no stored form holds the others (SPEC:R249). */

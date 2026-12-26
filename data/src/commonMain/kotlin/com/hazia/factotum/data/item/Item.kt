@@ -53,12 +53,15 @@ data class Item(
 /** The item's schedule as the When sentence reads it (SPEC:R249), or null when it has no start. */
 fun Item.schedule(): Schedule? = start?.let { Schedule(it, at, endDate, endTime, recurrence) }
 
-/** What a sentence on this kind of item may say: the item rules let only an event end, only a habit roll, and a reminder always has a time. */
+/** What a sentence on this kind of item may say: the item rules let only an event end, a reminder always has a time, and nothing is offered "after it's done" (SPEC:R87). */
 val ItemKind.whenLimits: WhenLimits
-    get() = WhenLimits(ends = this == ItemKind.EVENT, rolls = this == ItemKind.HABIT, timed = this == ItemKind.REMINDER)
+    get() = WhenLimits(ends = this == ItemKind.EVENT, rolls = false, timed = this == ItemKind.REMINDER)
 
-/** The item's When sentence, or null when it has no start or the sentence cannot say its schedule (SPEC:R249). */
-fun Item.sentence(): When? = schedule()?.sentence()?.copy(limits = kind.whenLimits)
+/**
+ * The item's When sentence, or null when it has no start or the sentence cannot say its schedule (SPEC:R249). A habit
+ * that rolls already, as one from Tendril may, still reads as rolling.
+ */
+fun Item.sentence(): When? = schedule()?.sentence()?.let { it.copy(limits = kind.whenLimits.copy(rolls = it.afterDone)) }
 
 /** Where task [itemId] was before a move, for Undo (SPEC:R51): under [parentId], at [order] there; [day] is the day the move gave it. */
 data class TaskMove(val itemId: String, val parentId: String?, val order: Double?, val day: LocalDate?)

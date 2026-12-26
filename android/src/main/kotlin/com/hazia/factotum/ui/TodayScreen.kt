@@ -86,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlinx.datetime.LocalTime
 import kotlin.math.abs
@@ -370,7 +371,7 @@ internal fun ItemPage(
                 when {
                     i.start == null -> Text(ItemWords.ADD_DATE, color = colors.primary)
                     sentence == null -> Text(ItemWords.OWN_RULE, color = colors.onSurface)
-                    else -> Text(sentenceText(sentence.words(), colors.primary), color = colors.onSurface)
+                    else -> Text(sentenceText(sentence.words(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date), colors.primary), color = colors.onSurface)
                 }
             }
         }

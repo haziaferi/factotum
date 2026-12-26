@@ -218,8 +218,8 @@ internal class TodayRepository(
 
     /**
      * Ticks [row], a task's or a standalone reminder's, done: a one-off's status, its open subtasks with it (SPEC:R263),
-     * or a completion for its occurrence. An event has no Done (decision 02). A row already done is left as it is, so a second tap writes nothing; returns whether
-     * this tick did it. [untick] puts it back.
+     * or a completion for its occurrence. An event has no Done (decision 02). A row already done is left as it is, so a
+     * second tap writes nothing; returns whether this tick did it. [untick] puts it back.
      */
     suspend fun tick(row: TodayRow): Boolean {
         require(row.kind != ItemKind.EVENT) { "an event has no Done" }

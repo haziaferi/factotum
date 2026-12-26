@@ -19,6 +19,7 @@ import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.page.pageOfRowTask
 import com.hazia.factotum.data.sync.RecordCodec
 import com.hazia.factotum.data.sync.readChunked
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -46,6 +47,7 @@ internal class ClashRepository(
     private val occurrences: OccurrenceRepository,
     /** This device's sync identity, which names the edits made here. */
     private val device: String,
+    private val now: () -> LocalDateTime,
 ) {
     private val dao = db.itemDao()
     private val sync = db.syncDao()
@@ -77,7 +79,7 @@ internal class ClashRepository(
             val mine = row.toItemEntity().toItem()
             val their = row.copy(groups = row.groups + (SCHEDULE to other)).toItemEntity().toItem()
             if (mine.deleted && their.deleted) return@mapNotNull null
-            val (mineText, theirText) = versionTexts(mine, their)
+            val (mineText, theirText) = versionTexts(mine, their, now().date)
             // A copy of a version in the Trash would be one more item in the Trash, and a row's task keeps one date (SPEC:R164).
             val both = !mine.deleted && !their.deleted && pageOfRowTask(q.itemId) == null
             Waiting(Clash("item:${q.itemId}", mine.title, null, mineText, theirText, both, versions(row.groups.getValue(SCHEDULE), other))) { items.answer(q, it) }
@@ -94,6 +96,7 @@ internal class ClashRepository(
         val asked = occurrences.questions().groupBy { it.itemId to it.clash.later.latest.place }.values
             .map { here -> here.firstOrNull { q -> made(q.clash.earlier) || made(q.clash.later) } ?: here.first() }
         val held = readChunked(asked.map { it.itemId }.distinct()) { dao.items(it) }.filter { it.deletedAt == null }.associateBy { it.id }
+        val read = now().date
         return asked.mapNotNull { q ->
             val item = held[q.itemId] ?: return@mapNotNull null
             val edits = occurrences.editsOf(item)
@@ -103,11 +106,11 @@ internal class ClashRepository(
             val texts = listOf(mine, theirs).map { side ->
                 val version = occurrences.version(item, edits, q.clash, side)
                 val first = side.latest.date
-                if (first != null) (here + side.latest.copy(changes = version.changes, created = Stamp(Long.MAX_VALUE, device))).schedule().patternText(first, item.dtstart()?.time.takeIf { item.startTime != null })
+                if (first != null) (here + side.latest.copy(changes = version.changes, created = Stamp(Long.MAX_VALUE, device))).schedule().patternText(first, item.dtstart()?.time.takeIf { item.startTime != null }, read)
                 else if (version.skipped) SKIPPED
-                else version.result?.let { it.text(item.recurrence().timed(it, edits, item.startTime != null), item.durationMin) } ?: return@mapNotNull null
+                else version.result?.let { it.text(item.recurrence().timed(it, edits, item.startTime != null), item.durationMin, read) } ?: return@mapNotNull null
             }
-            val place = mine.latest.placeText(item.startTime != null)
+            val place = mine.latest.placeText(item.startTime != null, read)
             val versions = (texts + q.clash.seen.sorted()).joinToString("\n")
             Waiting(Clash("edit:${q.itemId}:${mine.latest.place}", item.title, place, texts[0], texts[1], q.canKeepBoth, versions)) { answer ->
                 occurrences.answer(q, when (answer) {
@@ -122,34 +125,38 @@ internal class ClashRepository(
     private fun made(side: ClashSide) = side.latest.created.device == device
 }
 
-/** Both versions' schedules in words that tell them apart: what the sentence does not say is named where the two differ. */
-internal fun versionTexts(mine: Item, theirs: Item): Pair<String, String> {
-    val texts = SCHEDULE_DETAIL.map { detail -> detail(mine) to detail(theirs) }
+/** Both versions' schedules in words that tell them apart, as [read] on a day: what the sentence does not say is named where the two differ. */
+internal fun versionTexts(mine: Item, theirs: Item, read: LocalDate): Pair<String, String> {
+    val texts = SCHEDULE_DETAIL.map { detail -> detail(mine, read) to detail(theirs, read) }
     val (a, b) = texts.firstOrNull { it.first != it.second } ?: texts.first()
     fun Item.rest() = if (deleted) emptyList() else listOfNotNull(
-        (due?.let { "due ${day(it)}" } ?: "no due date").takeIf { mine.due != theirs.due },
-        pauseText().takeIf { mine.pauseText() != theirs.pauseText() },
+        (due?.let { "due ${day(it, read)}" } ?: "no due date").takeIf { mine.due != theirs.due },
+        pauseText(read).takeIf { mine.pauseText(read) != theirs.pauseText(read) },
         (durationMin?.let(::minutes) ?: "no length").takeIf { mine.durationMin != theirs.durationMin },
     )
     return (listOf(a) + mine.rest()).joinToString(", ") to (listOf(b) + theirs.rest()).joinToString(", ")
 }
 
 /** A schedule in words, said ever more fully until two versions differ: the sentence, with its start, then with its years and its rule. */
-private val SCHEDULE_DETAIL = listOf<(Item) -> String>({ it.scheduleText(false) }, { it.scheduleText(true) }, { it.fullText() })
+private val SCHEDULE_DETAIL = listOf<(Item, LocalDate) -> String>({ i, read -> i.scheduleText(false, read) }, { i, read -> i.scheduleText(true, read) }, { i, read -> i.fullText(read) })
 
-private fun Item.scheduleText(whole: Boolean): String {
+private fun Item.scheduleText(whole: Boolean, read: LocalDate): String {
     if (deleted) return IN_TRASH
     val start = start ?: return NO_DATE
-    return sentence()?.text(showStart = whole && recurrence != null) ?: (OWN_RULE + if (whole) ", starting ${moment(start, at)}" else "")
+    return sentence()?.text(read, showStart = whole && recurrence != null) ?: (OWN_RULE + if (whole) ", starting ${moment(start, at, read)}" else "")
 }
 
-/** The sentence with the years of its start and end, which it leaves out, and what a rule of its own holds. */
-private fun Item.fullText(): String {
-    if (deleted || start == null) return scheduleText(true)
+/** The sentence with the years of its start and end where it leaves them out (SPEC:R249), and what a rule of its own holds. */
+private fun Item.fullText(read: LocalDate): String {
+    if (deleted || start == null) return scheduleText(true, read)
     // The end as the sentence says it: a window past midnight stores its last night's, on the day after (SPEC:R249).
     val ending = (sentence()?.end as? WhenEnd.Until)?.date ?: recurrence?.until?.date
-    val years = listOfNotNull("from ${start.year}", ending?.let { "ending ${day(it)} ${it.year}" })
-    return (listOf(scheduleText(true)) + years + listOfNotNull(recurrence?.takeIf { sentence() == null }?.ownText())).joinToString(", ")
+    fun said(date: LocalDate) = day(date, read) != day(date)
+    val years = listOfNotNull(
+        "from ${start.year}".takeIf { !said(start) },
+        ending?.takeIf { sentence() == null || !said(it) }?.let { "ending ${day(it)} ${it.year}" },
+    )
+    return (listOf(scheduleText(true, read)) + years + listOfNotNull(recurrence?.takeIf { sentence() == null }?.ownText())).joinToString(", ")
 }
 
 private val Recurrence.until: LocalDateTime?
@@ -168,7 +175,8 @@ private fun Recurrence.ownText(): String = when (this) {
     else -> toString()
 }
 
-private fun Item.pauseText() = pauseFrom?.let { from -> "paused from ${day(from)}" + (pauseUntil?.let { " to ${day(it)}" } ?: "") } ?: "not paused"
+private fun Item.pauseText(read: LocalDate) =
+    pauseFrom?.let { from -> "paused from ${day(from, read)}" + (pauseUntil?.let { " to ${day(it, read)}" } ?: "") } ?: "not paused"
 
 /** Provisional (SPEC:R07): a version that deleted the item, as the toast after Delete reads. */
 internal const val IN_TRASH = "Moved to the Trash"
