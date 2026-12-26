@@ -102,6 +102,40 @@ class OccurrenceEditSyncTest {
         }
     }
 
+    /** SPEC:R74: what only the other edit set does not merge into the one kept. */
+    @Test
+    fun theEditKeptStandsWithoutTheOthersTimeOrDay_SPEC_R74() {
+        val (a, b, report) = pair { weeklyReport() }
+        val aEdit = runBlocking { a.occurrences.move(report, at(13, 9), LocalDate(2026, 10, 14)) }
+        runBlocking { b.occurrences.move(report, at(13, 9), LocalDate(2026, 10, 15), LocalTime(7, 30)) }
+        settle(a, b)
+        runBlocking { b.occurrences.answer(b.occurrences.questions().single(), OccurrenceAnswer.Keep(aEdit)) }
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(at(14, 9), d.shown(report).single { it.original == at(13, 9) }.at, d.name)
+
+        val aTime = runBlocking { a.occurrences.change(report, at(20, 9), EditChanges(time = LocalTime(10, 0))) }
+        runBlocking { b.occurrences.move(report, at(20, 9), LocalDate(2026, 10, 21), LocalTime(8, 0)) }
+        settle(a, b)
+        runBlocking { a.occurrences.answer(a.occurrences.questions().single(), OccurrenceAnswer.Keep(aTime)) }
+        settle(a, b)
+        for (d in listOf(a, b)) assertEquals(at(20, 10), d.shown(report).single { it.original == at(20, 9) }.at, d.name)
+    }
+
+    /** An answer is an edit of its own: keeping the earlier of two pattern changes sets its time again over the later's. */
+    @Test
+    fun keepingTheEarlierPatternChangeSetsItsTimeAgain_SPEC_R74() {
+        val (a, b, stretch) = pair { stretch() }
+        val aEdit = runBlocking { a.occurrences.fromNowOn(stretch, LocalDate(2026, 10, 12), EditChanges(time = LocalTime(7, 30))) }
+        runBlocking { b.occurrences.fromNowOn(stretch, LocalDate(2026, 10, 12), EditChanges(time = LocalTime(6, 45))) }
+        settle(a, b)
+        runBlocking { b.occurrences.answer(b.occurrences.questions().single(), OccurrenceAnswer.Keep(aEdit)) }
+        settle(a, b)
+        for (d in listOf(a, b)) {
+            assertEquals(listOf(LocalTime(7, 30)), d.shown(stretch).filter { it.at.date >= LocalDate(2026, 10, 12) }.map { it.at.time }.distinct(), d.name)
+            assertEquals(emptyList(), runBlocking { d.occurrences.questions() }, d.name)
+        }
+    }
+
     @Test
     fun keepingBothKeepsTwoOccurrences() {
         val (a, b, report) = pair { weeklyReport() }

@@ -11,7 +11,9 @@ import com.hazia.factotum.data.backup.Backups
 import com.hazia.factotum.data.backup.PassphraseCipher
 import com.hazia.factotum.data.backup.RestoreOutcome
 import com.hazia.factotum.data.image.DirectoryBlobStore
+import com.hazia.factotum.data.item.Answer
 import com.hazia.factotum.data.item.Captured
+import com.hazia.factotum.data.item.Clash
 import kotlinx.datetime.LocalDateTime
 import com.hazia.factotum.data.settings.SETTING
 import com.hazia.factotum.data.sync.DirectorySyncFolder
@@ -292,6 +294,16 @@ class AndroidDataLayerTest {
         started.syncPass()
 
         assertEquals(listOf(r.hotel), started.build(NoSyncFolder).pages.outline(r.trip).map { it.id }, "the kill lost the read again")
+    }
+
+    /** SPEC:R260: a question settled already is answered by nothing. */
+    @Test
+    fun anAnswerToNoQuestionChangesNothing_SPEC_R260() = runBlocking {
+        val layer = openOverFolders { System.currentTimeMillis() }
+        val id = (layer.capture("call the bank") as Captured.Made).itemId
+        assertEquals(emptyList(), layer.clashes())
+        assertFalse(layer.answerClash(Clash("item:$id", "call the bank", null, "", "", true, ""), Answer.KEEP_BOTH))
+        assertEquals(1, layer.today().agenda.open.size)
     }
 
     /** SPEC:R259: an item's notes as its page writes and reads them; an item in the Trash takes none. */

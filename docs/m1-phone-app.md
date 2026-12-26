@@ -281,7 +281,6 @@ Track A is built, and so are the screens above, except the approved or owed part
 | ⋯ beside the capture line | Today | not drawn |
 | # suggestions above the capture line | Labels | none; a # is read from the words typed |
 | A long press that begins a selection | Habits (T1.8) | in the Trash only |
-| A sync clash's card on Today | the batch of 2026-12-03, R24 | the clash waits in the data layer, and nothing on the phone shows it |
 | The banner for a folder that can't be reached | the batch of 2026-12-03 | said in Settings only |
 | The banner for notifications turned off, with Fix | the batch of 2026-12-03, R207, R208 | a plain line under the header, with no Fix |
 | Settings: Day starts at, Theme, New reminders | R188, R189 | not shown; the defaults hold |
