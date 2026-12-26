@@ -155,6 +155,9 @@ class AndroidDataLayer internal constructor(
      * when one is due. Two passes never overlap.
      */
     suspend fun syncPass(): PassReport = lock.withLock {
+        // Before the pass: one that throws after merging a chunk would leave the old clock here, which has
+        // not seen the stamps it merged. The next call then loads the clock from the database (SPEC:R25).
+        current = null
         val (app, report) = devicePass(core, openFolder, newCipher, wallMillis)
         current = app
         report

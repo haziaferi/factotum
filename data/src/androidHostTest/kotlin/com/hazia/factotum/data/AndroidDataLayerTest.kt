@@ -16,7 +16,12 @@ import com.hazia.factotum.data.item.Captured
 import com.hazia.factotum.data.item.Clash
 import kotlinx.datetime.LocalDateTime
 import com.hazia.factotum.data.settings.SETTING
+import com.hazia.factotum.data.settings.VALUE
 import com.hazia.factotum.data.sync.DirectorySyncFolder
+import com.hazia.factotum.data.sync.FolderLayout
+import com.hazia.factotum.data.sync.RecordCodec
+import com.hazia.factotum.data.sync.RowRecord
+import com.hazia.factotum.data.sync.SyncFolder
 import kotlin.test.assertIs
 import kotlinx.datetime.LocalTime
 import com.hazia.factotum.data.image.AndroidImageScaler
@@ -35,6 +40,7 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -184,10 +190,10 @@ class AndroidDataLayerTest {
     }
 
     /** A layer over plain folders, with the wall clock [now]: a test's sync and backup folders. */
-    private fun openOverFolders(now: () -> Long): AndroidDataLayer = AndroidDataLayer(
+    private fun openOverFolders(openFolder: (String) -> SyncFolder = { DirectorySyncFolder(File(it)) }, now: () -> Long): AndroidDataLayer = AndroidDataLayer(
         androidDeviceFiles(context), openFactotumDatabase(context),
         KeystoreSecretStore(File(context.noBackupFilesDir, SECRETS_FOLDER), MemorySeal()),
-        AndroidImageScaler(), openFolder = { DirectorySyncFolder(File(it)) }, newCipher = { PassphraseCipher(iterations = 1_000) }, wallMillis = now,
+        AndroidImageScaler(), openFolder = openFolder, newCipher = { PassphraseCipher(iterations = 1_000) }, wallMillis = now,
     ).also { opened += it }
 
     /** SPEC:R216: the layer keeps the last backup check from one pass to the next, so a change made within the hour waits for it. */
@@ -210,6 +216,34 @@ class AndroidDataLayerTest {
         Unit
     }
 
+    /**
+     * SPEC:R25: a pass that stops after merging a peer's change, by an error no unreachable folder makes, leaves no
+     * older clock behind: the next change here is stamped after the peer's, whose clock ran ten minutes ahead.
+     */
+    @Test
+    fun aChangeAfterAPassThatStoppedIsStampedAfterWhatItMerged_SPEC_R25() = runBlocking {
+        val sync = File(context.cacheDir, "sync").apply { deleteRecursively(); mkdirs() }
+        val wall = 1_796_000_000_000L
+        val stopping = { path: String ->
+            object : SyncFolder by DirectorySyncFolder(File(path)) {
+                override fun replace(path: String, bytes: ByteArray) = throw IllegalStateException("stopped at the export")
+            }
+        }
+        val layer = openOverFolders(stopping) { wall }
+        layer.chooseSyncFolder(sync.path)
+        layer.set(Settings.DAY_START, LocalTime(4, 0))
+        val row = layer.db.syncedTables().getValue(SETTING).all().single { it.id == "setting:day_start" }
+        val ahead = Stamp(wall + 10 * 60_000, "peer")
+        val theirs = row.copy(groups = row.groups.mapValues { (_, g) -> g.copy(stamp = ahead, values = g.values + (VALUE to "05:00")) })
+        DirectorySyncFolder(sync).replace(FolderLayout.segment("peer", 0), "${RecordCodec.encode(RowRecord(theirs))}\n".encodeToByteArray())
+
+        assertFailsWith<IllegalStateException> { layer.syncPass() }
+        assertEquals(LocalTime(5, 0), layer.get(Settings.DAY_START))
+        layer.set(Settings.DAY_START, LocalTime(6, 0))
+
+        assertTrue(layer.settingStamp() > ahead, "stamped ${layer.settingStamp()}, before the $ahead it replaces")
+    }
+
     private class Restored(val layer: AndroidDataLayer, val now: () -> Long, val trip: String, val hotel: String)
 
     /**
@@ -223,7 +257,7 @@ class AndroidDataLayerTest {
         val backups = File(context.cacheDir, "backups").apply { deleteRecursively(); mkdirs() }
         var wall = 1_796_000_000_000L
         val now = { wall }
-        val layer = openOverFolders(now)
+        val layer = openOverFolders(now = now)
         layer.chooseSyncFolder(sync.path)
         val a = layer.build(DirectorySyncFolder(sync))
         val trip = a.pages.create("Trip")
@@ -290,7 +324,7 @@ class AndroidDataLayerTest {
         r.layer.close()
         opened.remove(r.layer)
 
-        val started = openOverFolders(r.now)
+        val started = openOverFolders(now = r.now)
         started.syncPass()
 
         assertEquals(listOf(r.hotel), started.build(NoSyncFolder).pages.outline(r.trip).map { it.id }, "the kill lost the read again")
