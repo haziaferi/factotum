@@ -283,12 +283,14 @@ internal class PageRepository(
                     GONE to Group(s, mapOf("deleted_at" to null)),
                 ))) else store.put(row.edit(GONE, s, mapOf("deleted_at" to if (want) null else s.hlc)))
             }
-            // A cell is set back only while its row is here: one made since stays, as a block made since is deleted.
+            // A cell is set back only while its row is here: one made since stays, as a block made since is deleted,
+            // unless the version held the cell by its picks alone, which a value written since would hide.
             for (id in targets.getValue(PROPERTY_VALUE)) {
                 val row = requireNotNull(store.row(id))
                 val property = row.groups.getValue(MADE).values["property_id"] as String
                 val was = cells[property]?.jsonPrimitive?.contentOrNull
-                if (property in cells && row.groups.getValue(CELL).values["value"] != was) store.put(row.edit(CELL, clock.tick(), mapOf("value" to was)))
+                val had = property in cells || !picks[property].isNullOrEmpty()
+                if (had && row.groups.getValue(CELL).values["value"] != was) store.put(row.edit(CELL, clock.tick(), mapOf("value" to was)))
             }
             val s = clock.tick()
             val page = requireNotNull(store.row(revision.pageId))

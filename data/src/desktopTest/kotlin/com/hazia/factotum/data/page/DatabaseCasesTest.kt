@@ -811,6 +811,29 @@ class DatabaseCasesTest {
         assertEquals(emptyList(), cell().options)
     }
 
+    /** SPEC:R149, R151: a version that held a cell by its picks alone shows them again, not the value written over them since; a cell it never held stays. */
+    @Test
+    fun aVersionsPicksComeBackInPlaceOfAValueWrittenSince_SPEC_R149() {
+        val trips = go { databases.create("Trips") }
+        val tags = go { databases.addProperty(trips, "Tags", PropertyType.MULTI_SELECT) }
+        val note = go { databases.addProperty(trips, "Note", PropertyType.TEXT) }
+        val red = go { databases.addOption(tags, "Red") }
+        val blue = go { databases.addOption(tags, "Blue") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.pick(rome, tags, red) }
+        go { databases.setType(tags, PropertyType.SELECT) }
+        // The version kept before the next change, ten minutes on, shows Red.
+        go { db.useWriterConnection { it.execSQL("UPDATE page_revision SET at = at - 600000") } }
+        go { databases.setOption(rome, tags, blue) }
+        go { databases.setText(rome, note, "By train") }
+
+        go { pages.restoreRevision(pages.revisions(rome).first().id) }
+
+        val cells = go { databases.cells(trips, rome) }
+        assertEquals(listOf(red), cells.getValue(tags).options)
+        assertEquals("By train", cells.getValue(note).text)
+    }
+
     /** SPEC:R151: a type that can show nothing of a Multi-select's picks has no text of them either, so a filter finds no row by what no cell shows. */
     @Test
     fun aColumnThatShowsNoneOfAMultiSelectsPicksIsNotFilteredOnThem_SPEC_R151() {
