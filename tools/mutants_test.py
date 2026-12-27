@@ -1,8 +1,10 @@
 """What tools/mutants.py --together may conclude from its shared runs. Run from the repo root: python tools/mutants_test.py"""
+import os
 import random
+import tempfile
 import unittest
 
-from mutants import pairs, proved
+from mutants import apart, clashing, pairs, proved
 
 
 class TogetherTest(unittest.TestCase):
@@ -37,6 +39,21 @@ class TogetherTest(unittest.TestCase):
             unknown = {n for n in range(10) if chance.random() < 0.1}
             failed = {n for p in killers for n in p} - unknown
             self.assertFalse(proved(survivor, others, failed, unknown), (survivor, killers, unknown))
+
+    def test_mutants_whose_places_overlap_never_share_a_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "Source.kt")
+            with open(path, "w", encoding="utf-8") as source:
+                source.write("".join("val v%d = %d\n" % (n, n) for n in range(30)))
+            mutants = [("v%d" % n, path, "val v%d = " % n, "val v%d = -" % n, "task", set()) for n in range(30)]
+            # Three more over lines of others: each takes the place of the one it lies on, or has its own taken.
+            mutants += [("over v%d" % n, path, "v%d = %d\n" % (n, n), "v%d = 0\n" % n, "task", set()) for n in (3, 4, 20)]
+            left, alone = apart(mutants)
+            self.assertEqual({m[0] for m in mutants}, {m[0] for m in left} | alone)
+            self.assertLessEqual(len(alone), 3)
+            runs, places = pairs(len(left))
+            for n in range(runs):
+                self.assertEqual(set(), clashing([m for m, place in zip(left, places) if n in place]))
 
 
 if __name__ == "__main__":
