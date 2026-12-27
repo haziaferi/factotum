@@ -307,7 +307,7 @@ internal class TrackerRepository(
         // A second delete would stamp the tracker again, and its restore would no longer find the habits and goals the first took.
         requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no tracker $trackerId" }
         val habits = items.liveHabitsOf(trackerId)
-        mapOf(TRACKER to listOf(trackerId), ITEM to habits, GOAL to dao.goalsOf("TRACKER", trackerId).map { it.id }, TIME_SPAN to times.runningOf(habits))
+        mapOf(TRACKER to listOf(trackerId), ITEM to habits, GOAL to dao.goalsOf("TRACKER", trackerId).map { it.id }, TIME_SPAN to readChunked(habits) { times.runningOf(it) })
     }) { store, targets ->
         val s = clock.tick()
         endRunning(store, targets.getValue(TIME_SPAN), now(), s)

@@ -221,7 +221,7 @@ internal class ItemRepository(
                 back[item.id] = parent to given
             }
             val gone = bundle?.takeIf { rows[it]?.deletedAt == null && it in rows }?.let { b -> listOf(b) + tree.liveUnder(b).map { it.id }.filter { it !in back } }.orEmpty()
-            mapOf(ITEM to back.keys.toList() + gone, TIME_SPAN to times.runningOf(gone))
+            mapOf(ITEM to back.keys.toList() + gone, TIME_SPAN to readChunked(gone) { times.runningOf(it) })
         }) { store, targets ->
             val s = clock.tick()
             for (m in moves) {
@@ -321,7 +321,7 @@ internal class ItemRepository(
      */
     suspend fun setStatus(id: String, status: TaskStatus) = writes.write({
         val ids = listOf(id) + markedWith(id, status)
-        mapOf(ITEM to ids, TIME_SPAN to if (status == TaskStatus.PENDING) emptyList() else times.runningOf(ids))
+        mapOf(ITEM to ids, TIME_SPAN to if (status == TaskStatus.PENDING) emptyList() else readChunked(ids) { times.runningOf(it) })
     }) { store, targets ->
         val s = clock.tick()
         for (target in targets.getValue(ITEM)) {
@@ -359,7 +359,7 @@ internal class ItemRepository(
             // A second delete would stamp the item again, and its restore would no longer find the subtasks the first took.
             requireNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no item $id" }
             val ids = listOf(id) + dao.taskTree().liveUnder(id).map { it.id }
-            mapOf(ITEM to ids, TIME_SPAN to times.runningOf(ids))
+            mapOf(ITEM to ids, TIME_SPAN to readChunked(ids) { times.runningOf(it) })
         }) { store, targets -> trash(store, targets.getValue(ITEM), targets.getValue(TIME_SPAN), clock.tick()) }
     }
 
