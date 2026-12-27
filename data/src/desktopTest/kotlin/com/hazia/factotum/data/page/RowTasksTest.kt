@@ -410,6 +410,12 @@ class RowTasksTest {
         go { a.pages.trash(c.bins) }
         syncthing.now = 3_000
         go { b.rowTasks.setDate(c.bins, oct5, DateScope.SERIES) }
+        // The device that edited it reads the trash alone first: whatever the other one brings back later is no help here.
+        a.export()
+        syncthing.session(a.name, b.name)
+        b.import()
+        assertEquals(1, go { b.labels.labels() }.size)
+        assertEquals(false, go { b.pages.page(c.bins) }?.trashed)
         settle(listOf(a, b))
 
         for (d in listOf(a, b)) {
