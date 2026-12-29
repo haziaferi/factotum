@@ -2539,6 +2539,9 @@ SLICES = {
     ],
     # The fresh-eyes review of 2026-12-25: sync, backups, pictures, the Trash and the Windows pass.
     "fe_store": [
+        # A list longer than SQLite binds: 32,766 here, 999 on Android 11.
+        ("everything deleted for good at once is one list", STAGED, "ids.chunked(CHUNK).forEach { tables.getValue(t).delete(it) }", "tables.getValue(t).delete(ids)",
+         ":data:desktopTest", {"aDatabaseWithVeryManyRowsGoesToTheTrash"}),
         # SPEC:R235: what is entered for a lost passphrase is checked against the last backup.
         ("a slip in the lost passphrase becomes the new one", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
          "!asNew && !opensLast(passphrase)", "!asNew && passphrase.isBlank()",
