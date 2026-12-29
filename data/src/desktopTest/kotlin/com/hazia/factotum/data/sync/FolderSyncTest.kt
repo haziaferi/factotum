@@ -774,6 +774,8 @@ class FolderSyncTest {
         for (d in listOf(a, b)) {
             val times = runBlocking { d.reminders.firings() }.map { it.at.time }
             assertEquals(listOf(LocalTime(8, 55), LocalTime(9, 0), LocalTime(9, 55)), times, d.name)
+            val undated = d.rows().values.single { it.groups.getValue(SCHEDULE).values["start_date"] == null }
+            assertEquals(emptyList(), runBlocking { d.reminders.of(undated.id) }, d.name)
         }
     }
 
