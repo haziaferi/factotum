@@ -890,3 +890,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-26 · R186 · changed · Evidence: an empty day is none and left out of the average; only whether readings add up is not built · builder
 - 2026-12-26 · R259 · changed · Evidence: Search finds notes, so only the routine runner lacks them · builder
 - 2026-12-26 · R45 · changed · a return to an app started before the phone's first unlock syncs too · builder
+- 2026-12-29 · R208 · changed · the app also says when the phone's alarm volume is at 0, so an alarm makes no sound · owner

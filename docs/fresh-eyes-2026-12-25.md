@@ -30,7 +30,7 @@ One decision is open. When a backup passphrase was lost and replaced, a picture 
 
 ## Fixed in the code
 
-113 findings, the most serious first in each part. Nearly all have a test, and most a planted fault (`tools/mutants.py`, slices `fe_store`, `fe_items`, `fe_alarms`, `fe_pages`); all 149 were run by 2026-12-29 and each is caught.
+113 findings, the most serious first in each part. Nearly all have a test, and most a planted fault (`tools/mutants.py`, slices `fe_store`, `fe_items`, `fe_alarms`, `fe_pages`); all 151 were run by 2026-12-29 and each is caught. The last two came with the warning below.
 
 ### Sync, backups, pictures and the Trash
 
@@ -169,6 +169,10 @@ One decision is open. When a backup passphrase was lost and replaced, a picture 
 | R05 | No CI job runs on Windows, the desktop target's only real platform |
 | R14 | Gradle does not know Room writes the schema folder |
 | R194 | Each planted fault runs a whole module's tests on one worker |
+
+### Added on 2026-12-29
+
+On a OnePlus 6T an alarm rang over the lock screen without a sound: the phone's own alarm volume was at 0, and the app did not say so. It now does (R208, owner). The volume is read at a start, a return, a write and a sync pass, so one changed while the app stays open is noticed at the next of these.
 
 ### Found while checking the fixes
 

@@ -134,6 +134,7 @@ BEFOREUNLOCK = "android/src/main/kotlin/com/hazia/factotum/alarm/BeforeUnlock.kt
 SOUNDING = "android/src/main/kotlin/com/hazia/factotum/alarm/Sounding.kt"
 STEPS = "android/src/main/kotlin/com/hazia/factotum/alarm/Steps.kt"
 RINGING = "android/src/main/kotlin/com/hazia/factotum/alarm/RingingActivity.kt"
+READINESS = "android/src/main/kotlin/com/hazia/factotum/alarm/Readiness.kt"
 APPLICATION = "android/src/main/kotlin/com/hazia/factotum/FactotumApplication.kt"
 REMINDER = "data/src/commonMain/kotlin/com/hazia/factotum/data/reminder/Reminder.kt"
 EARLIER = "core/src/commonMain/kotlin/com/hazia/factotum/core/plan/EarlierOrder.kt"
@@ -2863,6 +2864,12 @@ SLICES = {
          "        if (data.isCancelled) openData()\n",
          "",
          ":android:testDebugUnitTest", {"aDatabaseThatDoesNotOpenIsSaidAndTriedAgain_SPEC_R13"}),
+        ("an alarm volume of 0 goes unsaid", READINESS,
+         "getStreamVolume(AudioManager.STREAM_ALARM) == 0", "getStreamVolume(AudioManager.STREAM_ALARM) < 0",
+         ":android:testDebugUnitTest", {"anAlarmVolumeOfZeroIsSaid_SPEC_R208"}),
+        ("the ringer's volume read for the alarm's", READINESS,
+         "getStreamVolume(AudioManager.STREAM_ALARM) == 0", "getStreamVolume(AudioManager.STREAM_RING) == 0",
+         ":android:testDebugUnitTest", {"anAlarmVolumeOfZeroIsSaid_SPEC_R208"}),
     ],
     # The fresh-eyes review of 2026-12-25, pages lane: History, views, cells, row tasks, Search, keys and label colours.
     "fe_pages": [

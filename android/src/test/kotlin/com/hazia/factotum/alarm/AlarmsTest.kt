@@ -490,6 +490,8 @@ class AlarmsTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         Notifier.createChannels(context)
+        // Robolectric's phone starts with every alarm silent, which is said by itself.
+        context.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_ALARM, 7, 0)
         // As the person sets them in the system's settings: the app itself can only lower one it has made.
         fun said(alarms: Int, reminders: Int): Set<Notice> {
             manager.getNotificationChannel(Notifier.ALARMS).importance = alarms
@@ -506,6 +508,24 @@ class AlarmsTest {
         assertEquals(setOf(Notice.REMINDERS_OFF), said(high, none))
         shadowOf(manager).setNotificationsEnabled(false)
         assertEquals(setOf(Notice.NOTIFICATIONS_OFF), said(none, none))
+    }
+
+    /** SPEC:R208: the phone's alarm volume at 0 leaves an alarm without a sound, so it is said; the other volumes do not matter. */
+    @Test
+    fun anAlarmVolumeOfZeroIsSaid_SPEC_R208() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        Notifier.createChannels(context)
+        val audio = context.getSystemService(android.media.AudioManager::class.java)
+        fun said(hasReminders: Boolean = true) = Readiness.missing(context, hasReminders) - Notice.FULL_SCREEN_OFF
+
+        for (stream in listOf(android.media.AudioManager.STREAM_RING, android.media.AudioManager.STREAM_NOTIFICATION, android.media.AudioManager.STREAM_MUSIC)) audio.setStreamVolume(stream, 0, 0)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 1, 0)
+        assertEquals(emptySet(), said())
+        audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0)
+        assertEquals(setOf(Notice.ALARM_VOLUME_ZERO), said())
+        assertEquals(emptySet(), said(hasReminders = false))
+        shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(false)
+        assertEquals(setOf(Notice.NOTIFICATIONS_OFF), said(), "with nothing shown at all, the volume is not what to fix")
     }
 
     /** SPEC:R61: a message about what has passed is closed by the person; one about a setting stands while it is so. */
