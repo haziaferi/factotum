@@ -197,6 +197,11 @@ class RowTasksTest {
         go { a.pages.trash(c.db) }
 
         assertEquals(more + 1, go { a.db.itemDao().rowTasks() }.count { it.deletedAt != null })
+
+        // Deleted for good too: that binds the ids of the rows and of their tasks.
+        go { a.pages.purge(c.db) }
+        assertEquals(0, go { a.db.itemDao().rowTasks() }.size)
+        assertEquals(emptyList(), go { a.pages.trashed() })
     }
 
     @Test
@@ -410,6 +415,12 @@ class RowTasksTest {
         go { a.pages.trash(c.bins) }
         syncthing.now = 3_000
         go { b.rowTasks.setDate(c.bins, oct5, DateScope.SERIES) }
+        // The device that edited it reads the trash alone first: whatever the other one brings back later is no help here.
+        a.export()
+        syncthing.session(a.name, b.name)
+        b.import()
+        assertEquals(1, go { b.labels.labels() }.size)
+        assertEquals(false, go { b.pages.page(c.bins) }?.trashed)
         settle(listOf(a, b))
 
         for (d in listOf(a, b)) {
@@ -573,12 +584,23 @@ class RowTasksTest {
 
     /** SPEC:R156: a database in the Trash is not edited, its task fields included. */
     @Test
-    fun aColumnOfATrashedDatabaseOrOneInTheTrashKeepsItsTaskField_SPEC_R156(): Unit = two(17) { a, _ ->
+    fun aColumnOfATrashedDatabaseOrOneInTheTrashKeepsItsTaskField_SPEC_R156(): Unit = two(17) { a, b ->
+        syncthing.now = 1_000
         val c = a.chores()
+        // Two devices each give Done a column: the sync leaves both with it, and only the later one shows it.
+        val other = go { a.databases.addProperty(c.db, "Ticked", PropertyType.CHECKBOX) }
+        settle(listOf(a, b))
+        syncthing.now = 2_000
+        go { b.rowTasks.bind(other, TaskRole.DONE) }
+        syncthing.now = 3_000
+        go { a.rowTasks.unbind(c.done) }
+        go { a.rowTasks.bind(c.done, TaskRole.DONE) }
+        settle(listOf(a, b))
         go { a.databases.deleteProperty(c.due) }
         assertFailsWith<IllegalArgumentException> { go { a.rowTasks.unbind(c.due) } }
         go { a.pages.trash(c.db) }
         assertFailsWith<IllegalArgumentException> { go { a.rowTasks.unbind(c.date) } }
+        assertFailsWith<IllegalArgumentException> { go { a.rowTasks.unbind(other) } }
     }
 
     @Test

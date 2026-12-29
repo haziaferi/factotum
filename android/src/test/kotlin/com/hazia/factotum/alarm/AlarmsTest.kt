@@ -142,22 +142,21 @@ class AlarmsTest {
     fun aReceiverLetsItsBroadcastGoWithinItsBudgetAndItsWorkGoesOn() = runBlocking {
         val scope = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
         val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        // Waited for, not slept for: on a busy machine a sleep can end before what was due in it.
+        suspend fun until(done: () -> Boolean) = kotlinx.coroutines.withTimeout(10_000) { while (!done()) kotlinx.coroutines.delay(5) }
         var finished = false
         var worked = false
         var late = 0
         finishWithin(scope, budget = 50, finish = { finished = true }, late = { late++ }) { held.await(); worked = true }
-        kotlinx.coroutines.delay(200)
-        assertTrue(finished)
+        until { finished }
         assertEquals(1, late)
         assertFalse(worked)
         held.complete(Unit)
-        kotlinx.coroutines.delay(50)
-        assertTrue(worked)
+        until { worked }
 
         var quick = false
         finishWithin(scope, budget = 60_000, finish = { quick = true }, late = { late++ }) {}
-        kotlinx.coroutines.delay(50)
-        assertTrue(quick)
+        until { quick }
         assertEquals(1, late, "work that ended in time was taken as late")
         scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
     }

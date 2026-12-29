@@ -2535,6 +2535,9 @@ SLICES = {
     ],
     # The fresh-eyes review of 2026-12-25: sync, backups, pictures, the Trash and the Windows pass.
     "fe_store": [
+        # A list longer than SQLite binds: 32,766 here, 999 on Android 11.
+        ("everything deleted for good at once is one list", STAGED, "ids.chunked(CHUNK).forEach { tables.getValue(t).delete(it) }", "tables.getValue(t).delete(ids)",
+         ":data:desktopTest", {"aDatabaseWithVeryManyRowsGoesToTheTrash"}),
         # SPEC:R235: what is entered for a lost passphrase is checked against the last backup.
         ("a slip in the lost passphrase becomes the new one", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
          "!asNew && !opensLast(passphrase)", "!asNew && passphrase.isBlank()",
@@ -3545,6 +3548,30 @@ def pairs(count):
     return runs, every[:count]
 
 
+def clashing(mutants):
+    """The names of those of [mutants], planted one after another, whose place an earlier one took."""
+    texts, taken = {}, set()
+    for name, path, old, new, *_ in mutants:
+        text = texts.get(path) or open(path, encoding="utf-8").read()
+        if text.count(old) == 1:
+            texts[path] = text.replace(old, new)
+        else:
+            taken.add(name)
+    return taken
+
+
+def apart(mutants):
+    """[mutants] that can share their runs, and the names of those that cannot: one clash would leave a whole run silent on all in it."""
+    alone = set()
+    while True:
+        left = [m for m in mutants if m[0] not in alone]
+        runs, places = pairs(len(left))
+        taken = set().union(*(clashing([m for m, place in zip(left, places) if n in place]) for n in range(runs)))
+        if not taken:
+            return left, alone
+        alone |= taken
+
+
 def plant(mutants):
     """Writes all [mutants] into the sources and returns {path: its bytes before}; one whose place another took is an error."""
     before = {}
@@ -3587,6 +3614,8 @@ def together(slices, only=None):
     alone = set()
     for task in sorted({m[4] for key in slices for m in SLICES[key]}):
         chosen = [m for key in slices for m in SLICES[key] if m[4] == task and (not only or m[0] in only)]
+        chosen, clashes = apart(chosen)
+        alone |= clashes
         runs, places = pairs(len(chosen))
         if len(chosen) <= runs:
             alone |= {m[0] for m in chosen}
@@ -3595,13 +3624,9 @@ def together(slices, only=None):
         seen = []
         for n in range(runs):
             planted = [m for m, place in zip(chosen, places) if n in place]
-            before = {}
+            before = plant(planted)
             try:
-                before = plant(planted)
                 code, ran, failed = run(task, classes)
-            except AssertionError as clash:
-                print("%s run %d of %d: %s" % (task, n + 1, runs, clash))
-                ran, failed = set(), set()
             finally:
                 restore(before)
             print("%s run %d of %d: %d planted, ran=%d, failed=%d" % (task, n + 1, runs, len(planted), len(ran), len(failed)))

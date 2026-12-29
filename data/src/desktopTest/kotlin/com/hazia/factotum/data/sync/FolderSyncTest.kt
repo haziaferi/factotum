@@ -365,7 +365,8 @@ class FolderSyncTest {
         val memory = MemoryTable()
         val b = w.Device("B", extra = mapOf(ITEM to memory))
 
-        memory.savesLeft = 1
+        // The first 2,000 lines are one transaction, saved 500 rows at a time.
+        memory.savesLeft = 2_000 / StagedStore.CHUNK
         assertFailsWith<IllegalStateException> { b.import() }
         assertEquals(2_000, memory.rows.size)
         val firstChunk = lines.take(2_000).sumOf { it.encodeToByteArray().size }.toLong()
