@@ -105,11 +105,15 @@ internal class StagedStore private constructor(
 
     private fun loaded(id: String) = check(id in rows) { "row $id was not loaded for this merge" }
 
-    /** Writes every change back; the triggers queue it for export and clear a removed row's bases and questions. */
+    /**
+     * Writes every change back; the triggers queue it for export and clear a removed row's bases and
+     * questions. In chunks: a delete binds each id, and SQLite walks the undo log of a list's own
+     * savepoint at every row it writes, so that one list of 33,000 rows took minutes.
+     */
     suspend fun flush(dao: SyncDao, tables: Map<String, RowTable>) {
         val (kept, removed) = changedRows.partition { rows[it] != null }
-        kept.mapNotNull { rows[it] }.groupBy { it.table }.forEach { (t, rs) -> tables.getValue(t).save(rs) }
-        removed.groupBy { tableOf.getValue(it) }.forEach { (t, ids) -> tables.getValue(t).delete(ids) }
+        kept.mapNotNull { rows[it] }.groupBy { it.table }.forEach { (t, rs) -> rs.chunked(CHUNK).forEach { tables.getValue(t).save(it) } }
+        removed.groupBy { tableOf.getValue(it) }.forEach { (t, ids) -> ids.chunked(CHUNK).forEach { tables.getValue(t).delete(it) } }
         for (id in changedPurges) {
             val stamp = purges[id]
             if (stamp == null) dao.removePurge(id) else dao.putPurge(PurgeEntity(id, stamp.hlc, stamp.device))
