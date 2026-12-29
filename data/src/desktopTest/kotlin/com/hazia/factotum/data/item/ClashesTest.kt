@@ -404,4 +404,23 @@ class ClashesTest {
         fun planned(n: Int) = daily.copy(recurrence = Recurrence.Planned(n, Recurrence.Planned.Per.WEEK, setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.FRIDAY)))
         assertEquals("1 time a week on Mon, Tue, Fri" to "3 times a week on Mon, Tue, Fri", versionTexts(planned(1), planned(3)).let { (x, y) -> x.substringAfter("2026, ") to y.substringAfter("2026, ") })
     }
+
+    /** One difference the sentences show does not hide another they leave out: a start moved, a year on, a rule of its own. */
+    @Test
+    fun aDifferenceInTheSentencesHidesNoOther_SPEC_R260() {
+        val task = Item("t", ItemKind.TASK, "Report", null, tue, null, null, null, null, false, TaskStatus.PENDING, 0, null, null)
+        val daily = task.copy(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY"))), at = LocalTime(9, 0))
+        assertEquals(
+            "Every day at 10:00, starting Tue 1 Dec, forever" to "Every day at 09:00, starting Thu 3 Dec, forever",
+            versionTexts(daily.copy(at = LocalTime(10, 0)), daily.copy(start = thu)),
+        )
+        assertEquals("Every day at 10:00, forever" to "Every day at 09:00, forever", versionTexts(daily.copy(at = LocalTime(10, 0)), daily))
+        val nextYear = LocalDate(2027, 12, 1)
+        assertEquals("Once on Tue 1 Dec at 10:00, in 2026" to "Once on Wed 1 Dec all day, in 2027", versionTexts(task.copy(at = LocalTime(10, 0)), task.copy(start = nextYear)))
+        fun until(year: Int, hour: Int) = daily.copy(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY;UNTIL=${year}1231T235959"))), at = LocalTime(hour, 0))
+        assertEquals("ending Thu 31 Dec 2026" to "ending Fri 31 Dec 2027", versionTexts(until(2026, 9), until(2027, 10)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
+        fun planned(n: Int, from: LocalDate) = daily.copy(start = from, recurrence = Recurrence.Planned(n, Recurrence.Planned.Per.WEEK, setOf(DayOfWeek.MONDAY)))
+        assertEquals("1 time a week on Mon" to "3 times a week on Mon", versionTexts(planned(1, tue), planned(3, wed)).let { (x, y) -> x.substringAfter("2026, ") to y.substringAfter("2026, ") })
+        assertEquals("Moved to the Trash" to "Once on Wed 1 Dec all day", versionTexts(task.copy(deleted = true), task.copy(start = nextYear)))
+    }
 }
