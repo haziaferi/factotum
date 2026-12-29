@@ -884,6 +884,30 @@ class FolderSyncTest {
         }
     }
 
+    /** The copy's time is one of the two a person kept, so it rings as the item it was copied from does; a copy with no date cannot. */
+    @Test
+    fun keepingBothTimesOfATaskKeepsBothRinging_SPEC_R24() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val (call, idea) = runBlocking {
+            listOf("Call the bank", "Paint the door").map { a.items.createTask(it, MONDAY, LocalTime(8, 0)) }
+        }
+        runBlocking { a.reminders.add(call, -5) }
+        w.settle(listOf(a, b))
+        runBlocking { a.items.reschedule(call, MONDAY, LocalTime(9, 0)); a.items.reschedule(idea, MONDAY, LocalTime(9, 0)); a.reminders.add(idea, 0) }
+        runBlocking { b.items.reschedule(call, MONDAY, LocalTime(10, 0)); b.items.reschedule(idea, null) }
+        w.settle(listOf(a, b))
+
+        runBlocking { for (item in listOf(call, idea)) a.items.answer(Question(item, SCHEDULE), Answer.KEEP_BOTH) }
+        w.settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            val times = runBlocking { d.reminders.firings() }.map { it.at.time }
+            assertEquals(listOf(LocalTime(8, 55), LocalTime(9, 0), LocalTime(9, 55)), times, d.name)
+        }
+    }
+
     /**
      * SPEC:R18: every synced table has its export trigger, and its rows reach a peer whole. A row is
      * made in each through the repositories (a CHOICE tracker's choice straight through the writes,
