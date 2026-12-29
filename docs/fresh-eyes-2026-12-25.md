@@ -172,10 +172,11 @@ One decision is open. When a backup passphrase was lost and replaced, a picture 
 
 ### Found while checking the fixes
 
-The readers of the fixes brought 44 further points: 35 were fixed, and the other 9 needed no change here or are listed below. The ones that could have cost the person something:
+The readers of the fixes brought 44 further points: 35 were fixed, and the other 9 needed no change here or are listed below. The first row was found later, by timing a slow test. The ones that could have cost the person something:
 
 | Rule | What was wrong |
 |---|---|
+| | A database of tens of thousands of rows could not be deleted for good, and took minutes to go to the Trash: one list bound more ids than SQLite takes |
 | R217 | A picture backed up earlier was dropped from later backups once its copy on the device was gone, and so in the end deleted |
 | R149 | Bringing back an earlier version of a row left a newer value in front of the one it held |
 | R72 | Skipping one occurrence left a second one at the same time standing alone |
@@ -223,6 +224,7 @@ Withdrawn: "a Ledger tap made after an unseen clearing stays hidden" is what R13
 
 ## Not covered
 
+- Of the planted faults added here, 31 were not run: the 26 of slice `fe_alarms` and five of `fe_pages`.
 - Nothing here was seen on a phone. The alarm fixes and the clash card are to be tried on one before they are merged.
 - Android lint could not run on this PC without the network; GitHub runs it on the pull request.
 - The source apps were read only where a rule names them.
