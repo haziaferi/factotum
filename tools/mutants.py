@@ -2933,6 +2933,9 @@ SLICES = {
         ("a bar label's line grows without a cap", SHELL,
          "lineHeight = BAR_LINE", "lineHeight = 24.sp",
          ":android:testDebugUnitTest", {"atTwiceTheTextSizeNothingInTheBarIsCutOff"}),
+        ("a bar label wider than its place is cut", SHELL,
+         "            fontSize = label,", "            fontSize = barLabelSize(LocalDensity.current),",
+         ":android:testDebugUnitTest", {"at320DpEveryBarLabelIsWholeAtAnyTextSize"}),
     ],
     # The fresh-eyes review of 2026-12-25, pages lane: History, views, cells, row tasks, Search, keys and label colours.
     "fe_pages": [

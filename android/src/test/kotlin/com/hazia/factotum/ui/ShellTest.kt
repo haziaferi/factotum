@@ -57,10 +57,14 @@ class ShellTest {
      * with: on API 34 and later that density scales sp non-linearly, so the font scale alone would not say.
      */
     private fun drawnLabelSp(tag: String): Float {
+        val input = layoutOf(tag).layoutInput
+        return with(input.density) { input.style.fontSize.toDp().value }
+    }
+
+    private fun layoutOf(tag: String): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
-        val input = results.single().layoutInput
-        return with(input.density) { input.style.fontSize.toDp().value }
+        return results.single()
     }
 
     /** SPEC:R191: on a fresh install the bar reads Today · Calendar · Hub · Pages · Check-in. */
@@ -200,6 +204,33 @@ class ShellTest {
         inside("hub-circle")
         for (d in barOnFreshInstall) inside("label:${d.name}")
         for (letter in listOf("T", "P")) assert(inside("sign:$letter") <= ShellSizes.slotHeight) { "$letter is higher than its slot" }
+    }
+
+    /** On the narrowest phone, a normal one at its largest display size, every label is whole and all five are one size, no smaller than at the normal text size. */
+    @Test
+    @Config(qualifiers = "w320dp-h700dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real fonts: the stand-in ones have no true width
+    fun at320DpEveryBarLabelIsWholeAtAnyTextSize() {
+        var scale by mutableStateOf(1f)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) { MaterialTheme { Shell() } }
+        }
+
+        for (s in listOf(1f, 1.3f, 2f)) {
+            scale = s
+            compose.waitForIdle()
+            assertEquals(320.dp, compose.onNodeWithTag("bar").getUnclippedBoundsInRoot().let { it.right - it.left })
+            for (d in barOnFreshInstall) {
+                val place = compose.onNodeWithTag("bar:${d.name}").getUnclippedBoundsInRoot()
+                val drawn = layoutOf("label:${d.name}")
+                assert(drawn.getLineEnd(0) == d.label.length) { "${d.label} is cut off at $s" }
+                val wide = with(drawn.layoutInput.density) { (drawn.getLineRight(0) - drawn.getLineLeft(0)).toDp() }
+                assert(wide <= place.right - place.left) { "${d.label} is $wide wide at $s, its place $place" }
+            }
+            val sizes = barOnFreshInstall.map { drawnLabelSp("label:${it.name}") }
+            assertEquals(1, sizes.distinct().size, "at $s: $sizes")
+            assert(sizes.first() >= 12f) { "at $s the labels are ${sizes.first()}" }
+        }
     }
 
     /** Bar labels grow with the text size up to 1.3 × 12 sp (owner, 2026-11-30). */

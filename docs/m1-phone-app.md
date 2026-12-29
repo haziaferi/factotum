@@ -148,7 +148,7 @@ Not chosen: a dot as a task's kind mark. It sat above the task's own label dot a
 - the Hub's label, which sat 4 dp below the others and now shares their baseline;
 - R191 in `Factotum SPEC.md`, which still put the Hub on the always-on tonal circle.
 
-**The bar's labels at large text: capped, owner 2026-11-30.** The labels grow with the system's text size up to 1.3× (15.6 sp) and no further, and the five tabs share the bar's width equally. Drawn at the cap (`today-m3-light-capped.html`), nothing overflows at 320 or 412 dp. Not chosen: icons only at large text, which would depend on icons R209 has not settled.
+**The bar's labels at large text: capped, owner 2026-11-30.** The labels grow with the system's text size up to 1.3× (15.6 sp) and no further, and the five tabs share the bar's width equally. Drawn at the cap (`today-m3-light-capped.html`), nothing overflows at 320 or 412 dp. On a real phone at 320 dp (the largest display size) "Calendar" and "Check-in" lost their last letter from 1.3× up, so on a bar that narrow all five labels stop at the largest size that shows them whole (builder, 2026-12-29). Not chosen: icons only at large text, which would depend on icons R209 has not settled.
 
 Kept, by B's own ruling: the Hub's circle is larger than the other tabs, and the current tab's label shares on-surface with plain text, since the outlined pill and weight 500 mark it.
 
