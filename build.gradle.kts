@@ -14,16 +14,18 @@ subprojects {
     val module = name
     tasks.withType<Test>().configureEach {
         // Two letters, as `da` for :data's Android tests: Robolectric names folders after whole tests, and Windows
-        // opens no database whose path passes 260 characters. A checkout too deep even so keeps the shared folder.
-        val temp = rootDir.resolve("build/t/${module.first()}${name.removePrefix("test").take(1).lowercase()}")
-        if (temp.path.length < 64) {
-            // As a provider's words, not a system property: an input would tie the cached results to this folder.
-            jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Djava.io.tmpdir=$temp") }
-            doFirst {
-                runCatching { delete(temp) }
-                temp.mkdirs()
-            }
-            doLast { runCatching { delete(temp) } }
+        // opens no database whose path passes 260 characters. For a checkout too deep even so, a folder of its own
+        // in the shared one, emptied alike.
+        val letters = "${module.first()}${name.removePrefix("test").take(1).lowercase()}"
+        val near = rootDir.resolve("build/t/$letters")
+        val temp = if (near.path.length < 64) near
+            else File(System.getProperty("java.io.tmpdir"), "factotum-${Integer.toHexString(rootDir.path.hashCode())}-$letters")
+        // As a provider's words, not a system property: an input would tie the cached results to this folder.
+        jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Djava.io.tmpdir=$temp") }
+        doFirst {
+            runCatching { delete(temp) }
+            temp.mkdirs()
         }
+        doLast { runCatching { delete(temp) } }
     }
 }
