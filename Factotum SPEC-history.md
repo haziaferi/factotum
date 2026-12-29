@@ -735,3 +735,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-26 · R99 · changed · an edit writes only the parts it is given; a blank comment takes the comment away · builder
 - 2026-12-26 · R247 · changed · *weekdays before the day starts are the ends of Monday to Friday, on the dates Tuesday to Saturday · builder
 - 2026-12-26 · R249 · changed · the line under the sentence names the last night of a window past midnight as the last · builder
+- 2026-12-29 · R208 · changed · the app also says when the phone's alarm volume is at 0, so an alarm makes no sound · owner
