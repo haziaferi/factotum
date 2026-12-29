@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -69,7 +71,11 @@ class ClashCardTest {
         shows("Tue 8 Dec at 09:00 · Changed on two devices")
         hides(bank.mine)
         tap("clash:row:item:bank")
-        listOf(ClashWords.MINE, bank.mine, ClashWords.THEIRS, bank.theirs).forEach(::shows)
+        // Each version under its own name, and each answer under its own words.
+        for ((whose, text) in listOf(ClashWords.MINE to bank.mine, ClashWords.THEIRS to bank.theirs)) compose.onNode(hasText(whose) and hasText(text)).assertExists()
+        for ((tag, words) in listOf("clash:mine" to ClashWords.KEEP_MINE, "clash:theirs" to ClashWords.TAKE_THEIRS, "clash:both" to ClashWords.KEEP_BOTH)) {
+            compose.onNodeWithTag(tag).assertTextEquals(words)
+        }
         for (answer in listOf("clash:mine", "clash:theirs", "clash:both")) compose.onNodeWithTag(answer).assertHeightIsAtLeast(48.dp)
         tap("clash:row:item:bank")
         hides(bank.mine)

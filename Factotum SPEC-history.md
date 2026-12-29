@@ -644,3 +644,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-20 · R74 · changed · the edit kept stands without the day, time or length only the other set · builder
 - 2026-12-25 · R260 · changed · provisional choices confirmed; one version a side, one card a place, worded as its answer leaves it · owner
 - 2026-12-25 · R74 · changed · an answer leaves the occurrence where the version kept had it, and settles only the two shown · builder
+- 2026-12-29 · R24 · changed · "Keep both" copies the reminders of any item, not only of a standalone reminder; two known limits named · builder
+- 2026-12-29 · R74 · changed · Acceptance: both occurrences of "Keep both" take the title one version set · builder
+- 2026-12-29 · R260 · changed · Evidence: tried on a OnePlus 9 Pro, and known limits; an item set by hand to the other's version asks nothing · builder
