@@ -48,7 +48,8 @@ import kotlin.test.assertTrue
 @Config(sdk = [36], application = android.app.Application::class)
 class FolderSettingsTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private fun report(folder: String? = "content://tree/Sync", unavailable: FolderUnavailable? = null, renewed: Boolean = false, backup: BackupOutcome = BackupOutcome.NotDue) =
         PassReport("D1", folder, 3, renewed, unavailable, backup, null)

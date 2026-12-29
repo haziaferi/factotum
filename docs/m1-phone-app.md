@@ -135,7 +135,7 @@ Not chosen: the custom 250 dp dial (2026-10-08). The platform's 24-hour dial has
 
 Rules for the build that no mockup shows:
 - **A label's colour in both modes.** A label stores one colour (R109). On screen, its lightness is moved, keeping its hue, until the dot reaches 3:1 against the light and the dark surface. So a colour picked in one mode never disappears in the other.
-- **The screen reader.** A row's description includes its label's name ("Dentist, 09:00 to 09:45, label Health"), since the dot itself is hidden from it.
+- **The screen reader.** A row's description includes its label's name ("Dentist, 09:00 to 09:45, label Health"), since the dot itself is hidden from it. A Done circle is read with what it does, its title and its time ("Done, Take vitamins, 08:30"), and whether it is done. Signs such as "▾" and "✓" are not read, and a field that is typed in is read with its name and its text.
 
 Left for the Settings screen (M1 screen 9): Settings › Labels, the list that serves as the colour legend, and a label's own page (T1.7 D).
 

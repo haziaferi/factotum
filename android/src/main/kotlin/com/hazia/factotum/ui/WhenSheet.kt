@@ -254,14 +254,14 @@ private fun IntervalChooser(w: When, set: (When) -> Unit, onStartMoved: () -> Un
     if (random != null) {
         Chips {
             Label(WhenWords.EVERY)
-            NumberField(random.first) { set(w.copy(random = it..random.last)) }
+            NumberField(WhenWords.EVERY, random.first) { set(w.copy(random = it..random.last)) }
             Label(WhenWords.TO)
-            NumberField(random.last) { set(w.copy(random = random.first..it)) }
+            NumberField(WhenWords.TO, random.last) { set(w.copy(random = random.first..it)) }
         }
     } else {
         Chips {
             QUICK.getValue(w.unit).forEach { n -> Choice("$n", w.every == n) { set(w.copy(every = n)) } }
-            NumberField(w.every) { set(w.copy(every = it)) }
+            NumberField(WhenWords.EVERY, w.every) { set(w.copy(every = it)) }
         }
     }
     Chips { w.units().forEach { u -> Choice(WhenWords.unit(u), w.unit == u) { set(unitChosen(w, u)) } } }
@@ -302,7 +302,7 @@ private fun OnChooser(w: When, set: (When) -> Unit) {
             when (val d = w.monthDay) {
                 is MonthDay.Day -> Chips {
                     Label(WhenWords.DAY)
-                    NumberField(if (d.day == -1) w.start.day else d.day, max = 31) { set(w.copy(monthDay = MonthDay.Day(it))) }
+                    NumberField(WhenWords.DAY_OF_MONTH, if (d.day == -1) w.start.day else d.day, max = 31) { set(w.copy(monthDay = MonthDay.Day(it))) }
                     Choice(WhenWords.LAST_DAY, d.day == -1) { set(w.copy(monthDay = MonthDay.Day(-1))) }
                 }
                 is MonthDay.Nth -> {
@@ -383,8 +383,8 @@ private fun EndChooser(w: When, set: (When) -> Unit) {
         }
     }
     when (val e = w.end) {
-        is WhenEnd.Count -> Chips { NumberField(e.count) { set(w.copy(end = WhenEnd.Count(it))) }; Label(WhenWords.TIMES_IN_ALL_SUFFIX) }
-        is WhenEnd.ForDays -> Chips { NumberField(e.days) { set(w.copy(end = WhenEnd.ForDays(it))) }; Label(WhenWords.DAYS_SUFFIX) }
+        is WhenEnd.Count -> Chips { NumberField(WhenWords.endKind(EndKind.COUNT), e.count) { set(w.copy(end = WhenEnd.Count(it))) }; Label(WhenWords.TIMES_IN_ALL_SUFFIX) }
+        is WhenEnd.ForDays -> Chips { NumberField(WhenWords.endKind(EndKind.FOR_DAYS), e.days) { set(w.copy(end = WhenEnd.ForDays(it))) }; Label(WhenWords.DAYS_SUFFIX) }
         is WhenEnd.Until -> DateField(e.date, w.start) { set(w.copy(end = WhenEnd.Until(it))) }
         WhenEnd.Forever -> Unit
     }
@@ -419,14 +419,14 @@ internal fun Choice(label: String, selected: Boolean, tag: String = "chip:$label
         selected = selected,
         onClick = onClick,
         label = { Text(label, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal) },
-        leadingIcon = if (selected) ({ Text("✓") }) else null,
+        leadingIcon = if (selected) ({ Sign(TICK) }) else null,
         modifier = Modifier.testTag(tag),
     )
 }
 
-/** A typed count, 1 or more; what is not a number is ignored. */
+/** A typed count, 1 or more; what is not a number is ignored. [name] is what a screen reader calls it. */
 @Composable
-internal fun NumberField(value: Int, max: Int = When.MAX_EVERY, onValue: (Int) -> Unit) {
+internal fun NumberField(name: String, value: Int, max: Int = When.MAX_EVERY, onValue: (Int) -> Unit) {
     var text by remember(value) { mutableStateOf("$value") }
     OutlinedTextField(
         text,
@@ -435,6 +435,7 @@ internal fun NumberField(value: Int, max: Int = When.MAX_EVERY, onValue: (Int) -
             text.toIntOrNull()?.takeIf { it >= 1 }?.let { onValue(it.coerceAtMost(max)) }
         },
         singleLine = true,
+        prefix = { FieldName(name) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.width(88.dp).heightIn(min = 48.dp).testTag("number"),
     )

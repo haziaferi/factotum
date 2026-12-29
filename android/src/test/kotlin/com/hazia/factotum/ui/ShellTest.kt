@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,6 +33,7 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -40,7 +42,8 @@ import kotlin.test.assertEquals
 @Config(sdk = [36], application = Application::class)
 class ShellTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private fun show(fontScale: Float = 1f, actions: ShellActions = ShellActions()) = compose.setContent {
         val density = LocalDensity.current
@@ -180,6 +183,23 @@ class ShellTest {
         compose.onNodeWithTag("hub-circle", useUnmergedTree = true).assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
         val labels = barOnFreshInstall.map { compose.onNodeWithTag("label:${it.name}", useUnmergedTree = true).getBoundsInRoot().bottom }
         assertEquals(1, labels.distinct().size, "label bottoms $labels")
+    }
+
+    /** At twice the text size the bar still holds the Hub's whole circle, every label, and each placeholder letter in its slot. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real fonts: without them every line is 36 px high at any text size
+    fun atTwiceTheTextSizeNothingInTheBarIsCutOff() {
+        show(fontScale = 2f)
+
+        val bar = compose.onNodeWithTag("bar").getBoundsInRoot()
+        // Unclipped: the plain bounds end where the bar cuts a node off, and would always lie inside it.
+        fun inside(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot().let {
+            assert(it.top >= bar.top && it.bottom <= bar.bottom) { "$tag at $it, the bar at $bar" }
+            it.bottom - it.top
+        }
+        inside("hub-circle")
+        for (d in barOnFreshInstall) inside("label:${d.name}")
+        for (letter in listOf("T", "P")) assert(inside("sign:$letter") <= ShellSizes.slotHeight) { "$letter is higher than its slot" }
     }
 
     /** Bar labels grow with the text size up to 1.3 × 12 sp (owner, 2026-11-30). */

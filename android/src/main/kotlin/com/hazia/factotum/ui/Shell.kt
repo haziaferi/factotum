@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /**
@@ -105,6 +106,19 @@ fun cappedSize(base: Float, max: Float, density: Density): TextUnit = with(densi
 
 /** A bar label: `min(12 sp × fontScale, 15.6 sp)`; at the cap no label overflows the 80 dp bar at 320 dp wide. */
 fun barLabelSize(density: Density): TextUnit = cappedSize(ShellSizes.LABEL_SP, ShellSizes.LABEL_MAX_SP, density)
+
+/**
+ * A bar label's line, in the label's own size, so it grows no further than the label and the bar holds its slot, its label
+ * and the Hub's circle. A line capped in sp would not: above the normal text size Android 14 draws it as a multiple of the text.
+ */
+private val BAR_LINE = 2.em
+
+/** A placeholder for an icon (R209): it grows as a bar label does, inside its slot, and only its button's name is said. */
+@Composable
+private fun Glyph(text: String, color: Color) {
+    val density = LocalDensity.current
+    Sign(text, color, MaterialTheme.typography.bodyLarge.copy(fontSize = cappedSize(16f, 20.8f, density), lineHeight = 1.5.em))
+}
 
 /** The header title: `min(22 sp × fontScale, 28.6 sp)`, so it stays inside the 64 dp header. */
 fun headerTitleSize(density: Density): TextUnit = cappedSize(ShellSizes.TITLE_SP, ShellSizes.TITLE_MAX_SP, density)
@@ -235,7 +249,7 @@ private fun Header(title: String, actions: ShellActions, onBack: (() -> Unit)?) 
 @Composable
 private fun HeaderButton(name: String, glyph: String, onClick: () -> Unit) {
     IconButton(onClick, Modifier.semantics { contentDescription = name }.testTag("header:$name")) {
-        Text(glyph, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Glyph(glyph, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -267,6 +281,7 @@ private fun RowScope.Place(d: Destination, modifier: Modifier, labelColor: Color
         Text(
             d.label,
             fontSize = barLabelSize(LocalDensity.current),
+            lineHeight = BAR_LINE,
             fontWeight = labelWeight,
             color = labelColor,
             maxLines = 1,
@@ -295,7 +310,7 @@ private fun RowScope.Tab(d: Destination, selected: Boolean, onClick: () -> Unit)
             },
             contentAlignment = Alignment.Center,
         ) {
-            Text(d.label.take(1), color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+            Glyph(d.label.take(1), if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
         }
     }
 }
@@ -314,7 +329,7 @@ private fun RowScope.HubButton(onHub: () -> Unit, actions: ShellActions) {
     ) {
         // requiredSize lets the circle overhang the 32 dp slot, centred, by 6 dp above and below.
         Box(Modifier.requiredSize(ShellSizes.hub).background(colors.primary, CircleShape).testTag("hub-circle"), contentAlignment = Alignment.Center) {
-            Text("H", color = colors.onPrimary)
+            Glyph("H", colors.onPrimary)
         }
     }
 }

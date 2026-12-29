@@ -273,13 +273,13 @@ private fun HabitDone(line: HabitLine, h: HabitHandlers) {
     Box(
         Modifier.size(48.dp).clickable(role = Role.Checkbox, onClickLabel = if (line.done) "Not done" else "Done") {
             if (line.done) h.unlog(line) else h.log(line)
-        }.semantics { stateDescription = if (line.done) "done" else "not done" }.testTag("done:${line.key()}"),
+        }.semantics { contentDescription = circleDescription(line.title, line.at); stateDescription = if (line.done) "done" else "not done" }.testTag("done:${line.key()}"),
         contentAlignment = Alignment.Center,
     ) {
         val circle = Modifier.size(22.dp)
         if (line.done) {
             Box(circle.background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
-                Text("✓", color = colors.onPrimary, style = MaterialTheme.typography.labelSmall)
+                Sign(TICK, colors.onPrimary, MaterialTheme.typography.labelSmall)
             }
         } else {
             Box(circle.border(2.dp, colors.onSurfaceVariant, CircleShape))

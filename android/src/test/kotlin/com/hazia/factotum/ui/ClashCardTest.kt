@@ -29,7 +29,8 @@ import kotlin.test.assertTrue
 @Config(sdk = [36], application = Application::class, qualifiers = "w320dp-h800dp")
 class ClashCardTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val bank = Clash("item:bank", "Call the bank", null, "Once on Tue 1 Dec at 10:30", "Once on Wed 2 Dec at 09:00", true, "1 2")
     private val report = Clash("edit:a:b", "Report", "Tue 8 Dec at 09:00", "On Wed 9 Dec at 09:00", "Skipped", false, "")

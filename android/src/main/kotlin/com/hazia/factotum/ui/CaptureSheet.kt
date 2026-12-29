@@ -148,6 +148,7 @@ fun CaptureSheet(day: LocalDate, capture: suspend (String, Set<IntRange>) -> Cap
                                 drawRect(colors.primary, Offset(at.x, at.y), Size(width, 2.dp.toPx()))
                             }
                         }) { inner() }
+                        if (value.text.isNotEmpty()) FieldName(TodayWords.PLACEHOLDER)
                     }
                 },
             )

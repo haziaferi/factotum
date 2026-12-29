@@ -126,6 +126,8 @@ CLASHCARD = "android/src/main/kotlin/com/hazia/factotum/ui/ClashCard.kt"
 EDITWORDS = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/EditWords.kt"
 ITEMFIELDS = "android/src/main/kotlin/com/hazia/factotum/ui/ItemFields.kt"
 SHELL = "android/src/main/kotlin/com/hazia/factotum/ui/Shell.kt"
+WHENSHEET = "android/src/main/kotlin/com/hazia/factotum/ui/WhenSheet.kt"
+THEME = "android/src/main/kotlin/com/hazia/factotum/ui/Theme.kt"
 ALARMS = "android/src/main/kotlin/com/hazia/factotum/alarm/Alarms.kt"
 NOTICES = "android/src/main/kotlin/com/hazia/factotum/alarm/Notices.kt"
 STEPS = "android/src/main/kotlin/com/hazia/factotum/alarm/Steps.kt"
@@ -2874,6 +2876,36 @@ SLICES = {
         ("the ringer's volume read for the alarm's", READINESS,
          "getStreamVolume(AudioManager.STREAM_ALARM) == 0", "getStreamVolume(AudioManager.STREAM_RING) == 0",
          ":android:testDebugUnitTest", {"anAlarmVolumeOfZeroIsSaid_SPEC_R208"}),
+    ],
+    # The OnePlus 9 Pro check of 2026-12-29: what a screen reader is given, and the bar at twice the text size.
+    "fe_spoken": [
+        ("a task's Done circle has no name", TODAYSCREEN,
+         "contentDescription = circleDescription(row.title, row.at); ", "",
+         ":android:testDebugUnitTest", {"theDoneCircleNamesItsTaskForTheScreenReader"}),
+        ("a habit's Done circle has no name", HABITSCREEN,
+         "contentDescription = circleDescription(line.title, line.at); ", "",
+         ":android:testDebugUnitTest", {"theDoneCircleNamesItsHabitForTheScreenReader"}),
+        ("a checkbox in the Trash has no name", TRASHSCREEN,
+         'Modifier.semantics { contentDescription = "Select, ${t.title}" }.testTag', 'Modifier.testTag',
+         ":android:testDebugUnitTest", {"at320DpTheSelectionsActionsDropToASecondLine"}),
+        ("a colour slider has no name", LABELSCREENS,
+         "Modifier.semantics { contentDescription = LabelWords.HUE }", "Modifier",
+         ":android:testDebugUnitTest", {"aCustomColourCloseToAnotherLabelIsNamedNotBlocked"}),
+        ("a number field has no name", WHENSHEET,
+         "        prefix = { FieldName(name) },\n", "",
+         ":android:testDebugUnitTest", {"everyChangeInTheSheetIsOneUndoStepAndDoneHandsBackTheSentence_SPEC_R249"}),
+        ("a sign is said", THEME,
+         "modifier.clearAndSetSemantics { testTag", "modifier.semantics { testTag",
+         ":android:testDebugUnitTest", {"theLabelsListShowsEachWithWhatCarriesItAndOpensItsPage"}),
+        ("a field's name shows nothing to a screen reader", THEME,
+         "Box(Modifier.size(1.dp)", "Box(Modifier.size(0.dp)",
+         ":android:testDebugUnitTest", {"aNamedFieldGivesItsNameAndItsTextAsAMaterialLabelDoes"}),
+        ("the notes are named in place of their text", ITEMFIELDS,
+         '}.testTag("page:notes"),', '}.semantics { set(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription, listOf(ItemWords.NOTES)) }.testTag("page:notes"),',
+         ":android:testDebugUnitTest", {"goingFromTheNotesToAnotherFieldSavesThem_SPEC_R259"}),
+        ("a bar label's line grows without a cap", SHELL,
+         "lineHeight = BAR_LINE", "lineHeight = 24.sp",
+         ":android:testDebugUnitTest", {"atTwiceTheTextSizeNothingInTheBarIsCutOff"}),
     ],
     # The fresh-eyes review of 2026-12-25, pages lane: History, views, cells, row tasks, Search, keys and label colours.
     "fe_pages": [

@@ -176,7 +176,7 @@ private fun SettingsRow(title: String, line: String, tag: String, onClick: () ->
             Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Sign("›", MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -249,7 +249,7 @@ fun LabelsScreen(refresh: Any, actions: LabelActions, editing: Boolean, open: (S
                             scope.launch { actions.move(s.label.id, list.getOrNull(i + 2)?.label?.id); version++ }
                         }
                     } else {
-                        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
+                        Sign("›", MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
                     }
                 }
             }
@@ -405,9 +405,9 @@ private fun CustomColour(label: Label, labels: List<Label>, onPick: (Long) -> Un
         Text(hex(argb), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("custom:hex"))
     }
     Text(LabelWords.HUE, style = MaterialTheme.typography.labelMedium)
-    Slider(hue, { hue = it; moved = true }, valueRange = 0f..359f, modifier = Modifier.testTag("custom:hue"))
+    Slider(hue, { hue = it; moved = true }, valueRange = 0f..359f, modifier = Modifier.semantics { contentDescription = LabelWords.HUE }.testTag("custom:hue"))
     Text(LabelWords.LIGHTNESS, style = MaterialTheme.typography.labelMedium)
-    Slider(tone, { tone = it; moved = true }, valueRange = 0f..100f, modifier = Modifier.testTag("custom:tone"))
+    Slider(tone, { tone = it; moved = true }, valueRange = 0f..100f, modifier = Modifier.semantics { contentDescription = LabelWords.LIGHTNESS }.testTag("custom:tone"))
     close.forEach { (name, visions) ->
         Text(closeWords(name, visions), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("custom:close"))
     }

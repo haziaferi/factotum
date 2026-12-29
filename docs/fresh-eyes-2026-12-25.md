@@ -174,6 +174,18 @@ One decision is open. When a backup passphrase was lost and replaced, a picture 
 
 On a OnePlus 6T an alarm rang over the lock screen without a sound: the phone's own alarm volume was at 0, and the app did not say so. It now does (R208, owner). The volume is read at a start, a return, a write and a sync pass, so one changed while the app stays open is noticed at the next of these.
 
+A OnePlus 9 Pro (Android 14) ran the build of that day, installed over the older one: its data was kept and the app did not crash. Every alarm, reminder and clash card check that could be made there passed, among them the lock screen, snooze, two alarms at once, a restart, a forced stop, and the four answers of a clash. What it found:
+
+| Rule | What was wrong |
+|---|---|
+| | A Done circle told TalkBack "done" or "not done", but not of what. Fixed, with every other control the screen tests then showed to have no name: the Trash's checkboxes, the colour sliders and the number fields |
+| | Signs such as "▾" and a tab's placeholder letter were read as text. Fixed |
+| | The Title and Notes fields gave their name in a way that can hide the typed text from a screen reader. Fixed |
+| | At twice the text size the bar cut off its letters and the Hub's circle. Fixed |
+| R60 | In landscape, the pop-up of an alarm stays over the ringing screen after "Open" and hides the time and part of "Snooze"; the slide stays free. Not changed: see below |
+
+A check after every screen test (`Spoken`) now fails on a control without a name; the planted faults are in slice `fe_spoken`.
+
 ### Found while checking the fixes
 
 The readers of the fixes brought 44 further points: 35 were fixed, and the other 9 needed no change here or are listed below. The first row was found later, by timing a slow test. The ones that could have cost the person something:
@@ -214,6 +226,7 @@ The SPEC, the briefs and the other documents had 98 findings, nearly all of them
 
 ## Known, not changed
 
+- R60: in landscape an alarm's pop-up stays over the ringing screen after "Open". Taking it down means posting the alarm's notification again, which can change its sound, so it waits for the next work on alarms and a phone to try it on.
 - R72: an occurrence added by "Keep both" has no name but its date and time. Skipping one that was moved away from that time takes the added one too, and moving an added one does nothing or moves the wrong one. It needs a name of its own, which is a decision.
 - R94: a rolling habit's day follows its own time, not one given by "this and later". No screen makes such an edit yet.
 - R157: a database opened when only half of it has arrived gets a Table of its own, so two may show until one is deleted. No data is lost.
@@ -228,6 +241,7 @@ Withdrawn: "a Ledger tap made after an unseen clearing stays hidden" is what R13
 
 ## Not covered
 
-- Nothing here was seen on a phone. The alarm fixes and the clash card are to be tried on one before they are merged.
+- On the 9 Pro three things were not tried: the action "Dismiss" with TalkBack, the phone's next-alarm shortcut, and the warning for an alarm volume of 0, as that phone's lowest is 1. The restart and the late reminder were tried once each, the latter with the screen off for under six minutes.
+- The names given to controls on 2026-12-29 have not been heard with TalkBack yet.
 - Android lint could not run on this PC without the network; GitHub runs it on the pull request.
 - The source apps were read only where a rule names them.

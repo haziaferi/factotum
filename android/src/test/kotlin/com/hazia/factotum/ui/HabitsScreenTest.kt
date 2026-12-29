@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -47,7 +48,8 @@ import kotlin.test.assertEquals
 @Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
 class HabitsScreenTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val day = LocalDate(2026, 10, 5)
     private val waking = Cue(Connective.AFTER, "waking")
@@ -137,6 +139,15 @@ class HabitsScreenTest {
         compose.onNodeWithTag("done:${walked.habitId}:${walked.occurrence}").performClick()
         compose.waitForIdle()
         assertEquals(listOf(walked), calls.unlogged)
+    }
+
+    /** A Done circle says what it does and to which habit, with its time, as a habit can have several in a day. */
+    @Test
+    fun theDoneCircleNamesItsHabitForTheScreenReader() {
+        show(Calls())
+        compose.onNodeWithTag("done:${stretch.key()}").assertContentDescriptionEquals("Done, Stretch, 07:00")
+        compose.onNodeWithTag("habits:done").performClick()
+        compose.onNodeWithTag("done:${walked.key()}").assertContentDescriptionEquals("Done, Walk, 08:00")
     }
 
     @Test
@@ -293,7 +304,7 @@ class HabitsScreenTest {
         compose.onNodeWithTag("habit:not-anyway").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("habit:anyway").assertDoesNotExist()
-        compose.onNodeWithTag("habit:title").assertTextEquals("Run")
+        compose.onNodeWithTag("habit:title").assertTextEquals("the habit", "Run")
         compose.onNodeWithText("Joins “Morning routine” as step 3").assertIsDisplayed()
     }
 
@@ -323,7 +334,7 @@ class HabitsScreenTest {
         compose.onNodeWithTag("habit:add").performClick()
         compose.waitForIdle()
         assertEquals(1, calls.created.size)
-        compose.onNodeWithTag("habit:title").assertTextEquals("Floss")
+        compose.onNodeWithTag("habit:title").assertTextEquals("the habit", "Floss")
         compose.onNodeWithText("Habit added").assertDoesNotExist()
     }
 }

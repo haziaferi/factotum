@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -44,7 +45,8 @@ import kotlin.test.assertTrue
 @Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
 class RemindersScreenTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val dec9 = LocalDate(2026, 12, 9)
     private val dec10 = LocalDate(2026, 12, 10)
@@ -99,6 +101,19 @@ class RemindersScreenTest {
         compose.onNodeWithContentDescription("Renew the passport, 15 Dec, 12:00").assertExists()
         // A day widens every row's left column alike, so the titles line up.
         assertEquals(1, listOf("bank", "vitamins", "fine", "passport").map { compose.onNodeWithTag("title:$it").getBoundsInRoot().left }.distinct().size)
+    }
+
+    /** A Done circle says what it does and to which task, on the Reminders list as on Today, whose rows are the same. */
+    @Test
+    fun theDoneCircleNamesItsTaskForTheScreenReader() {
+        showList(
+            listOf(row("bank", "Call the bank", dec9, LocalTime(10, 30)), row("fine", "Pay the fine", dec10, LocalTime(9, 0))),
+            done = listOf(row("bins", "Bins", dec9, LocalTime(7, 0), done = true)),
+        )
+        compose.onNodeWithTag("done:bank").assertContentDescriptionEquals("Done, Call the bank, 10:30")
+        compose.onNodeWithTag("done:fine").assertContentDescriptionEquals("Done, Pay the fine, 09:00")
+        compose.onNodeWithTag("reminders:done").performClick()
+        compose.onNodeWithTag("done:bins").assertContentDescriptionEquals("Done, Bins, 07:00")
     }
 
     @Test

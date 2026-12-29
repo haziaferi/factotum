@@ -40,7 +40,8 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class ThemeTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val seeds = listOf(
         SEED, 0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFFA500,
@@ -262,10 +263,6 @@ class ThemeTest {
                 }
             }
         }
-        compose.onNodeWithText(TICK, useUnmergedTree = true).assertExists()
-        assertEquals(1, compose.onAllNodesWithTextCount(TICK))
+        assertEquals(1, compose.onAllNodes(androidx.compose.ui.test.hasTestTag("sign:$TICK"), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
-
-    private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextCount(text: String) =
-        onAllNodes(androidx.compose.ui.test.hasText(text), useUnmergedTree = true).fetchSemanticsNodes().size
 }
