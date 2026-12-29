@@ -30,7 +30,7 @@ One decision is open. When a backup passphrase was lost and replaced, a picture 
 
 ## Fixed in the code
 
-113 findings, the most serious first in each part. Nearly all have a test, and most a planted fault (`tools/mutants.py`, slices `fe_store`, `fe_items`, `fe_alarms`, `fe_pages`).
+113 findings, the most serious first in each part. Nearly all have a test, and most a planted fault (`tools/mutants.py`, slices `fe_store`, `fe_items`, `fe_alarms`, `fe_pages`); all 149 were run by 2026-12-29 and each is caught.
 
 ### Sync, backups, pictures and the Trash
 
@@ -224,7 +224,6 @@ Withdrawn: "a Ledger tap made after an unseen clearing stays hidden" is what R13
 
 ## Not covered
 
-- Of the planted faults added here, 31 were not run: the 26 of slice `fe_alarms` and five of `fe_pages`.
 - Nothing here was seen on a phone. The alarm fixes and the clash card are to be tried on one before they are merged.
 - Android lint could not run on this PC without the network; GitHub runs it on the pull request.
 - The source apps were read only where a rule names them.
