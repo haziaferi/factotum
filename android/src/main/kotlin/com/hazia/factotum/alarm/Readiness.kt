@@ -8,6 +8,7 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.media.AudioManager
 import android.os.Build
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.AndroidDataLayer
@@ -27,6 +28,7 @@ enum class Notice(val text: String, val closes: Boolean = false) {
     EXACT_ALARMS_OFF("Alarms and reminders are off for Factotum in Settings, so they may ring late."),
     NOTIFICATIONS_OFF("Notifications are off for Factotum, so reminders stay silent."),
     ALARMS_SILENT("Alarms are off or silent in Factotum's notification settings, so an alarm makes no sound."),
+    ALARM_VOLUME_ZERO("The phone's alarm volume is at 0, so an alarm makes no sound."),
     REMINDERS_OFF("Reminders are off in Factotum's notification settings, so they do not show."),
     FULL_SCREEN_OFF("Full-screen alarms are off for Factotum, so an alarm shows only as a notification."),
 }
@@ -71,7 +73,7 @@ object Readiness {
     }
 
     /**
-     * The permissions an alarm needs, as they stand (SPEC:R207, R208). Said only once there is a
+     * The permissions and the volume an alarm needs, as they stand (SPEC:R207, R208). Said only once there is a
      * reminder to ring ([hasReminders]): before one, the person would be told of a loss they cannot see
      * (R208's Not: "it asks before the person knows why").
      */
@@ -83,6 +85,8 @@ object Readiness {
         if (!notifications.areNotificationsEnabled()) add(Notice.NOTIFICATIONS_OFF)
         else {
             if (importance(Notifier.ALARMS) < NotificationManager.IMPORTANCE_DEFAULT) add(Notice.ALARMS_SILENT)
+            // An alarm's sound follows the phone's own alarm volume, which some phones let go down to 0.
+            if (context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM) == 0) add(Notice.ALARM_VOLUME_ZERO)
             if (importance(Notifier.REMINDERS) == NotificationManager.IMPORTANCE_NONE) add(Notice.REMINDERS_OFF)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !notifications.canUseFullScreenIntent()) add(Notice.FULL_SCREEN_OFF)

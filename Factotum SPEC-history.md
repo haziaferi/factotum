@@ -746,3 +746,4 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-26 · R256 · changed · Delete stands under a line, last in the sheet (R261); before, an outlined button · builder
 - 2026-12-26 · R258 · changed · the title is typed in the sheet's own title (R261); before, in a Title field, as a tap on the title closed the page · builder
 - 2026-12-26 · R188 · changed · the greys are R192's and each device has its own theme; before, neither was said · owner
+- 2026-12-29 · R208 · changed · the app also says when the phone's alarm volume is at 0, so an alarm makes no sound · owner
