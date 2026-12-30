@@ -3,6 +3,8 @@ package com.hazia.factotum.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,12 +45,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.focused
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.requestFocus
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -67,6 +79,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * The words of Settings, Settings › Labels, a label's page and its colour sheet: the approved mockups'
@@ -176,7 +189,7 @@ private fun SettingsRow(title: String, line: String, tag: String, onClick: () ->
             Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Sign("›", MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -249,7 +262,7 @@ fun LabelsScreen(refresh: Any, actions: LabelActions, editing: Boolean, open: (S
                             scope.launch { actions.move(s.label.id, list.getOrNull(i + 2)?.label?.id); version++ }
                         }
                     } else {
-                        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
+                        Sign("›", MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
                     }
                 }
             }
@@ -405,13 +418,40 @@ private fun CustomColour(label: Label, labels: List<Label>, onPick: (Long) -> Un
         Text(hex(argb), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("custom:hex"))
     }
     Text(LabelWords.HUE, style = MaterialTheme.typography.labelMedium)
-    Slider(hue, { hue = it; moved = true }, valueRange = 0f..359f, modifier = Modifier.testTag("custom:hue"))
+    NamedSlider(LabelWords.HUE, hue, 0f..359f, "custom:hue") { hue = it; moved = true }
     Text(LabelWords.LIGHTNESS, style = MaterialTheme.typography.labelMedium)
-    Slider(tone, { tone = it; moved = true }, valueRange = 0f..100f, modifier = Modifier.testTag("custom:tone"))
+    NamedSlider(LabelWords.LIGHTNESS, tone, 0f..100f, "custom:tone") { tone = it; moved = true }
     close.forEach { (name, visions) ->
         Text(closeWords(name, visions), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("custom:close"))
     }
     TextButton({ onPick(argb.toLong() and 0xFFFFFFFF) }, Modifier.testTag("custom:use")) { Text(LabelWords.USE) }
+}
+
+/**
+ * A slider that a screen reader names. Material's holds its thumb as a child, so a name added to it reaches Android on
+ * another node than the slider's own, where TalkBack does not look: this one says all of it on one node, in whole numbers,
+ * its keyboard focus too, which would go with Material's own words.
+ */
+@Composable
+internal fun NamedSlider(name: String, value: Float, range: ClosedFloatingPointRange<Float>, tag: String, onChange: (Float) -> Unit) {
+    val touched = remember { MutableInteractionSource() }
+    val hasFocus by touched.collectIsFocusedAsState()
+    val focus = remember { FocusRequester() }
+    Slider(
+        value,
+        onChange,
+        valueRange = range,
+        interactionSource = touched,
+        modifier = Modifier.focusRequester(focus).clearAndSetSemantics {
+            testTag = tag
+            contentDescription = name
+            stateDescription = "${value.roundToInt()}"
+            progressBarRangeInfo = ProgressBarRangeInfo(value, range)
+            setProgress { onChange(it.coerceIn(range)); true }
+            focused = hasFocus
+            requestFocus { focus.requestFocus(); true }
+        },
+    )
 }
 
 /** A custom colour's chroma from a grey start: as colourful as the guided ones run (provisional). */

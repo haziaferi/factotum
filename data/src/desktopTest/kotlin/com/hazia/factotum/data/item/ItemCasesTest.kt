@@ -9,7 +9,9 @@ import com.hazia.factotum.core.checkin.MaskedLevel
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.schedule.Schedule
+import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
+import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.checkin.CHECK_IN
@@ -32,6 +34,7 @@ import com.hazia.factotum.data.sync.loadClock
 import com.hazia.factotum.data.syncedTables
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.tracker.TRACKER_READING
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -152,6 +155,32 @@ class ItemCasesTest {
             assertEquals(1, b.import().skipped)
             assertNull(b.rows()["bad"])
             assertEquals(emptyList(), runBlocking { b.reminders.firings() })
+        } finally {
+            w.close()
+        }
+    }
+
+    /** A version before the check could store such a text: the row still takes a peer's change, a tick and a deletion, and no pass stops at it. */
+    @Test
+    fun aRowStoredWithADateThatIsNoneStillTakesChangesAndStopsNoPass_SPEC_R41() {
+        val w = World(tmp.root, 1)
+        try {
+            val a = w.Device("A")
+            val call = runBlocking { a.items.createTask("call", MONDAY, LocalTime(14, 0)) }
+            val good = a.rows().getValue(call)
+            runBlocking { a.db.itemDao().let { dao -> dao.putItems(dao.items(listOf(call)).map { it.copy(dueDate = "2026-13-01") }) } }
+
+            val status = good.groups.getValue(STATUS)
+            val ranked = good.copy(groups = good.groups + (STATUS to Group(Stamp(status.stamp.hlc + 1, "X"), status.values + ("importance" to 3L))))
+            w.syncthing.folder("A").replace(FolderLayout.segment("X", 0), "${RecordCodec.encode(RowRecord(ranked))}\n".encodeToByteArray())
+            assertEquals(0, a.import().skipped)
+            assertEquals(3L, a.rows().getValue(call).groups.getValue(STATUS).values["importance"])
+
+            runBlocking { a.items.setStatus(call, TaskStatus.DONE) }
+            runBlocking { a.items.delete(call) }
+            val row = a.rows().getValue(call)
+            assertEquals("DONE", row.groups.getValue(STATUS).values["status"])
+            assertNotNull(row.groups.getValue(SCHEDULE).values["deleted_at"])
         } finally {
             w.close()
         }

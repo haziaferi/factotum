@@ -117,6 +117,8 @@ class Merger(private val clock: HybridClock, private val askGroups: Set<String>,
             // A version no newer than the base, such as one a log replays, brings nothing: it must
             // not move the base, or a later change from the other side would look uncontested.
             if (base != null && theirs.stamp <= base) continue
+            // This device's own earlier change, passed back by another before that one had the later: nobody changed it there.
+            if (name in askGroups && theirs.stamp.device == clock.device && theirs.stamp < mine.stamp) continue
             if (name in keepLoserGroups) {
                 val winner = if (theirs.stamp > mine.stamp) theirs else mine
                 // Both changed it since the base, to different text: the earlier is kept, not dropped.

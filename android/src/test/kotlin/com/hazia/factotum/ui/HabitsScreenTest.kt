@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -30,6 +31,12 @@ import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -46,7 +53,8 @@ import kotlin.test.assertEquals
 @Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
 class HabitsScreenTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val day = LocalDate(2026, 10, 5)
     private val waking = Cue(Connective.AFTER, "waking")
@@ -71,6 +79,7 @@ class HabitsScreenTest {
         val unlogged = mutableListOf<HabitLine>()
         val filters = mutableListOf<Energy>()
         val created = mutableListOf<List<Any?>>()
+        val deleted = mutableListOf<String>()
     }
 
     private fun show(calls: Calls, ifs: List<HabitIf> = emptyList(), added: suspend () -> Added? = { Added.Made("new") }) =
@@ -85,6 +94,7 @@ class HabitsScreenTest {
                         setFilter = { calls.filters += it },
                         ifs = { ifs },
                         create = { title, takes, times, energy -> calls.created += listOf(title, takes, times, energy); added() },
+                        delete = { calls.deleted += it },
                     ),
                 )
             }
@@ -125,6 +135,15 @@ class HabitsScreenTest {
         compose.onNodeWithTag("done:${walked.habitId}:${walked.occurrence}").performClick()
         compose.waitForIdle()
         assertEquals(listOf(walked), calls.unlogged)
+    }
+
+    /** A Done circle says what it does and to which habit, with its time, as a habit can have several in a day. */
+    @Test
+    fun theDoneCircleNamesItsHabitForTheScreenReader() {
+        show(Calls())
+        compose.onNodeWithTag("done:${stretch.key()}").assertContentDescriptionEquals("Done, Stretch, 07:00")
+        compose.onNodeWithTag("habits:done").performClick()
+        compose.onNodeWithTag("done:${walked.key()}").assertContentDescriptionEquals("Done, Walk, 08:00")
     }
 
     @Test
@@ -298,7 +317,7 @@ class HabitsScreenTest {
         compose.onNodeWithTag("habit:not-anyway").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("habit:anyway").assertDoesNotExist()
-        compose.onNodeWithTag("habit:title").assertTextEquals("Run")
+        compose.onNodeWithTag("habit:title").assertTextEquals("the habit", "Run")
         compose.onNodeWithText("Joins “Morning routine” as step 3").assertIsDisplayed()
     }
 
@@ -318,6 +337,54 @@ class HabitsScreenTest {
         assertEquals(1, calls.created.size)
     }
 
+    /** An add can wait out a sync pass: Cancel meanwhile takes back what it makes, and leaves a sheet opened since alone. */
+    @Test
+    fun cancelWhileTheAddIsSavingTakesTheHabitBack() {
+        val calls = Calls()
+        val saved = CompletableDeferred<Added?>()
+        show(calls) { saved.await() }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:premise").performTextInput("breakfast")
+        compose.onNodeWithTag("habit:title").performTextInput("Floss")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("habit:cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.waitForIdle()
+        saved.complete(Added.Made("new"))
+        compose.waitForIdle()
+        assertEquals(listOf("new"), calls.deleted)
+        compose.onNodeWithText("Habit added").assertDoesNotExist()
+        compose.onNodeWithTag("habit:title").assertExists()
+    }
+
+    /** The write goes on in the app's own scope when the screen is left; so does taking it back. */
+    @Test
+    fun cancelTakesTheHabitBackThoughTheScreenIsLeftBeforeTheAddEnds() {
+        val app = CoroutineScope(Dispatchers.Default)
+        val saved = CompletableDeferred<Added?>()
+        val deleted = CompletableDeferred<String>()
+        var here by mutableStateOf(true)
+        val actions = HabitActions(
+            load = { habitsDay() }, create = { _, _, _, _ -> saved.await() }, delete = { deleted.complete(it) },
+            outliving = { change -> app.async { change() }.await() },
+        )
+        compose.setContent { MaterialTheme { if (here) HabitsScreen(0, actions) } }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:premise").performTextInput("breakfast")
+        compose.onNodeWithTag("habit:title").performTextInput("Floss")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("habit:cancel").performClick()
+        compose.waitForIdle()
+        here = false
+        compose.waitForIdle()
+        saved.complete(Added.Made("new"))
+        assertEquals("new", runBlocking { withTimeout(5_000) { deleted.await() } })
+        app.cancel()
+    }
+
     @Test
     fun anAddThatDidNotSaveKeepsTheSheetAsWritten() {
         val calls = Calls()
@@ -328,7 +395,7 @@ class HabitsScreenTest {
         compose.onNodeWithTag("habit:add").performClick()
         compose.waitForIdle()
         assertEquals(1, calls.created.size)
-        compose.onNodeWithTag("habit:title").assertTextEquals("Floss")
+        compose.onNodeWithTag("habit:title").assertTextEquals("the habit", "Floss")
         compose.onNodeWithText("Habit added").assertDoesNotExist()
     }
 }

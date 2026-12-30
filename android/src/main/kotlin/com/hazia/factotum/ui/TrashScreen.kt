@@ -248,7 +248,8 @@ fun TrashScreen(refresh: Any, state: TrashState, actions: TrashActions, modifier
                     if (shown.isEmpty()) TrashWords.NOTHING else TrashWords.KEPT,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("trash:line"),
+                    // The sign ✎ is said as the name its button in the header has.
+                    modifier = Modifier.testTag("trash:line").semantics { if (shown.isNotEmpty()) contentDescription = TrashWords.KEPT.replace("✎", "Edit") },
                 )
                 state.keptBack.forEach {
                     Text("$it ${TrashWords.NAME_TAKEN}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("trash:kept"))
@@ -272,7 +273,7 @@ fun TrashScreen(refresh: Any, state: TrashState, actions: TrashActions, modifier
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (state.selecting) {
-                        Checkbox(on, { state.toggle(t) }, Modifier.testTag("trash-check:${t.key()}"))
+                        Checkbox(on, { state.toggle(t) }, Modifier.semantics { contentDescription = "Select, ${t.title}" }.testTag("trash-check:${t.key()}"))
                         Spacer(Modifier.width(8.dp))
                     }
                     Column(Modifier.weight(1f)) {

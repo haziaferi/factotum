@@ -47,8 +47,10 @@ import com.hazia.factotum.data.item.HabitIf
 import com.hazia.factotum.data.item.HabitLine
 import com.hazia.factotum.data.item.HabitsDay
 import com.hazia.factotum.data.item.IfChoice
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** What the Habits screen reads and writes; each does nothing until the data layer is wired in. */
 class HabitActions(
@@ -59,6 +61,8 @@ class HabitActions(
     val ifs: suspend () -> List<HabitIf> = { emptyList() },
     val create: suspend (String, IfChoice, HabitTimes, Energy) -> Added? = { _, _, _, _ -> null },
     val delete: suspend (String) -> Unit = {},
+    /** Runs several writes that are one change to the person to their end, though the screen is left between two of them. */
+    val outliving: suspend (suspend () -> Unit) -> Unit = { it() },
 )
 
 /** What Add did: the habit made, or a routine that would miss it asking first, with [Asks.anyway] to add it all the same. */
@@ -132,17 +136,22 @@ fun HabitsScreen(refresh: Any?, actions: HabitActions, modifier: Modifier = Modi
             UndoToast(1, onUndo = { undoable = null; scope.launch { u.undo(); version++ } }, onGone = { undoable = null }, Modifier.align(Alignment.BottomCenter), text = u.text)
         }
     }
-    if (adding) NewHabitFlow(actions, onDone = { id -> adding = false; version++; id?.let { undoable = Undoable(HabitWords.ADDED) { actions.delete(it) } } })
+    if (adding) NewHabitFlow(actions, scope, onTakenBack = { version++ }, onDone = { id -> adding = false; version++; id?.let { undoable = Undoable(HabitWords.ADDED) { actions.delete(it) } } })
 }
 
-/** The sheet, and the question a routine asks before it would miss the new step (SPEC:R242). */
+/**
+ * The sheet, and the question a routine asks before it would miss the new step (SPEC:R242). It adds in [scope], the screen's,
+ * as an add can wait out a sync pass and end after Cancel: the habit then goes as with Undo, though the screen was left too,
+ * and [onTakenBack] is called.
+ */
 @Composable
-private fun NewHabitFlow(actions: HabitActions, onDone: (String?) -> Unit) {
-    val scope = rememberCoroutineScope()
+private fun NewHabitFlow(actions: HabitActions, scope: CoroutineScope, onTakenBack: () -> Unit, onDone: (String?) -> Unit) {
     val ifs by produceState<List<HabitIf>?>(null) { value = actions.ifs() }
     var asking by remember { mutableStateOf<Added.Asks?>(null) }
     // One Add at a time, as a second tap while the first is saving would make the habit twice.
     var adding by remember { mutableStateOf(false) }
+    // Read where the add ends, which is not the screen's thread.
+    val cancelled = remember { AtomicBoolean() }
     val known = ifs ?: return
     // A write that did not go through (null) leaves the sheet open with its words, as the capture sheet does.
     fun add(write: suspend () -> Unit) {
@@ -150,18 +159,31 @@ private fun NewHabitFlow(actions: HabitActions, onDone: (String?) -> Unit) {
         adding = true
         scope.launch { try { write() } finally { adding = false } }
     }
-    NewHabitSheet(known, onAdd = { d ->
-        add {
-            when (val made = actions.create(d.title.trim(), d.takes(known), d.habitTimes(), d.energy ?: Energy.DEFAULT)) {
-                is Added.Made -> onDone(made.id)
-                is Added.Asks -> asking = made
-                null -> Unit
-            }
+    suspend fun make(by: suspend () -> Added?) {
+        var added: Added? = null
+        var takenBack = false
+        actions.outliving {
+            added = by()
+            (added as? Added.Made)?.takeIf { cancelled.get() }?.let { actions.delete(it.id); takenBack = true }
         }
-    }, onCancel = { onDone(null) })
+        when (val a = added) {
+            is Added.Made -> if (cancelled.get()) {
+                // Cancel tapped just as the add ended.
+                if (!takenBack) actions.delete(a.id)
+                onTakenBack()
+            } else {
+                onDone(a.id)
+            }
+            is Added.Asks -> asking = a
+            null -> Unit
+        }
+    }
+    NewHabitSheet(known, onAdd = { d ->
+        add { make { actions.create(d.title.trim(), d.takes(known), d.habitTimes(), d.energy ?: Energy.DEFAULT) } }
+    }, onCancel = { cancelled.set(true); onDone(null) })
     asking?.let { asks ->
         // The sheet stays under the question: No leaves its words as written.
-        AddAnyway(asks.routine, onYes = { asking = null; add { asks.anyway()?.let(onDone) } }, onNo = { asking = null })
+        AddAnyway(asks.routine, onYes = { asking = null; add { make { asks.anyway()?.let(Added::Made) } } }, onNo = { asking = null })
     }
 }
 
@@ -255,13 +277,13 @@ private fun HabitDone(line: HabitLine, h: HabitHandlers) {
     Box(
         Modifier.size(48.dp).clickable(role = Role.Checkbox, onClickLabel = if (line.done) "Not done" else "Done") {
             if (line.done) h.unlog(line) else h.log(line)
-        }.semantics { stateDescription = if (line.done) "done" else "not done" }.testTag("done:${line.key()}"),
+        }.semantics { contentDescription = circleDescription(line.title, line.at); stateDescription = if (line.done) "done" else "not done" }.testTag("done:${line.key()}"),
         contentAlignment = Alignment.Center,
     ) {
         val circle = Modifier.size(22.dp)
         if (line.done) {
             Box(circle.background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
-                Text("✓", color = colors.onPrimary, style = MaterialTheme.typography.labelSmall)
+                Sign(TICK, colors.onPrimary, MaterialTheme.typography.labelSmall)
             }
         } else {
             Box(circle.border(2.dp, colors.onSurfaceVariant, CircleShape))

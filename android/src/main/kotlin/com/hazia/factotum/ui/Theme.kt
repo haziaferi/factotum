@@ -4,10 +4,13 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -22,6 +25,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.materialkolor.dynamiccolor.DynamicScheme
@@ -293,7 +302,7 @@ fun SelectableChip(selected: Boolean, onClick: () -> Unit, label: String, modifi
         label = { Text(label, fontWeight = chipWeight(selected)) },
         leadingIcon = if (selected || dot != null) ({
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (selected) Text(TICK)
+                if (selected) Sign(TICK)
                 dot?.let { LabelDot(it, 8) }
             }
         }) else null,
@@ -311,3 +320,16 @@ fun chipWeight(selected: Boolean): FontWeight = if (selected) FontWeight.Medium 
 
 /** The tick a selected chip carries. */
 const val TICK = "✓"
+
+/** A sign only the eye reads, such as [TICK] or "▾": what it stands for is said by the control it is on, so a screen reader passes it over. */
+@Composable
+internal fun Sign(text: String, color: Color = Color.Unspecified, style: TextStyle = LocalTextStyle.current, modifier: Modifier = Modifier) =
+    Text(text, modifier.clearAndSetSemantics { testTag = "sign:$text" }, color = color, style = style)
+
+/**
+ * The name of a field that is typed in, read with what it holds. Drawn last inside the field's own box, where it shows
+ * nothing: a field's `contentDescription` would be read in place of the typed text
+ * (support.google.com/accessibility/android/answer/6378120).
+ */
+@Composable
+internal fun FieldName(name: String) = Box(Modifier.size(1.dp).semantics { text = AnnotatedString(name) })

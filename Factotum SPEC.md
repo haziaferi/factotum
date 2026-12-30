@@ -612,7 +612,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Not:** A process that keeps running and syncs: until the Windows app has screens nothing on Windows writes, so it would only import. Ending the pass when the phone's screens or `:ui` (R11) are built: Windows still has none of its own then, and would stop syncing.
 
-**Since:** 2026-12-25 · builder · the pass lasts until the Windows app's own screens, not the phone's; before, 2026-11-26 · owner · agreed rewording
+**Since:** 2026-12-25 · builder · the pass lasts until the Windows app's own screens, not the phone's, to be confirmed by the owner; before, 2026-11-26 · owner · agreed rewording
 
 ### D-R212 · Where Android keeps pictures
 
@@ -703,7 +703,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** No export trigger names a store in this table: `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` finds the synced tables in the outbox and no other (R18), and `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder.
 
-**Since:** 2026-12-26 · builder · `calendar_link` is R264's; Android's `before_unlock` and `notices` preferences
+**Since:** 2026-12-26 · builder · `calendar_link` is R264's; Android's `before_unlock` and `notices` preferences, to be confirmed by the owner
 
 ## 4. Sync
 
@@ -743,11 +743,11 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Rule:** A person is asked (keep mine, take theirs, keep both) only when an item's schedule group changed on both sides since its base stamp, to different values, or an occurrence clashes (R73). Everything else merges silently.
 
-**Evidence:** ADR 01; ADR 02 assigns the schedule group (R48).
+**Evidence:** ADR 01; ADR 02 assigns the schedule group (R48). A device's own earlier change, passed back by another before that one had the later, is no change on the other side (`Merger`, found and corrected 2026-12-30).
 
-**Acceptance:** Four of the ten cases of `decisions/cases/01-sync.jsonl` ask (`chronicle-tie-converges`, `shared-converges`, `mnemo-same-time-shown`, `mnemo-delete-vs-edit-shown`), and the other six merge without a question (`SyncCasesTest`).
+**Acceptance:** Four of the ten cases of `decisions/cases/01-sync.jsonl` ask (`chronicle-tie-converges`, `shared-converges`, `mnemo-same-time-shown`, `mnemo-delete-vs-edit-shown`), and the other six merge without a question (`SyncCasesTest`); `FolderSyncTest.aDevicesOwnChangePassedBackAsksNothing_SPEC_R23` changes or deletes an item twice on one device.
 
-**Since:** 2026-12-26 · owner · a question needs different values; four of the ten cases ask; before, two, agreed
+**Since:** 2026-12-30 · owner · Evidence and Acceptance brought up to date by the builder; the Rule unchanged since 2026-12-26: a question needs different values, agreed
 
 ### D-R24 · Answers settle the clash everywhere
 
@@ -759,13 +759,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 |---|---|
 | Keep mine | re-stamps the local group; its base becomes the stamp it settled, so a later edit on the other side is asked again |
 | Take theirs | adopts their group, stamp and all when theirs is the newer; an older one is re-stamped as keep mine is, settling the local version, so a device that already took that newer one takes the answer too |
-| Keep both | keeps mine, and makes their version a new row with a new ULID |
+| Keep both | keeps mine, and makes their version a new row with a new ULID and copies of the item's reminders, unless it has no date |
 
-**Evidence:** Each asking group carries one more synced `(hlc, device)` pair.
+**Evidence:** Each asking group carries one more synced `(hlc, device)` pair. Known limits: "Keep both" tapped on both devices before they sync makes two copies and asks again; with three devices, a change the third passed on before the other side had seen it can be replaced with no question (found 2026-12-29, not fixed). On a repeating item the copy of "Keep both" does not carry what was ticked or skipped, so an occurrence both versions have at the same time is open again on it.
 
-**Acceptance:** `ResolutionTest` checks each answer, `ResolutionTest.takingTheOlderVersionWinsOnAThirdDeviceToo` an older version taken reaching a third device, and `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices.
+**Acceptance:** `ResolutionTest` checks each answer, `ResolutionTest.takingTheOlderVersionWinsOnAThirdDeviceToo` an older version taken reaching a third device, `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices, and `FolderSyncTest.keepingBothTimesOfATaskKeepsBothRinging_SPEC_R24` a reminder at both times kept.
 
-**Since:** 2026-12-07 · builder · code review fix
+**Since:** 2026-12-30 · builder · Evidence names a known limit of "Keep both" on a repeating item
 
 ### D-R260 · A clash on Today
 
@@ -789,13 +789,13 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 | a question no answer would change anything for | not shown: an item both sides deleted, an occurrence both sides skipped or the series no longer has. Nor is a clash on an occurrence of an item in this device's Trash, until the item is restored |
 | Undo after an answer | none |
 
-**Evidence:** Owner, 2026-12-03 (`docs/m1-phone-app.md`, "A sync clash") and 2026-12-26 (answer 13). In code: `ClashRepository`, `OccurrenceRepository.version`, `EditWords.kt`, `ClashCard`; mutants of slice `r260`. That a skip offers no "Keep both" is the builder's, to be confirmed by the owner. No screen moves one occurrence, so on a phone only whole items ask. Not checked: a phone.
+**Evidence:** Owner, 2026-12-03 (`docs/m1-phone-app.md`, "A sync clash") and 2026-12-26 (answer 13). In code: `ClashRepository`, `OccurrenceRepository.version`, `EditWords.kt`, `ClashCard`; mutants of slice `r260`. That a skip offers no "Keep both" is the builder's, to be confirmed by the owner. No screen moves one occurrence, so on a phone only whole items ask. Tried on a OnePlus 9 Pro (Android 14) on 2026-12-29 against a second device played by a PC: each answer, in light, and in dark at 130% and 200% text. Beyond the Values: a start, a year or a rule of its own that differs is said also when the sentences differ elsewhere, unless the sentence shows the year already (R249), and an item set by hand to the other's version is not shown. Known limits, until a screen makes such edits: two patterns changed from a day on whose sentences are alike, and two planned habits that differ only in their time blocks, read alike; a rolling habit's occurrence is still asked about once a later Log has moved the series on.
 
-**Acceptance:** `ClashesTest` reads each device's own version first, gives each answer on two devices and finds both agreed and no question left, changes nothing for an answer to a version that has been replaced or a question settled, words a deletion and a skip and offers no "Keep both" with either, asks nothing when both sides deleted the item or skipped the occurrence, reads a skip against a move as "Skipped" with no "Keep both" and gives either answer on both devices, holds back a clash on an occurrence while its item is in the Trash and asks once it is restored, names the occurrence of a clash on one (R73) and the first day of a pattern's, asks once about a side that moved it twice, asks about a third device's version after the first two, and tells apart versions the sentence reads alike; over 24 weeks of random edits on two and three devices, each card's words are what its answer leaves. `ClashCardTest` opens and folds the card under the capture line, sends each answer for the versions shown, offers "Keep both" only where it can be answered, and keeps the card open on the new versions when an answer did not hold.
+**Acceptance:** `ClashesTest` reads each device's own version first, gives each answer on two devices and finds both agreed and no question left, changes nothing for an answer to a version that has been replaced or a question settled, words a deletion and a skip and offers no "Keep both" with either, asks nothing when both sides deleted the item or skipped the occurrence, or when it was set by hand to the other's version, reads a skip against a move as "Skipped" with no "Keep both" and gives either answer on both devices, holds back a clash on an occurrence while its item is in the Trash and asks once it is restored, names the occurrence of a clash on one (R73) and the first day of a pattern's, asks once about a side that moved it twice, asks about a third device's version after the first two, reads the later first on a device that made neither, tells apart versions the sentence reads alike, and lets no difference in the sentences hide another; over 24 weeks of random edits on two and three devices, each card's words are what its answer leaves. `ClashCardTest` opens and folds the card under the capture line with each version under its own name, sends each answer for the versions shown, offers "Keep both" only where it can be answered, and keeps the card open on the new versions when an answer did not hold.
 
 **Not:** The other device's name: the data layer holds none.
 
-**Since:** 2026-12-26 · owner · a clash on an item in this device's Trash waits until it is restored; both sides skipped asks nothing, one side alone asks (R73), agreed
+**Since:** 2026-12-30 · owner · Evidence and Acceptance brought up to date by the builder; the Values unchanged since 2026-12-26: a clash on an item in this device's Trash waits until it is restored; both sides skipped asks nothing, one side alone asks (R73), agreed
 
 ### D-R25 · The clock never goes back
 
@@ -886,7 +886,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** `VocabularyTest.everyDeletableKindGoesToTheTrashComesBackAndIsDeletedForever` takes each kind to the Trash, back, and out for good. What the deletion took comes back, and what was deleted by hand before does not, in `ItemCasesTest.aRestoredTaskBringsBackTheSubtasksItsDeletionTookAndNotOneDeletedBefore`, `FolderSyncTest.aSecondLevelMadeApartGoesWithTheTopTask_SPEC_R51` (at every level), `HabitCasesTest.aRestoredTrackerBringsBackTheHabitsAndGoalsItsDeletionTook`, `PageCasesTest.trashTakesSubPagesAndRestoreBringsBackOnlyThoseTrashedTogether` and `ChecklistChartTest.anItemDeletedByHandComesBackFromTheTrashAndAListsRestoreTakesBackOnlyWhatItsDeletionTook`. What it took comes back in `ReminderCasesTest.aRestoredStandaloneReminderFiresAgainWithTheReminderItsDeletionTook`, `TimeCasesTest.chronicleActivityDelete_anActivityGoesToTheTrashWithItsTimeAndIsDeletedForeverOnlyFromThere`, `CanvasCasesTest.aRestoredCardBringsBackItsLinesAndChildrenAndOneDeletedForeverIsGone`, `JournalLinksTemplatesTest.aRelationNeverChangesTypeAndGoesWithItsPair`, `DatabaseCasesTest.trashingADatabaseTakesItsRowsAndDeletingItForeverTakesEverything`, `RowTasksTest.deletingTheTaskTrashesTheRowAndTheRowCarriesItsTask` and `LabelCasesTest.aRestoredLabelIsBackOnWhatItsDeletionTookItOffAndOneDeletedForeverReadsAsNone`.
 
-**Since:** 2026-12-26 · builder · a task takes every subtask under it and brings each back (R51)
+**Since:** 2026-12-26 · builder · a task takes every subtask under it and brings each back (R51), to be confirmed by the owner
 
 ### D-R31 · Delete forever
 
@@ -2124,13 +2124,13 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Evidence:** `OccurrenceRepository.version` and `answer`. Setting back a skip is an edit with `skip` false, which a version before Schema 37 reads as no skip of its own, so there the occurrence stays skipped until it is updated. Two devices answering differently make two corrections that clash in turn. A trigger refuses any change to an edit but the one undo.
 
-**Acceptance:** `OccurrenceEditSyncTest` answers each way, keeps an edit without the other's day or time, keeps the earlier of two pattern changes, answers differently on two devices, and is refused an update. `ClashesTest` keeps an edit without the other's time on a whole-day item and without the other's length on a habit, and keeps both versions' lengths and titles.
+**Acceptance:** `OccurrenceEditSyncTest` answers each way, keeps an edit without the other's day or time, keeps the earlier of two pattern changes, answers differently on two devices, and is refused an update. `ClashesTest` keeps an edit without the other's time on a whole-day item and without the other's length on a habit, and keeps both versions' lengths, and on both the title the earlier one set.
 
 **Not:**
 - Setting back what only the other set on a pattern changed from a day on (FROM): its time, length or rule still merges into the one kept, and the card says so (R260). No screen makes such an edit yet.
 - Taking a length away from an item with none of its own: an edit cannot say "no length", so one only the other set stays, and the card says so. No screen sets an occurrence's length yet.
 
-**Since:** 2026-12-26 · owner · answer 13 of `decisions/21-rule-answers.md`, wording the builder's
+**Since:** 2026-12-30 · owner · Acceptance brought up to date by the builder; the Rule since 2026-12-26: answer 13 of `decisions/21-rule-answers.md`, wording the builder's
 
 ### D-R75 · Series edits
 
@@ -3988,7 +3988,7 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 
 **Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, and a mockup under `docs/screens/`, and a screenshot of the running app matches it. The parts Evidence lists as built without a mockup or as a placeholder do not meet this yet.
 
-**Since:** 2026-12-25 · builder · M1's place and the screens built without a mockup named; before, 2026-10-05 · owner · migrated
+**Since:** 2026-12-25 · builder · M1's place and the screens built without a mockup named, to be confirmed by the owner; before, 2026-10-05 · owner · migrated
 
 ### D-R188 · Dark mode
 
@@ -4375,9 +4375,9 @@ Not checked: a phone, and Android 11.
 - R20 · Folder sync for one person: `FolderSyncTest` syncs two devices through a shared folder and nothing else.
 - R21 · Identity and stamps: The 10 cases of `decisions/cases/01-sync.jsonl` pass as tests on both targets (`SyncCasesTest`): 8 hold, two of them cases that call for a question, and 2 ask a person where the case calls for none, as hybrid+ scored (R23).
 - R22 · Group values: `RecordCodecTest.aLineThatIsNotARecordIsRefused` refuses a value of another type, `ClockAndIdTest.aGroupRefusesADoubleThatNeverEqualsItself` a NaN, and `RecordCodecTest.aLineCarryingANaNOrAnInfiniteDoubleIsRefused` a line carrying NaN or an infinite Double.
-- R23 · When a person is asked: Four of the ten cases of `decisions/cases/01-sync.jsonl` ask (`chronicle-tie-converges`, `shared-converges`, `mnemo-same-time-shown`, `mnemo-delete-vs-edit-shown`), and the other six merge without a question (`SyncCasesTest`).
-- R24 · Answers settle the clash everywhere: `ResolutionTest` checks each answer, `ResolutionTest.takingTheOlderVersionWinsOnAThirdDeviceToo` an older version taken reaching a third device, and `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices.
-- R260 · A clash on Today: `ClashesTest` reads each device's own version first, gives each answer on two devices and finds both agreed and no question left, changes nothing for an answer to a version that has been replaced or a question settled, words a deletion and a skip and offers no "Keep both" with either, asks nothing when both sides deleted the item or skipped the occurrence, reads a skip against a move as "Skipped" with no "Keep both" and gives either answer on both devices, holds back a clash on an occurrence while its item is in the Trash and asks once it is restored, names the occurrence of a clash on one (R73) and the first day of a pattern's, asks once about a side that moved it twice, asks about a third device's version after the first two, and tells apart versions the sentence reads alike; over 24 weeks of random edits on two and three devices, each card's words are what its answer leaves. `ClashCardTest` opens and folds the card under the capture line, sends each answer for the versions shown, offers "Keep both" only where it can be answered, and keeps the card open on the new versions when an answer did not hold.
+- R23 · When a person is asked: Four of the ten cases of `decisions/cases/01-sync.jsonl` ask (`chronicle-tie-converges`, `shared-converges`, `mnemo-same-time-shown`, `mnemo-delete-vs-edit-shown`), and the other six merge without a question (`SyncCasesTest`); `FolderSyncTest.aDevicesOwnChangePassedBackAsksNothing_SPEC_R23` changes or deletes an item twice on one device.
+- R24 · Answers settle the clash everywhere: `ResolutionTest` checks each answer, `ResolutionTest.takingTheOlderVersionWinsOnAThirdDeviceToo` an older version taken reaching a third device, `FolderSyncTest.anAnswerSettlesTheQuestionOnBothDevices` an answer settling the question on both devices, and `FolderSyncTest.keepingBothTimesOfATaskKeepsBothRinging_SPEC_R24` a reminder at both times kept.
+- R260 · A clash on Today: `ClashesTest` reads each device's own version first, gives each answer on two devices and finds both agreed and no question left, changes nothing for an answer to a version that has been replaced or a question settled, words a deletion and a skip and offers no "Keep both" with either, asks nothing when both sides deleted the item or skipped the occurrence, or when it was set by hand to the other's version, reads a skip against a move as "Skipped" with no "Keep both" and gives either answer on both devices, holds back a clash on an occurrence while its item is in the Trash and asks once it is restored, names the occurrence of a clash on one (R73) and the first day of a pattern's, asks once about a side that moved it twice, asks about a third device's version after the first two, reads the later first on a device that made neither, tells apart versions the sentence reads alike, and lets no difference in the sentences hide another; over 24 weeks of random edits on two and three devices, each card's words are what its answer leaves. `ClashCardTest` opens and folds the card under the capture line with each version under its own name, sends each answer for the versions shown, offers "Keep both" only where it can be answered, and keeps the card open on the new versions when an answer did not hold.
 - R25 · The clock never goes back: `ClockAndIdTest` sets the wall clock back and gets a newer stamp. `AndroidDataLayerTest.aChangeAfterAPassThatStoppedIsStampedAfterWhatItMerged_SPEC_R25` stops a pass after its import and stamps the next change after the peer's (mutant `a stopped pass keeps the old clock`, slice `fe_store`).
 - R26 · Old versions do not move the base: `ResolutionTest.aReplayedOldVersionIsNotAskedAbout`, `aPendingQuestionIsNotReplacedByAnOlderReplay` and `anImportThatBringsNothingNewDoesNotHideALaterClash` replay in memory; `FolderSyncTest.anOldVersionReadAgainFromTheFolderMovesNoBaseAndNoQuestion` replays an older version of the other side through the folder: the base and the pending question stay as they were, and the other side's next change is still asked.
 - R27 · A permanent purge registry: The purge case of `decisions/cases/01-sync.jsonl` passes (`SyncCasesTest.tendrilPurgeHolds`), `FolderSyncTest.anImportTouchingOnePurgedIdReadsOneRegistryRow` reads one registry row for an import touching one of 30 purged ids, `FolderSyncTest.aPurgeAlreadyHeldOrAnEarlierOneChangesNothingAndALaterOneRaisesIt` imports a purge already held and an earlier one with nothing changed, and a later one that raises the entry, `FolderSyncTest.aRowDeletedForeverAgainAfterAnEditBroughtItBackStaysGoneEverywhere` deletes a row forever on one device, edits it on a second that had not seen that, deletes it forever again on a third that saw both, and finds it gone on all four devices once a fourth hears from the third and only later from the first two (an end-to-end check, which R28's re-read also holds), and `FolderSyncTest.twoDeletesForeverInOneFileKeepTheLater` reads both purges and the edit between them from one file with the row staying gone.
@@ -4450,7 +4450,7 @@ Not checked: a phone, and Android 11.
 - R71 · The occurrence-edit log: Nine of the 10 cases of `decisions/cases/11-occurrence-edits.jsonl` pass on the engine (`OccurrenceEditsTest`, with `tools/occurrence_sim.py`'s fixture), and the tenth, `shared-one-mechanism`, in `OccurrenceEditSyncTest`, which also runs the concurrent moves, the concurrent field edits and the clash across two syncing devices.
 - R72 · What each scope reaches: `OccurrenceEditsTest` applies each scope over moved and added occurrences, as `tools/occurrence_sim.py` does: `fromNowOnReachesOccurrencesWhereTheyAreNow`, `aNewWeeklyPatternFromADate`, `aNewRuleFromADateRepeatsDifferentlyFromThen`, `aLaterCreatedRuleWithAnEarlierDateEndsTheEarlierCreatedOne`, `anAddedOccurrenceAtASeriesTimeKeepsBoth` and `aConfirmedWeekReplacesTheSeriesDaysAndKeepsWhatWasMovedOrAddedThere`. With the series' time changed from 08:00 to 20:00, a skipped, a moved and a renamed day stay so, and with two times a day only the edits at a time that stayed do. Its `aSkipTakesTheAddedOccurrencesAtItsDateTime_SPEC_R72` skips the added ones, which the simulator leaves. `OccurrenceEditSyncTest.eachOccurrenceKeptByKeepBothCanBeSkipped_SPEC_R72` and `anAddedOccurrenceAtTheSeriesTimeIsSkippedWithIt_SPEC_R72` skip one on two devices and undo it. `HabitsScreenTest.twoOccurrencesAtOneTimeAreTwoRowsOnTodayAndInHabits_SPEC_R72` draws the two. Not tested: `week_days` over a rule with an until or a count.
 - R73 · A clash on one occurrence asks: `OccurrenceEditSyncTest` makes the clash on two devices and a third that saw only one, and asks exactly once; it asks the same way when one device skips an occurrence the other moves, and keeping the move undoes the skip on both.
-- R74 · Answers are edits: `OccurrenceEditSyncTest` answers each way, keeps an edit without the other's day or time, keeps the earlier of two pattern changes, answers differently on two devices, and is refused an update. `ClashesTest` keeps an edit without the other's time on a whole-day item and without the other's length on a habit, and keeps both versions' lengths and titles.
+- R74 · Answers are edits: `OccurrenceEditSyncTest` answers each way, keeps an edit without the other's day or time, keeps the earlier of two pattern changes, answers differently on two devices, and is refused an update. `ClashesTest` keeps an edit without the other's time on a whole-day item and without the other's length on a habit, and keeps both versions' lengths, and on both the title the earlier one set.
 - R75 · Series edits: `OccurrenceEditsTest` renames a series with a moved occurrence, and `OccurrenceEditSyncTest.thisWeekAndFromNowOnWorkOnTasksToo` retimes one week of a repeating task and renames it from a later week on.
 - R76 · Habit fields in an edit: `OccurrenceEditSyncTest.habitFieldsThisVersionDoesNotApplyReachAPeerAndComeBackAsWritten_SPEC_R76` sends an edit with `sort_order`, `rule_patch` and `pause` to a second device, which undoes the edit and sends it back, and the three are as they were written.
 - R77 · Edits reach reminders: `OccurrenceEditSyncTest.aSkippedOccurrenceDoesNotFireAndAMovedOneFiresAtItsNewTime`, `anAddedOccurrenceOnAWholeDayItemFiresAtTheAnchor`, `aRetimedOccurrenceFiresAtItsNewTimeWithoutBeingMoved` and `anAddedOccurrenceGivenATimeOnAWholeDayItemFiresAtThatTime` pass.

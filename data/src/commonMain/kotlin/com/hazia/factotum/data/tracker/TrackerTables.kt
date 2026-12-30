@@ -5,9 +5,9 @@ import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.item.EntityTable
 import com.hazia.factotum.data.item.WHOLE
-import com.hazia.factotum.data.item.momentOf
+import com.hazia.factotum.data.item.areDates
+import com.hazia.factotum.data.item.areMoments
 import com.hazia.factotum.data.label.LABELLED
-import kotlinx.datetime.LocalDate
 
 internal const val TRACKER = "tracker"
 internal const val TRACKER_CHOICE = "tracker_choice"
@@ -23,7 +23,7 @@ internal fun choiceTable(dao: TrackerDao) =
     }
 
 internal fun readingTable(dao: TrackerDao) =
-    EntityTable(dao::readings, dao::allReadings, dao::putReadings, dao::deleteReadings, TrackerReadingEntity::toRow, Row::toReadingEntity) {
+    EntityTable(dao::readings, dao::allReadings, dao::putReadings, dao::deleteReadings, TrackerReadingEntity::toRow, Row::toReadingEntity, { areMoments(it.at, it.occurrence); areDates(it.occurrenceDay?.ifEmpty { null }) }) {
         listOf(TRACKER to it.trackerId)
     }
 
@@ -88,9 +88,9 @@ internal fun TrackerReadingEntity.toRow() = whole(TRACKER_READING, id, hlc, devi
 /** A Log written before Schema 37 has no `habit_id` and no `occurrence_day`. */
 internal fun Row.toReadingEntity() = Values(this).run {
     TrackerReadingEntity(
-        id, s("tracker_id"), requireNotNull(momentOf(v["at"])), dOrNull("number_value"), bOrNull("bool_value"), lOrNull("rating_value"), sOrNull("choice_id"),
-        sOrNull("label"), sOrNull("note"), momentOf(v["occurrence"]), lOrNull("deleted_at"), group.stamp.hlc, group.stamp.device,
-        sOrNull("habit_id"), sOrNull("occurrence_day")?.also { if (it.isNotEmpty()) LocalDate.parse(it) },
+        id, s("tracker_id"), s("at"), dOrNull("number_value"), bOrNull("bool_value"), lOrNull("rating_value"), sOrNull("choice_id"),
+        sOrNull("label"), sOrNull("note"), sOrNull("occurrence"), lOrNull("deleted_at"), group.stamp.hlc, group.stamp.device,
+        sOrNull("habit_id"), sOrNull("occurrence_day"),
     )
 }
 

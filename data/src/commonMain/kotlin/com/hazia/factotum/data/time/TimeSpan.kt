@@ -13,6 +13,7 @@ import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.core.time.Span
 import com.hazia.factotum.data.item.EntityTable
+import com.hazia.factotum.data.item.areMoments
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.ItemEntity
 import kotlinx.datetime.LocalDateTime
@@ -167,7 +168,7 @@ internal interface TimeDao {
 }
 
 internal fun timeSpanTable(dao: TimeDao) =
-    EntityTable(dao::spans, dao::allSpans, dao::putSpans, dao::deleteSpans, TimeSpanEntity::toRow, Row::toSpanEntity) {
+    EntityTable(dao::spans, dao::allSpans, dao::putSpans, dao::deleteSpans, TimeSpanEntity::toRow, Row::toSpanEntity, { areMoments(it.keptAt) }) {
         listOf(ITEM to it.itemId)
     }
 
@@ -199,7 +200,7 @@ internal fun Row.toSpanEntity(): TimeSpanEntity {
         deletedAt = gone.values["deleted_at"] as Long?,
         goneHlc = gone.stamp.hlc,
         goneDevice = gone.stamp.device,
-        keptAt = (kept.values["kept_at"] as String?)?.also { LocalDateTime.parse(it) },
+        keptAt = kept.values["kept_at"] as String?,
         keptHlc = kept.stamp.hlc,
         keptDevice = kept.stamp.device,
         comment = note.values["comment"] as String?,

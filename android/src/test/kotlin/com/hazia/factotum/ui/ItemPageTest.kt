@@ -42,7 +42,8 @@ import kotlin.test.assertNull
 @Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
 class ItemPageTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val dec1 = LocalDate(2026, 12, 1)
     private val row = TodayRow("bank", ItemKind.TASK, "Call the bank", dec1, LocalTime(10, 30), null, null, null, false, 0, RowLabel("home", "Home", 0xFF8E4B10))

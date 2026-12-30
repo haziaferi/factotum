@@ -490,8 +490,8 @@ internal class ItemRepository(
     suspend fun questions(): List<Question> = sync.allAsks().map { Question(it.id, it.grp) }
 
     /**
-     * Settles a pending question. "Keep both" makes their version a new item; a standalone
-     * reminder's copy gets copies of its reminders too, or it would never fire.
+     * Settles a pending question. "Keep both" makes their version a new item with copies of the
+     * item's reminders, or its time would pass without them; one with no date can have none.
      */
     suspend fun answer(question: Question, answer: Answer) {
         val (id, group) = question
@@ -500,7 +500,7 @@ internal class ItemRepository(
         val copy = if (answer == Answer.KEEP_BOTH) newId() else null
         val copied = mutableMapOf<String, String>()
         writes.write({
-            if (copy != null && dao.items(listOf(id)).singleOrNull()?.kind == ItemKind.REMINDER.name) {
+            if (copy != null) {
                 reminders.remindersOf(id).forEach { copied[it.id] = newId() }
             }
             mapOf(ITEM to listOfNotNull(id, copy), REMINDER to (copied.keys + copied.values).toList())
@@ -509,7 +509,8 @@ internal class ItemRepository(
                 Answer.KEEP_MINE -> merger.keepMine(store, id, group)
                 Answer.TAKE_THEIRS -> merger.takeTheirs(store, id, group)
                 Answer.KEEP_BOTH -> {
-                    merger.keepBoth(store, id, group, requireNotNull(copy))
+                    val made = merger.keepBoth(store, id, group, requireNotNull(copy))
+                    if (made.groups.getValue(SCHEDULE).values["start_date"] == null) return@write
                     val s = clock.tick()
                     for ((original, reminderCopy) in copied) {
                         val groups = requireNotNull(store.row(original)).groups.mapValues { (name, g) ->

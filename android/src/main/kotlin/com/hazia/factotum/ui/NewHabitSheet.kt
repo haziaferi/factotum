@@ -249,6 +249,7 @@ private fun Blank(value: String, hint: String, style: TextStyle, tag: String, on
                 Box {
                     if (value.isEmpty()) Text(hint, style = style.copy(color = colors.onSurfaceVariant))
                     inner()
+                    if (value.isNotEmpty()) FieldName(hint)
                 }
                 HorizontalDivider(thickness = 1.dp, color = colors.onSurfaceVariant)
             }

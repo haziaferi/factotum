@@ -48,7 +48,8 @@ import kotlin.test.assertTrue
 @Config(sdk = [36], application = android.app.Application::class)
 class FolderSettingsTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private fun report(folder: String? = "content://tree/Sync", unavailable: FolderUnavailable? = null, renewed: Boolean = false, backup: BackupOutcome = BackupOutcome.NotDue) =
         PassReport("D1", folder, 3, renewed, unavailable, backup, null)
@@ -103,6 +104,32 @@ class FolderSettingsTest {
         compose.onNodeWithText("Set as a new passphrase").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf("new horse"), set)
+    }
+
+    /** SPEC:R235: no pass has said that the passphrase is lost, as none was due: a slip, or "Back up now", brings the button for a new one. */
+    @Test
+    fun aNewPassphraseCanBeSetBeforeAPassSaysTheOldOneIsLost_SPEC_R235() {
+        val set = mutableListOf<String>()
+        val actions = FolderActions({}, {}, { if (it != "old horse") throw PassphraseNotTheLast() }, {}, backUpNow = { BackupOutcome.PassphraseLost }, setNewPassphrase = { set += it })
+        compose.setContent { MaterialTheme { FolderSettings(FolderState(syncTree, syncTree, report()), actions) } }
+        fun type(text: String, button: String) {
+            compose.onNodeWithTag("passphrase-field").performScrollTo().performTextInput(text)
+            compose.onNodeWithText(button).performScrollTo().performClick()
+            compose.waitForIdle()
+        }
+
+        compose.onNodeWithText("Set as a new passphrase").assertDoesNotExist()
+        type("corect horse", "Set passphrase")
+        compose.onNodeWithTag("new-passphrase-warning").assertExists()
+        type("new horse", "Set as a new passphrase")
+        assertEquals(listOf("new horse"), set)
+        compose.onNodeWithTag("new-passphrase-warning").assertDoesNotExist()
+
+        compose.onNodeWithTag("back-up-now").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Set as a new passphrase").assertExists()
+        type("old horse", "Set passphrase")
+        compose.onNodeWithText("Set as a new passphrase").assertDoesNotExist()
     }
 
     /** "Back up now" stays enabled and says what is missing (owner, 2026-11-30). */

@@ -32,7 +32,8 @@ import kotlin.test.assertEquals
 @Config(sdk = [36], application = Application::class)
 class ReminderEditorTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val dec1 = LocalDate(2026, 12, 1)
     private val task = Item("bank", ItemKind.TASK, "Call the bank", null, dec1, LocalTime(10, 30), null, null, null, false, TaskStatus.PENDING, 0, null, null)

@@ -135,7 +135,7 @@ Not chosen: the custom 250 dp dial (2026-10-08). The platform's 24-hour dial has
 
 Rules for the build that no mockup shows:
 - **A label's colour in both modes.** A label stores one colour (R109). On screen, its lightness is moved, keeping its hue, until the dot reaches 3:1 against the light and the dark surface. So a colour picked in one mode never disappears in the other.
-- **The screen reader.** A row's description includes its label's name ("Dentist, 09:00 to 09:45, label Health"), since the dot itself is hidden from it.
+- **The screen reader.** A row's description includes its label's name ("Dentist, 09:00 to 09:45, label Health"), since the dot itself is hidden from it. A Done circle is read with what it does, its title and its time ("Done, Take vitamins, 08:30"), and whether it is done. Signs such as "▾" and "✓" are not read, and a field that is typed in is read with its name and its text.
 
 Left for the Settings screen (M1 screen 9): Settings › Labels, the list that serves as the colour legend, and a label's own page (T1.7 D).
 
@@ -148,7 +148,7 @@ Not chosen: a dot as a task's kind mark. It sat above the task's own label dot a
 - the Hub's label, which sat 4 dp below the others and now shares their baseline;
 - R191 in `Factotum SPEC.md`, which still put the Hub on the always-on tonal circle.
 
-**The bar's labels at large text: capped, owner 2026-11-30.** The labels grow with the system's text size up to 1.3× (15.6 sp) and no further, and the five tabs share the bar's width equally. Drawn at the cap (`today-m3-light-capped.html`), nothing overflows at 320 or 412 dp. Not chosen: icons only at large text, which would depend on icons R209 has not settled.
+**The bar's labels at large text: capped, owner 2026-11-30.** The labels grow with the system's text size up to 1.3× (15.6 sp) and no further, and the five tabs share the bar's width equally. Drawn at the cap (`today-m3-light-capped.html`), nothing overflows at 320 or 412 dp. On a real phone at 320 dp (the largest display size) "Calendar" and "Check-in" lost their last letter from 1.3× up, so on a bar that narrow all five labels stop at the largest size that shows them whole (builder, 2026-12-29). Not chosen: icons only at large text, which would depend on icons R209 has not settled.
 
 Kept, by B's own ruling: the Hub's circle is larger than the other tabs, and the current tab's label shares on-surface with plain text, since the outlined pill and weight 500 mark it.
 

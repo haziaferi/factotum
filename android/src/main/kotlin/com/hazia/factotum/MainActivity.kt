@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         delete = { id -> app.writeOrNull { it.deleteHabit(id) } },
+                        outliving = { change -> app.outliving { change() } },
                     )
                 }
                 // Counts renames, so the header reads a label's page's new name.
