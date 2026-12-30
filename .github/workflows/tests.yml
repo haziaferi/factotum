@@ -31,7 +31,7 @@ jobs:
           java-version: "21"
 
       # Also checks the Gradle wrapper jar against Gradle's published checksums.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # --continue, so a failure in one module does not hide the other's results.
       - name: Run the gate
@@ -80,7 +80,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # One run of Gradle, going on past a failure, so one part that breaks does not hide the others:
       # - the two shells, and the jars the next step reads;
@@ -128,7 +128,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Run Android lint
         run: ./gradlew :android:lintDebug
