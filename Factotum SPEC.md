@@ -1712,7 +1712,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 ### D-R250 · The Reminder field
 
-**Rule:** An item's page lists its live reminders and offers "Add a reminder", each opening a sheet that sets when it fires, Notification or Alarm and its snooze length (R226); an add, an edit or a removal is one write offered back with Undo, and Done on what the sheet opened with writes nothing. An item with no date is given one in the When sheet first, since a reminder on it could never fire (R58), and the reminder sheet then opens. A standalone reminder's reminders are as any item's, but the page never removes its last one, Undo included, since its item would go with it (R59).
+**Rule:** An item's page lists its live reminders and offers "Add a reminder", each opening, inside the item's own sheet (R261), a page that sets when it fires, Notification or Alarm and its snooze length (R226); an add, an edit or a removal is one write offered back with Undo, and Done on what the page opened with writes nothing. An item with no date is given one in the When sheet first, since a reminder on it could never fire (R58), and the reminder's page then opens. A standalone reminder's reminders are as any item's, but the page never removes its last one, Undo included, since its item would go with it (R59).
 
 **Why:** M1 step 3: the item page's Reminder field (T2: "Add a reminder"). A standalone reminder can need two alerts, such as bins put out the evening before and checked in the morning (owner, 2026-12-12: any number, all equal); a removal or an Undo that took its last reminder would delete the item unasked.
 
@@ -1729,11 +1729,11 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 | a whole-day reminder set without a time | shown at 09:00, the time it counts from | no: R56 counts it from 09:00 |
 | Undo | removes an added reminder, puts an edited one's earlier values back, brings a removed one back | no |
 
-**Evidence:** T2 (`decisions/18-screens-t2.md`) shows only "Add a reminder"; the owner's answers of 2026-12-12 (PR #40) and 2026-12-26; the rest is the builder's (R07). Built 2026-12-12: `ReminderSheet`, and `update`, `restore` and `delete` in `ReminderRepository`. 09:00 for a whole-day reminder set without a time, and a new one's kind from `default_alert_kind`, 2026-12-26. Not checked: a phone.
+**Evidence:** T2 (`decisions/18-screens-t2.md`) shows only "Add a reminder"; the owner's answers of 2026-12-12 (PR #40) and 2026-12-26; the rest is the builder's (R07). Built 2026-12-12: `ReminderSheet`, and `update`, `restore` and `delete` in `ReminderRepository`. 09:00 for a whole-day reminder set without a time, and a new one's kind from `default_alert_kind`, 2026-12-26. Not checked: a phone. Not built: the page inside the item's sheet; M1 opens a sheet of its own.
 
 **Acceptance:** `ReminderEditorTest` adds a reminder with the setting's snooze length and removes it with Undo; saves an edit in one change and puts it back with Undo; writes nothing on Done with no change, nor on a whole-day reminder set without a time; brings a removed reminder back with Undo; adds, retimes and removes a standalone reminder's reminders but offers no Remove on its last; gives an item with no date its date, then opens its reminder; takes a custom time and snooze as typed. `ReminderCasesTest.aReminderIsSavedInOneChangeAndARemovedOneComesBack` and `ReminderCasesTest.aPageNeverRemovesAStandaloneRemindersLastReminder_SPEC_R250` pass.
 
-**Since:** 2026-12-26 · owner · answer 5 of `decisions/21-rule-answers.md`, wording the builder's
+**Since:** 2026-12-30 · owner · a reminder opens inside the item's sheet, as picked for every field with more to set on 2026-12-26 (R261); before, 2026-12-26 · owner · answer 5 of `decisions/21-rule-answers.md`, wording the builder's
 
 ### D-R256 · Delete on an item's page
 
@@ -1826,7 +1826,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 | Choice | Value | Provisional |
 |---|---|---|
-| an item with none | "Add a note", in primary | no: T2, `item-page-m3-*.html` |
+| an item with none | "Add a note", in the quieter grey of a row not set (R192); M1 draws it in primary | no: T2, `item-page-m3-*.html` |
 | when they are saved | on going to another field, on Delete and "Skip for today", which wait for them, and on leaving the page or the app | yes |
 | the keyboard open | the screen ends above it, so the field can be scrolled into sight | yes |
 | two notes typed apart on two devices | the later stands and the other is lost, as for a title (R48) | yes |
@@ -1840,7 +1840,7 @@ The job's state is asserted from 2026-11-27's last API 32 run on; the API 36 run
 
 **Not:** Formatting, links and pictures: a page has them (R168).
 
-**Since:** 2026-12-26 · owner · answer 28 of `decisions/21-rule-answers.md`
+**Since:** 2026-12-30 · builder · "Add a note" in R192's quieter grey, where it was in primary, to be confirmed by the owner; before, 2026-12-26 · owner · answer 28 of `decisions/21-rule-answers.md`
 
 ## 7. Recurrence
 
@@ -4135,8 +4135,8 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 | "Standard" spacing, the default | rows of 52 dp, 12 between cards, 8 above and below a card's rows |
 | "Compact" spacing | rows of 48 dp, 4 between cards, 2 above and below a card's rows |
 | typefaces | the phone's own, the default; Atkinson Hyperlegible; Space Grotesk, for titles and headings, with the phone's own for the rest |
-| sizes, before the system's text size | a title 18 sp, a sentence 20, a row 15, a time or a line under a title 13, a heading 12 in capitals |
-| corners | cards 14 dp, boxes to type in 12, sheets 20; chips, buttons and the bar's marks round at their ends |
+| sizes, before the system's text size | a title 18 sp, a sentence 20 (the builder's; drawn at 17 to 18), a row 15, a time or a line under a title 13, a heading 12 in capitals |
+| corners | cards and the capture line 14 dp, sheets 20; other boxes to type in 12 (the builder's); chips, buttons and the bar's marks round at their ends |
 | what is tapped | 48 dp or more across and down, however small it is drawn |
 
 **Evidence:** `decisions/20-look.md` (owner, 2026-12-25 and 2026-12-26), with the measures; the options drawn side by side in `docs/screens/look/look-options.html` and the picks in `look-choice.html`. Not built: M1's screens keep their Material look (R188) until they are rebuilt in `:ui` (R11).
@@ -4149,7 +4149,7 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 - Space Grotesk for every word: titles only (owner, 2026-12-26).
 - One spacing and typeface for all of a person's devices: each device its own (owner, 2026-12-26).
 
-**Since:** 2026-12-26 · owner · picked from the drawn options
+**Since:** 2026-12-30 · builder · the sentence's size and the corners of the other boxes to type in are the builder's, to be confirmed by the owner; the rest 2026-12-26 · owner · picked from the drawn options
 
 ### D-R261 · An item opens as a sheet
 

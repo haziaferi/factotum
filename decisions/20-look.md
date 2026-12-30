@@ -5,7 +5,7 @@ Status: **approved (owner, 2026-12-25 and 2026-12-26).** Rules: R188, R191, R192
 The October screens (T0 to T3) return as the look of the app, in place of M1's Material look. They go in the shared `:ui` module, on the phone. The Windows app does not copy the phone's layout.
 
 - The options, drawn side by side on October's own screens: `docs/screens/look/look-options.html`.
-- The picks together, with switches for each choice: `docs/screens/look/look-choice.html`.
+- The picks together, with switches for the icons, the spacing, the typeface and the card's edge: `docs/screens/look/look-choice.html`. It was drawn before the last answers: its bar shows an open book for Pages and a dial for Check-in, where the picks are the sheet and the lotus (both drawn lower on the page). What it calls still open, and its advice of sliders for Settings, are answered in the table below.
 - The icons drawn for Pages: `docs/screens/look/pages-icon.html`.
 
 The pages name their typefaces and carry none of the files: one that is not installed on the computer shows in the browser's own.
@@ -14,7 +14,7 @@ The pages name their typefaces and carry none of the files: one that is not inst
 
 | Part | Pick | Also offered |
 |---|---|---|
-| Palette | the October greys, as drawn | the wallpaper's colours (M1) |
+| Palette | the October greys, with one place in the code to add a palette later; as drawn but for the quieter text, darker in light and lighter in dark so that it reaches 7:1 | two groups of module colours for Calendar, Routines and Check-in (one with a pink); the wallpaper's colours (M1) |
 | Opening an item | a bottom sheet, for tasks, events, reminders and habits, on every screen | in place (T2's pick of 2026-10-12); a full page |
 | A field with more to set | the same sheet, with a back arrow | a second sheet over the first |
 | Spacing | Standard, the default: rows of 52 dp, 12 between cards. Compact: 48 and 4 | as drawn (48 and 8); roomy (56 and 14) |
@@ -22,7 +22,7 @@ The pages name their typefaces and carry none of the files: one that is not inst
 | Icons | one new set for the whole app, filled where its screen is open | Android's own; Factotum's own; the two mixed |
 | Check-in | a lotus | a dial |
 | Settings | a gear | sliders |
-| Pages | a sheet of paper, as a placeholder | blocks, a tree, bricks, a composed page, a handle, a table |
+| Pages | a sheet of paper, as a placeholder | an open book; then the four drawn in `pages-icon.html`: a page made of blocks, pages inside pages, building blocks, and text with a card and a table |
 | Corners | as drawn: cards 14 dp | small; large; one sharp corner |
 | A card's edge in light | a thin one | none; a darker page |
 | Typeface, spacing, and the Hub's Pinned and recent | each device its own | the same on every device |
@@ -71,7 +71,9 @@ Taken on the drawings, not on a phone.
 - Delete is last in the sheet, under a line.
 - The title is typed where it stands, at the top of the sheet.
 - While a sheet is open, the toast stands above it, so it covers no field.
-- At the system's largest text sizes, the bar's labels and the header's title stop growing at 1.3 times, as in M1; rows wrap.
+- At the system's largest text sizes, rows wrap.
+
+Already the owner's: at those sizes the bar's labels and the header's title stop growing at 1.3 times (2026-11-30 for M1, and 2026-12-25 with the findings to carry back).
 
 ## What it changes in earlier decisions
 

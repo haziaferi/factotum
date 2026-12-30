@@ -905,3 +905,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-30 · R163 · changed · a page that stops being a row lets its task's subtasks stand on their own, as no Trash would show them · builder
 - 2026-12-30 · R251 · changed · Evidence and Acceptance: a line ends the block above a habit at a time no block holds · builder
 - 2026-12-30 · R263 · changed · Evidence: Today reads how many of a bundle's tasks are done and does not draw it yet · builder
+- 2026-12-30 · R250 · changed · a reminder opens inside the item's sheet (R261); before, a sheet of its own · owner
+- 2026-12-30 · R259 · changed · "Add a note" in the quieter grey (R192); before, in primary · builder
+- 2026-12-30 · R192 · changed · the sentence's size and the corners of other boxes to type in named as the builder's; the capture line's corners as drawn · builder
