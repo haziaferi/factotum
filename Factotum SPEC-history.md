@@ -898,3 +898,10 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-30 · R24 · changed · Evidence: a known limit of "Keep both" on a repeating item, named · builder
 - 2026-12-30 · R74 · changed · Acceptance: "Keep both" gives both occurrences the title the earlier version set, not the later's · builder
 - 2026-12-30 · R260 · changed · Evidence and Acceptance: no difference in the sentences hides another · builder
+- 2026-12-30 · R41 · changed · Evidence and Acceptance: a field an older version dropped from a group is filled in again too · builder
+- 2026-12-30 · R51 · changed · Evidence and Acceptance: a row deleted forever leaves a task that stands on its own; a known limit named · builder
+- 2026-12-30 · R60 · changed · Evidence and Acceptance: a firing snoozed ahead of its time hides no earlier one that was missed · builder
+- 2026-12-30 · R108 · changed · Evidence: a task can hold a length from Schema 37 on (R85); no screen sets it yet · builder
+- 2026-12-30 · R163 · changed · a page that stops being a row lets its task's subtasks stand on their own, as no Trash would show them · builder
+- 2026-12-30 · R251 · changed · Evidence and Acceptance: a line ends the block above a habit at a time no block holds · builder
+- 2026-12-30 · R263 · changed · Evidence: Today reads how many of a bundle's tasks are done and does not draw it yet · builder

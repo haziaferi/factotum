@@ -410,7 +410,8 @@ internal class ReminderRepository(
 
         /**
          * The latest firing after [after] and no later than [until], as [next] gives one, searched back in widening
-         * windows. A snooze still to come stands for its firing here too: the ones before it are not the latest.
+         * windows. The snooze of a firing that came stands for it here too, still to come or not: the ones before it are
+         * not the latest. That of a firing yet to come, as "Later" on its notice makes one (SPEC:R225), hides none.
          */
         fun latest(after: LocalDateTime, until: LocalDateTime): Triple<LocalDateTime, LocalDateTime, Occurrence?>? {
             val snoozed = snoozed(after)
@@ -418,7 +419,7 @@ internal class ReminderRepository(
             val natural = starts.firstNotNullOfOrNull { within(it, until, setOfNotNull(snoozedFrom, silenced)).lastOrNull() }
             return when {
                 snoozed != null && snoozed <= until && (natural == null || snoozed >= natural.first) -> snoozedDue(snoozed)
-                natural != null && (snoozed == null || natural.first > snoozedFrom!!) -> Triple(natural.first, natural.first, natural.second)
+                natural != null && (snoozed == null || snoozedFrom!! > until || natural.first > snoozedFrom) -> Triple(natural.first, natural.first, natural.second)
                 else -> null
             }
         }

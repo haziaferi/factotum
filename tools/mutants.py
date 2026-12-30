@@ -19,6 +19,7 @@ import sys
 
 GRADLEW = os.environ.get("MUTANTS_GRADLEW") or os.path.abspath("gradlew.bat" if os.name == "nt" else "gradlew")
 MERGE = "core/src/commonMain/kotlin/com/hazia/factotum/core/sync/Merge.kt"
+STAMP = "core/src/commonMain/kotlin/com/hazia/factotum/core/sync/Stamp.kt"
 OPEN = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/OpenDatabase.kt"
 DEVICEID = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/DeviceId.kt"
 ANDROIDDATA = "data/src/androidMain/kotlin/com/hazia/factotum/data/AndroidDataLayer.kt"
@@ -1163,7 +1164,7 @@ SLICES = {
          ":data:desktopTest", {'aCardCarriedOrTidiedAfterItWasDeletedElsewhereStaysDeleted'}),
         ("a lift is a person's edit", CANVAS, 'edit(NODE_TREE, automatic(s), mapOf("parent_id" to lifted))', 'edit(NODE_TREE, s, mapOf("parent_id" to lifted))',
          ":data:desktopTest", {'aCardAndItsParentDeletedOnTwoDevicesBothStayDeleted'}),
-        ("revive reads the app's stamps", PAGES, 'internal val Stamp.byHand get() = !device.endsWith("~")', 'internal val Stamp.byHand get() = true',
+        ("revive reads the app's stamps", STAMP, 'val Stamp.byHand: Boolean get() = !device.endsWith("~")', 'val Stamp.byHand: Boolean get() = true',
          ":data:desktopTest", {'aCardAndItsParentDeletedOnTwoDevicesBothStayDeleted'}),
         ('an edited card stays deleted', CANVAS, '            for (n in gone.values) latestByHand(n.edits())?.let { touch(n.id, it) }\n', '',
          ":data:desktopTest", {'deletingACardTakesItsLinesAndFramesLiftsItsChildrenAndALaterEditBringsThemAllBack'}),
@@ -1287,7 +1288,7 @@ SLICES = {
          ":data:desktopTest", {'aTaskEditedAfterItsRowWasTrashedElsewhereBringsTheRowBack'}),
         ('a task edit does not revive its row', PAGEREPO, ' + linked[p.id].orEmpty() + tasks[p.id].orEmpty()', ' + linked[p.id].orEmpty()',
          ":data:desktopTest", {'aTaskEditedAfterItsRowWasTrashedElsewhereBringsTheRowBack'}),
-        ('a purge of the row purges its task everywhere', PAGEREPO, '        targets.getValue(ITEM).forEach(store::remove)', '        targets.getValue(ITEM).forEach { writes.merger.purge(store, it) }',
+        ('a purge of the row purges its task everywhere', PAGEREPO, '        tasks.forEach(store::remove)', '        tasks.forEach { writes.merger.purge(store, it) }',
          ":data:desktopTest", {'aRowDeletedForGoodThatAnEditElsewhereBringsBackKeepsItsTask'}),
         ('a let-go task is purged through its live row', ITEMREPO, "?.takeIf { db.pageDao().pages(listOf(it)).singleOrNull()?.deletedAt != null }?.let { return purgePage", '?.let { return purgePage',
          ":data:desktopTest", {'aTaskItsRowLetGoOfIsDeletedAloneAndARestoreLeavesIt'}),
@@ -3109,6 +3110,34 @@ SLICES = {
     ],
     # The owner's answers of 2026-12-26 on items, occurrences and Today.
     "fe_answers_items": [
+        # SPEC:R41: the fields an older version dropped, and a task that stands on its own beside a row's.
+        ("a field an older version dropped stays lost", MERGE,
+         "val mine = merged[name]?.filledFrom(theirs, raw = again)?.also { merged[name] = it }", "val mine = merged[name]",
+         ":data:desktopTest", {"fieldsAnOlderVersionDroppedAreBackAfterTheUpgrade_SPEC_R41"}),
+        ("a short line and its whole one in a read leave the short", MERGE,
+         "val again = !read.add(incoming.id)", "val again = false",
+         ":core:desktopTest", {"aFieldDroppedOnTheWayIsFilledInFromTheSameWrite_SPEC_R41"}),
+        ("a field no version here knows is taken", MERGE,
+         "(raw || k in values)", "true",
+         ":core:desktopTest", {"aFieldDroppedOnTheWayIsFilledInFromTheSameWrite_SPEC_R41"}),
+        ("the app's own stamp fills a field in", MERGE,
+         "if (stamp != theirs.stamp || !stamp.byHand) return this", "if (stamp != theirs.stamp) return this",
+         ":core:desktopTest", {"aFieldDroppedOnTheWayIsFilledInFromTheSameWrite_SPEC_R41"}),
+        ("a subtask goes with a task its page let go of", ROWT,
+         "val letGo = retired.filter { states[pageOfRowTask(it)] == PageState.LIVE }", "val letGo = emptyList<String>()",
+         ":data:desktopTest", {"aSubtaskStandsOnItsOwnWhenItsPageStopsBeingARow_SPEC_R163"}),
+        ("a trashed row's subtask is let out", ROWT,
+         "val letGo = retired.filter { states[pageOfRowTask(it)] == PageState.LIVE }", "val letGo = retired + tasks.values.map { it.id }.filter { states[pageOfRowTask(it)] == PageState.TRASHED }",
+         ":data:desktopTest", {"aSubtaskStandsOnItsOwnWhenItsPageStopsBeingARow_SPEC_R163"}),
+        ("a subtask its row let out has no day", ROWT,
+         "from.startDate ?: from.dueDate else null", "null else null",
+         ":data:desktopTest", {"aSubtaskStandsOnItsOwnWhenItsPageStopsBeingARow_SPEC_R163"}),
+        ("a row deleted for good takes a task on its own", PAGEREPO,
+         "tasks.flatMap(tree::loose) } - tasks.toSet()", "emptyList<String>().flatMap(tree::loose) }",
+         ":data:desktopTest", {"aRowDeletedForGoodLeavesATaskThatStandsOnItsOwn_SPEC_R51"}),
+        ("a row's purge from a peer takes a task on its own", ROWT,
+         "(gone.flatMap(tree::loose) - gone.toSet())", "emptyList<String>()",
+         ":data:desktopTest", {"aRowDeletedForGoodLeavesATaskThatStandsOnItsOwn_SPEC_R51"}),
         ("a bare hour counts before other words", CAPTURE,
          "takeIf { follows && tokens.drop(i + 1).all(::isMarker) }", "takeIf { follows }",
          ":core:desktopTest", {"aBareHourCountsOnlyRightAfterTheDayWord"}),
@@ -3258,6 +3287,9 @@ SLICES = {
     ],
     # The owner's answers of 2026-12-26 on habits, labels, settings and sleep: R82, R83, R86, R109, R119, R123, R139, R221, R251.
     "fe_answers_habits": [
+        ("a time no block holds reads as the block above", HABITSCREEN,
+         "else if (i > 0) item(", "else if (i < 0) item(",
+         ":android:testDebugUnitTest", {"habitsAtATimeNoBlockHoldsStandUnderNoHeading_SPEC_R251"}),
         ("a habit takes a number or a rating tracker", HABITS,
          "given.type == TrackerType.BOOLEAN.name)", "given.type != TrackerType.CHOICE.name)",
          ":data:desktopTest", {"aHabitTakesOnlyALiveTrackerItCanLog_SPEC_R83"}),
@@ -3328,6 +3360,9 @@ SLICES = {
     ],
     # The owner's answers of 2026-12-26, alarms lane: before the first unlock, 6 hours late, how long an alarm sounds, a notice's day.
     "fe_answers_alarms": [
+        ("a snooze ahead hides an earlier missed firing", REMREPO,
+         "snoozed == null || snoozedFrom!! > until || natural.first > snoozedFrom", "snoozed == null || natural.first > snoozedFrom!!",
+         ":data:desktopTest", {"ofTheFiringsMissedEachRemindersLatestCounts_SPEC_R60"}),
         # SPEC:R60: after a restart, before the phone's first unlock.
         ("nothing is set before the first unlock", ALARMRECV,
          "            else Alarms.refreshLocked(context, at, zone)\n",

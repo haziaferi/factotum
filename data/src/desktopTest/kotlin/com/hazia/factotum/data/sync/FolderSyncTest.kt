@@ -1,6 +1,7 @@
 package com.hazia.factotum.data.sync
 
 import com.hazia.factotum.core.checkin.Direction
+import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.checkin.MaskedLevel
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
@@ -13,6 +14,7 @@ import com.hazia.factotum.data.SYNCED_TABLES
 import com.hazia.factotum.data.chart.ChartType
 import com.hazia.factotum.data.chart.SourceKind
 import com.hazia.factotum.data.item.Answer
+import com.hazia.factotum.data.item.COMPLETION
 import com.hazia.factotum.data.item.DETAILS
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.Outcome
@@ -20,6 +22,7 @@ import com.hazia.factotum.data.item.Question
 import com.hazia.factotum.data.item.SCHEDULE
 import com.hazia.factotum.data.item.STATUS
 import com.hazia.factotum.data.item.TaskStatus
+import com.hazia.factotum.data.item.WHOLE
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.page.PropertyType
 import com.hazia.factotum.data.page.ViewType
@@ -27,6 +30,7 @@ import com.hazia.factotum.data.reminder.Alert
 import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.search.SearchRepository
 import com.hazia.factotum.data.syncedTables
+import com.hazia.factotum.data.tracker.TRACKER_READING
 import com.hazia.factotum.data.tracker.TrackerType
 import com.hazia.factotum.core.checkin.Outcome as RegulationOutcome
 import androidx.room.execSQL
@@ -499,6 +503,62 @@ class FolderSyncTest {
         val upgraded = w.Device("old", extra = mapOf("future_table" to memory))
         upgraded.import()
         assertEquals(note, memory.rows.getValue("n"), "the group the older version dropped was never read again")
+    }
+
+    /** The table [name] as a version before Schema 37 has it: a row is saved without the fields that version does not know. */
+    private class BeforeSchema37(private val name: String) : RowTable {
+        lateinit var inner: RowTable
+        override suspend fun load(ids: Collection<String>) = inner.load(ids)
+        override suspend fun all() = inner.all()
+        override suspend fun save(rows: Collection<Row>) = inner.save(rows.map { r ->
+            r.copy(groups = r.groups.mapValues { (_, g) -> g.copy(values = g.values - setOf("habit_id", "occurrence_day")) })
+        })
+        override suspend fun delete(ids: Collection<String>) = inner.delete(ids)
+        override fun fits(row: Row) = inner.fits(row)
+        override fun parents(row: Row) = inner.parents(row)
+
+        /** The device's own table of that name, once its database is open. */
+        fun over(d: World.Device) { inner = d.db.syncedTables().getValue(name) }
+    }
+
+    /**
+     * SPEC:R41, R50, R88: what a newer version wrote loses nothing on its way through an older one. A Log and a
+     * completion say whose occurrence they name, fields added to a group the older version had; the device
+     * gets them back once it is upgraded, and passes them on to one that reads only its files.
+     */
+    @Test
+    fun fieldsAnOlderVersionDroppedAreBackAfterTheUpgrade_SPEC_R41() {
+        val w = world()
+        val a = w.Device("A")
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        val pill = runBlocking { a.habits.create("pill", MONDAY, LocalTime(8, 0), daily) }
+        val bins = runBlocking { a.items.createTask("bins", MONDAY, LocalTime(8, 0), recurrence = daily) }
+        val eight = LocalDateTime(MONDAY, LocalTime(8, 0))
+        runBlocking { a.habits.log(pill, eight, occurrence = eight) }
+        runBlocking { a.items.resolve(bins, eight, Outcome.DONE) }
+
+        val names = listOf(TRACKER_READING, COMPLETION)
+        val before = names.associateWith(::BeforeSchema37)
+        val old = w.Device("old", extra = before, schemaVersion = com.hazia.factotum.data.SCHEMA_VERSION - 1)
+        before.values.forEach { it.over(old) }
+        w.settle(listOf(a, old))
+        fun rows(d: World.Device) = names.map { runBlocking { d.db.syncedTables().getValue(it).all() }.single() }
+        assertEquals(listOf(null, null), rows(old).map { it.groups.getValue(WHOLE).values["occurrence_day"] })
+        old.db.close()
+
+        val upgraded = w.Device("old")
+        w.settle(listOf(a, upgraded))
+        assertEquals(rows(a), rows(upgraded), "what the older version dropped did not come back")
+        // Its time changed, the day Logged stays done on both.
+        runBlocking { a.items.reschedule(pill, MONDAY, LocalTime(20, 0)) }
+        w.settle(listOf(a, upgraded))
+        for (d in listOf(a, upgraded)) assertEquals(listOf(true), runBlocking { d.habits.day(MONDAY, Energy.HIGH) }.done.map { it.done }, d.name)
+
+        // One that only ever meets the upgraded device: its files hold both the short lines and the whole ones.
+        val third = w.Device("third")
+        w.syncthing.session("old", "third")
+        third.import()
+        assertEquals(rows(a), rows(third))
     }
 
     /**

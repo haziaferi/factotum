@@ -5,6 +5,7 @@ import com.hazia.factotum.core.habit.dayOf
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.core.sync.byHand
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.item.HABIT_IF
@@ -18,7 +19,6 @@ import com.hazia.factotum.data.label.LABELLED
 import com.hazia.factotum.data.label.labelKey
 import com.hazia.factotum.data.label.nfc
 import com.hazia.factotum.data.page.automatic
-import com.hazia.factotum.data.page.byHand
 import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.time.endRunning

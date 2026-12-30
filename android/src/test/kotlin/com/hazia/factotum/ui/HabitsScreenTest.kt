@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The Habits screen and the New habit sheet (M1 step 4, SPEC:R251). */
 @RunWith(RobolectricTestRunner::class)
@@ -191,6 +194,11 @@ class HabitsScreenTest {
         compose.setContent { MaterialTheme { HabitsScreen(0, HabitActions(load = { loose })) } }
         listOf("Stretch", "Midday", "Water the plants", "Take pills").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose.onAllNodesWithText("Any time").assertCountEquals(0)
+        // A line ends Midday above the pills, and the first has nothing above it to end.
+        compose.onAllNodesWithTag("habits:loose").assertCountEquals(1)
+        val line = compose.onNodeWithTag("habits:loose").getUnclippedBoundsInRoot().top
+        assertTrue(line > compose.onNodeWithText("Water the plants").getUnclippedBoundsInRoot().top)
+        assertTrue(line < compose.onNodeWithText("Take pills").getUnclippedBoundsInRoot().top)
     }
 
     /** SPEC:R72: an occurrence added at the series' own time, as "Keep both" can leave one, has a row beside the series'. */

@@ -1,6 +1,8 @@
 package com.hazia.factotum.data.item
 
 import androidx.room.ColumnInfo
+import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.data.sync.StagedStore
 
 /** What says which task one shows under (SPEC:R51): its parent, and what takes it out from there. */
 internal data class TaskLink(
@@ -59,6 +61,12 @@ internal class TaskTree(links: List<TaskLink>) {
 
     /** The live subtasks that show on their own as their task is done: Today places one with no day of its own by that task's. */
     fun adrift(): List<String> = parents.keys.filter { tasks.getValue(it).deletedAt == null && alone(it) && !gone(it) }
+}
+
+/** Lets task [id] out of the one its row names, on [day] when one is given: the app's own move, under [s]. */
+internal fun StagedStore.letOut(id: String, s: Stamp, day: String? = null) {
+    val out = requireNotNull(row(id)) { "no task $id" }.edit(DETAILS, s, mapOf("parent_id" to null, "sort_order" to null))
+    put(if (day == null) out else out.edit(SCHEDULE, s, mapOf("start_date" to day)))
 }
 
 /** The tree of every task that has a parent, read in one query. */

@@ -12,6 +12,7 @@ import com.hazia.factotum.core.recurrence.occurrences
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.core.sync.byHand
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.item.CompletionEntity
@@ -30,11 +31,13 @@ import com.hazia.factotum.data.item.completionsBy
 import com.hazia.factotum.data.item.dayStart
 import com.hazia.factotum.data.item.dtstart
 import com.hazia.factotum.data.item.itemRow
+import com.hazia.factotum.data.item.letOut
 import com.hazia.factotum.data.item.name
 import com.hazia.factotum.data.item.recurrence
 import com.hazia.factotum.data.item.recurrenceValues
 import com.hazia.factotum.data.item.schedule
 import com.hazia.factotum.data.item.series
+import com.hazia.factotum.data.item.taskTree
 import com.hazia.factotum.data.item.toEdit
 import com.hazia.factotum.data.settings.PersonalSettings
 import com.hazia.factotum.data.sync.readChunked
@@ -252,8 +255,9 @@ internal class RowTaskRepository(
      * whose page is no such row any more is trashed (answer 30), its running timers ended as any
      * trashed task's are (SPEC:R105), and one whose page is not on this device yet is left as it is
      * until it arrives; a task whose page was deleted for good goes on this device alone, so a page
-     * a later edit brings back finds its task again; a task's title follows its page's. Every write
-     * here is the app's own.
+     * a later edit brings back finds its task again; a task's title follows its page's. A subtask of a
+     * task let go of while its page lives stands on its own, as no Trash would show it, and so does a
+     * task that only names one deleted for good (SPEC:R51). Every write here is the app's own.
      */
     suspend fun settle() {
         var seed = emptyMap<String, String>()
@@ -261,6 +265,8 @@ internal class RowTaskRepository(
         var retired = emptyList<String>()
         var gone = emptyList<String>()
         var retitled = emptyMap<String, String>()
+        // Each task let out, with the day it takes from the one it was under when it has none of its own.
+        var out = emptyMap<String, String?>()
         writes.write({
             val wanted = rows()
             val tasks = itemDao.rowTasks().associateBy { requireNotNull(pageOfRowTask(it.id)) }
@@ -272,7 +278,17 @@ internal class RowTaskRepository(
             // A task whose page has not arrived yet waits for it: trashed now, it would come back with the page, two writes every device takes.
             retired = tasks.filter { (page, t) -> page !in wanted && t.deletedAt == null && states[page] in setOf(PageState.LIVE, PageState.TRASHED) }.map { it.value.id }
             retitled = tasks.filter { (page, t) -> page in wanted && titles[page] != t.title }.map { (page, t) -> t.id to titles.getValue(page) }.toMap()
-            mapOf(ITEM to (seed.keys + back + retired + gone + retitled.keys).toList(), TIME_SPAN to readChunked(retired) { db.timeDao().runningOf(it) })
+            val letGo = retired.filter { states[pageOfRowTask(it)] == PageState.LIVE }
+            if (gone.isNotEmpty() || letGo.isNotEmpty()) {
+                val tree = itemDao.taskTree()
+                val under = letGo.flatMap { task -> tree.liveUnder(task).map { it.id }.filter { tree.parent(it) == task } }
+                val parents = tasks.values.associateBy { it.id }
+                out = readChunked(under) { itemDao.items(it) }.associate { t ->
+                    val from = parents.getValue(requireNotNull(t.parentId))
+                    t.id to if (t.startDate == null && t.dueDate == null) from.startDate ?: from.dueDate else null
+                } + (gone.flatMap(tree::loose) - gone.toSet()).associateWith { null }
+            }
+            mapOf(ITEM to (seed.keys + back + retired + gone + retitled.keys + out.keys).toList(), TIME_SPAN to readChunked(retired) { db.timeDao().runningOf(it) })
         }) { store, targets ->
             val tick = clock.tick()
             val s = automatic(tick)
@@ -280,6 +296,7 @@ internal class RowTaskRepository(
             back.forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to null))) }
             retired.forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to s.hlc))) }
             endRunning(store, targets.getValue(TIME_SPAN), now(), tick)
+            for ((id, day) in out) store.letOut(id, s, day)
             gone.forEach(store::remove)
             for ((id, title) in retitled) store.put(requireNotNull(store.row(id)).edit(DETAILS, s, mapOf("title" to title)))
         }

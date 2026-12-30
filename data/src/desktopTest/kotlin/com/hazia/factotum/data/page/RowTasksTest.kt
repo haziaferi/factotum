@@ -9,6 +9,7 @@ import com.hazia.factotum.core.recurrence.WeekdayNum
 import com.hazia.factotum.data.item.Answer
 import com.hazia.factotum.data.item.SCHEDULE
 import com.hazia.factotum.data.item.TaskStatus
+import com.hazia.factotum.data.sync.PurgeEntity
 import com.hazia.factotum.data.sync.World
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
@@ -474,6 +475,60 @@ class RowTasksTest {
         go { a.pages.move(c.bins, c.db) }
         go { a.rowTasks.settle() }
         assertEquals(false, go { a.items.item(task) }?.deleted)
+    }
+
+    /** SPEC:R51, R163: the subtasks of a task let go of by a page that lives stand on their own, on its day when they have none. */
+    @Test
+    fun aSubtaskStandsOnItsOwnWhenItsPageStopsBeingARow_SPEC_R163() = two(40) { a, b ->
+        val c = a.chores()
+        val task = requireNotNull(go { a.rowTasks.taskOf(c.bins) })
+        go { a.rowTasks.setDate(c.bins, oct5, DateScope.SERIES) }
+        val bags = go { a.items.createTask("bags", parentId = task) }
+        val call = go { a.items.createTask("call", LocalDate(2026, 10, 7), parentId = task) }
+        settle(listOf(a, b))
+
+        go { a.pages.move(c.bins, null) }
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertEquals(true, go { d.items.item(task) }?.deleted, d.name)
+            assertEquals(listOf(null, null), go { d.db.itemDao().items(listOf(bags, call)) }.map { it.parentId }, d.name)
+            assertEquals(mapOf(bags to "2026-10-05", call to "2026-10-07"), go { d.db.itemDao().items(listOf(bags, call)) }.associate { it.id to it.startDate }, d.name)
+        }
+        // One whose page is in the Trash stays with it, and comes back with it.
+        val glass = go { a.pages.create("Glass", parentId = c.db) }
+        val jars = go { a.items.createTask("jars", parentId = requireNotNull(a.rowTasks.taskOf(glass))) }
+        go { a.pages.trash(glass) }
+        settle(listOf(a, b))
+        for (d in listOf(a, b)) assertEquals(rowTaskId(glass), go { d.db.itemDao().items(listOf(jars)) }.single().parentId, d.name)
+    }
+
+    /** SPEC:R51: a task that repeats stands on its own though it names a row's task, so deleting the row forever leaves it on every device. */
+    @Test
+    fun aRowDeletedForGoodLeavesATaskThatStandsOnItsOwn_SPEC_R51() = two(41) { a, b ->
+        val c = a.chores()
+        val task = requireNotNull(go { a.rowTasks.taskOf(c.bins) })
+        val water = go { a.items.createTask("water", oct5) }
+        val bags = go { a.items.createTask("bags", oct5, parentId = task) }
+        settle(listOf(a, b))
+        go { a.items.setParent(water, task) }
+        go { b.items.setRecurrence(water, Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))) }
+        settle(listOf(a, b))
+
+        go { a.pages.trash(c.bins) }
+        go { a.pages.purge(c.bins) }
+        assertEquals(false, go { a.items.item(water) }?.deleted, "the device that deleted the row")
+        // B reads the page's purge alone first, as a device can: the task let out is still to come.
+        go { b.db.useWriterConnection { it.execSQL("DELETE FROM page WHERE id = '${c.bins}'") } }
+        go { b.db.syncDao().putPurge(PurgeEntity(c.bins, 1, "A")) }
+        go { b.rowTasks.settle() }
+        assertEquals(false, go { b.items.item(water) }?.deleted, "a device the purge reached")
+        settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertNull(go { d.items.item(task) }, d.name)
+            assertNull(go { d.items.item(bags) }, d.name)
+            assertEquals(false, go { d.items.item(water) }?.deleted, d.name)
+        }
     }
 
     /** SPEC:R163: a task that arrives before its page waits for it, neither trashed nor brought back on the way, and is not renamed or deleted meanwhile. */

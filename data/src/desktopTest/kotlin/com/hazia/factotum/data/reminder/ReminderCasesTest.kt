@@ -176,6 +176,10 @@ class ReminderCasesTest {
         runBlocking { reminders.snooze(r, on(2, 8), on(2, 8, 10)) }
         assertEquals(on(2, 8, 10) to on(2, 8), missed(on(0, 7), on(4, 13))[r], "the snoozed firing does not count at its snooze")
         assertEquals(null, missed(on(0, 7), on(2, 8, 5))[r], "the snoozed firing's day before was missed while the snooze is still to come")
+        // "Later" on a notice snoozes a firing yet to come (SPEC:R225): one before it, missed meanwhile, still counts.
+        runBlocking { reminders.snooze(r, on(3, 8), on(3, 8, 10)) }
+        runBlocking { reminders.silence(r, on(5, 8)) }
+        assertEquals(at(on(2, 8)), missed(on(1, 9), on(2, 9))[r], "a firing before the one snoozed ahead was lost")
     }
 
     /**

@@ -5,6 +5,9 @@ data class Stamp(val hlc: Long, val device: String) : Comparable<Stamp> {
     override fun compareTo(other: Stamp): Int = compareValuesBy(this, other, Stamp::hlc, Stamp::device)
 }
 
+/** Whether a person's action wrote it, not the app by itself: the app's own stamps have `~` after the device. */
+val Stamp.byHand: Boolean get() = !device.endsWith("~")
+
 /**
  * A hybrid logical clock: never behind the wall clock, never behind any stamp it has seen, and
  * strictly increasing. A device whose clock runs fast therefore wins only until its stamp has been
