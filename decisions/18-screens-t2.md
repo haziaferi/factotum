@@ -1,6 +1,7 @@
 # 18. Screens T2: items, calendar and alarms
 
 Status: **T2 approved in full (owner, 2026-10-13).**
+**[Changed 2026-12-26, owner]** An item opens as a bottom sheet, on every screen that lists it, not in place (R261, `decisions/20-look.md`). What the page holds, and its autosave, stand.
 - Approved:
   - the alarm ringing and an item's page (owner, 2026-10-12);
   - Calendar's views (owner, 2026-10-13);

@@ -735,6 +735,17 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-26 · R99 · changed · an edit writes only the parts it is given; a blank comment takes the comment away · builder
 - 2026-12-26 · R247 · changed · *weekdays before the day starts are the ends of Monday to Friday, on the dates Tuesday to Saturday · builder
 - 2026-12-26 · R249 · changed · the line under the sentence names the last night of a window past midnight as the last · builder
+- 2026-12-26 · R192 · kind · Q → D · owner
+- 2026-12-26 · R192 · changed · the October greys, two spacings, three typefaces, corners as drawn, a thin card edge in light; before, open · owner
+- 2026-12-26 · R261 · added · an item opens as a bottom sheet, one at a time, a field inside it with a back arrow · owner
+- 2026-12-26 · R209 · kind · Q → D · owner
+- 2026-12-26 · R209 · changed · six cards by purpose, the switch per device, one icon set drawn for Factotum; before, open · owner
+- 2026-12-26 · R120 · changed · four DEVICE_PREF keys added: `theme`, `typeface`, `spacing`, `hub_pinned_recent` · owner
+- 2026-12-26 · R191 · changed · the Hub's symbol and the current tab as T1.1 A′ draws them; before, M1's Material circle and pill · owner
+- 2026-12-26 · R257 · changed · a row opens as a sheet (R261); before, in place · owner
+- 2026-12-26 · R256 · changed · Delete stands under a line, last in the sheet (R261); before, an outlined button · builder
+- 2026-12-26 · R258 · changed · the title is typed in the sheet's own title (R261); before, in a Title field, as a tap on the title closed the page · builder
+- 2026-12-26 · R188 · changed · the greys are R192's and each device has its own theme; before, neither was said · owner
 - 2026-12-29 · R208 · changed · the app also says when the phone's alarm volume is at 0, so an alarm makes no sound · owner
 - 2026-12-29 · R24 · changed · "Keep both" copies the reminders of any item, not only of a standalone reminder; two known limits named · builder
 - 2026-12-29 · R74 · changed · Acceptance: both occurrences of "Keep both" take the title one version set · builder
@@ -743,3 +754,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-30 · R24 · changed · Evidence: a known limit of "Keep both" on a repeating item, named · builder
 - 2026-12-30 · R74 · changed · Acceptance: "Keep both" gives both occurrences the title the earlier version set, not the later's · builder
 - 2026-12-30 · R260 · changed · Evidence and Acceptance: no difference in the sentences hides another · builder
+- 2026-12-30 · R250 · changed · a reminder opens inside the item's sheet (R261); before, a sheet of its own · owner
+- 2026-12-30 · R259 · changed · "Add a note" in the quieter grey (R192); before, in primary · builder
+- 2026-12-30 · R192 · changed · the sentence's size and the corners of other boxes to type in named as the builder's; the capture line's corners as drawn · builder
