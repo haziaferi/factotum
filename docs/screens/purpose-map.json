@@ -86,9 +86,9 @@
    "name": "Hub sheet",
    "purpose": "P1",
    "sources": [],
-   "new": "Factotum's own navigation (decision 15); its groups will follow this map",
+   "new": "Factotum's own navigation (decision 15); its groups follow this map (R209)",
    "tier": "T1.4",
-   "status": "approved (groups to redo from this map)",
+   "status": "approved (its groups: R209's six cards)",
    "nav": [],
    "hub": [],
    "overlaps": [],
@@ -181,7 +181,7 @@
   },
   {
    "id": "item",
-   "name": "An item's page (in place)",
+   "name": "An item's page (a bottom sheet, R261)",
    "purpose": "P2",
    "sources": [
     "Tendril item editor",

@@ -267,7 +267,7 @@ Findings from M1 that also hold for the October designs. They are not applied to
 |---|---|---|
 | The Water row shows its next block's start twice | T1.2 D, amended 2026-10-13 (`tools/screens/tier_t1.py`, `frames_all.py`) | "Water · 3 glasses today", the time in the left column only |
 | A task's kind mark is a dot, like a label dot | T1.2 D with T1.7's dots | a dash (–) |
-| A selected chip differs from an unselected one by colour alone | T1.5 + T1.6 choosers, T1.7 picker and filter bar | a tick and weight 500 as well |
+| A selected chip differs from an unselected one by colour alone | T1.5 + T1.6 choosers, T1.7 picker and filter bar | a tick and weight 500 as well. **[Changed 2026-12-30, owner]** No tick in a chip that holds words, or where it would push aside what stands there: a chosen one is dark with light letters. Weight 500 stays |
 | Grey text at 4.4 to 4.9:1 | the When prototype (`docs/screens/t1/when-prototype.html`) | 7:1 for all text |
 | The page scrolls sideways at 200% text | the When prototype | the sentence wraps |
 | A label stores one colour, which may fail in the other mode | T1.7 | lightness moved per mode to 3:1, hue kept |

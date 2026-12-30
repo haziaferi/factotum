@@ -754,3 +754,6 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-30 · R24 · changed · Evidence: a known limit of "Keep both" on a repeating item, named · builder
 - 2026-12-30 · R74 · changed · Acceptance: "Keep both" gives both occurrences the title the earlier version set, not the later's · builder
 - 2026-12-30 · R260 · changed · Evidence and Acceptance: no difference in the sentences hides another · builder
+- 2026-12-30 · R250 · changed · a reminder opens inside the item's sheet (R261); before, a sheet of its own · owner
+- 2026-12-30 · R259 · changed · "Add a note" in the quieter grey (R192); before, in primary · builder
+- 2026-12-30 · R192 · changed · the sentence's size and the corners of other boxes to type in named as the builder's; the capture line's corners as drawn · builder

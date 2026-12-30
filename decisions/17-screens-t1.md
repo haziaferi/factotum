@@ -598,6 +598,8 @@ Its six screens (Labels, Time blocks, Calendars, Settings, Trash and About) woul
 
 ## T1.4 Hub sheet: approved (owner, 2026-10-08)
 
+**[Changed 2026-12-26, owner]** The Hub's cards are six, by purpose, not the five by module below (R209, `decisions/20-look.md`).
+
 **A0: one column of cards, with Pinned and recent kept. The App card leaves the Hub.**
 - **The Hub shows:** the T1.3 v4 capture line, Pinned and recent, then Calendar, Routines, Check-in, Pages and Review. All 21 screens are visible above the bar, and on Windows too.
 - **⚙ in the header** (T1.1, top right) now holds the App card's screens: Settings, Labels, Time blocks, Calendars, Trash and About. Settings is 1 tap; the others are 2. They are each used about once a month (`nav_score2.py`, assumed).
