@@ -583,6 +583,36 @@ class FolderSyncTest {
         }
     }
 
+    /** Changed twice here, the first change passed back before the second had left: only this device changed it. */
+    @Test
+    fun aDevicesOwnChangePassedBackAsksNothing_SPEC_R23() {
+        val second = listOf<suspend World.Device.(String) -> Unit>({ items.reschedule(it, TUESDAY) }, { items.delete(it) })
+        for ((n, change) in second.withIndex()) {
+            val w = world()
+            val a = w.Device("A$n")
+            val b = w.Device("B$n")
+            val row = a.create()
+            w.settle(listOf(a, b))
+            runBlocking { a.items.reschedule(row, MONDAY) }
+            a.export()
+            w.syncthing.session(a.name, b.name)
+            b.import()
+            b.export()
+            w.syncthing.now += 10
+            runBlocking { a.change(row) }
+            w.syncthing.session(a.name, b.name)
+
+            a.import()
+            assertEquals(emptyList(), runBlocking { a.items.questions() })
+
+            // A change made there from the first one is still asked about.
+            w.syncthing.now += 10
+            runBlocking { b.items.reschedule(row, TUESDAY, LocalTime(9, 0)) }
+            w.settle(listOf(a, b))
+            for (d in listOf(a, b)) assertEquals(listOf(Question(row, SCHEDULE)), runBlocking { d.items.questions() }, d.name)
+        }
+    }
+
     @Test
     fun aSubtaskThatArrivesBeforeItsParentWaitsForIt() {
         val w = world()
