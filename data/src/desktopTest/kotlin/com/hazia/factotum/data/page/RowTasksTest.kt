@@ -503,6 +503,39 @@ class RowTasksTest {
         for (d in listOf(a, b)) assertEquals(rowTaskId(glass), go { d.db.itemDao().items(listOf(jars)) }.single().parentId, d.name)
     }
 
+    /** SPEC:R163: one added on another device before it heard of the move stands on its own as well, on both. */
+    @Test
+    fun aSubtaskMadeApartFromItsRowsMoveStandsOnItsOwn_SPEC_R163() = two(42) { a, b ->
+        val c = a.chores()
+        val task = requireNotNull(go { a.rowTasks.taskOf(c.bins) })
+        go { a.rowTasks.setDate(c.bins, oct5, DateScope.SERIES) }
+        settle(listOf(a, b))
+
+        go { a.pages.move(c.bins, null) }
+        go { a.rowTasks.settle() }
+        val bags = go { b.items.createTask("bags", parentId = task) }
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            val row = go { d.db.itemDao().items(listOf(bags)) }.single()
+            assertEquals(listOf(null, "2026-10-05"), listOf(row.parentId, row.startDate), d.name)
+        }
+    }
+
+    /** SPEC:R163: a subtask deleted by hand before its page stopped being a row stays in the Trash, and can be restored from there. */
+    @Test
+    fun aSubtaskInTheTrashOutlivesItsRow_SPEC_R163() = two(43) { a, _ ->
+        val c = a.chores()
+        val bags = go { a.items.createTask("bags", parentId = requireNotNull(a.rowTasks.taskOf(c.bins))) }
+        go { a.items.delete(bags) }
+        go { a.pages.move(c.bins, null) }
+        go { a.rowTasks.settle() }
+
+        assertEquals(listOf(bags), go { a.items.trashed() }.map { it.id })
+        go { a.items.restore(bags) }
+        assertEquals(false to null, go { a.items.item(bags) }!!.let { it.deleted to it.parentId })
+    }
+
     /** SPEC:R51: a task that repeats stands on its own though it names a row's task, so deleting the row forever leaves it on every device. */
     @Test
     fun aRowDeletedForGoodLeavesATaskThatStandsOnItsOwn_SPEC_R51() = two(41) { a, b ->

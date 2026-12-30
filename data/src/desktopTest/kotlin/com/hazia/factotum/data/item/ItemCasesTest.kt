@@ -427,6 +427,31 @@ class ItemCasesTest {
         assertEquals(MONDAY to null, runBlocking { items.item(bins) }!!.let { it.start to it.parentId })
     }
 
+    /** SPEC:R51: a task that went under another since takes no subtask back, by Undo or from the Trash, and nor is one with its own put under one. */
+    @Test
+    fun noSecondLevelComesBackByUndoOrFromTheTrash_SPEC_R51() {
+        val (pack, trip, map, bags) = listOf("pack", "trip", "map", "bags").map { runBlocking { items.createTask(it, MONDAY) } }
+        fun parents() = listOf(pack, map, bags).map { runBlocking { items.item(it) }!!.parentId }
+        for (t in listOf(map, bags)) runBlocking { items.setParent(t, pack) }
+        val out = requireNotNull(runBlocking { items.setParent(map, null) })
+        runBlocking { items.delete(bags) }
+        runBlocking { items.setParent(pack, trip) }
+
+        runBlocking { items.undoMoves(listOf(out)) }
+        assertEquals(listOf(trip, null, pack), parents(), "Undo made a second level")
+        runBlocking { items.restore(bags) }
+        assertEquals(listOf(trip, null, trip), parents(), "Restore made a second level")
+        assertEquals(listOf(pack, bags), runBlocking { items.subtasks(trip) }.map { it.id })
+
+        // One given subtasks of its own meanwhile stands on its own too.
+        val house = runBlocking { items.createTask("house", MONDAY) }
+        val attic = runBlocking { items.createTask("attic", parentId = house) }
+        val alone = requireNotNull(runBlocking { items.setParent(attic, null) })
+        runBlocking { items.createTask("lamp", parentId = attic) }
+        runBlocking { items.undoMoves(listOf(alone)) }
+        assertNull(runBlocking { items.item(attic) }!!.parentId)
+    }
+
     /** SPEC:R51: under a task with no day of its own it is seen on the day that is due; under one that repeats, on no day before today. */
     @Test
     fun aSubtaskLetOutIsSeenWhereItsTaskWas_SPEC_R51() {

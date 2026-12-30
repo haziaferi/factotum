@@ -8,12 +8,15 @@ import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.RollUnit
+import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.FixedSettings
 import com.hazia.factotum.data.isConstraintViolation
 import com.hazia.factotum.data.openFactotumDatabase
 import com.hazia.factotum.data.reminder.ReminderRepository
+import com.hazia.factotum.data.settings.MemorySecretStore
+import com.hazia.factotum.data.settings.SettingsRepository
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import com.hazia.factotum.data.tracker.GoalEntity
@@ -473,7 +476,22 @@ class HabitCasesTest {
         assertEquals(at(6, 9), runBlocking { reminders.firings(after = at(5, 18)) }.single { it.reminderId == reminder }.at)
     }
 
-    /** SPEC:R50, R88: a pill Logged at 08:00 and then set to 09:00 stays quiet that day, and its Log is still taken back. */
+    /** SPEC:R50, R88: Logged at 08:00 and set to 01:00 with the day starting at 04:00, Monday's is the one that night: Logged already. */
+    @Test
+    fun aLogStaysWithItsPersonalDay_SPEC_R88() {
+        val writes = LocalWrites(db, runBlocking { db.syncDao().loadClock("A") { 1_000 } })
+        val settings = SettingsRepository(db, writes, MemorySecretStore())
+        runBlocking { settings.set(Settings.DAY_START, LocalTime(4, 0)) }
+        val owl = HabitRepository(db, writes, { "owl" }, settings)
+        val alerts = ReminderRepository(db, writes, { "owl alert" }, settings)
+        val pill = runBlocking { habits.create("pill", monday, LocalTime(8, 0), Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))) }
+        val reminder = runBlocking { alerts.add(pill, 0) }
+        runBlocking { owl.log(pill, at(5, 8, 5), occurrence = at(5, 8)) }
+        runBlocking { items.reschedule(pill, monday, LocalTime(1, 0)) }
+        assertEquals(at(7, 1), runBlocking { alerts.firings(after = at(5, 9)) }.single { it.reminderId == reminder }.at)
+    }
+
+    /** SPEC:R50, R88: a pill Logged at 08:00 and then set to 20:00 stays quiet that day, and its Log is still taken back. */
     @Test
     fun aLogStaysWithItsDayWhenTheTimeChanges_SPEC_R88() {
         val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))

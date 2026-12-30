@@ -564,6 +564,18 @@ class JournalLinksTemplatesTest {
         assertEquals(emptyList(), foundPages("2026-10-05"))
     }
 
+    /** SPEC:R128: a date is looked for whole, so no day with the same numbers elsewhere in its own comes with it; its month finds the month. */
+    @Test
+    fun aDateFindsItsOwnDayAlone_SPEC_R128() {
+        val days = listOf("2026-10-05", "2026-05-10", "2026-12-20", "2026-12-01", "2026-01-12").associateWith { go { journal.day(LocalDate.parse(it)) } }
+        fun found(query: String) = foundPages(query).map { it.first }
+        for (date in listOf("2026-10-05", "2026-12-20", "2026-12-01")) assertEquals(listOf(days[date]), found(date), date)
+        assertEquals(listOf(days["2026-12-01"], days["2026-12-20"]), found("2026-12"))
+        assertEquals(listOf(days["2026-12-20"]), found("2026-12-2"))
+        go { pages.rename(days.getValue("2026-12-20"), "Rome") }
+        assertEquals(listOf(days["2026-12-20"]), found("2026-12-20 ro"))
+    }
+
     /** SPEC:R128: a day's cells share its date with its blocks, and come among them by when each was made, the newest first. */
     @Test
     fun aJournalDaysCellsComeAmongItsBlocksNewestFirst_SPEC_R128() {

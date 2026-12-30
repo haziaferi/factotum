@@ -908,3 +908,12 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-30 · R250 · changed · a reminder opens inside the item's sheet (R261); before, a sheet of its own · owner
 - 2026-12-30 · R259 · changed · "Add a note" in the quieter grey (R192); before, in primary · builder
 - 2026-12-30 · R192 · changed · the sentence's size and the corners of other boxes to type in named as the builder's; the capture line's corners as drawn · builder
+- 2026-12-30 · R51 · changed · Evidence and Acceptance: Undo and Restore make no second level of subtasks either · builder
+- 2026-12-30 · R57 · changed · Acceptance: a snooze that ran out while a sync pass held the data still rings · builder
+- 2026-12-30 · R60 · changed · Acceptance: an alarm snoozed before the unlock does not ring once its item is done · builder
+- 2026-12-30 · R88 · changed · the same personal day, as R50 and the code have it; before, the same date · builder
+- 2026-12-30 · R108 · changed · Evidence names what it cites without line numbers; Acceptance: a task with a length · builder
+- 2026-12-30 · R128 · changed · a date counts as one word, so it no longer finds days with the same numbers · builder
+- 2026-12-30 · R163 · changed · the subtasks let out include one in the Trash and one added on another device meanwhile · builder
+- 2026-12-30 · R45 · changed · Evidence cut to two lines (answer 40); the phone's check moved to docs/m1-phone-app.md · builder
+- 2026-12-30 · R220 · changed · Evidence cut to what is still open (answer 40) · builder

@@ -68,6 +68,10 @@ object Alarms {
         noticeDue: String? = null,
     ) = lock.withLock {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // A snooze chosen before the unlock had its alarm set by [refreshLocked], which can note it nowhere: one that is no
+        // longer to come is taken back with the others ([apply]).
+        val locked = BeforeUnlock.snoozed(context).map { it.reminderId }
+        if (locked.isNotEmpty()) prefs.edit().putStringSet(SET, prefs.getStringSet(SET, emptySet()).orEmpty() + locked).apply()
         val unwritten = writeSnoozes(context, data)
         // Before anything rings: a sync may have brought another length (SPEC:R262).
         BeforeUnlock.setLength(context, data.get(Settings.ALARM_LENGTH))

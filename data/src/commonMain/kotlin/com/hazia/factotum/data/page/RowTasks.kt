@@ -256,8 +256,9 @@ internal class RowTaskRepository(
      * trashed task's are (SPEC:R105), and one whose page is not on this device yet is left as it is
      * until it arrives; a task whose page was deleted for good goes on this device alone, so a page
      * a later edit brings back finds its task again; a task's title follows its page's. A subtask of a
-     * task let go of while its page lives stands on its own, as no Trash would show it, and so does a
-     * task that only names one deleted for good (SPEC:R51). Every write here is the app's own.
+     * task let go of while its page lives stands on its own, as no Trash would show it, one in the Trash
+     * already and one that arrives later too, and so does a task that only names one deleted for good
+     * (SPEC:R51). Every write here is the app's own.
      */
     suspend fun settle() {
         var seed = emptyMap<String, String>()
@@ -278,14 +279,15 @@ internal class RowTaskRepository(
             // A task whose page has not arrived yet waits for it: trashed now, it would come back with the page, two writes every device takes.
             retired = tasks.filter { (page, t) -> page !in wanted && t.deletedAt == null && states[page] in setOf(PageState.LIVE, PageState.TRASHED) }.map { it.value.id }
             retitled = tasks.filter { (page, t) -> page in wanted && titles[page] != t.title }.map { (page, t) -> t.id to titles.getValue(page) }.toMap()
-            val letGo = retired.filter { states[pageOfRowTask(it)] == PageState.LIVE }
+            // Those trashed at an earlier pass too: another device may add a subtask before it hears of that.
+            val letGo = tasks.filter { (page, _) -> page !in wanted && states[page] == PageState.LIVE }.map { it.value.id }
             if (gone.isNotEmpty() || letGo.isNotEmpty()) {
                 val tree = itemDao.taskTree()
-                val under = letGo.flatMap { task -> tree.liveUnder(task).map { it.id }.filter { tree.parent(it) == task } }
+                val under = letGo.flatMap { task -> tree.under(task).map { it.id }.filter { tree.parent(it) == task } }
                 val parents = tasks.values.associateBy { it.id }
                 out = readChunked(under) { itemDao.items(it) }.associate { t ->
                     val from = parents.getValue(requireNotNull(t.parentId))
-                    t.id to if (t.startDate == null && t.dueDate == null) from.startDate ?: from.dueDate else null
+                    t.id to if (t.deletedAt == null && t.startDate == null && t.dueDate == null) from.startDate ?: from.dueDate else null
                 } + (gone.flatMap(tree::loose) - gone.toSet()).associateWith { null }
             }
             mapOf(ITEM to (seed.keys + back + retired + gone + retitled.keys + out.keys).toList(), TIME_SPAN to readChunked(retired) { db.timeDao().runningOf(it) })

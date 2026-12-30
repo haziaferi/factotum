@@ -28,15 +28,16 @@ data class AlarmPlan(val late: List<Ring>, val silent: List<Ring>, val coming: L
 
         /**
          * [handled] is the firing the caller has just rung itself, and [rang] tells one that has rung already: they
-         * alone are left out of the late ones. Moving the whole window up to it instead would pass over another
-         * reminder's firing that was due before it and is still on its way (an inexact alarm, one Doze held back), and
-         * setting that reminder's next firing would then take back the one on its way.
+         * alone are left out of the late ones, known by when they rang, as a snooze of the same firing has yet to.
+         * Moving the whole window up to it instead would pass over another reminder's firing that was due before it and
+         * is still on its way (an inexact alarm, one Doze held back), and setting that reminder's next firing would
+         * then take back the one on its way.
          *
          * A firing is compared with [now] at the moment it rings in [zone], as its alarm is set: a
          * local time the clock repeats when it turns back rings in its first pass.
          */
         fun of(missed: List<Ring>, next: List<Ring>, now: Instant, zone: TimeZone, handled: Ring? = null, rang: (Ring) -> Boolean = { false }): AlarmPlan {
-            val gone = missed.filter { it.at.toInstant(zone) <= now && !(handled != null && it.reminderId == handled.reminderId && it.of == handled.of) && !rang(it) }
+            val gone = missed.filter { it.at.toInstant(zone) <= now && !(handled != null && it.reminderId == handled.reminderId && it.at == handled.at) && !rang(it) }
             val (silent, late) = gone.partition { tooLate(it, now, zone) }
             return AlarmPlan(late, silent, coming = next.filter { it.at.toInstant(zone) > now }.sortedBy { it.at.toInstant(zone) })
         }

@@ -926,6 +926,8 @@ class TimeCasesTest {
         assertEquals(3600L, limitOf(runBlocking { time.start(stretch, at(5, 7)) }))
         assertEquals(12 * 3600L, limitOf(runBlocking { time.start(walk, at(5, 7)) }))
         assertEquals(12 * 3600L, limitOf(runBlocking { time.start(chess, at(5, 7)) }))
+        val dishes = task("dishes").also { runBlocking { items.setLength(it, 30) } }
+        assertEquals(5400L, limitOf(runBlocking { time.start(dishes, at(5, 7)) }), "a task's own length")
         assertEquals(emptyList(), runBlocking { time.runningLong(at(5, 8)) }.map { it.itemId })
         assertEquals(listOf(stretch), runBlocking { time.runningLong(at(5, 8, 1)) }.map { it.itemId })
 

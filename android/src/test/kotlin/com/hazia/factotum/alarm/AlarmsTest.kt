@@ -1405,6 +1405,39 @@ class AlarmsTest {
         assertEquals(setOf(alarm, note), Notifier.showing(context).map { it.reminderId }.toSet(), "a snoozed reminder never rang again")
     }
 
+    /** SPEC:R57, R60: a snooze that ran out before the refresh after it read the data, held up by a sync pass, still rings. */
+    @Test
+    fun aSnoozeOverBeforeTheRefreshAfterItReadsRings_SPEC_R57() = withData { data ->
+        val (_, reminder) = data.bins(recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        ringNext(data, reminder, at(monday, 6))
+        val rung = Notifier.showing(context).single()
+        Notifier.cancel(context, reminder)
+        data.snooze(reminder, LocalDateTime(monday, LocalTime(8, 0)), LocalDateTime(monday, LocalTime(8, 2)))
+
+        Alarms.refresh(context, data, handled = rung, now = at(monday, 8, 4), zone = zone)
+
+        assertEquals(listOf(LocalDateTime(monday, LocalTime(8, 2))), Notifier.showing(context).map { it.at }, "the snoozed alarm never rang again")
+    }
+
+    /** SPEC:R56, R60: an alarm set for a snooze chosen before the unlock goes once its item is done, though no refresh had set it. */
+    @Test
+    fun aSnoozeBeforeTheUnlockIsNotRungOnceItsItemIsDone_SPEC_R56() = withData { data ->
+        val (item, reminder) = data.bins(recurrence = null)
+        Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
+        ringNext(data, reminder, at(monday, 6))
+        bootedLocked(at(monday, 8, 5))
+        val up = Notifier.showing(context).single()
+        whileLocked { AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, up, sealed, now = at(monday, 8, 6), zone = zone) }
+        assertEquals(at(monday, 8, 16).toEpochMilliseconds(), fireAlarm(reminder).first)
+
+        assertTrue(data.tick(TodayRow(item, ItemKind.TASK, "Take the bins out", monday, LocalTime(8, 0), null, null, null, false, 0, null)))
+        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(true)
+        Alarms.refresh(context, data, now = at(monday, 8, 7), zone = zone)
+
+        assertEquals(emptyList(), shadowOf(manager).scheduledAlarms.map { shadowOf(it.operation).savedIntent.action }.filter { it == AlarmReceiver.FIRE }, "the alarm of a task done is still set")
+    }
+
     /**
      * SPEC:R262, R60: a refresh asked for while a sync pass holds the data goes by the moment it can read it. An alarm it
      * rings late sounds for its whole length from then, and what rang meanwhile is not taken for a firing still to come.

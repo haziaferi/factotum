@@ -332,6 +332,7 @@ Left for the owner's day:
 - Delete the "Day check" items (two on the 9 Pro, one on the 6T), or keep them as the day's first rows. The app had no Delete for a task, an event or a reminder until R256 added one to the item's page.
 
 Checked on the phones after the day, and moved here from the spec's Evidence (2026-12-26):
+- **The sync folder (R45), 2026-12-01, the 9 Pro:** a folder made and chosen in the system's picker was kept across a force-stop and a restart. A PC device's log put into it was imported (1 row changed), and the PC read the phone's log back. The phone wrote its log a second time by the swap: two whole lines, and no `.old-`, `.tmp-` or `name (1)` file left. With the folder deleted, the next pass said it could not be reached, made nothing and went on.
 - **Alarms (R60), 2026-12-14:** one rang on time on the 9 Pro, and a snoozed one on the 6T.
 - **Upcoming notices (R225), 2026-12-14, both phones:** the quiet channel, "Open", "Skip for today" and "Later"; the notice went away when its alarm rang, and none came for a firing set inside its lead. The 9 Pro's OxygenOS held each notice back 1 to 3 minutes, before notices were set in steps; the 6T posted one on time in deep Doze.
 - **How often an idle phone lets the app's alarms through (R225), 2026-12-14:** a quota from Android 12 on, read as 72 an hour on the 9 Pro; before Android 12, alarms 12 minutes apart, seen on the 6T in deep Doze.

@@ -206,8 +206,8 @@ internal class ItemRepository(
 
     /**
      * Turns [moves] back in one write, as Undo does: each task to where it was, without the day its move gave it, and
-     * the [bundle] made for them to the Trash. One whose parent is gone since, or that was given a repeat since
-     * (SPEC:R51), stands on its own, on the day it was given.
+     * the [bundle] made for them to the Trash. One whose parent is gone or a subtask itself since, or that was given a
+     * repeat or subtasks since (SPEC:R51), stands on its own, on the day it was given.
      */
     suspend fun undoMoves(moves: List<TaskMove>, bundle: String? = null) {
         val back = mutableMapOf<String, Pair<String?, Boolean>>()
@@ -216,7 +216,9 @@ internal class ItemRepository(
             val rows = readChunked((moves.flatMap { listOfNotNull(it.itemId, it.parentId) } + listOfNotNull(bundle)).distinct()) { dao.items(it) }.associateBy { it.id }
             for (m in moves) {
                 val item = rows[m.itemId] ?: continue
-                val parent = m.parentId?.takeIf { item.repeat.kind == null && rows[it]?.deletedAt == null && it in rows && !tree.gone(it) }
+                val parent = m.parentId?.takeIf {
+                    item.repeat.kind == null && tree.liveUnder(item.id).isEmpty() && rows[it]?.deletedAt == null && it in rows && !tree.gone(it) && tree.parent(it) == null
+                }
                 val given = parent != null && m.day != null && item.startDate == m.day.toString() && item.startTime == null && reminders.remindersOf(item.id).isEmpty()
                 back[item.id] = parent to given
             }
@@ -374,17 +376,22 @@ internal class ItemRepository(
      * any change does: with it come the subtasks its deletion took, at every level, and, for a standalone reminder,
      * the reminders that went with it, each deleted in that one stamp; a subtask deleted by hand
      * before stays in the Trash. A row's task comes back with its row, as they are one thing. A
-     * subtask whose parent, or a habit whose tracker, is in the Trash waits for it; an activity is
+     * subtask whose parent, or a habit whose tracker, is in the Trash waits for it, and one whose parent
+     * is a subtask itself by now goes under the top task, where it shows (SPEC:R51); an activity is
      * restored with its time by `ActivityRepository`. A step of a routine comes back with its own days
      * and times, in its routine's window or beside it (SPEC:R221).
      */
     suspend fun restore(id: String) {
         pageOfRowTask(id)?.takeIf { db.pageDao().pages(listOf(it)).singleOrNull()?.deletedAt != null }?.let { return restorePage(db, writes, it) }
+        var top: String? = null
+        var order: Double? = null
         writes.write({
             val item = requireNotNull(dao.items(listOf(id)).singleOrNull()?.takeIf { it.deletedAt != null }) { "item $id is not in the Trash" }
             require(item.kind != ItemKind.ACTIVITY.name) { "an activity is restored with its time, by ActivityRepository" }
             val tree = dao.taskTree()
             require(!tree.gone(id)) { "subtask $id waits for its parent" }
+            top = tree.top(id)?.id?.takeIf { it != tree.parent(id) }
+            order = top?.let { lastUnder(it, tree) }
             require(item.trackerId?.let { t -> db.trackerDao().trackers(listOf(t)).singleOrNull()?.deletedAt == null } ?: true) { "habit $id waits for its tracker" }
             mapOf(
                 ITEM to listOf(id) + tree.under(id).filter { it.deletedAt == item.deletedAt }.map { it.id },
@@ -393,6 +400,7 @@ internal class ItemRepository(
         }) { store, targets ->
             val s = clock.tick()
             targets.getValue(ITEM).forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to null))) }
+            top?.let { move(store, id, it, order, null, s) }
             targets.getValue(REMINDER).forEach { store.put(requireNotNull(store.row(it)).edit(ALERT, s, mapOf("deleted_at" to null))) }
         }
     }

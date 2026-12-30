@@ -75,7 +75,9 @@ internal class SearchRepository(db: FactotumDatabase) {
     suspend fun search(query: String, now: LocalDateTime): List<SearchHit> {
         val terms = WORD.findAll(query).map { it.value }.toList()
         if (terms.sumOf { it.length } < 2) return emptyList()
-        val hits = dao.matching(terms.joinToString(" ") { "$it*" })
+        // A date is one term, its numbers in their order (SPEC:R128): apart, "2026-12-20" would find 2026-01-12 too.
+        val dates = DATE.findAll(query).map { "\"" + it.value.replace('-', ' ') + "*\"" }
+        val hits = dao.matching((dates + WORD.findAll(DATE.replace(query, " ")).map { "${it.value}*" }).joinToString(" "))
         val byKind = hits.groupBy({ SearchKind.valueOf(it.kind) }, { it.rowKey })
         val readings = readChunked(byKind[SearchKind.READING]) { trackers.readings(it) }.associateBy { it.id }
         val spans = readChunked(byKind[SearchKind.SPAN]) { times.spans(it) }.associateBy { it.id }
@@ -152,6 +154,9 @@ private fun madeAt(hlc: Long): LocalDateTime = Instant.fromEpochMilliseconds(hlc
 
 /** A word as Tendril and Chronicle split one: letters and digits, with any accent written apart from its letter. */
 private val WORD = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*")
+
+/** A date as a journal day's title has it, or its beginning from the month on. */
+private val DATE = Regex("(?<![\\p{L}\\p{N}\\p{M}])\\d{4}-\\d{2}(?:-\\d{1,2})?(?![\\p{L}\\p{N}\\p{M}])")
 
 /** Newest first; what has no time of its own after what has. */
 private val NEWEST = compareBy<SearchHit>({ it.at == null }).thenByDescending { it.at }
