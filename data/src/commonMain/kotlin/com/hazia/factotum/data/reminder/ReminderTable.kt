@@ -6,8 +6,8 @@ import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.item.EntityTable
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.STATUS
-import com.hazia.factotum.data.item.momentOf
-import com.hazia.factotum.data.item.timeOf
+import com.hazia.factotum.data.item.areMoments
+import com.hazia.factotum.data.item.areTimes
 import kotlinx.datetime.LocalDateTime
 
 internal const val REMINDER = "reminder"
@@ -16,7 +16,10 @@ internal const val SNOOZE = "snooze"
 internal const val UPCOMING = "upcoming"
 
 internal fun reminderTable(dao: ReminderDao) =
-    EntityTable(dao::reminders, dao::allReminders, dao::putReminders, dao::deleteReminders, ReminderEntity::toRow, Row::toReminderEntity) {
+    EntityTable(dao::reminders, dao::allReminders, dao::putReminders, dao::deleteReminders, ReminderEntity::toRow, Row::toReminderEntity, {
+        areTimes(it.anchorTime)
+        areMoments(it.snoozedUntil, it.snoozedFrom)
+    }) {
         listOf(ITEM to it.itemId)
     }
 
@@ -37,7 +40,7 @@ internal fun ReminderEntity.toRow() = Row(REMINDER, id, mapOf(
     },
 ))
 
-/** Throws when [this] lacks a reminder's groups, or holds a value of the wrong type or a time this version cannot read. */
+/** Throws when [this] lacks a reminder's groups or holds a value of the wrong type. */
 internal fun Row.toReminderEntity(): ReminderEntity {
     val a = groups.getValue(ALERT)
     val s = groups.getValue(STATUS)
@@ -58,7 +61,7 @@ internal fun Row.toReminderEntity(): ReminderEntity {
         id = id,
         itemId = a.values["item_id"] as String,
         offsetMin = a.values["offset_min"] as Long,
-        anchorTime = timeOf(a.values["anchor_time"]),
+        anchorTime = a.values["anchor_time"] as String?,
         alertKind = a.values["alert_kind"] as String,
         nagRepeats = a.values["nag_repeats"] as Long,
         nagMinutes = a.values["nag_minutes"] as Long?,
@@ -70,8 +73,8 @@ internal fun Row.toReminderEntity(): ReminderEntity {
         deletedAt = a.values["deleted_at"] as Long?,
         alertHlc = a.stamp.hlc,
         alertDevice = a.stamp.device,
-        snoozedUntil = momentOf(s.values["snoozed_until"]),
-        snoozedFrom = momentOf(s.values["snoozed_from"]),
+        snoozedUntil = s.values["snoozed_until"] as String?,
+        snoozedFrom = s.values["snoozed_from"] as String?,
         statusHlc = s.stamp.hlc,
         statusDevice = s.stamp.device,
         snoozeMin = snoozeMin,

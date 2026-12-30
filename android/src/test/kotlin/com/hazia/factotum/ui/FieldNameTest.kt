@@ -67,6 +67,12 @@ class FieldNameTest {
         view.accessibilityNodeProvider.performAction(id, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
         compose.waitForIdle()
         assert(value > 60.27f) { "the slider did not move from $value" }
+
+        fun focus() = view.accessibilityNodeProvider.createAccessibilityNodeInfo(id)!!.let { it.isFocusable to it.isFocused }
+        assertEquals(true to false, focus())
+        view.accessibilityNodeProvider.performAction(id, AccessibilityNodeInfo.ACTION_FOCUS, null)
+        compose.waitForIdle()
+        assertEquals(true to true, focus())
     }
 
     @Test

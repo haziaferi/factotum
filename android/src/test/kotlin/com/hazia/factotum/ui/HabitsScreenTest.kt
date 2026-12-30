@@ -32,6 +32,12 @@ import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -346,6 +352,32 @@ class HabitsScreenTest {
         assertEquals(listOf("new"), calls.deleted)
         compose.onNodeWithText("Habit added").assertDoesNotExist()
         compose.onNodeWithTag("habit:title").assertExists()
+    }
+
+    /** The write goes on in the app's own scope when the screen is left; so does taking it back. */
+    @Test
+    fun cancelTakesTheHabitBackThoughTheScreenIsLeftBeforeTheAddEnds() {
+        val app = CoroutineScope(Dispatchers.Default)
+        val saved = CompletableDeferred<Added?>()
+        val deleted = CompletableDeferred<String>()
+        var here by mutableStateOf(true)
+        val actions = HabitActions(
+            load = { habitsDay() }, create = { _, _, _, _ -> saved.await() }, delete = { deleted.complete(it) },
+            outliving = { change -> app.async { change() }.await() },
+        )
+        compose.setContent { MaterialTheme { if (here) HabitsScreen(0, actions) } }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:premise").performTextInput("breakfast")
+        compose.onNodeWithTag("habit:title").performTextInput("Floss")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("habit:cancel").performClick()
+        compose.waitForIdle()
+        here = false
+        compose.waitForIdle()
+        saved.complete(Added.Made("new"))
+        assertEquals("new", runBlocking { withTimeout(5_000) { deleted.await() } })
+        app.cancel()
     }
 
     @Test

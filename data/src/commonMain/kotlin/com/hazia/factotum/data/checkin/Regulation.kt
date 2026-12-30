@@ -17,8 +17,8 @@ import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.item.EntityTable
-import com.hazia.factotum.data.item.dateOf
-import com.hazia.factotum.data.item.momentOf
+import com.hazia.factotum.data.item.areDates
+import com.hazia.factotum.data.item.areMoments
 
 internal const val SENSORY_LOG = "sensory_log"
 internal const val MASKING_ENTRY = "masking_entry"
@@ -152,13 +152,13 @@ internal interface RegulationDao {
 private fun stamped(hlc: Long, device: String, values: Map<String, Any?>) = Group(Stamp(hlc, device), values)
 
 internal fun sensoryTable(dao: RegulationDao) =
-    EntityTable(dao::sensory, dao::allSensory, dao::putSensory, dao::deleteSensory, SensoryLogEntity::toRow, Row::toSensoryEntity) { emptyList() }
+    EntityTable(dao::sensory, dao::allSensory, dao::putSensory, dao::deleteSensory, SensoryLogEntity::toRow, Row::toSensoryEntity, { areMoments(it.at) }) { emptyList() }
 
 internal fun maskingTable(dao: RegulationDao) =
-    EntityTable(dao::masking, dao::allMasking, dao::putMasking, dao::deleteMasking, MaskingEntryEntity::toRow, Row::toMaskingEntity) { emptyList() }
+    EntityTable(dao::masking, dao::allMasking, dao::putMasking, dao::deleteMasking, MaskingEntryEntity::toRow, Row::toMaskingEntity, { areDates(it.day) }) { emptyList() }
 
 internal fun regulationEventTable(dao: RegulationDao) =
-    EntityTable(dao::events, dao::allEvents, dao::putEvents, dao::deleteEvents, RegulationEventEntity::toRow, Row::toEventEntity) { listOf(CHECK_IN to it.checkInId) }
+    EntityTable(dao::events, dao::allEvents, dao::putEvents, dao::deleteEvents, RegulationEventEntity::toRow, Row::toEventEntity, { areMoments(it.at) }) { listOf(CHECK_IN to it.checkInId) }
 
 internal fun SensoryLogEntity.toRow() = Row(SENSORY_LOG, id, mapOf(
     SAID to stamped(saidHlc, saidDevice, mapOf("at" to at, "sound" to sound, "light" to light, "crowd" to crowd, "temperature" to temperature, "touch" to touch)),
@@ -170,7 +170,7 @@ internal fun Row.toSensoryEntity(): SensoryLogEntity {
     val gone = groups.getValue(GONE)
     fun channel(name: String) = (said.values[name] as Double).also { require(it in 0.0..1.0) { "$name is in 0..1" } }
     return SensoryLogEntity(
-        id, requireNotNull(momentOf(said.values["at"])), channel("sound"), channel("light"), channel("crowd"), channel("temperature"), channel("touch"),
+        id, said.values["at"] as String, channel("sound"), channel("light"), channel("crowd"), channel("temperature"), channel("touch"),
         said.stamp.hlc, said.stamp.device, gone.values["deleted_at"] as Long?, gone.stamp.hlc, gone.stamp.device,
     )
 }
@@ -190,7 +190,7 @@ internal fun Row.toMaskingEntity(): MaskingEntryEntity {
     val recovery = groups.getValue(RECOVERY)
     val gone = groups.getValue(GONE)
     return MaskingEntryEntity(
-        id, requireNotNull(dateOf(made.values["day"])), made.stamp.hlc, made.stamp.device,
+        id, made.values["day"] as String, made.stamp.hlc, made.stamp.device,
         masked.values["masked"] as String?, masked.stamp.hlc, masked.stamp.device,
         demand.values["demand"] as String?, demand.stamp.hlc, demand.stamp.device,
         recovery.values["recovery"] as String?, recovery.stamp.hlc, recovery.stamp.device,
@@ -207,7 +207,7 @@ internal fun Row.toEventEntity(): RegulationEventEntity {
     val said = groups.getValue(SAID)
     val gone = groups.getValue(GONE)
     return RegulationEventEntity(
-        id, requireNotNull(momentOf(said.values["at"])), said.values["check_in_id"] as String, said.values["direction"] as String, said.values["tool_key"] as String?,
+        id, said.values["at"] as String, said.values["check_in_id"] as String, said.values["direction"] as String, said.values["tool_key"] as String?,
         said.values["outcome"] as String, said.stamp.hlc, said.stamp.device, gone.values["deleted_at"] as Long?, gone.stamp.hlc, gone.stamp.device,
     ).also { Direction.valueOf(it.direction); Outcome.valueOf(it.outcome) }
 }

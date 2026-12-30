@@ -3,6 +3,8 @@ package com.hazia.factotum.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +45,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -50,7 +54,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.focused
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.requestFocus
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -423,20 +429,27 @@ private fun CustomColour(label: Label, labels: List<Label>, onPick: (Long) -> Un
 
 /**
  * A slider that a screen reader names. Material's holds its thumb as a child, so a name added to it reaches Android on
- * another node than the slider's own, where TalkBack does not look: this one says all of it on one node, in whole numbers.
+ * another node than the slider's own, where TalkBack does not look: this one says all of it on one node, in whole numbers,
+ * its keyboard focus too, which would go with Material's own words.
  */
 @Composable
 internal fun NamedSlider(name: String, value: Float, range: ClosedFloatingPointRange<Float>, tag: String, onChange: (Float) -> Unit) {
+    val touched = remember { MutableInteractionSource() }
+    val hasFocus by touched.collectIsFocusedAsState()
+    val focus = remember { FocusRequester() }
     Slider(
         value,
         onChange,
         valueRange = range,
-        modifier = Modifier.clearAndSetSemantics {
+        interactionSource = touched,
+        modifier = Modifier.focusRequester(focus).clearAndSetSemantics {
             testTag = tag
             contentDescription = name
             stateDescription = "${value.roundToInt()}"
             progressBarRangeInfo = ProgressBarRangeInfo(value, range)
             setProgress { onChange(it.coerceIn(range)); true }
+            focused = hasFocus
+            requestFocus { focus.requestFocus(); true }
         },
     )
 }
