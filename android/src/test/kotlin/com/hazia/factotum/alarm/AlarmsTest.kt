@@ -1242,16 +1242,19 @@ class AlarmsTest {
 
     private val sealed = CompletableDeferred<AndroidDataLayer>()
 
+    /** [work] with the phone locked: work that waited for [sealed] would never end, so it fails here instead. */
+    private suspend fun whileLocked(work: suspend () -> Unit) = kotlinx.coroutines.withTimeout(10_000) { work() }
+
     private suspend fun bootedLocked(now: Instant) {
         restart(locked = true)
-        RescheduleReceiver.handle(context, android.content.Intent.ACTION_LOCKED_BOOT_COMPLETED, sealed, now, zone)
+        whileLocked { RescheduleReceiver.handle(context, android.content.Intent.ACTION_LOCKED_BOOT_COMPLETED, sealed, now, zone) }
     }
 
     /** The firing alarm set for [reminder] goes off with the phone locked. */
     private suspend fun ringLocked(reminder: String): Instant {
         val (ms, intent) = fireAlarm(reminder)
         val now = Instant.fromEpochMilliseconds(ms)
-        AlarmReceiver.handle(context, intent.action, assertNotNull(AlarmReceiver.ringOf(intent)), sealed, now = now, zone = zone)
+        whileLocked { AlarmReceiver.handle(context, intent.action, assertNotNull(AlarmReceiver.ringOf(intent)), sealed, now = now, zone = zone) }
         return now
     }
 
@@ -1299,7 +1302,7 @@ class AlarmsTest {
         ringLocked(reminder)
         val snooze = shadowOf(reminderNotifications().single().actions.first().actionIntent).savedIntent
 
-        AlarmReceiver.handle(context, snooze.action, assertNotNull(AlarmReceiver.ringOf(snooze)), sealed, now = at(monday, 8, 1), zone = zone)
+        whileLocked { AlarmReceiver.handle(context, snooze.action, assertNotNull(AlarmReceiver.ringOf(snooze)), sealed, now = at(monday, 8, 1), zone = zone) }
         assertEquals(emptyList(), reminderNotifications(), "the alarm rang on")
         bootedLocked(at(monday, 8, 2))
         assertEquals(at(monday, 8, 11).toEpochMilliseconds(), fireAlarm(reminder).first, "the snooze was lost")
@@ -1322,7 +1325,7 @@ class AlarmsTest {
         bootedLocked(at(monday, 7))
         ringLocked(reminder)
         val up = Notifier.showing(context).single()
-        AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, up, sealed, now = at(monday, 8, 1), zone = zone)
+        whileLocked { AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, up, sealed, now = at(monday, 8, 1), zone = zone) }
 
         assertEquals(at(monday, 8, 11), ringLocked(reminder))
         assertEquals(listOf("08:11"), reminderNotifications().map(::text))
@@ -1341,7 +1344,7 @@ class AlarmsTest {
         Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
         bootedLocked(at(monday, 7))
         ringLocked(reminder)
-        AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, Notifier.showing(context).single(), sealed, now = at(monday, 8, 1), zone = zone)
+        whileLocked { AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, Notifier.showing(context).single(), sealed, now = at(monday, 8, 1), zone = zone) }
 
         restart()
         val tuesday = monday.plus(1, DateTimeUnit.DAY)
@@ -1363,7 +1366,7 @@ class AlarmsTest {
         Alarms.refresh(context, data, now = at(monday, 6), zone = zone)
         bootedLocked(at(monday, 7))
         ringLocked(reminder)
-        AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, Notifier.showing(context).single(), sealed, now = at(monday, 8, 1), zone = zone)
+        whileLocked { AlarmReceiver.handle(context, AlarmReceiver.SNOOZE, Notifier.showing(context).single(), sealed, now = at(monday, 8, 1), zone = zone) }
         assertEquals(at(monday, 8, 11), ringLocked(reminder))
         Notifier.cancel(context, reminder)
         // As the import of the other device's snooze writes it.
