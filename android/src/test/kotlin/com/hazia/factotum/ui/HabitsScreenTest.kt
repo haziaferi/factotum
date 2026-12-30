@@ -74,6 +74,7 @@ class HabitsScreenTest {
         val unlogged = mutableListOf<HabitLine>()
         val filters = mutableListOf<Energy>()
         val created = mutableListOf<List<Any?>>()
+        val deleted = mutableListOf<String>()
     }
 
     private fun show(calls: Calls, ifs: List<HabitIf> = emptyList(), added: suspend () -> Added? = { Added.Made("new") }) =
@@ -88,6 +89,7 @@ class HabitsScreenTest {
                         setFilter = { calls.filters += it },
                         ifs = { ifs },
                         create = { title, takes, times, energy -> calls.created += listOf(title, takes, times, energy); added() },
+                        delete = { calls.deleted += it },
                     ),
                 )
             }
@@ -322,6 +324,28 @@ class HabitsScreenTest {
         saved.complete(Added.Made("new"))
         compose.waitForIdle()
         assertEquals(1, calls.created.size)
+    }
+
+    /** An add can wait out a sync pass: Cancel meanwhile takes back what it makes, and leaves a sheet opened since alone. */
+    @Test
+    fun cancelWhileTheAddIsSavingTakesTheHabitBack() {
+        val calls = Calls()
+        val saved = CompletableDeferred<Added?>()
+        show(calls) { saved.await() }
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.onNodeWithTag("habit:premise").performTextInput("breakfast")
+        compose.onNodeWithTag("habit:title").performTextInput("Floss")
+        compose.onNodeWithTag("habit:add").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("habit:cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("habits:add").performClick()
+        compose.waitForIdle()
+        saved.complete(Added.Made("new"))
+        compose.waitForIdle()
+        assertEquals(listOf("new"), calls.deleted)
+        compose.onNodeWithText("Habit added").assertDoesNotExist()
+        compose.onNodeWithTag("habit:title").assertExists()
     }
 
     @Test

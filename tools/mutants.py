@@ -2957,6 +2957,24 @@ SLICES = {
         ("a bar label wider than its place is cut", SHELL,
          "            fontSize = label,", "            fontSize = barLabelSize(LocalDensity.current),",
          ":android:testDebugUnitTest", {"at320DpEveryBarLabelIsWholeAtAnyTextSize"}),
+        ("a tiny text size leaves the bar no label size", SHELL,
+         "it >= minOf(LABEL_LEAST, most)", "it >= LABEL_LEAST",
+         ":android:testDebugUnitTest", {"aTextSizeFarBelowNormalStillDrawsTheBar"}),
+    ],
+    # The last review before the merge, 2026-12-30: what the fixes themselves had left open.
+    "fe_last": [
+        ("a habit cancelled while it is saving stays", HABITSCREEN,
+         "        if (cancelled) {", "        if (false) {",
+         ":android:testDebugUnitTest", {"cancelWhileTheAddIsSavingTakesTheHabitBack"}),
+        ("a cancelled add ends with its sheet", HABITSCREEN,
+         "NewHabitFlow(actions, scope, onTakenBack", "NewHabitFlow(actions, rememberCoroutineScope(), onTakenBack",
+         ":android:testDebugUnitTest", {"cancelWhileTheAddIsSavingTakesTheHabitBack"}),
+        ("a refused passphrase offers no new one", FOLDERSET,
+         "foundLost = refused is PassphraseNotTheLast", "foundLost = false",
+         ":android:testDebugUnitTest", {"aNewPassphraseCanBeSetBeforeAPassSaysTheOldOneIsLost_SPEC_R235"}),
+        ("a backup stopped by hand offers no new passphrase", FOLDERSET,
+         "if (it == BackupOutcome.PassphraseLost) foundLost = true", "if (it == BackupOutcome.PassphraseLost) foundLost = false",
+         ":android:testDebugUnitTest", {"aNewPassphraseCanBeSetBeforeAPassSaysTheOldOneIsLost_SPEC_R235"}),
     ],
     # The fresh-eyes review of 2026-12-25, pages lane: History, views, cells, row tasks, Search, keys and label colours.
     "fe_pages": [

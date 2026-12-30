@@ -134,7 +134,7 @@ private fun fittedLabelSize(bar: List<Destination>, place: Dp): TextUnit {
         fun fits(size: TextUnit) = bar.all {
             measurer.measure(it.label, style.copy(fontSize = size, fontWeight = FontWeight.Medium), softWrap = false, maxLines = 1).size.width <= room
         }
-        generateSequence(most) { it - 0.25.dp }.takeWhile { it >= LABEL_LEAST }.map { with(density) { it.toSp() } }.run { firstOrNull(::fits) ?: last() }
+        generateSequence(most) { it - 0.25.dp }.takeWhile { it >= minOf(LABEL_LEAST, most) }.map { with(density) { it.toSp() } }.run { firstOrNull(::fits) ?: last() }
     }
 }
 

@@ -607,7 +607,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Not:** A process that keeps running and syncs: until the Windows app has screens nothing on Windows writes, so it would only import. Ending the pass when the phone's screens or `:ui` (R11) are built: Windows still has none of its own then, and would stop syncing.
 
-**Since:** 2026-12-25 · builder · the pass lasts until the Windows app's own screens, not the phone's; before, 2026-11-26 · owner · agreed rewording
+**Since:** 2026-12-25 · builder · the pass lasts until the Windows app's own screens, not the phone's, to be confirmed by the owner; before, 2026-11-26 · owner · agreed rewording
 
 ### D-R212 · Where Android keeps pictures
 
@@ -669,7 +669,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** `FactotumDatabase.kt:235` checks at open that every synced table has its `RowTable`, and `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` makes a row in every synced table, finds each table in the outbox, and reads the same rows on a peer after sync. Two devices that make one row apart hold one: a setting in `SettingsCasesTest.aPersonalSettingChangedOnTwoDevicesKeepsTheLaterAndTheDefaultClearsIt`, the time blocks in `PlannerCasesTest.twoDevicesSeedTheSameBlocksAndAnEditOnOneReachesTheOther`, and a journal day in `JournalLinksTemplatesTest.twoDevicesOpeningOneDayMakeOneDayUnderOneJournal`.
 
-**Since:** 2026-12-25 · builder · the tables with no `deleted_at` and the ids that are not ULIDs, as the code has them
+**Since:** 2026-12-25 · builder · the tables with no `deleted_at` and the ids that are not ULIDs, as the code has them, to be confirmed by the owner
 
 ### D-R19 · Local stores, never synced
 
@@ -697,7 +697,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** No export trigger names a store in this table: `FolderSyncTest.everySyncedTableIsQueuedForExportAndRoundTrips` finds the synced tables in the outbox and no other (R18), and `SettingsCasesTest.aDevicePreferenceNeverReachesTheFolder` finds no DEVICE_PREF value in the folder.
 
-**Since:** 2026-12-26 · builder · Android's `notices` preferences
+**Since:** 2026-12-26 · builder · Android's `notices` preferences, to be confirmed by the owner
 
 ## 4. Sync
 
@@ -876,7 +876,7 @@ One app that does what Tendril, Chronicle, Mnemo and Equipoise do, over one data
 
 **Acceptance:** `VocabularyTest.everyDeletableKindGoesToTheTrashComesBackAndIsDeletedForever` takes each kind to the Trash, back, and out for good. What the deletion took comes back, and what was deleted by hand before does not, in `ItemCasesTest.aRestoredTaskBringsBackTheSubtasksItsDeletionTookAndNotOneDeletedBefore`, `HabitCasesTest.aRestoredTrackerBringsBackTheHabitsAndGoalsItsDeletionTook`, `PageCasesTest.trashTakesSubPagesAndRestoreBringsBackOnlyThoseTrashedTogether` and `ChecklistChartTest.anItemDeletedByHandComesBackFromTheTrashAndAListsRestoreTakesBackOnlyWhatItsDeletionTook`. What it took comes back in `ReminderCasesTest.aRestoredStandaloneReminderFiresAgainWithTheReminderItsDeletionTook`, `TimeCasesTest.chronicleActivityDelete_anActivityGoesToTheTrashWithItsTimeAndIsDeletedForeverOnlyFromThere`, `CanvasCasesTest.aRestoredCardBringsBackItsLinesAndChildrenAndOneDeletedForeverIsGone`, `JournalLinksTemplatesTest.aRelationNeverChangesTypeAndGoesWithItsPair`, `DatabaseCasesTest.trashingADatabaseTakesItsRowsAndDeletingItForeverTakesEverything`, `RowTasksTest.deletingTheTaskTrashesTheRowAndTheRowCarriesItsTask` and `LabelCasesTest.aRestoredLabelIsBackOnWhatItsDeletionTookItOffAndOneDeletedForeverReadsAsNone`.
 
-**Since:** 2026-12-25 · builder · the values as the code has them, with checklists, pages, rows and labels added, and Acceptance names its tests; before, 2026-10-09 · owner · migrated
+**Since:** 2026-12-25 · builder · the values as the code has them, with checklists, pages, rows and labels added, and Acceptance names its tests, to be confirmed by the owner; before, 2026-10-09 · owner · migrated
 
 ### D-R31 · Delete forever
 
@@ -3780,7 +3780,7 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 
 **Acceptance:** Every screen built has its approval recorded in `decisions/`, or for M1 in `docs/m1-phone-app.md`, and a mockup under `docs/screens/`, and a screenshot of the running app matches it. The parts Evidence lists as built without a mockup or as a placeholder do not meet this yet.
 
-**Since:** 2026-12-25 · builder · M1's place and the screens built without a mockup named; before, 2026-10-05 · owner · migrated
+**Since:** 2026-12-25 · builder · M1's place and the screens built without a mockup named, to be confirmed by the owner; before, 2026-10-05 · owner · migrated
 
 ### D-R188 · Dark mode
 

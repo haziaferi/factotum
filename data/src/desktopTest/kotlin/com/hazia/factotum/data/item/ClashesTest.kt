@@ -412,6 +412,11 @@ class ClashesTest {
         assertEquals("ending Wed 30 Jun 2027" to "ending Fri 30 Jun 2028", versionTexts(twice(2027), twice(2028)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
         fun planned(n: Int) = daily.copy(recurrence = Recurrence.Planned(n, Recurrence.Planned.Per.WEEK, setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.FRIDAY)))
         assertEquals("1 time a week on Mon, Tue, Fri" to "3 times a week on Mon, Tue, Fri", versionTexts(planned(1), planned(3)).let { (x, y) -> x.substringAfter("2026, ") to y.substringAfter("2026, ") })
+        // One rule of its own from one day: only the time tells them apart, and "own rule" does not say it.
+        assertEquals(
+            "Tue 1 Dec at 10:00" to "Tue 1 Dec at 09:00",
+            versionTexts(planned(3).copy(at = LocalTime(10, 0)), planned(3).copy(at = LocalTime(9, 0))).let { (x, y) -> x.substringAfter("starting ") to y.substringAfter("starting ") },
+        )
     }
 
     /** One difference the sentences show does not hide another they leave out: a start moved, a year on, a rule of its own. */

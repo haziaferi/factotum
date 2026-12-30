@@ -233,6 +233,13 @@ class ShellTest {
         }
     }
 
+    /** Android takes a text size far below its own smallest, from adb or another app: the bar is drawn, its labels as small as asked. */
+    @Test
+    fun aTextSizeFarBelowNormalStillDrawsTheBar() {
+        show(fontScale = 0.6f)
+        assertEquals(7.2f, drawnLabelSp("label:CALENDAR"), 0.01f)
+    }
+
     /** Bar labels grow with the text size up to 1.3 × 12 sp (owner, 2026-11-30). */
     @Test
     fun aBarLabelGrowsWithTheTextSizeUpTo15Point6Sp() {

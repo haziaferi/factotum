@@ -186,6 +186,16 @@ A OnePlus 9 Pro (Android 14) ran the build of that day, installed over the older
 
 A check after every screen test (`Spoken`) now fails on a control without a name; the planted faults are in slice `fe_spoken`.
 
+### Added on 2026-12-30
+
+A last review by readers who had not seen the fixes found three faults that the fixes themselves had brought. Planted faults: slice `fe_last`, and one in `fe_spoken`. A planted fault of the clash card (R260) also got past its test: two versions with one rule of their own that differ only in the time. The code told them apart; the test now asks for it.
+
+| Rule | What was wrong |
+|---|---|
+| | "Cancel" in the New habit sheet, tapped while "Add" waited for a sync pass, no longer cancelled: the habit came without a word or an "Undo". It is now taken back, as with "Undo" |
+| R235 | With the backup passphrase lost and no backup due yet, a new one was refused with "or set a new one", but the button for it was not shown. It now is, after that answer and after "Back up now" |
+| | At a text size below two thirds of the normal one, which Android's settings do not offer but another app can set, the app stopped as it opened. Fixed |
+
 ### Found while checking the fixes
 
 The readers of the fixes brought 44 further points: 35 were fixed, and the other 9 needed no change here or are listed below. The first row was found later, by timing a slow test. The ones that could have cost the person something:
@@ -234,6 +244,7 @@ The SPEC, the briefs and the other documents had 98 findings, nearly all of them
 - R73: two devices that move the same series to other week days from the same date are not asked which holds. "Keep earlier" on one device and "keep both" on the other can leave one occurrence twice.
 - R24: a question about an item that both devices deleted is hidden, and returns if the item does. Choosing the living version over a deletion brings back the item, not its subtasks.
 - R100: a clock changed by hand while a timer runs changes what the timer shows. Telling the two apart needs a column of its own.
+- A line typed in the capture sheet or a sentence in the New habit sheet is lost when the phone is turned. Older than this work; it waits for the new screens.
 - `tools/screens/`: five of October's drawing tools hold the path of a plugin on one computer, and `screen_score.render` needs a module that is not in the repository. They made pictures that are kept; nothing runs them now.
 - `tools/brief/run_briefs.py` and `tools/workflow-brief/run_briefs.py` run an older model, `claude-sonnet-5-5`, unless told otherwise.
 
