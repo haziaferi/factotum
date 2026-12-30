@@ -4080,7 +4080,7 @@ Built without a mockup or as a placeholder (read from the code, 2026-12-25):
 | Settings | a gear |
 | Noticing myself | a dial |
 
-**Evidence:** `decisions/20-look.md` (owner, 2026-12-26); `docs/screens/purpose-map.md`; the set in `tools/screens/icon_set.py`. The gear and the Hub's hexagon are 89% alike by shape; the owner kept the gear, since the two stand far apart. Four other icons for Pages are drawn in `docs/screens/look/pages-icon.html`, none picked. Not built: M1's bar and header show initials.
+**Evidence:** `decisions/20-look.md` (owner, 2026-12-26); `docs/screens/purpose-map.md`. The gear and the Hub's hexagon are 89% alike by shape; the owner kept the gear, since the two stand far apart. Four other icons for Pages are drawn in `docs/screens/look/pages-icon.html`, none picked. Not built: M1's bar and header show initials; `tools/screens/icon_set.py`, which holds the set, comes with `:ui` (R11).
 
 **Acceptance:** The Hub's sheet shows a card for each of the six purposes once one of its screens is built, and no empty card. `icon_set.py --check` finds the app's icons as they are drawn.
 
