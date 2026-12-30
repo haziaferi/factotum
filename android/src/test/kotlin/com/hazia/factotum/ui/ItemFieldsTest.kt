@@ -59,7 +59,8 @@ import kotlin.test.assertTrue
 @Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
 class ItemFieldsTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val dec1 = LocalDate(2026, 12, 1)
     private val labels = mutableListOf(Label("work", "Work", 0xFF1565C0, 1.0), Label("home", "Home", 0xFF8E4B10, 2.0))
@@ -212,7 +213,7 @@ class ItemFieldsTest {
         type("page:title", "Ring the ba")
         title = "From the other phone"
         tap("pick:work")
-        compose.onNodeWithTag("page:title").assertTextEquals("Ring the ba")
+        compose.onNodeWithTag("page:title").assertTextEquals("Title", "Ring the ba")
         tap("title:bank")
         assertEquals("Ring the ba", title)
     }
@@ -223,7 +224,7 @@ class ItemFieldsTest {
         title = "From the other phone"
         tap("page:label")
         tap("pick:work")
-        compose.onNodeWithTag("page:title").assertTextEquals("From the other phone")
+        compose.onNodeWithTag("page:title").assertTextEquals("Title", "From the other phone")
         tap("title:bank")
         assertEquals(listOf("label:work"), log)
     }
@@ -271,7 +272,7 @@ class ItemFieldsTest {
         openPage()
         type("page:title", "  ")
         done("page:title")
-        compose.onNodeWithTag("page:title").assertTextEquals("Call the bank")
+        compose.onNodeWithTag("page:title").assertTextEquals("Title", "Call the bank")
         assertEquals(emptyList(), log)
     }
 
@@ -382,14 +383,14 @@ class ItemFieldsTest {
     fun clearedNotesAreTakenAwayAndUndoBringsThemBack_SPEC_R259() {
         notes = "Bring the form"
         openPage()
-        compose.onNodeWithTag("page:notes").assertTextEquals("Bring the form")
+        compose.onNodeWithTag("page:notes").assertTextEquals("Notes", "Bring the form")
         type("page:notes", " ")
         tap("page:title")
         assertNull(notes)
         compose.onNodeWithText(TodayWords.UNDO).performClick()
         compose.waitForIdle()
         assertEquals("Bring the form", notes)
-        compose.onNodeWithTag("page:notes").assertTextEquals("Bring the form")
+        compose.onNodeWithTag("page:notes").assertTextEquals("Notes", "Bring the form")
     }
 
     @Test
@@ -399,7 +400,7 @@ class ItemFieldsTest {
         type("page:notes", "Bring the form")
         tap("page:title")
         compose.onNodeWithText(TodayWords.SAVED).assertDoesNotExist()
-        compose.onNodeWithTag("page:notes").assertTextEquals("Bring the form")
+        compose.onNodeWithTag("page:notes").assertTextEquals("Notes", "Bring the form")
         works = true
         tap("title:bank")
         assertEquals("Bring the form", notes)

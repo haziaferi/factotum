@@ -126,6 +126,22 @@ class ClashesTest {
         assertEquals(emptyList(), a.clashes() + b.clashes())
     }
 
+    /** Set by hand to what the other device has, there is nothing left to choose; moved on from there, there is again. */
+    @Test
+    fun anItemSetToTheOthersVersionAsksNothing_SPEC_R260() {
+        val (a, b, id) = moved()
+        val shown = a.clashes().single()
+        runBlocking { a.items.reschedule(id, wed, LocalTime(9, 0)) }
+        assertEquals(emptyList(), a.clashes())
+        assertFalse(a.answer(shown, Answer.KEEP_BOTH), "an exact copy was made")
+        runBlocking { a.items.reschedule(id, thu, LocalTime(9, 0)) }
+        assertEquals("Once on Thu 3 Dec at 09:00", a.clashes().single().mine)
+        runBlocking { a.items.reschedule(id, wed, LocalTime(9, 0)) }
+        settle(a, b)
+        assertEquals(emptyList(), a.clashes() + b.clashes())
+        assertEquals(listOf(wed, wed), listOf(a, b).map { it.task(id).start })
+    }
+
     @Test
     fun oneOccurrenceMovedTwiceIsNamedAndAnswered_SPEC_R260() {
         val at = LocalDateTime(2026, 12, 8, 9, 0)
@@ -260,14 +276,15 @@ class ClashesTest {
     }
 
     @Test
-    fun keepBothKeepsEachVersionsLengthAndTitle_SPEC_R74() {
+    fun keepBothKeepsEachVersionsLengthAndTheTitleSet_SPEC_R74() {
         val (a, b, id) = apart({ report() },
             { occurrences.change(it, eighth, EditChanges(movedTo = LocalDate(2026, 12, 9), durationMin = 30, title = "Report, short")) },
             { occurrences.change(it, eighth, EditChanges(movedTo = LocalDate(2026, 12, 10), durationMin = 45)) })
         assertTrue(a.answer(a.clashes().single(), Answer.KEEP_BOTH))
         settle(a, b)
         for (d in listOf(a, b)) assertEquals(listOf(9 to 30L, 10 to 45L), d.week(id).map { it.at.date.day to it.durationMin }, d.name)
-        assertEquals("Report, short", b.week(id).first().title)
+        // A title one version set is the occurrence's, whichever day is kept (SPEC:R73).
+        for (d in listOf(a, b)) assertEquals(listOf("Report, short", "Report, short"), d.week(id).map { it.title }, d.name)
         assertEquals(emptyList(), a.clashes() + b.clashes())
     }
 
@@ -328,6 +345,33 @@ class ClashesTest {
         }
     }
 
+    /** A device that made neither version reads the later first, as that is the one it shows. */
+    @Test
+    fun aDeviceThatMadeNeitherVersionReadsTheLaterFirst_SPEC_R260() {
+        val w = World(tmp.root, 1).also { worlds += it }
+        val devices = listOf("A", "B", "C").map { w.Device(it) }
+        val (a, b, c) = devices
+        val id = runBlocking { a.report() }
+        w.settle(devices)
+        w.syncthing.now += 10
+        runBlocking { a.occurrences.move(id, eighth, LocalDate(2026, 12, 9)) }
+        w.syncthing.now += 10
+        runBlocking { b.occurrences.move(id, eighth, LocalDate(2026, 12, 10)) }
+        w.settle(devices)
+        val card = c.clashes().single()
+        assertEquals("On Thu 10 Dec at 09:00" to "On Wed 9 Dec at 09:00", card.mine to card.theirs)
+        assertEquals(LocalDate(2026, 12, 10), c.week(id).single().at.date)
+    }
+
+    /** An item timed by its rule, not by a time of its own, still has the occurrence's time in the card's heading. */
+    @Test
+    fun anOccurrenceTimedByItsRuleIsNamedWithItsTime_SPEC_R260() {
+        val twice = Recurrence.RuleSet(listOf(8, 20).map { requireNotNull(RRule.parse("FREQ=DAILY;BYHOUR=$it;BYMINUTE=0")) })
+        val evening = LocalDateTime(2026, 12, 8, 20, 0)
+        val (a) = apart({ habits.create("Stretch", tue, null, twice) }, { occurrences.move(it, evening, LocalDate(2026, 12, 9)) }, { occurrences.move(it, evening, LocalDate(2026, 12, 10)) })
+        assertEquals("Tue 8 Dec at 20:00", a.clashes().single().about)
+    }
+
     @Test
     fun aPatternChangedFromADayOnIsNamed_SPEC_R260() {
         val (a) = apart(
@@ -356,6 +400,7 @@ class ClashesTest {
             "paused from Tue 1 Dec to Thu 3 Dec" to "not paused",
             versionTexts(daily.copy(pauseFrom = tue, pauseUntil = thu), daily).let { (x, y) -> x.substringAfterLast("forever, ") to y.substringAfterLast("forever, ") },
         )
+        assertEquals("Once on Tue 1 Dec all day, 30 minutes" to "Once on Tue 1 Dec all day, no length", versionTexts(task.copy(durationMin = 30), task))
         assertEquals("No date" to "Once on Tue 1 Dec all day", versionTexts(task.copy(start = null), task))
         fun until(year: Int) = daily.copy(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY;UNTIL=${year}1231T235959"))))
         assertEquals("ending Thu 31 Dec 2026" to "ending Fri 31 Dec 2027", versionTexts(until(2026), until(2027)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
@@ -363,7 +408,33 @@ class ClashesTest {
         fun nights(year: Int) = When(true, tue, 1, WhenUnit.HOUR, days = DayOfWeek.entries.toSet(), time = WhenTime.Span(LocalTime(22, 0), LocalTime(1, 0)), end = WhenEnd.Until(LocalDate(year, 12, 31)))
             .schedule().let { daily.copy(at = it.at, recurrence = it.recurrence) }
         assertEquals("ending Thu 31 Dec 2026" to "ending Fri 31 Dec 2027", versionTexts(nights(2026), nights(2027)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
+        fun twice(year: Int) = daily.copy(recurrence = Recurrence.RuleSet(listOf(8, 20).map { requireNotNull(RRule.parse("FREQ=DAILY;UNTIL=${year}0630T235959;BYHOUR=$it;BYMINUTE=0")) }), at = LocalTime(8, 0))
+        assertEquals("ending Wed 30 Jun 2027" to "ending Fri 30 Jun 2028", versionTexts(twice(2027), twice(2028)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
         fun planned(n: Int) = daily.copy(recurrence = Recurrence.Planned(n, Recurrence.Planned.Per.WEEK, setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.FRIDAY)))
         assertEquals("1 time a week on Mon, Tue, Fri" to "3 times a week on Mon, Tue, Fri", versionTexts(planned(1), planned(3)).let { (x, y) -> x.substringAfter("2026, ") to y.substringAfter("2026, ") })
+        // One rule of its own from one day: only the time tells them apart, and "own rule" does not say it.
+        assertEquals(
+            "Tue 1 Dec at 10:00" to "Tue 1 Dec at 09:00",
+            versionTexts(planned(3).copy(at = LocalTime(10, 0)), planned(3).copy(at = LocalTime(9, 0))).let { (x, y) -> x.substringAfter("starting ") to y.substringAfter("starting ") },
+        )
+    }
+
+    /** One difference the sentences show does not hide another they leave out: a start moved, a year on, a rule of its own. */
+    @Test
+    fun aDifferenceInTheSentencesHidesNoOther_SPEC_R260() {
+        val task = Item("t", ItemKind.TASK, "Report", null, tue, null, null, null, null, false, TaskStatus.PENDING, 0, null, null)
+        val daily = task.copy(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY"))), at = LocalTime(9, 0))
+        assertEquals(
+            "Every day at 10:00, starting Tue 1 Dec, forever" to "Every day at 09:00, starting Thu 3 Dec, forever",
+            versionTexts(daily.copy(at = LocalTime(10, 0)), daily.copy(start = thu)),
+        )
+        assertEquals("Every day at 10:00, forever" to "Every day at 09:00, forever", versionTexts(daily.copy(at = LocalTime(10, 0)), daily))
+        val nextYear = LocalDate(2027, 12, 1)
+        assertEquals("Once on Tue 1 Dec at 10:00, in 2026" to "Once on Wed 1 Dec all day, in 2027", versionTexts(task.copy(at = LocalTime(10, 0)), task.copy(start = nextYear)))
+        fun until(year: Int, hour: Int) = daily.copy(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY;UNTIL=${year}1231T235959"))), at = LocalTime(hour, 0))
+        assertEquals("ending Thu 31 Dec 2026" to "ending Fri 31 Dec 2027", versionTexts(until(2026, 9), until(2027, 10)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
+        fun planned(n: Int, from: LocalDate) = daily.copy(start = from, recurrence = Recurrence.Planned(n, Recurrence.Planned.Per.WEEK, setOf(DayOfWeek.MONDAY)))
+        assertEquals("1 time a week on Mon" to "3 times a week on Mon", versionTexts(planned(1, tue), planned(3, wed)).let { (x, y) -> x.substringAfter("2026, ") to y.substringAfter("2026, ") })
+        assertEquals("Moved to the Trash" to "Once on Wed 1 Dec all day", versionTexts(task.copy(deleted = true), task.copy(start = nextYear)))
     }
 }

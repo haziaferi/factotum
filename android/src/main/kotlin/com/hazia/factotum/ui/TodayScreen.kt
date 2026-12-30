@@ -102,6 +102,8 @@ object TodayWords {
     /** Provisional: the toast's action for one row, where the mockup shows only the merged "Undo all". */
     const val UNDO = "Undo"
     const val DONE = "done"
+    /** What a screen reader calls a Done circle, before its row's title. */
+    const val DONE_CIRCLE = "Done"
     /** Provisional: the toast after an item page's field is saved, with its Undo. */
     const val SAVED = "Saved"
     /** A task's kind mark: a dash, never a dot, since dots are labels (owner, 2026-11-30). */
@@ -519,7 +521,7 @@ internal fun Fold(label: String, tag: String, content: @Composable () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (open) " ▴" else " ▾", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Sign(if (open) " ▴" else " ▾", MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.typography.bodySmall)
         }
         if (open) content()
     }
@@ -613,6 +615,9 @@ internal fun RowView(row: TodayRow, h: RowHandlers, day: String? = null, days: L
 fun dotColor(argb: Long, surface: Color, dark: Boolean): Color =
     moved(Color(argb.toInt()), listOf(surface), MARK_CONTRAST, lighter = dark) ?: Color(argb.toInt())
 
+/** What a screen reader calls a Done circle: "Done, Take vitamins, 08:30", the time telling apart a habit's several in a day. */
+internal fun circleDescription(title: String, at: LocalTime?): String = listOfNotNull(TodayWords.DONE_CIRCLE, title, at?.hhmm()).joinToString(", ")
+
 /** The Done circle, 48 dp to touch: its outline at 8.1:1, filled with a tick once done; tapping a done one opens it again. */
 @Composable
 private fun DoneCircle(row: TodayRow, tick: (TodayRow) -> Unit, untick: (TodayRow) -> Unit) {
@@ -620,13 +625,13 @@ private fun DoneCircle(row: TodayRow, tick: (TodayRow) -> Unit, untick: (TodayRo
     Box(
         Modifier.size(48.dp).clickable(role = Role.Checkbox, onClickLabel = if (row.done) "Not done" else "Done") {
             if (row.done) untick(row) else tick(row)
-        }.semantics { stateDescription = if (row.done) "done" else "not done" }.testTag("done:${row.itemId}"),
+        }.semantics { contentDescription = circleDescription(row.title, row.at); stateDescription = if (row.done) "done" else "not done" }.testTag("done:${row.itemId}"),
         contentAlignment = Alignment.Center,
     ) {
         val circle = Modifier.size(22.dp)
         if (row.done) {
             Box(circle.background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
-                Text("✓", color = colors.onPrimary, style = MaterialTheme.typography.labelSmall)
+                Sign(TICK, colors.onPrimary, MaterialTheme.typography.labelSmall)
             }
         } else {
             Box(circle.border(2.dp, colors.onSurfaceVariant, CircleShape))

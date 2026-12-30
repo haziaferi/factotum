@@ -60,7 +60,8 @@ import kotlin.test.assertTrue
 @Config(sdk = [36], application = Application::class)
 class AlarmsTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val context = RuntimeEnvironment.getApplication()
     private val manager = context.getSystemService(AlarmManager::class.java)
@@ -168,14 +169,14 @@ class AlarmsTest {
         val until = LocalDateTime.parse("2026-12-01T09:25:30")
         Notifier.post(context, alarm)
         val scope = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
-        var finished = false
+        val finished = kotlinx.coroutines.CompletableDeferred<Unit>()
 
-        finishWithin(scope, budget = 50, finish = { finished = true }, late = { AlarmReceiver.handOff(context, it, alarm, until) }) {
+        finishWithin(scope, budget = 50, finish = { finished.complete(Unit) }, late = { AlarmReceiver.handOff(context, it, alarm, until) }) {
             AlarmReceiver.snoozeShown(context, alarm) { kotlinx.coroutines.awaitCancellation() }
         }
-        kotlinx.coroutines.delay(200)
+        // Until it ends, not for a fixed time: on a busy machine the work alone can outlast one.
+        kotlinx.coroutines.withTimeout(10_000) { finished.await() }
 
-        assertTrue(finished)
         assertEquals(0, notifications.allNotifications.size, "a snooze handed to the job put the alarm back up")
         val job = assertNotNull(context.getSystemService(JobScheduler::class.java).getPendingJob(SnoozeJob.id("a")))
         assertEquals(alarm to until, SnoozeJob.read(job.extras))

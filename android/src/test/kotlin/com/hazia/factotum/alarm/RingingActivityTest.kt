@@ -40,7 +40,8 @@ import kotlin.time.Duration.Companion.minutes
 @Config(sdk = [36], application = FactotumApplication::class)
 class RingingActivityTest {
 
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule(order = 0) val compose = createEmptyComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val app get() = RuntimeEnvironment.getApplication() as FactotumApplication
 

@@ -162,7 +162,7 @@ private fun CustomOffset(onPick: (Long) -> Unit, onClose: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    NumberField(n, unit.third) { n = it }
+                    NumberField(ReminderWords.BEFORE, n, unit.third) { n = it }
                     Spacer(Modifier.width(8.dp))
                     Text(ReminderWords.BEFORE)
                 }
@@ -184,7 +184,7 @@ private fun CustomSnooze(current: Long, onPick: (Long) -> Unit, onClose: () -> U
         dismissButton = { TextButton(onClose) { Text(ReminderWords.CANCEL) } },
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NumberField(n, SNOOZE_MINUTES.last.toInt()) { n = it }
+                NumberField(ReminderWords.SNOOZE, n, SNOOZE_MINUTES.last.toInt()) { n = it }
                 Spacer(Modifier.width(8.dp))
                 Text(ReminderWords.MINUTES)
             }

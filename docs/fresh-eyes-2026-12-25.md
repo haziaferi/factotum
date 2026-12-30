@@ -30,7 +30,7 @@ One decision is open. When a backup passphrase was lost and replaced, a picture 
 
 ## Fixed in the code
 
-113 findings, the most serious first in each part. Nearly all have a test, and most a planted fault (`tools/mutants.py`, slices `fe_store`, `fe_items`, `fe_alarms`, `fe_pages`); all 151 were run by 2026-12-29 and each is caught. The last two came with the warning below.
+111 findings, the most serious first in each part. Nearly all have a test, and most a planted fault (`tools/mutants.py`, slices `fe_store`, `fe_items`, `fe_alarms`, `fe_pages`); all 151 were run by 2026-12-29 and each is caught. The last two came with the warning below.
 
 ### Sync, backups, pictures and the Trash
 
@@ -93,7 +93,6 @@ One decision is open. When a backup passphrase was lost and replaced, a picture 
 | R83 | "One per tracker" daily goal fails across two devices |
 | R105 | R105 claims import tests it does not have |
 | R105 | An occurrence resolved on another device leaves this one's timer running |
-| R101 | A timer across a clock or zone change can lose its time |
 | R41 | One malformed date from a peer crashes Today |
 | R83 | A habit can be made on a choice or trashed tracker |
 | R112 | Capture can miss an existing label and then fail |
@@ -140,7 +139,6 @@ One decision is open. When a backup passphrase was lost and replaced, a picture 
 | R133 | Named test does not check the widget's three stored values |
 | R136 | Acceptance for owed outcomes names a test that cannot show it |
 | R149 | A clock set back stops History versions |
-| R160 | Retyping or deleting a column silently blanks formulas |
 | R161 | A rollup of a formula that reads a rollup is always blank |
 | R142 | Block keys grow by one character every five appends |
 | R252 | closeLabels names the first vision listed, not the closest |
@@ -173,6 +171,30 @@ One decision is open. When a backup passphrase was lost and replaced, a picture 
 ### Added on 2026-12-29
 
 On a OnePlus 6T an alarm rang over the lock screen without a sound: the phone's own alarm volume was at 0, and the app did not say so. It now does (R208, owner). The volume is read at a start, a return, a write and a sync pass, so one changed while the app stays open is noticed at the next of these.
+
+A OnePlus 9 Pro (Android 14) ran the build of that day, installed over the older one: its data was kept and the app did not crash. Every alarm, reminder and clash card check that could be made there passed, among them the lock screen, snooze, two alarms at once, a restart, a forced stop, and the four answers of a clash. What it found:
+
+| Rule | What was wrong |
+|---|---|
+| | A Done circle told TalkBack "done" or "not done", but not of what. Fixed, with every other control the screen tests then showed to have no name: the Trash's checkboxes, the colour sliders and the number fields |
+| | Signs such as "▾" and a tab's placeholder letter were read as text. Fixed |
+| | The Title and Notes fields gave their name in a way that can hide the typed text from a screen reader. Fixed |
+| | At twice the text size the bar cut off its letters and the Hub's circle. Fixed |
+| R60 | In landscape, the pop-up of an alarm stays over the ringing screen after "Open" and hides the time and part of "Snooze"; the slide stays free. Not changed: see below |
+
+A check after every screen test (`Spoken`) now fails on a control without a name; the planted faults are in slice `fe_spoken`.
+
+### Added on 2026-12-30
+
+Two last reviews by readers who had not seen the fixes found faults that the fixes themselves had brought. Planted faults: slice `fe_last`, and one in `fe_spoken`. A planted fault of the clash card (R260) also got past its test: two versions with one rule of their own that differ only in the time. The code told them apart; the test now asks for it.
+
+| Rule | What was wrong |
+|---|---|
+| | "Cancel" in the New habit sheet, tapped while "Add" waited for a sync pass, no longer cancelled: the habit came without a word or an "Undo". It is now taken back, as with "Undo", also when the screen is left before the pass ends |
+| R235 | With the backup passphrase lost and no backup due yet, a new one was refused with "or set a new one", but the button for it was not shown. It now is, after that answer and after "Back up now" |
+| | At a text size below two thirds of the normal one, which Android's settings do not offer but another app can set, the app stopped as it opened. Fixed |
+| R41 | A date that is none is refused as it arrives. The check also ran on saving, so a row an earlier version had stored with one could be neither ticked nor deleted, and a change to it from another device stopped every later sync and backup. A stored row is now written back as it is |
+| | The colour sliders, once named, no longer told Android that a keyboard had reached them. They do again |
 
 ### Found while checking the fixes
 
@@ -214,13 +236,18 @@ The SPEC, the briefs and the other documents had 98 findings, nearly all of them
 
 ## Known, not changed
 
+- R60: in landscape an alarm's pop-up stays over the ringing screen after "Open". Taking it down means posting the alarm's notification again, which can change its sound, so it waits for the next work on alarms and a phone to try it on.
 - R72: an occurrence added by "Keep both" has no name but its date and time. Skipping one that was moved away from that time takes the added one too, and moving an added one does nothing or moves the wrong one. It needs a name of its own, which is a decision.
 - R94: a rolling habit's day follows its own time, not one given by "this and later". No screen makes such an edit yet.
 - R157: a database opened when only half of it has arrived gets a Table of its own, so two may show until one is deleted. No data is lost.
 - R149: replaced versions of a page are kept without limit. Keeping is the safe side; it costs space.
 - R73: two devices that move the same series to other week days from the same date are not asked which holds. "Keep earlier" on one device and "keep both" on the other can leave one occurrence twice.
 - R24: a question about an item that both devices deleted is hidden, and returns if the item does. Choosing the living version over a deletion brings back the item, not its subtasks.
-- R100: a clock changed by hand while a timer runs changes what the timer shows. Telling the two apart needs a column of its own.
+- R100, R101: a clock or a time zone changed while a timer runs changes what the timer shows, and can leave it no time at all. Telling the two apart needs a column of its own; the rules now say what happens.
+- R160: a formula goes blank, without a word, when a column it reads changes type or goes to the Trash. The rule now says so; the warning belongs to the database screen.
+- R65: a random repeat counted in months that started on the 29th, 30th or 31st no longer drifts to an earlier day, so its dates move once with this version. One ticked just before may come once more, and two devices agree again once both have it.
+- R41: a date that is none, stored by a version before this one, stays until a new date is given; the app itself never writes one.
+- A line typed in the capture sheet or a sentence in the New habit sheet is lost when the phone is turned. Older than this work; it waits for the new screens.
 - `tools/screens/`: five of October's drawing tools hold the path of a plugin on one computer, and `screen_score.render` needs a module that is not in the repository. They made pictures that are kept; nothing runs them now.
 - `tools/brief/run_briefs.py` and `tools/workflow-brief/run_briefs.py` run an older model, `claude-sonnet-5-5`, unless told otherwise.
 
@@ -228,6 +255,7 @@ Withdrawn: "a Ledger tap made after an unseen clearing stays hidden" is what R13
 
 ## Not covered
 
-- Nothing here was seen on a phone. The alarm fixes and the clash card are to be tried on one before they are merged.
+- On the 9 Pro two things were not tried: the phone's next-alarm shortcut, and the warning for an alarm volume of 0, as that phone's lowest is 1. The restart and the late reminder were tried once each, the latter with the screen off for under six minutes.
+- On the 9 Pro (2026-12-30) TalkBack said the names given to the circles, the fields and the Trash's checkboxes, but not the colour sliders': Material's slider put the name on another node. They now say it on their own, which has not been heard yet; nor has the Habits circle. The alarm's slider has the same gap, left for the work on alarms.
 - Android lint could not run on this PC without the network; GitHub runs it on the pull request.
 - The source apps were read only where a rule names them.

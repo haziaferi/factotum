@@ -271,6 +271,7 @@ class RowTasksTest {
         settle(listOf(a, b))
         val question = go { a.items.questions() }.single()
         assertEquals(SCHEDULE, question.group)
+        assertEquals(listOf(false), go { a.app.clashes.clashes() }.map { it.canKeepBoth })
         assertFailsWith<IllegalArgumentException> { go { a.items.answer(question, Answer.KEEP_BOTH) } }
         go { a.items.answer(question, Answer.KEEP_MINE) }
         settle(listOf(a, b))
