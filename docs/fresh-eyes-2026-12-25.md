@@ -242,6 +242,6 @@ Withdrawn: "a Ledger tap made after an unseen clearing stays hidden" is what R13
 ## Not covered
 
 - On the 9 Pro three things were not tried: the action "Dismiss" with TalkBack, the phone's next-alarm shortcut, and the warning for an alarm volume of 0, as that phone's lowest is 1. The restart and the late reminder were tried once each, the latter with the screen off for under six minutes.
-- The names given to controls on 2026-12-29 have not been heard with TalkBack yet.
+- On the 9 Pro (2026-12-30) TalkBack said the names given to the circles, the fields and the Trash's checkboxes, but not the colour sliders': Material's slider put the name on another node. They now say it on their own, which has not been heard yet; nor has the Habits circle. The alarm's slider has the same gap, left for the work on alarms.
 - Android lint could not run on this PC without the network; GitHub runs it on the pull request.
 - The source apps were read only where a rule names them.

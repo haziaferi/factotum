@@ -47,8 +47,14 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -67,6 +73,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * The words of Settings, Settings › Labels, a label's page and its colour sheet: the approved mockups'
@@ -405,13 +412,33 @@ private fun CustomColour(label: Label, labels: List<Label>, onPick: (Long) -> Un
         Text(hex(argb), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("custom:hex"))
     }
     Text(LabelWords.HUE, style = MaterialTheme.typography.labelMedium)
-    Slider(hue, { hue = it; moved = true }, valueRange = 0f..359f, modifier = Modifier.semantics { contentDescription = LabelWords.HUE }.testTag("custom:hue"))
+    NamedSlider(LabelWords.HUE, hue, 0f..359f, "custom:hue") { hue = it; moved = true }
     Text(LabelWords.LIGHTNESS, style = MaterialTheme.typography.labelMedium)
-    Slider(tone, { tone = it; moved = true }, valueRange = 0f..100f, modifier = Modifier.semantics { contentDescription = LabelWords.LIGHTNESS }.testTag("custom:tone"))
+    NamedSlider(LabelWords.LIGHTNESS, tone, 0f..100f, "custom:tone") { tone = it; moved = true }
     close.forEach { (name, visions) ->
         Text(closeWords(name, visions), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("custom:close"))
     }
     TextButton({ onPick(argb.toLong() and 0xFFFFFFFF) }, Modifier.testTag("custom:use")) { Text(LabelWords.USE) }
+}
+
+/**
+ * A slider that a screen reader names. Material's holds its thumb as a child, so a name added to it reaches Android on
+ * another node than the slider's own, where TalkBack does not look: this one says all of it on one node, in whole numbers.
+ */
+@Composable
+internal fun NamedSlider(name: String, value: Float, range: ClosedFloatingPointRange<Float>, tag: String, onChange: (Float) -> Unit) {
+    Slider(
+        value,
+        onChange,
+        valueRange = range,
+        modifier = Modifier.clearAndSetSemantics {
+            testTag = tag
+            contentDescription = name
+            stateDescription = "${value.roundToInt()}"
+            progressBarRangeInfo = ProgressBarRangeInfo(value, range)
+            setProgress { onChange(it.coerceIn(range)); true }
+        },
+    )
 }
 
 /** A custom colour's chroma from a grey start: as colourful as the guided ones run (provisional). */
