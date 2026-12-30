@@ -82,7 +82,7 @@ internal class ImageRepository(
 }
 
 /** [name]'s bytes in [blobs] when they match their name; a damaged copy is deleted. */
-private fun verified(blobs: BlobStore, name: String): ByteArray? {
+internal fun verified(blobs: BlobStore, name: String): ByteArray? {
     val bytes = blobs.read(name) ?: return null
     if (sha256Hex(bytes) == BlobName.hashOf(name)) return bytes
     blobs.delete(name)
@@ -115,7 +115,8 @@ internal interface BlobDao {
  *   held here undamaged and missing from the folder (or there with other bytes), is written
  *   there; so a live picture's copy collected or damaged comes back from any device holding it.
  * - **Fetch**, after an import: every picture this device names and lacks is read from the folder,
- *   and kept only when its bytes match its name.
+ *   and kept only when its bytes match its name. A folder copy whose bytes do not is deleted, as a
+ *   device holding the picture compares sizes alone: with the copy gone, it publishes its own.
  * - **Collect**: the folder's copy goes once this device has named it nowhere live for 30 days (a
  *   block deleted, a notice dismissed; answer 31), so a block revived within them keeps its
  *   picture, and a picture that arrives up to 30 days before the line naming it is not taken. This
@@ -143,13 +144,18 @@ internal class BlobSync(
         val items = itemDao.pictured()
         val shared = (pictured.filter { it.deletedAt == null }.mapNotNull { it.image } + pageDao.lostImages() + items.filter { it.deletedAt == null }.mapNotNull { it.picture }).toSet()
         val kept = shared + pictured.mapNotNull { it.image } + items.mapNotNull { it.picture } + pageDao.revisionBlocks().flatMap(::revisionImages)
-        val listed = folder.list(BLOBS)
+        val listed = folder.listShared(BLOBS)
         listed.filter(FolderLayout::isConflictCopy).forEach { folder.delete("$BLOBS/$it") }
-        val inFolder = listed.filter(BlobName::isValid).toSet()
+        val inFolder = listed.filter(BlobName::isValid).toMutableSet()
         val held = blobs.list().filter(BlobName::isValid).toMutableSet()
         for (name in kept - held) {
             if (name !in inFolder) continue
-            val bytes = folder.read("$BLOBS/$name")?.takeIf { sha256Hex(it) == BlobName.hashOf(name) } ?: continue
+            val bytes = folder.read("$BLOBS/$name") ?: continue
+            if (sha256Hex(bytes) != BlobName.hashOf(name)) {
+                folder.delete("$BLOBS/$name")
+                inFolder -= name
+                continue
+            }
             blobs.write(name, bytes)
             held += name
         }

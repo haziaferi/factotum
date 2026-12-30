@@ -1,18 +1,23 @@
 """Fail-before check: each mutant breaks one decided rule and must be killed by the tests named for
 it; the restored tree must pass. Run from the repo root:  python tools/mutants.py [slice]
-(`--check` builds nothing and only confirms every pattern is still found exactly once.)
+(`--check` builds nothing and only confirms every pattern is still found exactly once;
+`--together` plants several at a time, see together(), for far fewer builds.)
 
 A mutant counts as killed only when a named test appears as a failure in the JUnit XML, never on a
-bare non-zero exit (a build that did not run would otherwise look like a kill).
+bare non-zero exit (a build that did not run would otherwise look like a kill). Each mutant runs only
+the test classes that declare its named tests, and a named test that did not run is an error of its
+own, never a kill; the control runs are of every test.
 """
+import functools
 import glob
+import itertools
 import os
 import re
 import shutil
 import subprocess
 import sys
 
-GRADLEW = os.path.abspath("gradlew.bat" if os.name == "nt" else "gradlew")
+GRADLEW = os.environ.get("MUTANTS_GRADLEW") or os.path.abspath("gradlew.bat" if os.name == "nt" else "gradlew")
 MERGE = "core/src/commonMain/kotlin/com/hazia/factotum/core/sync/Merge.kt"
 OPEN = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/OpenDatabase.kt"
 DEVICEID = "data/src/jvmCommon/kotlin/com/hazia/factotum/data/DeviceId.kt"
@@ -49,6 +54,7 @@ LIMIT = "core/src/commonMain/kotlin/com/hazia/factotum/core/time/TimerLimit.kt"
 TIMEREPO = "data/src/commonMain/kotlin/com/hazia/factotum/data/time/TimeRepository.kt"
 TIMESPAN = "data/src/commonMain/kotlin/com/hazia/factotum/data/time/TimeSpan.kt"
 ACTIVITIES = "data/src/commonMain/kotlin/com/hazia/factotum/data/time/ActivityRepository.kt"
+OUTLINE = "core/src/commonMain/kotlin/com/hazia/factotum/core/page/Outline.kt"
 LABELKEY = "core/src/commonMain/kotlin/com/hazia/factotum/core/label/Labels.kt"
 LABELS = "data/src/commonMain/kotlin/com/hazia/factotum/data/label/LabelRepository.kt"
 REGISTRY = "core/src/commonMain/kotlin/com/hazia/factotum/core/settings/Settings.kt"
@@ -72,6 +78,7 @@ CHK = "data/src/commonMain/kotlin/com/hazia/factotum/data/checklist/ChecklistRep
 PAGE_KT = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/Page.kt"
 MERGE = "core/src/commonMain/kotlin/com/hazia/factotum/core/sync/Merge.kt"
 IMG = "data/src/commonMain/kotlin/com/hazia/factotum/data/image/Images.kt"
+ANDSCALE = "data/src/androidMain/kotlin/com/hazia/factotum/data/image/AndroidImageScaler.kt"
 DESKSCALE = "data/src/desktopMain/kotlin/com/hazia/factotum/data/image/DesktopImageScaler.kt"
 ROWT = "data/src/commonMain/kotlin/com/hazia/factotum/data/page/RowTasks.kt"
 FOLDERSET = "android/src/main/kotlin/com/hazia/factotum/ui/FolderSettings.kt"
@@ -119,10 +126,17 @@ CLASHCARD = "android/src/main/kotlin/com/hazia/factotum/ui/ClashCard.kt"
 EDITWORDS = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/EditWords.kt"
 ITEMFIELDS = "android/src/main/kotlin/com/hazia/factotum/ui/ItemFields.kt"
 SHELL = "android/src/main/kotlin/com/hazia/factotum/ui/Shell.kt"
+WHENSHEET = "android/src/main/kotlin/com/hazia/factotum/ui/WhenSheet.kt"
+THEME = "android/src/main/kotlin/com/hazia/factotum/ui/Theme.kt"
 ALARMS = "android/src/main/kotlin/com/hazia/factotum/alarm/Alarms.kt"
 NOTICES = "android/src/main/kotlin/com/hazia/factotum/alarm/Notices.kt"
 STEPS = "android/src/main/kotlin/com/hazia/factotum/alarm/Steps.kt"
+RINGING = "android/src/main/kotlin/com/hazia/factotum/alarm/RingingActivity.kt"
+READINESS = "android/src/main/kotlin/com/hazia/factotum/alarm/Readiness.kt"
+APPLICATION = "android/src/main/kotlin/com/hazia/factotum/FactotumApplication.kt"
 REMINDER = "data/src/commonMain/kotlin/com/hazia/factotum/data/reminder/Reminder.kt"
+EARLIER = "core/src/commonMain/kotlin/com/hazia/factotum/core/plan/EarlierOrder.kt"
+LEAVEWORDS = "core/src/commonMain/kotlin/com/hazia/factotum/core/schedule/LeaveWords.kt"
 COLOURS = "core/src/commonMain/kotlin/com/hazia/factotum/core/label/LabelColours.kt"
 
 # slice ->[(name, file, old, new, test task, tests that must fail)]
@@ -205,7 +219,7 @@ SLICES = {
          "if (action == FIRE && !Notifier.shows(context, ring))", "if (action == FIRE)",
          ":android:testDebugUnitTest", {"aFiringRungLateIsNotPostedAgainByItsOwnAlarmArrivingAfter_SPEC_R60"}),
         ("a firing's notification not named", NOTIFIER,
-         ".apply { extras.putString(FIRING, firing(ring)) }", "",
+         ".apply { extras.putBundle(RING, AlarmReceiver.putRing(Intent(), ring).extras) }", "",
          ":android:testDebugUnitTest", {"aFiringRungLateIsNotPostedAgainByItsOwnAlarmArrivingAfter_SPEC_R60"}),
         ("a reminder read as set with none", REMREPO,
          "suspend fun anySet(): Boolean = dao.firingSources().isNotEmpty()", "suspend fun anySet(): Boolean = true",
@@ -280,7 +294,7 @@ SLICES = {
          "fun snoozeMinOf(carried: Long): Long = DEFAULT_SNOOZE_MINUTES",
          ":android:testDebugUnitTest", {"aHeadsUpSnoozesByItsRemindersLength_SPEC_R226"}),
         ("a heads-up snoozes the default", ALARMRECV,
-         "return Alarms.localNow().toInstant(zone).plus(minutes, DateTimeUnit.MINUTE)", "return Alarms.localNow().toInstant(zone).plus(DEFAULT_SNOOZE_MINUTES, DateTimeUnit.MINUTE)",
+         "AlarmPlan.localFor(now + minutes.minutes, zone)", "AlarmPlan.localFor(now + DEFAULT_SNOOZE_MINUTES.minutes, zone)",
          ":android:testDebugUnitTest", {"aHeadsUpSnoozesByItsRemindersLength_SPEC_R226"}),
         ("a page's edit drops the length", REMREPO,
          "            store.put(row.set(SNOOZE, s, mapOf(\"snooze_min\" to r.snoozeMin)))",
@@ -426,7 +440,7 @@ SLICES = {
          "shown?.let { notifications.notify(Notifier.noticeId(key), it) }", "Unit",
          ":android:testDebugUnitTest", {"aNoticeWhoseActionFailsIsPutBackUp_SPEC_R225"}),
         ("Later snoozes from now", ALARMS,
-         "(first.at.toInstant(zone) + first.snoozeMin.minutes)", "(now + first.snoozeMin.minutes)",
+         "localFor(first.at.toInstant(zone) + first.snoozeMin.minutes,", "localFor(now + first.snoozeMin.minutes,",
          ":android:testDebugUnitTest", {"mergedAlarmsShareOneNoticeAndLaterSnoozesOnlyTheFirst_SPEC_R225"}),
         ("a notice on the wrong channel", NOTIFIER,
          "Loudness.SOUND -> UPCOMING_SOUND", "Loudness.SOUND -> UPCOMING_QUIET",
@@ -490,7 +504,7 @@ SLICES = {
          "if (file !in named) dir.delete(", "if (file !in named && false) dir.delete(",
          ":data:desktopTest", {"picturesAreWrittenOncePerDeviceAndCollectedWhenNoBackupOfItsNamesThem"}),
         ("an unchanged day is backed up", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
-         "if (newest != null && digestOf(cipher, dir, newest.second) == content.digest) {", "if (false) {",
+         "if (last != null && digestOf(last) == content.digest(carried(content, dir, keyIdOf(last)))) {", "if (false) {",
          ":data:desktopTest", {"nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups"}),
         ("a backup less than a day old is due", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
          "now - newest.first.madeAt < DAY_MILLIS", "now - newest.first.madeAt < 0",
@@ -499,7 +513,7 @@ SLICES = {
          ".drop(keep)", ".drop(keep + 1)",
          ":data:desktopTest", {"nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups"}),
         ("a manual export rotated out", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
-         "own(dir).filter { it.first.automatic }.sortedByDescending", "own(dir).sortedByDescending",
+         "own(dir).filter { it.first.automatic }.sortedWith", "own(dir).sortedWith",
          ":data:desktopTest", {"nineChangedDaysAndTwoUnchangedOnesLeaveSevenAutomaticBackups"}),
         ("another device's backups taken as this one's", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
          "BackupName.parse(n)?.takeIf { it.device == device }", "BackupName.parse(n)",
@@ -584,7 +598,7 @@ SLICES = {
          ":data:desktopTest", {"aPeerFileIsReadOnlyWhenItHasGrown"}),
         ("Long and Double read alike", CODEC, "p.booleanOrNull ?: p.longOrNull ?: p.double", "p.booleanOrNull ?: p.double",
          ":data:desktopTest", {"aRowReadsBackWithEveryValueItsOwnType"}),
-        ("a refused line stops the import", FOLDER, "                if (!isConstraintViolation(e)) throw e\n                // A backstop", "                throw e\n                // A backstop",
+        ("a refused line stops the import", FOLDER, "        if (!isConstraintViolation(e)) throw e\n        // A backstop", "        throw e\n        // A backstop",
          ":data:desktopTest", {"aRowThatBreaksItsKindsRulesIsDroppedNotKeptWaiting"}),
         ("a line naming a purged parent waits forever", FOLDER, "                absent.any { it in purged } -> dropped += line.first\n", "",
          ":data:desktopTest", {"aSubtaskWhoseParentWasPurgedIsDroppedNotKeptWaiting"}),
@@ -695,7 +709,7 @@ SLICES = {
          ":core:desktopTest", {"aLaterCreatedRuleWithAnEarlierDateEndsTheEarlierCreatedOne"}),
         ("edits carry no seen ids", OCCREPO, '"seen" to seen.sorted().joinToString(",")', '"seen" to ""',
          ":data:desktopTest", {"aRetimeMadeAfterSeeingTheOtherIsACorrectionNotAClash"}),
-        ("reminders ignore occurrence edits", REMREPO, 'occurrencesWithEdits(s.itemId, dtstart, "", null, edits, from, to, habit.lastDone)', 'occurrencesWithEdits(s.itemId, dtstart, "", null, emptyList(), from, to, habit.lastDone)',
+        ("reminders ignore occurrence edits", REMREPO, 'occurrencesWithEdits(s.itemId, dtstart, "", null, edits, from, to', 'occurrencesWithEdits(s.itemId, dtstart, "", null, emptyList(), from, to',
          ":data:desktopTest", {"aSkippedOccurrenceDoesNotFireAndAMovedOneFiresAtItsNewTime"}),
         ("an undone edit still applies", ITEMDAO, '"SELECT * FROM occurrence_edit WHERE item_id = :itemId AND deleted_at IS NULL"', '"SELECT * FROM occurrence_edit WHERE item_id = :itemId"',
          ":data:desktopTest", {"undoingASkipBringsTheOccurrenceBackEverywhere"}),
@@ -732,7 +746,7 @@ SLICES = {
          ":core:desktopTest", {"aYesAnyRatingAndANumberAboveZeroCountAndANoDoesNot"}),
         ("the day always starts at midnight", PRESENCE, "if (at.time < dayStart) at.date.plus(-1, DateTimeUnit.DAY) else at.date", "at.date",
          ":core:desktopTest", {"aLogAfterMidnightCountsForYesterdayWhenTheDayStartsLater"}),
-        ("a rolling habit ignores its last Log", RECUR, "lastDone?.plus(every, unit) ?: dtstart.date", "dtstart.date",
+        ("a rolling habit ignores its last Log", RECUR, "lastDone?.plus(every, unit)?.plus(nextDate, DateTimeUnit.DAY) ?: dtstart.date", "dtstart.date",
          ":core:desktopTest", {"aRollingHabitIsDueAPeriodAfterItsLastLog"}),
         ("an overdue rolling habit waits a period", RECUR, "var day = maxOf(due, from.date)", "var day = if (due < from.date) from.date.plus(every, unit) else due",
          ":core:desktopTest", {"anOverdueRollingHabitIsDueToday"}),
@@ -861,7 +875,7 @@ SLICES = {
         ("keep rewrites the span's end", TIMEREPO, 'store.put(row.edit(KEPT, clock.tick(), mapOf("kept_at" to seconds(at))))',
          'store.put(row.edit(KEPT, clock.tick(), mapOf("kept_at" to seconds(at))).edit(END, clock.tick(), mapOf("ended_at" to null)))',
          ":data:desktopTest", {"aStaleKeepOrStartEditDoesNotReopenOrReviveASpan"}),
-        ("an edit rewrites the end", TIMEREPO, 'set(END, "ended_at", end?.let(::seconds))', 'edited = edited.edit(END, s, mapOf("ended_at" to end?.let(::seconds)))',
+        ("an edit rewrites the end", TIMEREPO, 'if (end != null) set(END, "ended_at", seconds(end))', 'edited = edited.edit(END, s, mapOf("ended_at" to end?.let(::seconds)))',
          ":data:desktopTest", {"aCommentWrittenOnOneDeviceDoesNotReopenATimerStoppedOnAnother"}),
         ("an edit rewrites deletion", TIMEREPO, 'set(START, "started_at", seconds(start))', 'set(START, "started_at", seconds(start)); edited = edited.edit(GONE, s, mapOf("deleted_at" to null))',
          ":data:desktopTest", {"aStaleKeepOrStartEditDoesNotReopenOrReviveASpan"}),
@@ -968,7 +982,7 @@ SLICES = {
          ":data:desktopTest", {"chronicleTombstoneLeaves_aDeletedReminderIsNoLongerFound"}),
         ("no insert trigger", SEARCHINDEX, '        "CREATE TRIGGER ${s.table}_search_insert AFTER INSERT ON ${s.table} BEGIN ${s.add()} END",\n', "",
          ":data:desktopTest", {"chronicleAnyWritePath_aLogWrittenAroundTheRepositoriesOrArrivingFromAPeerIsFound"}),
-        ("no rebuild", SEARCHINDEX, '    if (wanted == held && held == connection.count("SELECT count(*) FROM search_fts")) return', "    return",
+        ("no rebuild", SEARCHINDEX, '    if (asMade && wanted == held && held == connection.count("SELECT count(*) FROM search_fts")) return', "    return",
          ":data:desktopTest", {"anIndexThatMissesRowsIsRebuiltOnOpenAndAnUpgradedDatabaseIsIndexed"}),
         ("search from one letter", SEARCH, "if (terms.sumOf { it.length } < 2) return emptyList()", "if (terms.sumOf { it.length } < 1) return emptyList()",
          ":data:desktopTest", {"searchStartsAtTwoLetters"}),
@@ -976,8 +990,8 @@ SLICES = {
          ":data:desktopTest", {"chronicleAccentsFolded_perch\u00e9IsFoundAsPercheAndCaseNeverMatters"}),
         ("an accent written apart splits a word", SEARCH, 'Regex("[\\\\p{L}\\\\p{N}][\\\\p{L}\\\\p{N}\\\\p{M}]*")', 'Regex("[\\\\p{L}\\\\p{N}]+")',
          ":data:desktopTest", {"chronicleAccentsFolded_perch\u00e9IsFoundAsPercheAndCaseNeverMatters"}),
-        ("text inside comes before names", SEARCH, "return names.sortedWith(NEWEST.thenBy { it.text }.thenBy { it.id }) + inside.sortedWith(NEWEST.thenBy { it.id })",
-         "return inside.sortedWith(NEWEST.thenBy { it.id }) + names.sortedWith(NEWEST.thenBy { it.text }.thenBy { it.id })",
+        ("text inside comes before names", SEARCH, "return names.sortedWith(NEWEST.thenBy { it.text }.thenBy { it.id }) +\n            inside.sortedWith(NEWEST.thenByDescending { blocks[it.id]?.madeHlc ?: 0L }.thenBy { it.id })",
+         "return inside.sortedWith(NEWEST.thenByDescending { blocks[it.id]?.madeHlc ?: 0L }.thenBy { it.id }) +\n            names.sortedWith(NEWEST.thenBy { it.text }.thenBy { it.id })",
          ":data:desktopTest", {"sharedOneSearch_itemsAndSessionsComeBackFromOneQueryNamesFirstThenNewest"}),
         ("oldest first", SEARCH, ".thenByDescending { it.at }", ".thenBy { it.at }",
          ":data:desktopTest", {"sharedOneSearch_itemsAndSessionsComeBackFromOneQueryNamesFirstThenNewest"}),
@@ -1059,7 +1073,7 @@ SLICES = {
          ":data:desktopTest", {"aBlockGoesOnlyUnderALiveBlockOfItsPageAndNeverUnderItself"}),
         ("History keeps every version", PAGES, "        dao.keepRevisions(pageId, KEPT)\n", "",
          ":data:desktopTest", {"historyKeepsAnEditAtMostEveryTenMinutesFiftyKeptAndRestores"}),
-        ("History keeps every edit", PAGES, "if (last == null || wallMillis() - last.at >= EDIT_EVERY_MS)", "if (true)",
+        ("History keeps every edit", PAGES, "if (last == null || wallMillis() - last !in 0 until EDIT_EVERY_MS)", "if (true)",
          ":data:desktopTest", {"historyKeepsAnEditAtMostEveryTenMinutesFiftyKeptAndRestores"}),
         ("a trashed page is a label's", LABELS, "return readChunked(on) { pages.pages(it) }.filter { it.deletedAt == null }.map { it.id }.sorted()", "return on.sorted()",
          ":data:desktopTest", {"aPageCarriesManyLabelsAndAMergedOrDeletedLabelReadsRight"}),
@@ -1213,7 +1227,7 @@ SLICES = {
          ":data:desktopTest", {'aTemplateIsNotFoundNorAParentAndATrashedOneIsInTheTrash'}),
         ('templates are in the tree', PAGES, 'it.deletedAt == null && it.isTemplate != true && shownUnder(it, pages) == parentId', 'it.deletedAt == null && shownUnder(it, pages) == parentId',
          ":data:desktopTest", {'aTemplateCopiesBlocksAndIsKeptOutOfTheTreeAndACopyIsIndependent'}),
-        ('a journal hit has no date', SEARCH, '.title.ifBlank { journalDate(b.pageId)?.toString().orEmpty() }', '.title',
+        ('a journal hit has no date', SEARCH, 'shownTitle(b.pageId, pageRows.getValue(b.pageId).title)', 'pageRows.getValue(b.pageId).title',
          ":data:desktopTest", {'aJournalDaysWritingIsFoundUnderItsDate'}),
     ],
     "s3a": [
@@ -1323,7 +1337,7 @@ SLICES = {
          ":data:desktopTest", {'aPictureGivenToABlockMadeWithoutOneThenReplacedInTurnLeavesNoNotice'}),
         ('a removed picture leaves an empty notice', PAGEREPO, ' || isImage && raw == null) return@write emptyMap()', ') return@write emptyMap()',
          ":data:desktopTest", {'aPictureGivenToABlockMadeWithoutOneThenReplacedInTurnLeavesNoNotice'}),
-        ('a damaged folder copy is fetched', IMG, '?.takeIf { sha256Hex(it) == BlobName.hashOf(name) } ?: continue', ' ?: continue',
+        ('a damaged folder copy is fetched', IMG, 'if (sha256Hex(bytes) != BlobName.hashOf(name)) {', 'if (false) {',
          ":data:desktopTest", {'aPictureWhoseBytesHaveNotArrivedReadsAsWaitingAndDamagedBytesAreNotTaken'}),
         ('a damaged folder copy stays', IMG, 'if (name in inFolder && folder.size("$BLOBS/$name") == size) continue', 'if (name in inFolder) continue',
          ":data:desktopTest", {'aPictureWhoseBytesHaveNotArrivedReadsAsWaitingAndDamagedBytesAreNotTaken'}),
@@ -1793,7 +1807,7 @@ SLICES = {
         ("a picture that is no name read", ITEMTABLES, "require(BlobName.isValid(picture) && ", "require(",
          ":data:desktopTest", {"anItemLineWithNoPictureGroupIsReadAndABrokenPictureIsNot_SPEC_R220"}),
         ("a notification without its picture", NOTIFIER,
-         "                .setAutoCancel(true)\n                .picture(picture)\n", "                .setAutoCancel(true)\n",
+         "            .setAutoCancel(true)\n            .picture(picture)\n", "            .setAutoCancel(true)\n",
          ":android:testDebugUnitTest", {"bothKindsOfNotificationShowThePictureAndNoneWithout_SPEC_R220"}),
         ("an alarm waits long for its picture", REMPICS, "const val WAIT_MS = 2_000L", "const val WAIT_MS = 10_000L",
          ":android:testDebugUnitTest", {"aFiringRingsWithoutThePictureWhenTheDataLayerIsSlowOrFails_SPEC_R220"}),
@@ -1867,7 +1881,7 @@ SLICES = {
     # P6, P8: a sync-made formula cycle reads blank on every member; a row task waits for a page not here yet.
     "pages": [
         ("a cycle is only its re-entered member", DBS,
-         "val memo = cyclic.associateWithTo(HashMap<String, FormulaValue>()) { FormulaValue.Empty }", "val memo = HashMap<String, FormulaValue>()",
+         "val memo = blank.associateWithTo(HashMap<String, FormulaValue>()) { FormulaValue.Empty }", "val memo = HashMap<String, FormulaValue>()",
          ":data:desktopTest", {"everyFormulaOnACycleASyncMadeReadsBlankWhicheverIsReadFirst"}),
         ("a formula naming another counts as on a cycle", FORMULACHECK,
          "return names.keys.filter { reaches(it, it) }.toSet()", "return names.keys.filter { k -> names.getValue(k).any { it in names } }.toSet()",
@@ -1932,20 +1946,20 @@ SLICES = {
          ":data:desktopTest", {"anEventHasNoDoneAndShowsOnEachDayItSpans"}),
         ("standalone reminders always show", TODAY, '            .filter { it.kind != ItemKind.REMINDER.name || showReminders }\n', "",
          ":data:desktopTest", {"standaloneRemindersShowOnlyWithTheSetting"}),
-        ("importance is not read", TODAY, "            .thenByDescending { if (byStart || it.at == null) it.importance else 0 }\n", "",
+        ("importance is not read", TODAY, "            .thenByDescending { if (it.at == null) it.importance else 0 }\n", "",
          ":data:desktopTest", {"aZonesOpenUntimedTasksComeByImportanceThenTheirOrder"}),
         ("one resolved occurrence marks the series done", TODAY, "key in outcomes[item.id].orEmpty()", "outcomes[item.id].orEmpty().isNotEmpty()",
          ":data:desktopTest", {"tickingARepeatingTaskResolvesTodaysOccurrenceAlone"}),
         ("an event can be ticked", TODAY, '        require(row.kind != ItemKind.EVENT) { "an event has no Done" }\n', "",
          ":data:desktopTest", {"anEventHasNoDoneAndShowsOnEachDayItSpans"}),
         ("a label is made again for its name", TODAY,
-         "labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)", "labels.create(name)",
+         "labels.labels().firstOrNull { labelKey(it.name) == labelKey(name) }?.id ?: labels.create(name)", "labels.create(name)",
          ":data:desktopTest", {"aLabelIsReusedByNameOrMadeOnce"}),
         # The order before the fix: the item written, then its label found or made and put on it in a second write.
         ("a repeating event shows on its first day alone", TODAY, "if (on != day && !spans) continue", "if (on != day) continue",
          ":data:desktopTest", {"aRepeatingEventShowsOnEachDayItsOccurrenceSpans"}),
         ("occurrences are not read back by their length", TODAY,
-         "val back = (item.length() ?: Duration.ZERO).inWholeDays + 1", "val back = 0L",
+         "val back = (lengths[item.id].orEmpty() + item.length()).maxOf { it ?: Duration.ZERO }.inWholeDays + 1", "val back = 0L",
          ":data:desktopTest", {"aRepeatingEventShowsOnEachDayItsOccurrenceSpans"}),
         ("a timed end at midnight spills into the day", TODAY,
          "ends > LocalDateTime(day, dayStart)", "ends >= LocalDateTime(day, dayStart)",
@@ -1961,20 +1975,20 @@ SLICES = {
          ":data:desktopTest", {"aSecondTapOnARowAlreadyDoneWritesNothing"}),
         ("a captured item is written before its label", TODAY,
          "        val labelId = line.label?.let { name ->\n"
-         "            labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)\n"
+         "            labels.labels().firstOrNull { labelKey(it.name) == labelKey(name) }?.id ?: labels.create(name)\n"
          "        }\n"
          "        val id = if (kind == CaptureKind.EVENT) {\n"
-         "            items.createEvent(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)\n"
+         "            items.createEvent(line.title, made.start, made.at, recurrence = made.recurrence, labelId = labelId)\n"
          "        } else {\n"
-         "            items.createTask(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)\n"
+         "            items.createTask(line.title, made.start, made.at, recurrence = made.recurrence, labelId = labelId)\n"
          "        }\n",
          "        val id = if (kind == CaptureKind.EVENT) {\n"
-         "            items.createEvent(line.title, line.date, line.time, recurrence = recurrence)\n"
+         "            items.createEvent(line.title, made.start, made.at, recurrence = made.recurrence)\n"
          "        } else {\n"
-         "            items.createTask(line.title, line.date, line.time, recurrence = recurrence)\n"
+         "            items.createTask(line.title, made.start, made.at, recurrence = made.recurrence)\n"
          "        }\n"
          "        line.label?.let { name ->\n"
-         "            labels.label(id, labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name))\n"
+         "            labels.label(id, labels.labels().firstOrNull { labelKey(it.name) == labelKey(name) }?.id ?: labels.create(name))\n"
          "        }\n",
          ":data:desktopTest", {"aLineAddedAgainAfterAFailedLabelMakesItsItemOnce"}),
         ("a new item drops its label", ITEMREPO, 'LABELLED to Group(s, mapOf("label_id" to labelId))',
@@ -2089,7 +2103,7 @@ SLICES = {
         ("the filter hides no lone habit", HABITS,
          "it.routine == null && it.line.energy.shownUnder(filter) && !it.line.done", "it.routine == null && !it.line.done",
          ":data:desktopTest", {"theEnergyFilterHidesHabitsAboveItsLevelAndARoutineSaysHowManyShow"}),
-        ("a routine counts its hidden steps as shown", HABITS, "steps, visible.size, mine.size)", "steps, mine.size, mine.size)",
+        ("a routine counts its hidden steps as shown", HABITS, "steps, visible.steps(), mine.steps())", "steps, mine.steps(), mine.steps())",
          ":data:desktopTest", {"theEnergyFilterHidesHabitsAboveItsLevelAndARoutineSaysHowManyShow"}),
         ("a routine's run sits at any time", HABITS,
          "val home = starts?.let { m -> plan.blocks.firstOrNull { m >= it.block.start && m < it.block.end }?.block?.id }", "val home: String? = null",
@@ -2103,7 +2117,7 @@ SLICES = {
          ":data:desktopTest", {"aMovedOccurrenceIsTakenBackWhereItNowFalls"}),
         ("a second Add makes the habit twice", HABITSCREEN, "        if (adding) return\n        adding = true", "        adding = true",
          ":android:testDebugUnitTest", {"aSecondTapOnAddWhileTheFirstSavesMakesNoSecondHabit"}),
-        ("an Add that did not save closes the sheet", HABITSCREEN, "                null -> Unit", "                null -> onDone(null)",
+        ("an Add that did not save closes the sheet", HABITSCREEN, "            null -> Unit\n        }\n    }\n    NewHabitSheet(", "            null -> onDone(null)\n        }\n    }\n    NewHabitSheet(",
          ":android:testDebugUnitTest", {"anAddThatDidNotSaveKeepsTheSheetAsWritten"}),
     ],
     # R252, R253, R254: the Trash deletes forever only what it showed, the labels' carriers and order, and the close-to line.
@@ -2278,7 +2292,7 @@ SLICES = {
          "PageSaved(ItemWords.DELETED) { actions.restoreItem(item.id) }", "PageSaved(ItemWords.DELETED) { }",
          ":android:testDebugUnitTest", {"deleteMovesTheItemToTheTrashOnceAndUndoBringsItBack_SPEC_R256"}),
         ("a failed Delete offers Undo", PAGESHEETS,
-         "if (actions.deleteItem(item.id)) saved =", "actions.deleteItem(item.id); saved =",
+         "if (actions.deleteItem(item.id)) PageSaved", "if (actions.deleteItem(item.id) || true) PageSaved",
          ":android:testDebugUnitTest", {"aDeleteThatFailedOffersNoUndo_SPEC_R256"}),
         ("a repeating item's Delete reads as one day's", TODAYSCREEN,
          "Text(if (i.recurrence != null) ItemWords.DELETE_SERIES else ItemWords.DELETE)", "Text(ItemWords.DELETE)",
@@ -2464,7 +2478,7 @@ SLICES = {
          "OutlinedButton({ leaving { onDelete(i) } },", "OutlinedButton({ onDelete(i) },",
          ":android:testDebugUnitTest", {"notesTypedAndThenDeletedAreBackWithTheItem_SPEC_R259"}),
         ("Delete does not wait for notes being written", PAGESHEETS,
-         "writing?.join()\n            if (actions.deleteItem(item.id))", "if (actions.deleteItem(item.id))",
+         "typed?.join()\n            if (actions.deleteItem(item.id))", "if (actions.deleteItem(item.id))",
          ":android:testDebugUnitTest", {"deleteWaitsForNotesStillBeingWritten_SPEC_R259"}),
         ("a skip goes ahead of the notes typed", PAGESHEETS,
          "focus.clearFocus()\n            onSkip()", "onSkip()",
@@ -2571,24 +2585,578 @@ SLICES = {
          ":data:testAndroidHostTest", {"aPassAfterARestoreTakingBackAPurgeReadsThePhonesOwnFilesAgain_SPEC_R28",
                                        "aRestoreTakingBackAPurgeKilledBeforeItsPassReadsOwnFilesAgainAtTheNextStart_SPEC_R28"}),
     ],
+    # The fresh-eyes review of 2026-12-25: sync, backups, pictures, the Trash and the Windows pass.
+    "fe_store": [
+        # A list longer than SQLite binds: 32,766 here, 999 on Android 11.
+        ("everything deleted for good at once is one list", STAGED, "ids.chunked(CHUNK).forEach { tables.getValue(t).delete(it) }", "tables.getValue(t).delete(ids)",
+         ":data:desktopTest", {"aDatabaseWithVeryManyRowsGoesToTheTrash"}),
+        # SPEC:R235: what is entered for a lost passphrase is checked against the last backup.
+        ("a slip in the lost passphrase becomes the new one", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
+         "!asNew && !opensLast(passphrase)", "!asNew && passphrase.isBlank()",
+         ":data:desktopTest", {"aSlipInTheLostPassphraseIsRefusedAndNotTakenAsANewOne_SPEC_R235", "aBackupFromBeforeKeyIdsKeepsItsPictures"}),
+        ("a backup that cannot be read lets any passphrase in", "data/src/commonMain/kotlin/com/hazia/factotum/data/backup/Backups.kt",
+         "val header = headerOf(cipher, dir, path) ?: continue", "val header = headerOf(cipher, dir, path) ?: return true",
+         ":data:desktopTest", {"aSlipInTheLostPassphraseIsRefusedAndNotTakenAsANewOne_SPEC_R235"}),
+        # SPEC:R42: lines that wait, and lines a constraint refuses.
+        ("a waiting parent among the refused taken as here", FOLDER,
+         "sortByParents(refused, together = false)", "sortByParents(refused)",
+         ":data:desktopTest", {"aChainOfPagesWhoseTopHasNotArrivedWaitsWhole"}),
+        ("a line refused at its retry stops waiting", FOLDER,
+         "                waiting += done.waiting\n", "",
+         ":data:desktopTest", {"aReminderWaitsWhileItsHabitWaitsForTheTracker"}),
+        ("a refused line tried only once", FOLDER,
+         "            refused = again\n", "            refused = again\n            break\n",
+         ":data:desktopTest", {"aRefusedLineCostsNoPageListedBeforeItsParent"}),
+        # SPEC:R45: a swap in another device's directory, and a deleted file's old copy.
+        ("a reader heals another device's swap", SAF,
+         "cached(dir.parts()) { id -> shown(id)", "cached(dir.parts()) { id -> heal(id)",
+         ":data:desktopTest", {"anotherDevicesHalfDoneSwapIsReadWithoutTouchingItsFolder"}),
+        ("a file read heals another device's swap", SAF,
+         "shown(dir).file(parts.last())", "heal(dir).file(parts.last())",
+         ":data:desktopTest", {"anotherDevicesHalfDoneSwapIsReadWithoutTouchingItsFolder", "aReplaceStoppedAtAnyPointLeavesTheOldFileOrTheNewOneWhole"}),
+        ("a delete leaves the old copy", SAF,
+         "listOfNotNull(it.file(OLD_PREFIX + name), it.file(name))", "listOfNotNull(it.file(name))",
+         ":data:desktopTest", {"aDeletedFileIsNotReadAgainFromItsOldCopy"}),
+        ("a replace settles another file's swap", SAF,
+         "heal(dir, only = name)", "heal(dir)",
+         ":data:desktopTest", {"aDeletedFileIsNotReadAgainFromItsOldCopy"}),
+        ("an old copy left beside its picture", IMG,
+         "folder.listShared(BLOBS)", "folder.list(BLOBS)",
+         ":data:desktopTest", {"aPassClearsTheCopySetAsideForAPictureInItsPlace_SPEC_R45"}),
+        ("a swap another device has not finished cleared", SAF,
+         "old.name.startsWith(OLD_PREFIX) && children.file(old.name.removePrefix(OLD_PREFIX)) != null)", "old.name.startsWith(OLD_PREFIX))",
+         ":data:desktopTest", {"aPassClearsTheCopySetAsideForAPictureInItsPlace_SPEC_R45"}),
+        # SPEC:R25: the phone's clock after a pass an error stopped.
+        ("a stopped pass keeps the old clock", ANDROIDDATA,
+         "(SPEC:R25).\n        current = null\n", "(SPEC:R25).\n",
+         ":data:testAndroidHostTest", {"aChangeAfterAPassThatStoppedIsStampedAfterWhatItMerged_SPEC_R25"}),
+        # SPEC:R216, R217: which backups are kept, and what one holds.
+        ("backups dated ahead kept as the newest", BACKUPS,
+         "compareBy({ it.first.madeAt > now }, { -it.first.madeAt })", "compareBy { -it.first.madeAt }",
+         ":data:desktopTest", {"sevenBackupsDatedAheadOfTheClockDoNotPushOutTheDaysOwn_SPEC_R216"}),
+        ("a damaged picture sealed", BACKUPS,
+         "verified(app.blobs, picture)", "app.blobs.read(picture)",
+         ":data:desktopTest", {"aPictureDamagedHereIsSealedOnlyOnceAGoodCopyIsBack_SPEC_R217"}),
+        ("a picture left out of a backup counted as carried", BACKUPS,
+         "content.digest(sealed)", "content.digest(pictures)",
+         ":data:desktopTest", {"aPictureTheLastBackupLeftOutMakesTheNextOneDue_SPEC_R216"}),
+        ("a sealed picture left out once its copy here is gone", BACKUPS,
+         "it in content.held || pictureFile(it, keyId) in sealed", "it in content.held",
+         ":data:desktopTest", {"aPictureSealedBeforeItsCopyHereWasLostStaysInLaterBackups_SPEC_R217"}),
+        ("a notice's picture left out of a backup", BACKUPS,
+         "app.db.pageDao().lostImages() + ", "",
+         ":data:desktopTest", {"aPictureOnlyAnOpenNoticeNamesIsCarriedByABackup_SPEC_R217"}),
+        ("a stopped backup's leftover kept", BACKUPS,
+         "BackupName.parse(left.removePrefix(TEMP_PREFIX))?.device == device) dir.delete(left)", "false) dir.delete(left)",
+         ":data:desktopTest", {"whatAStoppedBackupLeftIsClearedBeforeTheNextIsWritten_SPEC_R217"}),
+        ("another device's unfinished backup cleared", BACKUPS,
+         "BackupName.parse(left.removePrefix(TEMP_PREFIX))?.device == device) dir.delete(left)", "BackupName.parse(left.removePrefix(TEMP_PREFIX)) != null) dir.delete(left)",
+         ":data:desktopTest", {"whatAStoppedBackupLeftIsClearedBeforeTheNextIsWritten_SPEC_R217"}),
+        ("a backup read whole for its header", BACKUPS,
+         "return dir.start(path, needs.toInt())", "return dir.read(path)",
+         ":data:desktopTest", {"noBackupIsReadWholeToLookAtItsHeader"}),
+        ("a header's claimed length trusted", BACKUPS,
+         "        if (needs > (dir.size(path) ?: return null)) return null\n", "",
+         ":data:desktopTest", {"noBackupIsReadWholeToLookAtItsHeader"}),
+        # SPEC:R169, R170, R171: a damaged folder copy, a picture's format, and the versions a pass reads.
+        ("a damaged folder copy left where it is", IMG,
+         "                folder.delete(\"$BLOBS/$name\")\n                inFolder -= name\n", "",
+         ":data:desktopTest", {"aFolderCopyDamagedAtItsOwnSizeIsPublishedAgain_SPEC_R170"}),
+        ("a 16-bit picture's opaque taken as 255", DESKSCALE,
+         "(1 shl raster.sampleModel.getSampleSize(0)) - 1", "255",
+         ":data:desktopTest", {"aPictureIsScaledToAt2048TurnedUprightAndStrippedOfItsMetadata"}),
+        ("an alpha channel alone keeps a PNG on the phone", ANDSCALE,
+         "bitmap.hasAlpha() && transparent(bitmap)", "bitmap.hasAlpha()",
+         ":data:testAndroidHostTest", {"aPictureWithAnAlphaChannelAndNoTransparentPixelIsStoredAsAJpeg_SPEC_R169"}),
+        ("every kept version read for its pictures", PAGE_KT,
+         " WHERE blocks_json LIKE '%\\\"image\\\":\\\"%'\"", "\"",
+         ":data:desktopTest", {"aPassReadsOnlyTheKeptVersionsThatNameAPicture_SPEC_R171"}),
+        ("a version read for its pictures by a word in its text", PAGE_KT,
+         "LIKE '%\\\"image\\\":\\\"%'", "LIKE '%image%'",
+         ":data:desktopTest", {"aPassReadsOnlyTheKeptVersionsThatNameAPicture_SPEC_R171"}),
+        # SPEC:R167: rows' tasks follow a local write, and wait for their turn in an import.
+        ("a row's task waits for the next sync", FACTOTUM,
+         "if (!settling && touched.any { it in ROW_TABLES }) rowTasks.settleIfOn()", "",
+         ":data:desktopTest", {"aWriteThatChangesWhichPagesAreRowsIsFollowedByTheirTasks_SPEC_R167"}),
+        ("a deleted label leaves its rows' tasks", FACTOTUM,
+         "setOf(PAGE, PAGE_LABEL, LABEL, PAGE_DATABASE)", "setOf(PAGE, PAGE_LABEL, PAGE_DATABASE)",
+         ":data:desktopTest", {"aWriteThatChangesWhichPagesAreRowsIsFollowedByTheirTasks_SPEC_R167"}),
+        ("tasks follow in the middle of an import", FACTOTUM,
+         "        settling = true\n", "",
+         ":data:desktopTest", {"aRowBroughtBackByALaterEditKeepsItThoughLabelsMergeInTheSameImport_SPEC_R167"}),
+        # SPEC:R253, R205: a journal day in the Trash, and a drive given as the sync folder.
+        ("a journal day in the Trash without its date", TRASH,
+         "Trashed(TrashKind.PAGE, it.id, shownTitle(it.id, it.title)", "Trashed(TrashKind.PAGE, it.id, it.title",
+         ":data:desktopTest", {"aJournalDayWithNoNameIsListedByItsDate_SPEC_R253"}),
+        ("a chart with no name an empty row in the Trash", TRASH,
+         "shownTitle(it.id, it.name.orEmpty())", "it.name.orEmpty()",
+         ":data:desktopTest", {"whatHasNoNameIsListedAsUntitled_SPEC_R253"}),
+        ("a drive's lost backslash not put back", WINMAIN,
+         "if (DRIVE.matches(it)) \"$it\\\\\" else it", "it",
+         ":windows:test", {"aDrivesLostBackslashIsPutBack"}),
+    ],
+    # The fresh-eyes fixes of 2026-12-26 to items: what is stored for a repeat, a capture and a timer, the personal
+    # day in every list, the order of the earlier days (R231) and the rows an import refuses.
+    "fe_items": [
+        ("the earlier days start with their importance", EARLIER, "val DEFAULT = DAY_TIME_IMPORTANCE", "val DEFAULT = IMPORTANCE_DAY_TIME",
+         ":core:desktopTest", {"theDefaultIsTheDayThenTheTimeThenTheImportance_SPEC_R231", "aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+        ("an earlier day's time counts from midnight", EARLIER, "time(row)?.sinceDayStart(dayStart) ?: Int.MAX_VALUE", "time(row)?.toSecondOfDay() ?: Int.MAX_VALUE",
+         ":core:desktopTest", {"aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+        ("a task with no time comes before one with a time", EARLIER, "time(row)?.sinceDayStart(dayStart) ?: Int.MAX_VALUE", "time(row)?.sinceDayStart(dayStart) ?: -1",
+         ":core:desktopTest", {"aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+        ("the lower importance comes first", EARLIER, "compareByDescending(importance)", "compareBy(importance)",
+         ":core:desktopTest", {"eachOrderComparesByItsFactorsInTurn_SPEC_R231", "aTieIsBrokenByTheNextFactor_SPEC_R231"}),
+        ("the last factor compares first", EARLIER, ".reduce { a, b -> a.then(b) }", ".reduce { a, b -> b.then(a) }",
+         ":core:desktopTest", {"eachOrderComparesByItsFactorsInTurn_SPEC_R231", "aTieIsBrokenByTheNextFactor_SPEC_R231", "aTimeComesBeforeNoneAndCountsFromTheDayStart_SPEC_R231"}),
+        ("a random month sticks to a short one's last day", RECUR,
+         "                    drawn += SeededDraw.between(key(itemId, date, \"RANDOM_DAYS\"), minDays, maxDays + 1)\n"
+         "                    // Counted from the start, so a day a short month cuts comes back in the next long one (SPEC:R65).\n"
+         "                    date = dtstart.date.plus(drawn, step)\n",
+         "                    drawn = SeededDraw.between(key(itemId, date, \"RANDOM_DAYS\"), minDays, maxDays + 1)\n"
+         "                    date = date.plus(drawn, step)\n",
+         ":core:desktopTest", {"gapsOfMonthsKeepTheDayTheyStartedOn_SPEC_R65"}),
+        ("a night's hours past midnight fall on its own day", WHENSTORE, "val on = if (nextDay) days.map { it.next() }.toSet() else days", "val on = days",
+         ":core:desktopTest", {"aNightWindowOnNamedDaysRunsIntoTheDayAfterEach_SPEC_R249"}),
+        ("the last night of a window is cut at midnight", WHENSTORE, "    if (window?.pastMidnight == true) LocalDateTime(", "    if (window?.pastMidnight == true && false) LocalDateTime(",
+         ":core:desktopTest", {"aWindowPastMidnightRunsItsLastNightWhole_SPEC_R249"}),
+        ("a window with an hour a rule reads as set times", WHENSTORE, "val named = days.size < 7 || rules.size > 1 && rules.values.all { it.size == 1 }", "val named = days.size < 7",
+         ":core:desktopTest", {"eachSentenceReadsBackFromWhatItWrites_SPEC_R249"}),
+        ("more random times than the window has minutes", WHEN, "minOf(MAX_RANDOM_TIMES, TimeWindow(r.from, to).minutes)", "MAX_RANDOM_TIMES",
+         ":core:desktopTest", {"randomTimesNeverOutnumberTheirWindowsMinutes_SPEC_R249"}),
+        ("01:00 is planned on its own date", PLANNER, "if (minute != null) dayOf(occurrence.at, dayStart) else occurrence.at.date", "occurrence.at.date",
+         ":core:desktopTest", {"aTimeBeforeTheDayStartIsPlacedLastOnTheDayBefore_SPEC_R94"}),
+        ("01:00 typed at night is filed this morning", CAPTURE, "if (nextDate) today.plus(DatePeriod(days = 1)) else named", "named",
+         ":core:desktopTest", {"aTimeBeforeTheDayStartIsTodaysLastPartOnTheNextDate_SPEC_R94"}),
+        ("weekdays typed on a Saturday start on it", CAPTURE,
+         "line.copy(start = generateSequence(date) { it.plus(DatePeriod(days = 1)) }.first { it.dayOfWeek in days }, days = days)", "line.copy(days = days)",
+         ":core:desktopTest", {"aRepeatStartsOnTheFirstDateItFallsOn_SPEC_R65"}),
+        ("weekdays at 01:00 are Monday's date to Friday's", CAPTURE, "if (nextDate) WEEKDAYS.map { it.next() }.toSet() else WEEKDAYS", "WEEKDAYS",
+         ":core:desktopTest", {"weekdaysBeforeTheDayStartAreTheEndOfMondayToFriday_SPEC_R94"}),
+        ("the readout's last leaves out the last night", WHENWORDS, ".plus(2, DateTimeUnit.DAY), MIDNIGHT)", ".plus(1, DateTimeUnit.DAY), MIDNIGHT)",
+         ":core:desktopTest", {"theReadoutSaysTheNextAndTheLast_SPEC_R249"}),
+        ("a skip leaves the added occurrence of that date-time", EDITS,
+         "                if (c.skip) shown.entries.filter { (_, o) -> o != null && o.original == null && o.at == at }.forEach { shown[it.key] = null }\n", "",
+         ":core:desktopTest", {"aSkipTakesTheAddedOccurrencesAtItsDateTime_SPEC_R72"}),
+        ("a rolling item at 01:00 comes a day early", RECUR, "if (dayStart != null && dtstart.time < dayStart) 1 else 0", "0",
+         ":core:desktopTest", {"aRollingHabitBeforeTheDayStartIsDueThePersonalDaysAfterItsLastLog_SPEC_R94"}),
+        ("a day's habits roll by the calendar", HABITS,
+         "occurrences = recurrence.occurrencesWithEdits(h.id, start, h.title, h.durationMin, mine, from, to, state.lastDone, dayStart.takeIf { h.startTime != null })",
+         "occurrences = recurrence.occurrencesWithEdits(h.id, start, h.title, h.durationMin, mine, from, to, state.lastDone)",
+         ":data:desktopTest", {"aHabitAfterMidnightDueAfterItsLastLogCountsPersonalDays_SPEC_R94"}),
+        ("a routine's rolling step rolls by the calendar", HABITS,
+         "h.durationMin, mine, from, to, state.lastDone, dayStart.takeIf { h.startTime != null }).forEach { o ->", "h.durationMin, mine, from, to, state.lastDone).forEach { o ->",
+         ":data:desktopTest", {"aHabitAfterMidnightDueAfterItsLastLogCountsPersonalDays_SPEC_R94"}),
+        ("a rolling habit's reminder rolls by the calendar", REMREPO, ", dayStart.takeIf { s.startTime != null })", ")",
+         ":data:desktopTest", {"aHabitAfterMidnightDueAfterItsLastLogCountsPersonalDays_SPEC_R94"}),
+        ("the question leaves out the routine's window", LEAVEWORDS, " ($window), so ", ", so ",
+         ":core:desktopTest", {"oneTimeIsShownBesideTheRoutinesWindow_SPEC_R242", "severalTimesFallOutsideTogether_SPEC_R242",
+                               "aWindowPastMidnightAndItsDaysAreSaid_SPEC_R242", "theWholeScheduleIsShownItsEndAndKindIncluded_SPEC_R242"}),
+        ("the order picked is not read", TODAY, "earlierOrder(settings.get(Settings.EARLIER_ORDER), dayStart)", "earlierOrder(EarlierOrder.DEFAULT, dayStart)",
+         ":data:desktopTest", {"theEarlierDaysAreOrderedByDayThenTimeThenImportanceUnlessThePersonChose_SPEC_R231", "theOrderChosenIsKeptWhenTheAppIsOpenedAgain_SPEC_R231"}),
+        ("the order picked is kept per device", REGISTRY, 'Setting("earlier_order", SettingScope.PERSONAL', 'Setting("earlier_order", SettingScope.DEVICE_PREF',
+         ":data:desktopTest", {"eachSettingKeyHasItsScopeAndDefaultAndThePersonalOnesSync"}),
+        ("a night shift sorts by its evening's hour", TODAY, "            .thenBy { if (it.at == null) day else it.day }\n", "",
+         ":data:desktopTest", {"theAgendaRunsFromTheDayStartAnEventStillRunningFirst_SPEC_R231"}),
+        ("01:00 tonight tops the agenda", TODAY, "it.at?.sinceDayStart(dayStart) ?: 0", "it.at?.toSecondOfDay() ?: 0",
+         ":data:desktopTest", {"theAgendaRunsFromTheDayStartAnEventStillRunningFirst_SPEC_R231"}),
+        ("a firing as the day starts is yesterday's", TODAY, "firings(secondBefore(LocalDateTime(day, dayStart)))", "firings(LocalDateTime(day, dayStart))",
+         ":data:desktopTest", {"aFiringAtTheMomentTheDayStartsIsTheDaysOwn"}),
+        ("an occurrence made longer is not looked back for", TODAY, "(lengths[item.id].orEmpty() + item.length())", "listOf(item.length())",
+         ":data:desktopTest", {"anOccurrenceAnEditMadeLongerShowsOnEachDayItNowSpans_SPEC_R248"}),
+        ("a habit takes any tracker", HABITS, "require(given != null && given.type != TrackerType.CHOICE.name)", "require(true)",
+         ":data:desktopTest", {"aHabitTakesOnlyALiveTrackerItCanLog_SPEC_R83"}),
+        ("the daily goal edited first counts", HABITS, ".maxWithOrNull(compareBy({ it.hlc }, { it.device }))?.value)", ".minWithOrNull(compareBy({ it.hlc }, { it.device }))?.value)",
+         ":data:desktopTest", {"ofTwoDailyGoalsMadeApartTheLastEditedCountsOnBothDevices_SPEC_R83"}),
+        ("the planner's week ends at midnight", HABITS, "val to = LocalDateTime(monday.plus(7, DateTimeUnit.DAY), dayStart)", "val to = LocalDateTime(monday.plus(7, DateTimeUnit.DAY), MIDNIGHT)",
+         ":data:desktopTest", {"habitsAfterMidnightAreTheEndOfTheirPersonalDay_SPEC_R94"}),
+        ("a rolling habit leaves the day it is Logged", HABITS, "dao.lastPresence(it, rolledBefore?.toString())", "dao.lastPresence(it, null)",
+         ":data:desktopTest", {"aHabitDueAfterItsLastLogStaysOnTheDayItIsLogged_SPEC_R251"}),
+        ("a routine's run is filed by the calendar", HABITS, "val run = if (timed) dayOf(LocalDateTime(opened, window.start ?: o.at.time), dayStart) else opened", "val run = opened",
+         ":data:desktopTest", {"habitsAfterMidnightAreTheEndOfTheirPersonalDay_SPEC_R94"}),
+        ("each dose is a step", HABITS, "distinctBy { it.spot.habitId }.size", "size",
+         ":data:desktopTest", {"aStepTakenTwiceInARoutineIsOneStep_SPEC_R251"}),
+        ("a day's Logs end at midnight", TRACKERS, "day.plus(2, DateTimeUnit.DAY).toString()", "day.plus(1, DateTimeUnit.DAY).toString()",
+         ":data:desktopTest", {"aDaysProgressAndUndoReachItsHoursPastMidnight_SPEC_R94"}),
+        ("an edit with no end sets the timer running again", TIMEREPO, 'if (end != null) set(END, "ended_at", seconds(end))', 'set(END, "ended_at", end?.let(::seconds))',
+         ":data:desktopTest", {"anEditBegunWhileATimerRanLeavesTheStopMadeSince_SPEC_R99"}),
+        ("an edit of a span's times takes its comment away", TIMEREPO, 'if (comment != null) set(NOTE, "comment", comment.trim().ifEmpty { null })', 'set(NOTE, "comment", comment?.trim()?.ifEmpty { null })',
+         ":data:desktopTest", {"anEditLeavesThePartsItIsNotGiven_SPEC_R99"}),
+        ("a span with crossed times takes no comment", TIMEREPO, "require((start == null && end == null) || ends == null || ends >= starts)", "require(ends == null || ends >= starts)",
+         ":data:desktopTest", {"aMergedSpanEndingBeforeItStartsCountsAsNothing"}),
+        ("a finished task's timer runs again", TIMEREPO, "it == null || it == TaskStatus.PENDING.name", "true",
+         ":data:desktopTest", {"aSpanOfAFinishedTaskOrADeletedOneIsNotSetRunningAgain_SPEC_R99"}),
+        ("an occurrence resolved elsewhere leaves the timer running", TIMESPAN, "SELECT 1 FROM completion c WHERE c.item_id = s.item_id", "SELECT 1 FROM completion c WHERE c.item_id = s.id",
+         ":data:desktopTest", {"eachFinishOrDeletionOnAnotherDeviceStopsTheTimerHereWhenItArrives_SPEC_R105"}),
+        ("a past occurrence resolved elsewhere ends today's timer", TIMESPAN, "AND substr(c.occurrence, 1, 10) >= substr(s.started_at, 1, 10) ", "",
+         ":data:desktopTest", {"anOccurrenceResolvedOnAnotherDeviceLeavesALaterTimerRunning_SPEC_R105"}),
+        ("a tick ends the timer set running after it", TIMESPAN, " AND c.hlc > max(s.start_hlc, s.end_hlc, s.kept_hlc)", "",
+         ":data:desktopTest", {"anOccurrenceResolvedOnAnotherDeviceLeavesALaterTimerRunning_SPEC_R105"}),
+        ("a tick ends the timer kept after it", TIMESPAN, "max(s.start_hlc, s.end_hlc, s.kept_hlc)", "max(s.start_hlc, s.end_hlc)",
+         ":data:desktopTest", {"anOccurrenceResolvedOnAnotherDeviceLeavesALaterTimerRunning_SPEC_R105"}),
+        ("a check-in at no moment is taken in", CHECKINDAO, "areMoments(it.at); areDates(it.day)", "areDates(it.day)",
+         ":data:desktopTest", {"aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41"}),
+        ("a check-in of no day is taken in", CHECKINDAO, "areMoments(it.at); areDates(it.day)", "areMoments(it.at)",
+         ":data:desktopTest", {"aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41"}),
+        ("a sensory log at no moment is taken in", REGDAO, "Row::toSensoryEntity, { areMoments(it.at) }", "Row::toSensoryEntity",
+         ":data:desktopTest", {"aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41"}),
+        ("a regulation event at no moment is taken in", REGDAO, "Row::toEventEntity, { areMoments(it.at) }", "Row::toEventEntity",
+         ":data:desktopTest", {"aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41"}),
+        ("a masking entry of no day is taken in", REGDAO, "Row::toMaskingEntity, { areDates(it.day) }", "Row::toMaskingEntity",
+         ":data:desktopTest", {"aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41"}),
+        ("a date that is none is taken in", ITEMTABLES, "{ if (it != null) LocalDate.parse(it) }", "{ }",
+         ":data:desktopTest", {"aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41"}),
+        ("a moment that is none is taken in", ITEMTABLES, "{ if (it != null) LocalDateTime.parse(it) }", "{ }",
+         ":data:desktopTest", {"aRowWhoseDateOrTimeIsNoneDoesNotFitItsTable_SPEC_R41"}),
+    ],
+    # The fresh-eyes findings on alarms (2026-12-25).
+    "fe_alarms": [
+        # SPEC:R60, R57: the ringing screen: an alarm still to come, two at once, one answered elsewhere, and what dismisses.
+        ("the system's next alarm opens the ringing screen", ALARMS,
+         "Notifier.openApp(context, Notifier.id(ring.reminderId))",
+         "PendingIntent.getActivity(context, Notifier.id(ring.reminderId), RingingActivity.intent(context, ring), FLAGS)",
+         ":android:testDebugUnitTest", {"theSystemsNextAlarmOpensTheAppAndNotTheRingingScreen_SPEC_R60"}),
+        ("an alarm still to come shown as ringing", RINGING,
+         "> Clock.System.now() && !Notifier.shows(this, opened)",
+         "> Clock.System.now() && false",
+         ":android:testDebugUnitTest", {"anAlarmStillToComeOpensTheAppInstead_SPEC_R57"}),
+        ("a second alarm's intent ignored", RINGING,
+         "        show(AlarmReceiver.ringOf(intent))\n",
+         "",
+         ":android:testDebugUnitTest", {"aSecondAlarmGetsItsScreenAndTheFirstComesBack_SPEC_R60"}),
+        ("the screen closes on an alarm still up", RINGING,
+         "if (next == null) finish() else ring = next",
+         "finish()",
+         ":android:testDebugUnitTest", {"aSecondAlarmGetsItsScreenAndTheFirstComesBack_SPEC_R60", "answeringOneAlarmTurnsToTheOtherStillUp_SPEC_R60"}),
+        ("a tap at the slide's end dismisses", RINGING,
+         ".slidFromItsStart(LocalLayoutDirection.current)",
+         "",
+         ":android:testDebugUnitTest", {"aTapAtTheEndOfTheSlideDoesNotDismissAndASlideDoes_SPEC_R60"}),
+        ("the picture pushes the controls off the screen", RINGING,
+         "BoxWithConstraints(Modifier.weight(1f, fill = false))",
+         "BoxWithConstraints(Modifier)",
+         ":android:testDebugUnitTest", {"theControlsStayOnTheScreenOnItsSide_SPEC_R60", "theControlsStayOnTheScreenOnItsSideAtTwiceTheTextSize_SPEC_R60"}),
+        ("an alarm swiped away is gone", NOTIFIER,
+         "                .setDeleteIntent(swiped)\n",
+         "",
+         ":android:testDebugUnitTest", {"anAlarmSwipedAwayComesBackWithoutASound"}),
+        # SPEC:R56, R57: a reminder showing goes once it is answered, and only then.
+        ("a done item's alarm rings on", ALARMS,
+         "        takeDown(context, data, plan.upcoming, from)\n",
+         "",
+         ":android:testDebugUnitTest", {"aReminderShowingGoesOnceItsOccurrenceIsDone_SPEC_R56", "anAlarmSnoozedOnAnotherDeviceGoesHereAndRingsAgain_SPEC_R57"}),
+        ("an alarm snoozed elsewhere rings on here", ALARMS,
+         "(ring.reminderId in answered || snoozed)",
+         "ring.reminderId in answered",
+         ":android:testDebugUnitTest", {"anAlarmSnoozedOnAnotherDeviceGoesHereAndRingsAgain_SPEC_R57"}),
+        ("a ring still due taken as answered", REMREPO,
+         "(!isDue(rung) && (recurrence != null || first(now) != null))",
+         "(recurrence != null || first(now) != null)",
+         ":data:desktopTest", {"aRungOccurrenceIsAnsweredByItsOwnResolutionOnly_SPEC_R56"}),
+        ("a one-off moved into the past taken as answered", REMREPO,
+         "(!isDue(rung) && (recurrence != null || first(now) != null))",
+         "!isDue(rung)",
+         ":data:desktopTest", {"aRungOneOffIsAnsweredOnceItsItemIsDoneSkippedOrDeleted_SPEC_R56"}),
+        ("a reminder this database never held taken as gone", REMREPO,
+         "return quiet.filter { it.reminderId in held || it.itemId in purged || pageOfRowTask(it.itemId) in purged }.map { it.reminderId }.toSet()",
+         "return quiet.map { it.reminderId }.toSet()",
+         ":data:desktopTest", {"anUnknownReminderIsNotAnsweredAndAPurgedOneIs_SPEC_R56"}),
+        ("a purged item's reminder rings on", REMREPO, " || it.itemId in purged || pageOfRowTask(it.itemId) in purged }", " }",
+         ":data:desktopTest", {"anUnknownReminderIsNotAnsweredAndAPurgedOneIs_SPEC_R56"}),
+        # SPEC:R60: Android's limit on an app's alarms, and what is kept when setting them fails.
+        ("every alarm set however many", ALARMS,
+         "upcoming.sortedBy { it.at }.take(MOST)",
+         "upcoming",
+         ":android:testDebugUnitTest", {"noMoreAlarmsAreSetThanAndroidAllowsAndTheSoonestAre_SPEC_R60"}),
+        ("the furthest alarms set and not the soonest", ALARMS,
+         "upcoming.sortedBy { it.at }.take(MOST)",
+         "upcoming.take(MOST)",
+         ":android:testDebugUnitTest", {"noMoreAlarmsAreSetThanAndroidAllowsAndTheSoonestAre_SPEC_R60"}),
+        ("every notice set however many", ALARMS,
+         ".sortedBy { it.moment(zone) }.take(MOST)",
+         "",
+         ":android:testDebugUnitTest", {"noMoreAlarmsAreSetThanAndroidAllowsAndTheSoonestAre_SPEC_R60"}),
+        ("what rang late forgotten when an alarm cannot be set", ALARMS,
+         "        prefs.edit().putString(CHECKED, from.toString()).apply()\n        apply(context, plan.upcoming, now)\n",
+         "        apply(context, plan.upcoming, now)\n        prefs.edit().putString(CHECKED, from.toString()).apply()\n",
+         ":android:testDebugUnitTest", {"whatRangLateDoesNotRingAgainWhenSettingTheAlarmsFails_SPEC_R60"}),
+        # SPEC:R57: a snooze that ends in the hour a clock turning back repeats.
+        ("a snooze into the repeated hour lost", ALARMPLAN,
+         "return if (read == local) local else ",
+         "return if (true) local else ",
+         ":android:testDebugUnitTest", {"aSnoozeIntoTheRepeatedHourStillRings_SPEC_R57"}),
+        ("Later into the repeated hour lost", ALARMS,
+         "AlarmPlan.localFor(first.at.toInstant(zone) + first.snoozeMin.minutes, zone)",
+         "(first.at.toInstant(zone) + first.snoozeMin.minutes).toLocalDateTime(zone)",
+         ":android:testDebugUnitTest", {"aSnoozeIntoTheRepeatedHourStillRings_SPEC_R57"}),
+        # The application: a write past its screen, the app as it was left, and what is said of the database (SPEC:R13).
+        ("a write ends with its screen", APPLICATION,
+         "= outliving { readOrNull(write)?.also { afterWrite() } }",
+         "= readOrNull(write)?.also { afterWrite() }",
+         ":android:testDebugUnitTest", {"aWriteIsMadeThoughItsScreenIsLeftBeforeItEnds"}),
+        ("Undo all ends with Today", TODAYSCREEN,
+         "actions.outliving { rows.forEach { actions.untick(it) } }", "rows.forEach { actions.untick(it) }",
+         ":android:testDebugUnitTest", {"undoAllUnticksEveryRowThoughTodayIsLeft_SPEC_R248"}),
+        ("Undo all ends with the Reminders list", REMINDERSSCREEN,
+         "items.outliving { rows.forEach { items.untick(it) } }", "rows.forEach { items.untick(it) }",
+         ":android:testDebugUnitTest", {"undoAllUnticksEveryRowThoughTheListIsLeft_SPEC_R257"}),
+        ("a page's change of two writes ends with its screen", PAGESHEETS,
+         "actions.outliving { done = change() }", "done = change()",
+         ":android:testDebugUnitTest", {"aNewLabelIsPutOnTheItemThoughTheScreenIsLeftMeanwhile_SPEC_R258", "deleteWaitingForNotesIsDoneThoughTheScreenIsLeft_SPEC_R256",
+                                        "aSkipWaitingForNotesIsDoneThoughTheScreenIsLeft_SPEC_R257"}),
+        ("a notification's tap ends the running app", NOTIFIER,
+         " or Intent.FLAG_ACTIVITY_SINGLE_TOP",
+         "",
+         ":android:testDebugUnitTest", {"openingTheAppFromANotificationKeepsTheRunningOne"}),
+        ("a damaged database goes unsaid", APPLICATION,
+         "                startedAgain = true\n",
+         "",
+         ":android:testDebugUnitTest", {"aDamagedDatabaseStartedAgainIsSaidUntilClosed_SPEC_R13"}),
+        ("a database that did not open is not tried again", APPLICATION,
+         "        if (data.isCancelled) openData()\n",
+         "",
+         ":android:testDebugUnitTest", {"aDatabaseThatDoesNotOpenIsSaidAndTriedAgain_SPEC_R13"}),
+        ("an alarm volume of 0 goes unsaid", READINESS,
+         "getStreamVolume(AudioManager.STREAM_ALARM) == 0", "getStreamVolume(AudioManager.STREAM_ALARM) < 0",
+         ":android:testDebugUnitTest", {"anAlarmVolumeOfZeroIsSaid_SPEC_R208"}),
+        ("the ringer's volume read for the alarm's", READINESS,
+         "getStreamVolume(AudioManager.STREAM_ALARM) == 0", "getStreamVolume(AudioManager.STREAM_RING) == 0",
+         ":android:testDebugUnitTest", {"anAlarmVolumeOfZeroIsSaid_SPEC_R208"}),
+    ],
+    # The OnePlus 9 Pro check of 2026-12-29: what a screen reader is given, and the bar at twice the text size.
+    "fe_spoken": [
+        ("a task's Done circle has no name", TODAYSCREEN,
+         "contentDescription = circleDescription(row.title, row.at); ", "",
+         ":android:testDebugUnitTest", {"theDoneCircleNamesItsTaskForTheScreenReader"}),
+        ("a habit's Done circle has no name", HABITSCREEN,
+         "contentDescription = circleDescription(line.title, line.at); ", "",
+         ":android:testDebugUnitTest", {"theDoneCircleNamesItsHabitForTheScreenReader"}),
+        ("a checkbox in the Trash has no name", TRASHSCREEN,
+         'Modifier.semantics { contentDescription = "Select, ${t.title}" }.testTag', 'Modifier.testTag',
+         ":android:testDebugUnitTest", {"at320DpTheSelectionsActionsDropToASecondLine"}),
+        ("a colour slider has no name", LABELSCREENS,
+         "            contentDescription = name\n", "",
+         ":android:testDebugUnitTest", {"aCustomColourCloseToAnotherLabelIsNamedNotBlocked", "aNamedSliderHandsOverItsNameAndValueOnItsOwnNodeAndMovesFromThere"}),
+        ("a slider's name is not on the slider's own node", LABELSCREENS,
+         "Modifier.focusRequester(focus).clearAndSetSemantics {", "Modifier.focusRequester(focus).semantics {",
+         ":android:testDebugUnitTest", {"aNamedSliderHandsOverItsNameAndValueOnItsOwnNodeAndMovesFromThere"}),
+        ("a number field has no name", WHENSHEET,
+         "        prefix = { FieldName(name) },\n", "",
+         ":android:testDebugUnitTest", {"everyChangeInTheSheetIsOneUndoStepAndDoneHandsBackTheSentence_SPEC_R249"}),
+        ("a sign is said", THEME,
+         "modifier.clearAndSetSemantics { testTag", "modifier.semantics { testTag",
+         ":android:testDebugUnitTest", {"theLabelsListShowsEachWithWhatCarriesItAndOpensItsPage"}),
+        ("a field's name shows nothing to a screen reader", THEME,
+         "Box(Modifier.size(1.dp)", "Box(Modifier.size(0.dp)",
+         ":android:testDebugUnitTest", {"aNamedFieldGivesItsNameAndItsTextAsAMaterialLabelDoes"}),
+        ("the notes are named in place of their text", ITEMFIELDS,
+         '}.testTag("page:notes"),', '}.semantics { set(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription, listOf(ItemWords.NOTES)) }.testTag("page:notes"),',
+         ":android:testDebugUnitTest", {"goingFromTheNotesToAnotherFieldSavesThem_SPEC_R259"}),
+        ("a bar label's line grows without a cap", SHELL,
+         "lineHeight = BAR_LINE", "lineHeight = 24.sp",
+         ":android:testDebugUnitTest", {"atTwiceTheTextSizeNothingInTheBarIsCutOff"}),
+        ("a bar label wider than its place is cut", SHELL,
+         "            fontSize = label,", "            fontSize = barLabelSize(LocalDensity.current),",
+         ":android:testDebugUnitTest", {"at320DpEveryBarLabelIsWholeAtAnyTextSize"}),
+        ("a tiny text size leaves the bar no label size", SHELL,
+         "it >= minOf(LABEL_LEAST, most)", "it >= LABEL_LEAST",
+         ":android:testDebugUnitTest", {"aTextSizeFarBelowNormalStillDrawsTheBar"}),
+    ],
+    # The last review before the merge, 2026-12-30: what the fixes themselves had left open.
+    "fe_last": [
+        ("a habit cancelled while it is saving stays", HABITSCREEN,
+         "onCancel = { cancelled.set(true); onDone(null) }", "onCancel = { onDone(null) }",
+         ":android:testDebugUnitTest", {"cancelWhileTheAddIsSavingTakesTheHabitBack"}),
+        ("a cancelled add ends with its sheet", HABITSCREEN,
+         "NewHabitFlow(actions, scope, onTakenBack", "NewHabitFlow(actions, rememberCoroutineScope(), onTakenBack",
+         ":android:testDebugUnitTest", {"cancelWhileTheAddIsSavingTakesTheHabitBack"}),
+        ("a cancelled habit stays when its screen is left", HABITSCREEN,
+         "?.takeIf { cancelled.get() }", "?.takeIf { false }",
+         ":android:testDebugUnitTest", {"cancelTakesTheHabitBackThoughTheScreenIsLeftBeforeTheAddEnds"}),
+        ("a slider hides its keyboard focus", LABELSCREENS,
+         "            focused = hasFocus\n", "",
+         ":android:testDebugUnitTest", {"aNamedSliderHandsOverItsNameAndValueOnItsOwnNodeAndMovesFromThere"}),
+        ("a stored date that is none stops the write", ITEMTABLES,
+         "put(rows.map(fromRow))", "put(rows.map(fromRow).onEach(readable))",
+         ":data:desktopTest", {"aRowStoredWithADateThatIsNoneStillTakesChangesAndStopsNoPass_SPEC_R41"}),
+        ("a refused passphrase offers no new one", FOLDERSET,
+         "foundLost = refused is PassphraseNotTheLast", "foundLost = false",
+         ":android:testDebugUnitTest", {"aNewPassphraseCanBeSetBeforeAPassSaysTheOldOneIsLost_SPEC_R235"}),
+        ("a backup stopped by hand offers no new passphrase", FOLDERSET,
+         "if (it == BackupOutcome.PassphraseLost) foundLost = true", "if (it == BackupOutcome.PassphraseLost) foundLost = false",
+         ":android:testDebugUnitTest", {"aNewPassphraseCanBeSetBeforeAPassSaysTheOldOneIsLost_SPEC_R235"}),
+    ],
+    # The fresh-eyes review of 2026-12-25, pages lane: History, views, cells, row tasks, Search, keys and label colours.
+    "fe_pages": [
+        ("delete forever's lift is a person's edit", PAGES,
+         "val s = automatic(writes.clock.tick())", "val s = writes.clock.tick()",
+         ":data:desktopTest", {"aDeleteForeverBringsBackNoPageTrashedElsewhereMeanwhile_SPEC_R146"}),
+        ("a replaced version goes while its notice stands", PAGE,
+         "(reason <> 'MERGE' OR EXISTS (SELECT 1 FROM page_notice n WHERE n.id = page_revision.notice_id AND n.dismissed_at IS NOT NULL))", "1",
+         ":data:desktopTest", {"manyTextsReplacedByOneSyncAreAllKeptUntilTheirNoticesAreDismissed_SPEC_R149"}),
+        ("replaced versions push out the edits", PAGE,
+         "page_id = :pageId AND reason <> 'MERGE' ORDER BY id DESC LIMIT :keep", "page_id = :pageId ORDER BY id DESC LIMIT :keep",
+         ":data:desktopTest", {"manyTextsReplacedByOneSyncAreAllKeptUntilTheirNoticesAreDismissed_SPEC_R149"}),
+        ("a version dated ahead holds History up", PAGES,
+         "wallMillis() - last !in 0 until EDIT_EVERY_MS", "wallMillis() - last >= EDIT_EVERY_MS",
+         ":data:desktopTest", {"aClockSetBackLeavesHistoryKeepingAVersionEveryTenMinutes_SPEC_R149"}),
+        ("the last version is the one dated latest", PAGE,
+         "reason = 'EDIT' ORDER BY id DESC LIMIT 1", "reason = 'EDIT' ORDER BY at DESC LIMIT 1",
+         ":data:desktopTest", {"aClockSetBackLeavesHistoryKeepingAVersionEveryTenMinutes_SPEC_R149"}),
+        ("a changed kind keeps no version", PAGES,
+         "        snapshotIfDue(block(id).pageId)\n        writes.edit(BLOCK, id, BLOCK_TYPE)", "        writes.edit(BLOCK, id, BLOCK_TYPE)",
+         ":data:desktopTest", {"aChangedKindOrTickKeepsThePageAsItWasFirst_SPEC_R149"}),
+        ("a tick keeps no version", PAGES,
+         "        snapshotIfDue(block(id).pageId)\n        writes.edit(BLOCK, id, ATTRS)", "        writes.edit(BLOCK, id, ATTRS)",
+         ":data:desktopTest", {"aChangedKindOrTickKeepsThePageAsItWasFirst_SPEC_R149"}),
+        ("an edit in the millisecond of a deletion is not read", PAGE,
+         "text_hlc >= gone_hlc", "text_hlc > gone_hlc",
+         ":data:desktopTest", {"anEditInTheMillisecondOfADeletionBringsTheBlockBackWhenItsDeviceSortsLater_SPEC_R145"}),
+        ("the last two views deleted apart leave none", DBS,
+         "shown = dao.viewsWithNoneLive()", "shown = emptyList<ViewEntity>()",
+         ":data:desktopTest", {"theLastTwoViewsDeletedOnTwoDevicesLeaveTheOneDeletedLast_SPEC_R157"}),
+        ("the view deleted first comes back", DBS,
+         "gone.maxWith(compareBy({ Stamp(it.goneHlc, it.goneDevice) }", "gone.minWith(compareBy({ Stamp(it.goneHlc, it.goneDevice) }",
+         ":data:desktopTest", {"theLastTwoViewsDeletedOnTwoDevicesLeaveTheOneDeletedLast_SPEC_R157"}),
+        ("a view given back takes a fresh stamp", DBS,
+         "for ((id, gone) in shown) store.put(requireNotNull(store.row(id)).edit(GONE, automatic(gone),", "for ((id, _) in shown) store.put(requireNotNull(store.row(id)).edit(GONE, clock.tick(),",
+         ":data:desktopTest", {"theLastTwoViewsDeletedOnTwoDevicesLeaveTheOneDeletedLast_SPEC_R157"}),
+        ("a database with no view left shows none", DBS,
+         "            makeView(databaseId)\n", "",
+         ":data:desktopTest", {"aDatabaseWhoseLastTwoViewsAreDeletedForeverGetsOneTableTheSameEverywhere_SPEC_R157"}),
+        ("each device makes a view of its own for a database with none", DBS,
+         "val id = \"view:$databaseId\"", "val id = newId()",
+         ":data:desktopTest", {"aDatabaseWhoseLastTwoViewsAreDeletedForeverGetsOneTableTheSameEverywhere_SPEC_R157"}),
+        ("a view made again is held to its deletion for good", DBS,
+         "store.put(table(automatic(clock.tick())))", "store.put(table(VIEW_STAMP))",
+         ":data:desktopTest", {"aDatabaseWhoseLastTwoViewsAreDeletedForeverGetsOneTableTheSameEverywhere_SPEC_R157"}),
+        ("a restored database waits for a sync to show a view", DBS,
+         "            giveViewsBack()\n            makeView", "            makeView",
+         ":data:desktopTest", {"aRestoredDatabaseWithAllItsViewsDeletedShowsTheOneDeletedLast_SPEC_R157"}),
+        ("a cleared cell shows a Multi-select's picks", DBS,
+         "if (PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()", "if (true) emptyList()",
+         ":data:desktopTest", {"aCellClearedAfterAMultiSelectBecameAnotherTypeIsEmptyAndStaysEmpty_SPEC_R151"}),
+        ("a cleared number takes out a Multi-select's picks", DBS,
+         "if (PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()", "if (false) emptyList()",
+         ":data:desktopTest", {"aCellClearedAfterAMultiSelectBecameAnotherTypeIsEmptyAndStaysEmpty_SPEC_R151"}),
+        ("a new value keeps a Multi-select's picks under it", DBS,
+         "if (PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()", "if (v != null || PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()",
+         ":data:desktopTest", {"aValueWrittenOverAMultiSelectsPicksLeavesNoneUnderIt_SPEC_R151"}),
+        ("a version's picks hidden by a value written since", PAGES,
+         "val had = property in cells || !picks[property].isNullOrEmpty()", "val had = property in cells",
+         ":data:desktopTest", {"aVersionsPicksComeBackInPlaceOfAValueWrittenSince_SPEC_R149"}),
+        ("a number is filtered on a Multi-select's picks", DBS,
+         "picks.takeIf { type in SHOWS_PICKS }.orEmpty()", "picks",
+         ":data:desktopTest", {"aColumnThatShowsNoneOfAMultiSelectsPicksIsNotFilteredOnThem_SPEC_R151"}),
+        ("a trashed database's view loses its sort", DBS,
+         "        val view = liveView(id)\n        propertyId?.let { ofType(view.databaseId, it, null) }\n", "        propertyId?.let { ofType(liveView(id).databaseId, it, null) }\n",
+         ":data:desktopTest", {"aDatabaseKeepsOneViewAndATrashedOnesSchemaIsNotEdited"}),
+        ("a trashed database's view loses its filter", DBS,
+         "        val view = liveView(id)\n        require((propertyId == null)", "        val view = dao.views(listOf(id)).single()\n        require((propertyId == null)",
+         ":data:desktopTest", {"aDatabaseKeepsOneViewAndATrashedOnesSchemaIsNotEdited"}),
+        ("a rollup reads a formula over a rollup", DBS,
+         "require(t !in readingRollups(parsedFormulas(there), there.associateBy { it.id }))", "require(true)",
+         ":data:desktopTest", {"aRollupReadsNoRollupAndTwoDatabasesReadingEachOtherDoNotLoop"}),
+        ("a formula over an unread rollup is worked out", DBS,
+         "if (rollups) cyclic else cyclic + readingRollups(parsed, byId)", "cyclic",
+         ":data:desktopTest", {"aRollupReadsNoRollupAndTwoDatabasesReadingEachOtherDoNotLoop"}),
+        ("a retired row's timer runs on", ROWT,
+         "            endRunning(store, targets.getValue(TIME_SPAN), now(), tick)\n", "",
+         ":data:desktopTest", {"aPageThatStopsBeingARowHasItsTaskTrashed"}),
+        ("a row repeating every ten years looks done", ROWT,
+         " + listOfNotNull(rules.maxOf { it.reach() }.takeIf { it > SEARCH_DAYS.last() })", "",
+         ":data:desktopTest", {"aRowRepeatingLessOftenThanEveryEightYearsStillShowsItsNextOccurrence_SPEC_R166"}),
+        ("a trashed database's column lets go of its task field", ROWT,
+         "            shell(p.databaseId)\n            frozen", "            frozen",
+         ":data:desktopTest", {"aColumnOfATrashedDatabaseOrOneInTheTrashKeepsItsTaskField_SPEC_R156"}),
+        ("a trashed column lets go of its task field", ROWT,
+         "takeIf { it.taskRole != null && it.deletedAt == null }", "takeIf { it.taskRole != null }",
+         ":data:desktopTest", {"aColumnOfATrashedDatabaseOrOneInTheTrashKeepsItsTaskField_SPEC_R156"}),
+        ("an index of old words stands", SEARCHINDEX,
+         "if (asMade && wanted == held", "if (wanted == held",
+         ":data:desktopTest", {"anIndexKeptByOtherTriggersIsRebuiltOnOpenThoughItMissesNoRow_SPEC_R126"}),
+        ("the index is rebuilt at every open", SEARCHINDEX,
+         'searchTriggers.filter { it.startsWith("CREATE") }.all(standing::contains)', "standing.isEmpty()",
+         ":data:desktopTest", {"anIndexKeptByOtherTriggersIsRebuiltOnOpenThoughItMissesNoRow_SPEC_R126"}),
+        ("the triggers are made before the index is looked at", TRIGGERS,
+         "        rebuildSearchIfStale(connection)\n        searchTriggers.forEach(connection::execSQL)\n", "        searchTriggers.forEach(connection::execSQL)\n        rebuildSearchIfStale(connection)\n",
+         ":data:desktopTest", {"anIndexKeptByOtherTriggersIsRebuiltOnOpenThoughItMissesNoRow_SPEC_R126"}),
+        ("a habit is found with its tracker in the Trash", SEARCH,
+         "(it.trackerId == null || trackerRows[it.trackerId]?.deletedAt == null) && ", "",
+         ":data:desktopTest", {"aSkippedTaskIsMarkedAndAHabitWhoseTrackerIsInTheTrashIsNotFound_SPEC_R127"}),
+        ("a skipped task reads as open", SEARCH,
+         "status == TaskStatus.DONE.name || status == TaskStatus.SKIPPED.name", "status == TaskStatus.DONE.name",
+         ":data:desktopTest", {"aSkippedTaskIsMarkedAndAHabitWhoseTrackerIsInTheTrashIsNotFound_SPEC_R127"}),
+        ("a block is dated by when it was made on a journal day too", SEARCH,
+         "journalDate(b.pageId)?.let { LocalDateTime(it, MIDNIGHT) } ?: madeAt(b.madeHlc)", "madeAt(b.madeHlc)",
+         ":data:desktopTest", {"aBlockIsDatedByItsJournalDayOrWhenItWasMadeAndTheNewestComesFirst_SPEC_R128"}),
+        ("a checklist's item has no time", SEARCH,
+         "shownTitle(it.id, it.name), madeAt(i.madeHlc), false)", "shownTitle(it.id, it.name), null, false)",
+         ":data:desktopTest", {"aBlockIsDatedByItsJournalDayOrWhenItWasMadeAndTheNewestComesFirst_SPEC_R128"}),
+        ("one day's blocks come in any order", SEARCH,
+         ".thenByDescending { blocks[it.id]?.madeHlc ?: 0L }", "",
+         ":data:desktopTest", {"aBlockIsDatedByItsJournalDayOrWhenItWasMadeAndTheNewestComesFirst_SPEC_R128"}),
+        ("a page with no title is named by nothing", JOURNAL,
+         'title.ifBlank { journalDate(id)?.toString() ?: "Untitled" }', "title",
+         ":data:desktopTest", {"aPageWithNoTitleIsNamedByItsJournalDayAmongALabelsCarriers_SPEC_R254"}),
+        ("the widget's High is an even step", CHECKINS,
+         "listOf(0.15, 0.5, 0.85)", "listOf(0.15, 0.5, 0.83)",
+         ":data:desktopTest", {"equipoiseWidgetEnergyOnly_pleasantnessAndMoodStayEmpty"}),
+        ("a key after the last halves what is left", OUTLINE,
+         "after == null -> above(before!!)", "after == null -> midpoint(before!!, null)",
+         ":core:desktopTest", {"aThousandKeysAddedAtOneEndStayShortAndInOrder_SPEC_R142"}),
+        ("a key before the first halves what is left", OUTLINE,
+         "before.isNullOrEmpty() -> below(after)", 'before.isNullOrEmpty() -> midpoint("", after)',
+         ":core:desktopTest", {"aThousandKeysAddedAtOneEndStayShortAndInOrder_SPEC_R142"}),
+        ("a close colour is named for one vision only", COLOURS,
+         "near.toSet().takeIf", "near.take(1).toSet().takeIf",
+         ":core:desktopTest", {"aColourCloseForBothKindsOfColourBlindnessNamesBoth_SPEC_R252"}),
+    ],
 }
 
 
 # Gradle test filters from `--tests PATTERN` (repeatable): every run, controls included, runs only those classes.
 TESTS = []
 
+# The source sets each test task runs, under the module's src/.
+TEST_SOURCES = {
+    "desktopTest": ("commonTest", "desktopTest"),
+    "testAndroidHostTest": ("commonTest", "androidHostTest"),
+    "testDebugUnitTest": ("test",),
+    "test": ("test",),
+}
 
-def run(task):
+
+@functools.lru_cache(None)
+def declared(task):
+    """Every function in the test files [task] runs: {name: the test classes of the files that declare it}."""
+    _, module, name = task.split(":")
+    found = {}
+    for source in TEST_SOURCES[name]:
+        for path in glob.glob("%s/src/%s/**/*Test*.kt" % (module, source), recursive=True):
+            text = open(path, encoding="utf-8").read()
+            package = re.search(r"^package ([\w.]+)", text, re.M).group(1)
+            # Every class of the file, not only the test's own: running one too many loses no kill.
+            classes = {"%s.%s" % (package, c) for c in re.findall(r"^(?:@\S+ |\w+ )*class (\w+)", text, re.M)}
+            # \w is Unicode in Python, so a name like chronicleAccentsFolded_perché... is read whole.
+            for a, b in re.findall(r"fun\s+(?:`([^`]+)`|(\w+))\s*\(", text):
+                found.setdefault(a or b, set()).update(classes)
+    return found
+
+
+def run(task, classes=()):
+    """Runs [task], or only [classes] of it: (exit code, the tests that ran, those that failed)."""
     # `:data:desktopTest` reports in data/build/test-results/desktopTest, `:windows:test` in windows/build/test-results/test.
     _, module, name = task.split(":")
     results = "%s/build/test-results/%s" % (module, name)
     shutil.rmtree(results, ignore_errors=True)
     with open("mutants.log", "w") as log:
-        code = subprocess.call([GRADLEW, "--offline", task] + [a for p in TESTS for a in ("--tests", p)], stdout=log, stderr=log)
-    failed = set()
+        code = subprocess.call([GRADLEW, "--offline", task] + [a for p in TESTS or classes for a in ("--tests", p)], stdout=log, stderr=log)
+    ran, failed = set(), set()
     for xml in glob.glob(results + "/*.xml"):
-        failed |= set(re.findall(r'testcase name="([^"\[]+)[^"]*"[^>]*>\s*<failure', open(xml, encoding="utf-8").read()))
-    return code, failed
+        text = open(xml, encoding="utf-8").read()
+        ran |= set(re.findall(r'<testcase name="([^"\[]+)', text))
+        failed |= set(re.findall(r'testcase name="([^"\[]+)[^"]*"[^>]*>\s*<failure', text))
+    return code, ran, failed
 
 
 def stale(slices):
@@ -2599,15 +3167,10 @@ def stale(slices):
 
 
 def unnamed(slices):
-    """Mutants that expect a test no test file declares: a renamed test, whose mutant could then never be killed."""
-    declared = set()
-    for path in glob.glob("**/src/**/*Test*.kt", recursive=True):
-        # \w is Unicode in Python, so a name like chronicleAccentsFolded_perché... is read whole.
-        declared |= set(re.findall(r"fun\s+(?:`([^`]+)`|(\w+))\s*\(", open(path, encoding="utf-8").read()))
-    names = {a or b for a, b in declared}
-    return ["%s | %s: no test named %s" % (key, name, test)
-            for key in slices for name, _, _, _, _, expected in SLICES[key]
-            for test in sorted(expected) if test not in names]
+    """Mutants that expect a test their task does not run: a renamed test, whose mutant could then never be killed."""
+    return ["%s | %s: %s runs no test named %s" % (key, name, task, test)
+            for key in slices for name, _, _, _, task, expected in SLICES[key]
+            for test in sorted(expected) if not declared(task).get(test)]
 
 
 def main(slices, only=None):
@@ -2616,7 +3179,7 @@ def main(slices, only=None):
     assert not bad, "stale mutants:\n" + "\n".join(bad)
     unknown = (only or set()) - {m[0] for key in slices for m in SLICES[key]}
     assert not unknown, "no such mutant in these slices: %s" % unknown
-    survivors = []
+    survivors, unproved = [], []
     for key in slices:
         for name, path, old, new, task, expected in SLICES[key]:
             if only and name not in only:
@@ -2630,20 +3193,131 @@ def main(slices, only=None):
             assert text.count(old) == 1, "%s: pattern found %d times in %s" % (name, text.count(old), path)
             try:
                 open(path, "wb").write(text.replace(old, new).encode("utf-8"))
-                code, failed = run(task)
+                code, ran, failed = run(task, sorted(set().union(*(declared(task)[t] for t in expected))))
             finally:
                 open(path, "wb").write(original)
-            missed = expected - failed
-            print("%-36s exit=%d failed: %s%s" % (name, code, ", ".join(sorted(failed)) or "NOTHING",
-                                                  "  MISSED: " + ", ".join(sorted(missed)) if missed else ""))
+            # A build that broke or a filter that missed the test: neither a kill nor a survivor.
+            unrun = expected - ran
+            missed = expected - failed - unrun
+            print("%-36s exit=%d ran=%d failed: %s%s%s" % (name, code, len(ran), ", ".join(sorted(failed)) or "NOTHING",
+                                                           "  MISSED: " + ", ".join(sorted(missed)) if missed else "",
+                                                           "  DID NOT RUN: " + ", ".join(sorted(unrun)) if unrun else ""))
             if missed:
                 survivors.append(name)
+            if unrun:
+                unproved.append(name)
     for task in sorted({m[4] for key in slices for m in SLICES[key] if not only or m[0] in only}):
-        code, failed = run(task)
-        print("%-36s exit=%d failures: %s" % ("control " + task, code, ", ".join(sorted(failed)) or "none"))
-        assert code == 0 and not failed, "control must pass, or no kill above means anything"
+        code, ran, failed = run(task)
+        print("%-36s exit=%d ran=%d failures: %s" % ("control " + task, code, len(ran), ", ".join(sorted(failed)) or "none"))
+        assert code == 0 and ran and not failed, "control must pass, or no kill above means anything"
     os.remove("mutants.log")
-    assert not survivors, "survived: %s" % survivors
+    assert not survivors and not unproved, "survived: %s, named tests that did not run: %s" % (survivors, unproved)
+
+
+def pairs(count):
+    """A pair of runs for each of [count] mutants, no two alike, spread evenly over as few runs as that takes: (runs, pairs)."""
+    runs = next(n for n in itertools.count(2) if n * (n - 1) // 2 >= count)
+    # By distance around the circle, so that each run gets about as many mutants as the next.
+    every = sorted(itertools.combinations(range(runs), 2), key=lambda p: (min(p[1] - p[0], runs - p[1] + p[0]), p))
+    return runs, every[:count]
+
+
+def clashing(mutants):
+    """The names of those of [mutants], planted one after another, whose place an earlier one took."""
+    texts, taken = {}, set()
+    for name, path, old, new, *_ in mutants:
+        text = texts.get(path) or open(path, encoding="utf-8").read()
+        if text.count(old) == 1:
+            texts[path] = text.replace(old, new)
+        else:
+            taken.add(name)
+    return taken
+
+
+def apart(mutants):
+    """[mutants] that can share their runs, and the names of those that cannot: one clash would leave a whole run silent on all in it."""
+    alone = set()
+    while True:
+        left = [m for m in mutants if m[0] not in alone]
+        runs, places = pairs(len(left))
+        taken = set().union(*(clashing([m for m, place in zip(left, places) if n in place]) for n in range(runs)))
+        if not taken:
+            return left, alone
+        alone |= taken
+
+
+def plant(mutants):
+    """Writes all [mutants] into the sources and returns {path: its bytes before}; one whose place another took is an error."""
+    before = {}
+    try:
+        for name, path, old, new, *_ in mutants:
+            before.setdefault(path, open(path, "rb").read())
+            text = open(path, "rb").read().decode("utf-8")
+            if old not in text and "\r\n" in text:
+                old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
+            assert text.count(old) == 1, "%s: pattern found %d times in %s" % (name, text.count(old), path)
+            open(path, "wb").write(text.replace(old, new).encode("utf-8"))
+    except AssertionError:
+        restore(before)
+        raise
+    return before
+
+
+def restore(before):
+    for path, original in before.items():
+        open(path, "wb").write(original)
+
+
+def proved(place, others, failed, unknown):
+    """
+    Whether a test that failed in the runs [failed] shows that the mutant planted in the pair [place] breaks it. It
+    has to fail in both, and in one of them no other mutant may be to blame: one of the [others] breaks the test only
+    if the test failed in both runs of its own pair too, or did not run there ([unknown]).
+    """
+    blamed = [p for p in others if all(n in failed or n in unknown for n in p)]
+    return all(n in failed for n in place) and any(not any(n in p for p in blamed) for n in place)
+
+
+def together(slices, only=None):
+    """
+    As main, in about the square root of the builds: each mutant is planted in two runs, a pair no other mutant
+    has, and every run is of all the tests named (see proved()). What that does not settle runs one by one after.
+    """
+    bad = stale(slices) + unnamed(slices)
+    assert not bad, "stale mutants:\n" + "\n".join(bad)
+    alone = set()
+    for task in sorted({m[4] for key in slices for m in SLICES[key]}):
+        chosen = [m for key in slices for m in SLICES[key] if m[4] == task and (not only or m[0] in only)]
+        chosen, clashes = apart(chosen)
+        alone |= clashes
+        runs, places = pairs(len(chosen))
+        if len(chosen) <= runs:
+            alone |= {m[0] for m in chosen}
+            continue
+        classes = sorted(set().union(*(declared(task)[t] for m in chosen for t in m[5])))
+        seen = []
+        for n in range(runs):
+            planted = [m for m, place in zip(chosen, places) if n in place]
+            before = plant(planted)
+            try:
+                code, ran, failed = run(task, classes)
+            finally:
+                restore(before)
+            print("%s run %d of %d: %d planted, ran=%d, failed=%d" % (task, n + 1, runs, len(planted), len(ran), len(failed)))
+            seen.append((ran, failed))
+        for m, place in zip(chosen, places):
+            others = [p for p in places if p != place]
+            if all(proved(place, others, {n for n, (_, failed) in enumerate(seen) if t in failed},
+                          {n for n, (ran, _) in enumerate(seen) if t not in ran}) for t in m[5]):
+                print("%-36s killed by %s" % (m[0], ", ".join(sorted(m[5]))))
+            else:
+                alone.add(m[0])
+        code, ran, failed = run(task, classes)
+        print("%-36s exit=%d ran=%d failures: %s" % ("control " + task, code, len(ran), ", ".join(sorted(failed)) or "none"))
+        assert code == 0 and ran and not failed, "control must pass, or no kill above means anything"
+    print("one by one: %d" % len(alone))
+    if alone:
+        main(slices, alone)
 
 
 if __name__ == "__main__":
@@ -2653,15 +3327,15 @@ if __name__ == "__main__":
         i = sys.argv.index("--only")
         only = set(sys.argv[i + 1].split("|"))
         del sys.argv[i:i + 2]
-    # --tests "*FolderSyncTest*" narrows each run to the classes that should kill (faster; the other tests are not run).
+    # --tests "*FolderSyncTest*" runs only those classes, in the controls too (faster; the other tests are not run).
     while "--tests" in sys.argv:
         i = sys.argv.index("--tests")
         TESTS.append(sys.argv[i + 1])
         del sys.argv[i:i + 2]
-    args = [a for a in sys.argv[1:] if a != "--check"]
+    args = [a for a in sys.argv[1:] if a not in ("--check", "--together")]
     if "--check" in sys.argv:
         # No build: only that every pattern still resolves once and every test it expects exists. Cheap enough to run after any commit.
         bad = stale(args or sorted(SLICES)) + unnamed(args or sorted(SLICES))
         print("\n".join(bad) or "%d mutants: every pattern found once, every expected test declared" % sum(len(SLICES[k]) for k in args or SLICES))
         sys.exit(1 if bad else 0)
-    main(args or sorted(SLICES), only)
+    (together if "--together" in sys.argv else main)(args or sorted(SLICES), only)

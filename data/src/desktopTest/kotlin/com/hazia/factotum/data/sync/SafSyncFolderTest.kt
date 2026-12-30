@@ -132,7 +132,15 @@ class SafSyncFolderTest {
             runCatching { SafSyncFolder(docs).replace(path, new) }
             docs.stopAt = null
 
+            val peer = SafSyncFolder(docs)
+            val before = docs.changesSoFar()
+            val seen = peer.read(path)
+            assertTrue(seen.contentEquals(old) || seen.contentEquals(new), "stopped at change $stop: a peer read ${seen?.size} bytes")
+            assertEquals(before, docs.changesSoFar(), "stopped at change $stop: a peer's read wrote")
+
             val folder = SafSyncFolder(docs)
+            assertEquals(listOf("log-000000.jsonl"), folder.listOwn(FolderLayout.dir("A")).filterNot { it.startsWith(TEMP_PREFIX) }, "stopped at change $stop")
+            assertTrue(docs.paths().none { "/.old-" in it }, "stopped at change $stop: ${docs.paths()}")
             val read = folder.read(path)
             assertTrue(read.contentEquals(old) || read.contentEquals(new), "stopped at change $stop: ${read?.size} bytes read")
             assertEquals(listOf("log-000000.jsonl"), folder.list(FolderLayout.dir("A")).filterNot { it.startsWith(TEMP_PREFIX) }, "stopped at change $stop")
@@ -141,6 +149,57 @@ class SafSyncFolderTest {
             assertContentEquals(new + "three\n".encodeToByteArray(), folder.read(path), "stopped at change $stop")
             assertEquals(listOf("devices/A/log-000000.jsonl"), docs.paths(), "stopped at change $stop")
         }
+    }
+
+    /**
+     * SPEC:R35, R45: a swap that Syncthing has carried half way, or that another device stopped in, is that
+     * device's to finish: a reader leaves the directory as it is and reads the old file, whole, as the one it stands
+     * for; never the new one, whose bytes may still be on their way. A write here to that file settles it.
+     */
+    @Test
+    fun anotherDevicesHalfDoneSwapIsReadWithoutTouchingItsFolder() {
+        val docs = SafDocuments()
+        val log = FolderLayout.segment("B", 5)
+        docs.createDirectory(docs.createDirectory(null, "devices"), "B")
+        docs.remake("devices/B", mapOf(
+            ".old-log-000005.jsonl" to "one\n".encodeToByteArray(),
+            ".tmp-log-000005.jsonl" to "one\ntw".encodeToByteArray(),
+            ".old-log-000004.jsonl" to "older\n".encodeToByteArray(),
+            "log-000004.jsonl" to "whole\n".encodeToByteArray(),
+        ))
+        val folder = SafSyncFolder(docs)
+        val before = docs.changesSoFar() to docs.paths()
+
+        assertEquals(setOf("log-000005.jsonl", ".tmp-log-000005.jsonl", "log-000004.jsonl"), folder.list("devices/B").toSet())
+        assertContentEquals("one\n".encodeToByteArray(), folder.read(log))
+        assertEquals(4L, folder.size(log))
+        assertContentEquals("one".encodeToByteArray(), folder.start(log, 3))
+        assertContentEquals("whole\n".encodeToByteArray(), folder.read(FolderLayout.segment("B", 4)))
+        assertEquals(before, docs.changesSoFar() to docs.paths(), "a read wrote into another device's folder")
+
+        // Its own device, back, finishes both swaps.
+        assertEquals(setOf("log-000004.jsonl", "log-000005.jsonl"), folder.listOwn("devices/B").toSet())
+        assertEquals(listOf("devices/B/log-000004.jsonl", "devices/B/log-000005.jsonl"), docs.paths())
+    }
+
+    /** SPEC:R45: a file deleted while its old copy is still set aside is gone, not read again from that copy; no other file's swap is touched. */
+    @Test
+    fun aDeletedFileIsNotReadAgainFromItsOldCopy() {
+        val docs = SafDocuments()
+        docs.createDirectory(null, "blobs")
+        docs.remake("blobs", mapOf(".old-a.jpg" to byteArrayOf(1), "a.jpg" to byteArrayOf(2), ".old-b.jpg" to byteArrayOf(3), ".old-c.jpg" to byteArrayOf(4)))
+        val folder = SafSyncFolder(docs)
+
+        folder.delete("blobs/a.jpg")
+        folder.delete("blobs/b.jpg")
+
+        assertNull(folder.read("blobs/a.jpg"))
+        assertNull(folder.read("blobs/b.jpg"))
+        assertEquals(listOf("c.jpg"), folder.list("blobs"))
+        folder.replace("blobs/d.jpg", byteArrayOf(5))
+        assertEquals(listOf("blobs/.old-c.jpg", "blobs/d.jpg"), docs.paths())
+        folder.replace("blobs/c.jpg", byteArrayOf(6))
+        assertEquals(listOf("blobs/c.jpg", "blobs/d.jpg"), docs.paths())
     }
 
     /** SPEC:R36, R45: a replace leaves one file of the name, whole, and no temporary file, though SAF cannot rename over a name in use. */

@@ -3,6 +3,11 @@ package com.hazia.factotum.data.item
 import com.hazia.factotum.core.recurrence.EditChanges
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.schedule.When
+import com.hazia.factotum.core.schedule.WhenEnd
+import com.hazia.factotum.core.schedule.WhenTime
+import com.hazia.factotum.core.schedule.WhenUnit
+import com.hazia.factotum.core.schedule.schedule
 import com.hazia.factotum.core.schedule.text
 import com.hazia.factotum.data.sync.World
 import kotlinx.coroutines.runBlocking
@@ -399,10 +404,19 @@ class ClashesTest {
         assertEquals("No date" to "Once on Tue 1 Dec all day", versionTexts(task.copy(start = null), task))
         fun until(year: Int) = daily.copy(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY;UNTIL=${year}1231T235959"))))
         assertEquals("ending Thu 31 Dec 2026" to "ending Fri 31 Dec 2027", versionTexts(until(2026), until(2027)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
+        // A window past midnight ends on its last night, which its rule stores a day later (SPEC:R249).
+        fun nights(year: Int) = When(true, tue, 1, WhenUnit.HOUR, days = DayOfWeek.entries.toSet(), time = WhenTime.Span(LocalTime(22, 0), LocalTime(1, 0)), end = WhenEnd.Until(LocalDate(year, 12, 31)))
+            .schedule().let { daily.copy(at = it.at, recurrence = it.recurrence) }
+        assertEquals("ending Thu 31 Dec 2026" to "ending Fri 31 Dec 2027", versionTexts(nights(2026), nights(2027)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
         fun twice(year: Int) = daily.copy(recurrence = Recurrence.RuleSet(listOf(8, 20).map { requireNotNull(RRule.parse("FREQ=DAILY;UNTIL=${year}0630T235959;BYHOUR=$it;BYMINUTE=0")) }), at = LocalTime(8, 0))
         assertEquals("ending Wed 30 Jun 2027" to "ending Fri 30 Jun 2028", versionTexts(twice(2027), twice(2028)).let { (x, y) -> x.substringAfterLast(", ") to y.substringAfterLast(", ") })
         fun planned(n: Int) = daily.copy(recurrence = Recurrence.Planned(n, Recurrence.Planned.Per.WEEK, setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.FRIDAY)))
         assertEquals("1 time a week on Mon, Tue, Fri" to "3 times a week on Mon, Tue, Fri", versionTexts(planned(1), planned(3)).let { (x, y) -> x.substringAfter("2026, ") to y.substringAfter("2026, ") })
+        // One rule of its own from one day: only the time tells them apart, and "own rule" does not say it.
+        assertEquals(
+            "Tue 1 Dec at 10:00" to "Tue 1 Dec at 09:00",
+            versionTexts(planned(3).copy(at = LocalTime(10, 0)), planned(3).copy(at = LocalTime(9, 0))).let { (x, y) -> x.substringAfter("starting ") to y.substringAfter("starting ") },
+        )
     }
 
     /** One difference the sentences show does not hide another they leave out: a start moved, a year on, a rule of its own. */

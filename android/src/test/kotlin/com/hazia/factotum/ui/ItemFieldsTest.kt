@@ -42,6 +42,7 @@ import com.hazia.factotum.data.label.Label
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.Rule
@@ -58,7 +59,8 @@ import kotlin.test.assertTrue
 @Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
 class ItemFieldsTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val dec1 = LocalDate(2026, 12, 1)
     private val labels = mutableListOf(Label("work", "Work", 0xFF1565C0, 1.0), Label("home", "Home", 0xFF8E4B10, 2.0))
@@ -68,7 +70,7 @@ class ItemFieldsTest {
     private var works = true
     private var deleted = false
     private var occurrence: LocalDateTime? = null
-    /** Holds every write of notes until it completes, when set. */
+    /** Holds every write of notes, and the making of a label, until it completes, when set. */
     private var gate: CompletableDeferred<Unit>? = null
     private val log = mutableListOf<String>()
     private var shown by mutableStateOf(true)
@@ -78,6 +80,8 @@ class ItemFieldsTest {
     private fun row() = TodayRow("bank", ItemKind.TASK, title, dec1, null, null, null, occurrence, false, 0, labels.firstOrNull { it.id == label }?.let { RowLabel(it.id, it.name, it.color) })
 
     private val ends = LocalDateTime(2026, 12, 2, 0, 0)
+
+    private val background = CoroutineScope(Dispatchers.Unconfined)
 
     /** A store of one item that keeps what is written. */
     private val actions = TodayActions(
@@ -96,8 +100,12 @@ class ItemFieldsTest {
         restoreItem = { deleted = false; true },
         labels = { labels.toList() },
         setLabel = { _, l -> log += "label:$l"; if (works) label = l; works },
-        labelNamed = { name -> if (works) name.also { labels += Label(it, it, 0xFF000000, 3.0) } else null },
-        background = CoroutineScope(Dispatchers.Unconfined),
+        labelNamed = { name ->
+            gate?.await()
+            if (works) name.also { labels += Label(it, it, 0xFF000000, 3.0) } else null
+        },
+        background = background,
+        outliving = { change -> background.launch { change() }.join() },
     )
 
     /** Today with one row, its page open. */
@@ -109,7 +117,7 @@ class ItemFieldsTest {
     /** The Reminders list with the same row, its page open (SPEC:R257). */
     private fun openPageOnReminders() {
         val list = RemindersActions(load = { RemindersList(dec1, listOf(ReminderRow(row(), LocalDateTime(2026, 12, 1, 9, 0))), emptyList(), ends) })
-        compose.setContent { MaterialTheme { RemindersScreen(refresh = 0, actions = list, items = actions) } }
+        compose.setContent { MaterialTheme { if (shown) RemindersScreen(refresh = 0, actions = list, items = actions) } }
         tap("title:bank")
     }
 
@@ -125,6 +133,14 @@ class ItemFieldsTest {
 
     private fun done(tag: String) {
         compose.onNodeWithTag(tag).performImeAction()
+        compose.waitForIdle()
+    }
+
+    /** Leaves the screen, and only then lets the write it was waiting for end. */
+    private fun leaveBeforeTheWriteEnds() {
+        shown = false
+        compose.waitForIdle()
+        compose.runOnUiThread { gate?.complete(Unit) }
         compose.waitForIdle()
     }
 
@@ -197,7 +213,7 @@ class ItemFieldsTest {
         type("page:title", "Ring the ba")
         title = "From the other phone"
         tap("pick:work")
-        compose.onNodeWithTag("page:title").assertTextEquals("Ring the ba")
+        compose.onNodeWithTag("page:title").assertTextEquals("Title", "Ring the ba")
         tap("title:bank")
         assertEquals("Ring the ba", title)
     }
@@ -208,7 +224,7 @@ class ItemFieldsTest {
         title = "From the other phone"
         tap("page:label")
         tap("pick:work")
-        compose.onNodeWithTag("page:title").assertTextEquals("From the other phone")
+        compose.onNodeWithTag("page:title").assertTextEquals("Title", "From the other phone")
         tap("title:bank")
         assertEquals(listOf("label:work"), log)
     }
@@ -256,7 +272,7 @@ class ItemFieldsTest {
         openPage()
         type("page:title", "  ")
         done("page:title")
-        compose.onNodeWithTag("page:title").assertTextEquals("Call the bank")
+        compose.onNodeWithTag("page:title").assertTextEquals("Title", "Call the bank")
         assertEquals(emptyList(), log)
     }
 
@@ -326,6 +342,18 @@ class ItemFieldsTest {
         compose.onNodeWithText(TodayWords.SAVED).assertDoesNotExist()
     }
 
+    /** The label is made and then put on the item, two writes that are one change to the person. */
+    @Test
+    fun aNewLabelIsPutOnTheItemThoughTheScreenIsLeftMeanwhile_SPEC_R258() {
+        gate = CompletableDeferred()
+        openPage()
+        tap("page:label")
+        type("pick:search", "Errands")
+        tap("pick:create")
+        leaveBeforeTheWriteEnds()
+        assertEquals("Errands", label)
+    }
+
     @Test
     fun notesTypedAreSavedOnLeavingThePageAndUndoTakesThemAway_SPEC_R259() {
         openPage()
@@ -355,14 +383,14 @@ class ItemFieldsTest {
     fun clearedNotesAreTakenAwayAndUndoBringsThemBack_SPEC_R259() {
         notes = "Bring the form"
         openPage()
-        compose.onNodeWithTag("page:notes").assertTextEquals("Bring the form")
+        compose.onNodeWithTag("page:notes").assertTextEquals("Notes", "Bring the form")
         type("page:notes", " ")
         tap("page:title")
         assertNull(notes)
         compose.onNodeWithText(TodayWords.UNDO).performClick()
         compose.waitForIdle()
         assertEquals("Bring the form", notes)
-        compose.onNodeWithTag("page:notes").assertTextEquals("Bring the form")
+        compose.onNodeWithTag("page:notes").assertTextEquals("Notes", "Bring the form")
     }
 
     @Test
@@ -372,7 +400,7 @@ class ItemFieldsTest {
         type("page:notes", "Bring the form")
         tap("page:title")
         compose.onNodeWithText(TodayWords.SAVED).assertDoesNotExist()
-        compose.onNodeWithTag("page:notes").assertTextEquals("Bring the form")
+        compose.onNodeWithTag("page:notes").assertTextEquals("Notes", "Bring the form")
         works = true
         tap("title:bank")
         assertEquals("Bring the form", notes)
@@ -415,6 +443,27 @@ class ItemFieldsTest {
         compose.waitForIdle()
         assertEquals("Bring the form" to true, notes to deleted)
         compose.onNodeWithText(ItemWords.DELETED).assertExists()
+    }
+
+    @Test
+    fun deleteWaitingForNotesIsDoneThoughTheScreenIsLeft_SPEC_R256() {
+        gate = CompletableDeferred()
+        openPage()
+        type("page:notes", "Bring the form")
+        tap("page:delete")
+        leaveBeforeTheWriteEnds()
+        assertEquals("Bring the form" to true, notes to deleted)
+    }
+
+    @Test
+    fun aSkipWaitingForNotesIsDoneThoughTheScreenIsLeft_SPEC_R257() {
+        occurrence = LocalDateTime(2026, 12, 1, 9, 0)
+        gate = CompletableDeferred()
+        openPageOnReminders()
+        type("page:notes", "Bring the form")
+        tap("page:skip")
+        leaveBeforeTheWriteEnds()
+        assertEquals(listOf("notes:Bring the form", "skip"), log)
     }
 
     /** Notes put back as they were while the change is still being written: what was typed last stands. */

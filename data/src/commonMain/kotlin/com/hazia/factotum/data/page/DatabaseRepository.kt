@@ -12,6 +12,7 @@ import com.hazia.factotum.core.formula.evaluateFormula
 import com.hazia.factotum.core.formula.formatNumber
 import com.hazia.factotum.core.formula.formulasOnCycles
 import com.hazia.factotum.core.formula.parseFormula
+import com.hazia.factotum.core.formula.propertyReferences
 import com.hazia.factotum.core.formula.rewriteKeys
 import com.hazia.factotum.core.formula.rewriteKeysMapped
 import com.hazia.factotum.core.formula.rollup
@@ -204,6 +205,8 @@ internal class DatabaseRepository(
                 require(p.databaseId == r.targetDatabaseId) { "the property a rollup reads is in the related database" }
                 // A rollup of a rollup, or of links, would read blank: the related rows are read without their rollups.
                 require(p.type != PropertyType.RELATION.name && (p.type != PropertyType.COMPUTED.name || p.formula != null)) { "a rollup reads a value, not a relation or another rollup" }
+                val there = dao.propertiesOf(p.databaseId)
+                require(t !in readingRollups(parsedFormulas(there), there.associateBy { it.id })) { "a rollup reads a value, and ${p.name} reads another rollup" }
             }
             key = keyBetween(dao.propertiesOf(databaseId).maxOfOrNull { it.sortKey }, null)
             mapOf(PROPERTY to listOf(id))
@@ -495,8 +498,12 @@ internal class DatabaseRepository(
     /** The cells of [pageId] for [databaseId]'s properties, read under their types now. */
     suspend fun cells(databaseId: String, pageId: String): Map<String, Cell> = read(databaseId, listOf(pageId)).single().cells
 
-    /** The live views, in order; a shown property deleted since is left out. */
+    /** The live views, in order; a shown property deleted since is left out. A live database found with none is given one first (SPEC:R157). */
     suspend fun views(databaseId: String): List<View> {
+        if (dao.viewsOf(databaseId).none { it.deletedAt == null } && shellOrNull(databaseId) != null) {
+            giveViewsBack()
+            makeView(databaseId)
+        }
         val properties = dao.propertiesOf(databaseId).map { it.id }.toSet()
         return dao.viewsOf(databaseId).filter { it.deletedAt == null }.sortedWith(compareBy({ it.sortKey }, { it.id }))
             .map { v -> v.toView().let { it.copy(shown = it.shown?.filter(properties::contains)) } }
@@ -532,12 +539,14 @@ internal class DatabaseRepository(
     }) { mapOf("shown" to shown?.joinToString(",")) }
 
     suspend fun setSort(id: String, propertyId: String?, descending: Boolean = false) = writes.edit(PAGE_VIEW, id, VIEW_SORT, {
-        propertyId?.let { ofType(liveView(id).databaseId, it, null) }
+        val view = liveView(id)
+        propertyId?.let { ofType(view.databaseId, it, null) }
     }) { mapOf("sort_property" to propertyId, "sort_descending" to descending) }
 
     suspend fun setFilter(id: String, propertyId: String?, op: FilterOp? = null, value: String? = null) = writes.edit(PAGE_VIEW, id, VIEW_FILTER, {
+        val view = liveView(id)
         require((propertyId == null) == (op == null)) { "a filter has a property and a test" }
-        propertyId?.let { ofType(liveView(id).databaseId, it, null) }
+        propertyId?.let { ofType(view.databaseId, it, null) }
     }) { mapOf("filter_property" to propertyId, "filter_op" to op?.name, "filter_value" to value) }
 
     suspend fun moveView(id: String, after: String?) {
@@ -548,7 +557,7 @@ internal class DatabaseRepository(
         }) { mapOf("sort_key" to key) }
     }
 
-    /** Moves a view to the Trash; a database keeps at least one. */
+    /** Moves a view to the Trash; a database keeps at least one, after a sync too ([settle]). */
     suspend fun deleteView(id: String) = writes.edit(PAGE_VIEW, id, GONE, {
         val view = liveView(id)
         require(dao.viewsOf(view.databaseId).count { it.deletedAt == null } > 1) { "a database keeps one view" }
@@ -612,7 +621,9 @@ internal class DatabaseRepository(
      * 2026-10-03); each stamped just above its deletion as a revived page is; then live options of one property with one name merge into the one with the
      * lowest id, the one made first (owner, 2026-10-03, ADR 08's rule). A merge is stamped just above
      * the merged option's own last stamp, not with a fresh tick: every device writes the same row, and
-     * a merge is never an edit that would bring back a trashed database (ADR 12's revive).
+     * a merge is never an edit that would bring back a trashed database (ADR 12's revive). Last, a
+     * live database whose views are all in the Trash, as two devices each deleting one can leave it,
+     * gets back the one deleted last ([giveViewsBack]).
      */
     suspend fun settle() {
         var revived = emptyMap<String, Stamp>()
@@ -635,7 +646,7 @@ internal class DatabaseRepository(
         }
         var back = emptyMap<String, Stamp>()
         writes.write({
-            // Every option is read only when one waits to come back: most imports have none.
+            // Most imports have none waiting to come back: this step then reads nothing. The merge below reads every option each time.
             if (!dao.anyOptionDeleted()) return@write emptyMap()
             val all = dao.allOptions()
             val byId = all.associateBy { it.id }
@@ -665,6 +676,44 @@ internal class DatabaseRepository(
             for ((id, merge) in into) {
                 val (survivor, last) = merge
                 store.put(requireNotNull(store.row(id)).edit(GONE, automatic(last), mapOf("deleted_at" to last.hlc, "merged_into" to survivor)))
+            }
+        }
+        giveViewsBack()
+    }
+
+    /** Gives every live database whose views are all in the Trash the one deleted last, stamped just above its deletion (SPEC:R157). */
+    private suspend fun giveViewsBack() {
+        var shown = emptyMap<String, Stamp>()
+        writes.write({
+            shown = dao.viewsWithNoneLive().groupBy { it.databaseId }.values
+                .associate { gone -> gone.maxWith(compareBy({ Stamp(it.goneHlc, it.goneDevice) }, { it.id })).let { it.id to Stamp(it.goneHlc, it.goneDevice) } }
+            mapOf(PAGE_VIEW to shown.keys.toList())
+        }) { store, _ ->
+            for ((id, gone) in shown) store.put(requireNotNull(store.row(id)).edit(GONE, automatic(gone), mapOf("deleted_at" to null)))
+        }
+    }
+
+    /**
+     * Makes the live database [databaseId] one Table when it has no view at all, as two devices each deleting one of its
+     * last two forever leave it (SPEC:R157). Its id is the database's and its stamp the app's lowest, so every device makes
+     * the same row; one known to have been deleted for good is made again with a fresh stamp, as a journal day is. Made as
+     * the database is opened, never after an import, which may have read only part of what a peer wrote.
+     */
+    private suspend fun makeView(databaseId: String) {
+        val id = "view:$databaseId"
+        var none = false
+        var purged = false
+        writes.write({
+            none = shellOrNull(databaseId) != null && dao.viewsOf(databaseId).isEmpty()
+            purged = db.syncDao().purges(listOf(id)).isNotEmpty()
+            if (none) mapOf(PAGE_VIEW to listOf(id)) else emptyMap()
+        }) { store, _ ->
+            fun table(s: Stamp) = newView(id, databaseId, s, "Table", ViewType.TABLE, keyBetween(null, null))
+            if (none && purged) {
+                store.removePurge(id)
+                store.put(table(automatic(clock.tick())))
+            } else if (none) {
+                writes.merger.created(store, table(VIEW_STAMP))
             }
         }
     }
@@ -714,10 +763,12 @@ internal class DatabaseRepository(
             val byId = properties.associateBy { it.id }
             if (rollups) fillRollups(computed.filter { it.formula == null }, byId, rows)
             val formulas = computed.filter { it.formula != null }
-            val parsed = formulas.associate { it.id to runCatching { parseFormula(requireNotNull(it.formula)) }.getOrNull() }
+            val parsed = parsedFormulas(formulas)
             val cyclic = formulasOnCycles(parsed.mapNotNull { (id, ast) -> ast?.let { FormulaNode(id, it) } })
+            // Read without its rollups, a formula over one could give a wrong answer, not only a blank: it reads blank whole.
+            val blank = if (rollups) cyclic else cyclic + readingRollups(parsed, byId)
             for ((_, cells) in rows) {
-                val memo = cyclic.associateWithTo(HashMap<String, FormulaValue>()) { FormulaValue.Empty }
+                val memo = blank.associateWithTo(HashMap<String, FormulaValue>()) { FormulaValue.Empty }
                 for (p in formulas) cells[p.id] = formulaValue(p, cells, byId, parsed, memo).asCell()
             }
         }
@@ -751,7 +802,7 @@ internal class DatabaseRepository(
      * cell (a number, a checkbox, a date, a rollup as what it holds, text; a Select's option by name),
      * another formula worked out once per row ([memo]), a relation as blank. Every formula on a cycle
      * a sync made is in [memo] as blank before any is worked out, so each reads blank whatever order
-     * they come in, and none is entered twice.
+     * they come in, and none is entered twice; so is one over a rollup that is not read here.
      */
     private fun formulaValue(
         p: PropertyEntity, cells: Map<String, Cell>, byId: Map<String, PropertyEntity>, parsed: Map<String, FormulaAst?>,
@@ -777,10 +828,10 @@ internal class DatabaseRepository(
 
     /**
      * [expression], written with names, stored with ids, checked with every other formula of the
-     * database (Tendril's write-time check). Refused, with a message in names and the position the
-     * person typed: a name two columns share; an error in it; a cycle among the database's formulas,
-     * this one's or one a sync made elsewhere, which leaves nothing to check against; and an edit
-     * that breaks a formula naming this one.
+     * database (Tendril's write-time check). Refused, with a message in names: a name two columns
+     * share; an error in it; a cycle among the database's formulas, this one's or one a sync made
+     * elsewhere, which leaves nothing to check against; and an edit that breaks a formula naming this
+     * one. Only an error in it and a cycle through it give the position the person typed.
      */
     private suspend fun checkedFormula(databaseId: String, id: String, name: String, expression: String): String {
         val properties = dao.propertiesOf(databaseId)
@@ -818,6 +869,11 @@ internal class DatabaseRepository(
         PropertyEntity(id, databaseId, s.hlc, s.device, name, s.hlc, s.device, PropertyType.COMPUTED.name, s.hlc, s.device, key, s.hlc, s.device,
             formula = formula, rollupRelation = relation, rollupTarget = target, rollupAggregation = aggregation, formulaHlc = s.hlc, formulaDevice = s.device).toRow()
 
+    /**
+     * Writes a cell under one of [types]. Where a cell would show the picks a Multi-select left, a new
+     * value takes them out too, and so does clearing it, as [unpick] does: they would show again once
+     * the value was gone. The type change kept them, the person did not.
+     */
     private suspend fun setCell(pageId: String, propertyId: String, types: Set<PropertyType>, value: suspend () -> String?) {
         pages.snapshotIfDue(pageId)
         var v: String? = null
@@ -826,8 +882,14 @@ internal class DatabaseRepository(
             member(pageId, p, types)
             require(bindingsOf(db, p.databaseId).values.none { it.id == propertyId }) { "a column showing a task field is set through the row's task" }
             v = value()
-            mapOf(PROPERTY_VALUE to listOf(valueId(pageId, propertyId)))
-        }) { store, _ -> putCell(store, pageId, propertyId, v, clock.tick()) }
+            val left = if (PropertyType.valueOf(p.type) !in SHOWS_PICKS) emptyList()
+            else dao.picksOfPages(listOf(pageId)).filter { it.propertyId == propertyId && it.deletedAt == null }.map { it.id }
+            mapOf(PROPERTY_VALUE to listOf(valueId(pageId, propertyId)), VALUE_PICK to left)
+        }) { store, targets ->
+            val s = clock.tick()
+            putCell(store, pageId, propertyId, v, s)
+            targets.getValue(VALUE_PICK).forEach { store.put(requireNotNull(store.row(it)).edit(GONE, s, mapOf("deleted_at" to s.hlc))) }
+        }
     }
 
     /**
@@ -876,7 +938,9 @@ internal class DatabaseRepository(
         require(it.type == PropertyType.SELECT.name || it.type == PropertyType.MULTI_SELECT.name) { "${it.name} has no options" }
     }
 
-    private suspend fun shell(id: String) = requireNotNull(dao.databases(listOf(shellId(id))).singleOrNull()?.takeIf { pageDao.pages(listOf(id)).singleOrNull()?.deletedAt == null }) { "no database $id" }
+    private suspend fun shell(id: String) = requireNotNull(shellOrNull(id)) { "no database $id" }
+
+    private suspend fun shellOrNull(id: String) = dao.databases(listOf(shellId(id))).singleOrNull()?.takeIf { pageDao.pages(listOf(id)).singleOrNull()?.deletedAt == null }
 
     /** A live property of a live database: an edit to a trashed one's would bring it back (ADR 12's revive). */
     private suspend fun property(id: String) = requireNotNull(dao.properties(listOf(id)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no property $id" }.also { shell(it.databaseId) }
@@ -889,6 +953,9 @@ internal class DatabaseRepository(
 }
 
 internal const val DATABASE_KIND = "DATABASE"
+
+/** The stamp a view is made with for a database left with none: the lowest there is, and the app's, as the journal's pages have. */
+private val VIEW_STAMP = Stamp(0, "view~")
 
 /**
  * Writes [pageId]'s cell of [propertyId] as [value], stamped [s], when it differs; an empty cell
@@ -907,6 +974,21 @@ internal fun putCell(store: StagedStore, pageId: String, propertyId: String, val
 
 private fun checkedName(name: String): String = nfc(name.trim()).also { require(it.isNotEmpty()) { "a name is needed" } }
 
+
+/** The types, besides a Multi-select, whose cell with no stored value reads the picks a Multi-select left ([cellOf]). */
+private val SHOWS_PICKS = setOf(PropertyType.SELECT, PropertyType.TEXT, PropertyType.URL, PropertyType.EMAIL, PropertyType.PHONE)
+
+private fun parsedFormulas(properties: List<PropertyEntity>): Map<String, FormulaAst?> =
+    properties.filter { it.formula != null }.associate { it.id to runCatching { parseFormula(requireNotNull(it.formula)) }.getOrNull() }
+
+/** Which of the formulas [parsed] read a rollup of [byId]'s, itself or through another formula. */
+private fun readingRollups(parsed: Map<String, FormulaAst?>, byId: Map<String, PropertyEntity>): Set<String> {
+    val found = byId.values.filter { it.type == PropertyType.COMPUTED.name && it.formula == null }.map { it.id }.toMutableSet()
+    do {
+        val more = parsed.filter { (id, ast) -> id !in found && ast?.propertyReferences().orEmpty().any { it.key in found } }.keys
+    } while (found.addAll(more))
+    return found.filterTo(mutableSetOf()) { it in parsed }
+}
 
 /** A stored text read as a Multi-select's: its comma-separated parts. */
 private fun tokensOf(raw: String?): List<String> = raw?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
@@ -931,7 +1013,8 @@ private fun optionResolver(options: List<OptionEntity>): (String?) -> String? {
 /**
  * One cell under [type]. A stored text is read for what it can be: an option's id or name for a
  * Select (so text changed into a Select reads as picked), a number, a date, `true`; a text type
- * reads an option id as its name. A Multi-select is its picks and any options its text names.
+ * reads an option id as its name. A Multi-select is its picks and any options its text names, and only
+ * what [SHOWS_PICKS] lists reads the picks one left: a number or a date has nothing to show of them.
  */
 private fun cellOf(type: PropertyType, raw: String?, picks: List<String>, options: List<OptionEntity>, resolve: (String?) -> String?): Cell {
     val names = options.associate { it.id to it.name }
@@ -945,7 +1028,7 @@ private fun cellOf(type: PropertyType, raw: String?, picks: List<String>, option
     val text = when (type) {
         PropertyType.SELECT, PropertyType.MULTI_SELECT -> picked.joinToString(", ") { names.getValue(it) }.ifEmpty { null }
         else -> raw?.let { if (it in names) resolve(it)?.let(names::getValue) else it }
-            ?: picks.mapNotNull(resolve).distinct().joinToString(", ") { names.getValue(it) }.ifEmpty { null }
+            ?: picks.takeIf { type in SHOWS_PICKS }.orEmpty().mapNotNull(resolve).distinct().joinToString(", ") { names.getValue(it) }.ifEmpty { null }
     }
     return Cell(
         text = text,

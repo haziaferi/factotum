@@ -22,6 +22,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The schema check compares with the commit where the branch left main.
+          fetch-depth: 0
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -31,8 +33,25 @@ jobs:
       # Also checks the Gradle wrapper jar against Gradle's published checksums.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
+      # --continue, so a failure in one module does not hide the other's results.
       - name: Run the gate
-        run: ./gradlew :core:desktopTest :data:desktopTest
+        run: ./gradlew --continue :core:desktopTest :data:desktopTest
+
+      # The checks below come after the tests and run whatever came before them, so none hides another.
+
+      # SPEC:R194, R196: a planted fault whose code has moved, or whose test was renamed, proves nothing.
+      - name: Check the planted faults still match
+        if: ${{ !cancelled() }}
+        run: python3 tools/mutants_test.py && python3 tools/mutants.py --check
+
+      - name: Check the device tests' planted faults still match
+        if: ${{ !cancelled() }}
+        run: python3 tools/device/mutants.py --check
+
+      # SPEC:R14: after the build, so a schema file the build rewrote or made is caught as well.
+      - name: Check the committed schema files
+        if: ${{ !cancelled() }}
+        run: python3 tools/schema_check_test.py && python3 tools/schema_check.py --built
 
       - name: Keep the test reports
         if: failure()
@@ -63,27 +82,60 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - name: Build the shells
-        run: ./gradlew :android:assembleDebug :windows:assemble
+      # One run of Gradle, going on past a failure, so one part that breaks does not hide the others:
+      # - the two shells, and the jars the next step reads;
+      # - SPEC:R205: the Windows app's printed lines and exit codes;
+      # - SPEC:R21: the core tests on the Android target;
+      # - the Android host tests, on Robolectric (KeepFileOnCorruptionDriverTest, and the app's own, such as
+      #   ShellTest), so a Robolectric or Android plugin update that breaks them fails here instead of
+      #   passing unrun;
+      # - SPEC:R61, R196, R197, R206: the device tests, which need a device to run (tools/device/run.sh);
+      #   here they are only built, so a change elsewhere cannot leave them broken unnoticed.
+      - name: Build and test the shells
+        run: >-
+          ./gradlew --continue
+          :android:assembleDebug :windows:assemble :android:apicheckClasspath
+          :windows:test :core:testAndroidHostTest :data:testAndroidHostTest :android:testDebugUnitTest
+          :data:assembleAndroidDeviceTest
 
       # Lint does not see the code the data layer shares with the desktop, where a Java 11 call once
       # crashed the app on Android 11; this checks every platform call in the built classes against minSdk.
       - name: Check platform calls against minSdk
-        run: |
-          ./gradlew :android:apicheckClasspath
-          python3 tools/apicheck.py
+        if: ${{ !cancelled() }}
+        run: python3 tools/apicheck.py
 
-      # SPEC:R205: the Windows app's printed lines and exit codes.
-      - name: Test the Windows app
-        run: ./gradlew :windows:test
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-test-reports
+          path: |
+            */build/reports/tests/
+            */build/test-results/
 
-      # The Android host tests run on Robolectric (KeepFileOnCorruptionDriverTest, and the app's own, such
-      # as ShellTest), so a Robolectric or Android plugin update that breaks them fails here instead of
-      # passing unrun.
-      - name: Run the Android host tests
-        run: ./gradlew :data:testAndroidHostTest :android:testDebugUnitTest
+  # The app's own sources and manifest. The ruleset does not require it.
+  lint:
+    name: Android lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      # SPEC:R61, R196, R197, R206: the device tests need a device to run (tools/device/run.sh); here they
-      # are only built, so a change elsewhere cannot leave them broken unnoticed.
-      - name: Build the device tests
-        run: ./gradlew :data:assembleAndroidDeviceTest
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Run Android lint
+        run: ./gradlew :android:lintDebug
+
+      - name: Keep the lint report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lint-report
+          path: android/build/reports/lint-results-debug.*

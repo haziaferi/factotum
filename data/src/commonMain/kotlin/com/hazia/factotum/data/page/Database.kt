@@ -298,6 +298,13 @@ internal interface DatabaseDao {
     @Query("SELECT * FROM value_pick WHERE page_id IN (:pageIds) ORDER BY id") suspend fun picksOfPages(pageIds: List<String>): List<ValuePickEntity>
     @Query("SELECT * FROM value_pick WHERE property_id = :propertyId") suspend fun picksOf(propertyId: String): List<ValuePickEntity>
     @Query("SELECT * FROM page_view WHERE database_id = :databaseId") suspend fun viewsOf(databaseId: String): List<ViewEntity>
+
+    /** The views of every live database that has them all in the Trash, as two devices each deleting one of its last two leave it. */
+    @Query(
+        "SELECT v.* FROM page_view v JOIN page p ON p.id = v.database_id WHERE p.deleted_at IS NULL " +
+            "AND NOT EXISTS (SELECT 1 FROM page_view w WHERE w.database_id = v.database_id AND w.deleted_at IS NULL)",
+    )
+    suspend fun viewsWithNoneLive(): List<ViewEntity>
 }
 
 private fun stamped(hlc: Long, device: String, values: Map<String, Any?>) = Group(Stamp(hlc, device), values)

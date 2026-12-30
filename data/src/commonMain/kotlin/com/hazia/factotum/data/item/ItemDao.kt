@@ -218,7 +218,7 @@ internal interface ItemDao {
     @Query("DELETE FROM occurrence_edit WHERE id IN (:ids)")
     suspend fun deleteEdits(ids: List<String>)
 
-    /** Undone edits too: an edit's base is the newest one its author had seen, live or not. */
+    /** Undone edits too: a new edit has seen every one on its place this device holds, live or not (SPEC:R73). */
     @Query("SELECT * FROM occurrence_edit WHERE item_id = :itemId")
     suspend fun editsOf(itemId: String): List<OccurrenceEditEntity>
 

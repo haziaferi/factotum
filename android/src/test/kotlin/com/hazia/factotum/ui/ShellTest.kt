@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,6 +33,7 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -40,7 +42,8 @@ import kotlin.test.assertEquals
 @Config(sdk = [36], application = Application::class)
 class ShellTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private fun show(fontScale: Float = 1f, actions: ShellActions = ShellActions()) = compose.setContent {
         val density = LocalDensity.current
@@ -54,10 +57,14 @@ class ShellTest {
      * with: on API 34 and later that density scales sp non-linearly, so the font scale alone would not say.
      */
     private fun drawnLabelSp(tag: String): Float {
+        val input = layoutOf(tag).layoutInput
+        return with(input.density) { input.style.fontSize.toDp().value }
+    }
+
+    private fun layoutOf(tag: String): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
-        val input = results.single().layoutInput
-        return with(input.density) { input.style.fontSize.toDp().value }
+        return results.single()
     }
 
     /** SPEC:R191: on a fresh install the bar reads Today · Calendar · Hub · Pages · Check-in. */
@@ -180,6 +187,57 @@ class ShellTest {
         compose.onNodeWithTag("hub-circle", useUnmergedTree = true).assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
         val labels = barOnFreshInstall.map { compose.onNodeWithTag("label:${it.name}", useUnmergedTree = true).getBoundsInRoot().bottom }
         assertEquals(1, labels.distinct().size, "label bottoms $labels")
+    }
+
+    /** At twice the text size the bar still holds the Hub's whole circle, every label, and each placeholder letter in its slot. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real fonts: without them every line is 36 px high at any text size
+    fun atTwiceTheTextSizeNothingInTheBarIsCutOff() {
+        show(fontScale = 2f)
+
+        val bar = compose.onNodeWithTag("bar").getBoundsInRoot()
+        // Unclipped: the plain bounds end where the bar cuts a node off, and would always lie inside it.
+        fun inside(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot().let {
+            assert(it.top >= bar.top && it.bottom <= bar.bottom) { "$tag at $it, the bar at $bar" }
+            it.bottom - it.top
+        }
+        inside("hub-circle")
+        for (d in barOnFreshInstall) inside("label:${d.name}")
+        for (letter in listOf("T", "P")) assert(inside("sign:$letter") <= ShellSizes.slotHeight) { "$letter is higher than its slot" }
+    }
+
+    /** On the narrowest phone, a normal one at its largest display size, every label is whole and all five are one size, no smaller than at the normal text size. */
+    @Test
+    @Config(qualifiers = "w320dp-h700dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real fonts: the stand-in ones have no true width
+    fun at320DpEveryBarLabelIsWholeAtAnyTextSize() {
+        var scale by mutableStateOf(1f)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) { MaterialTheme { Shell() } }
+        }
+
+        for (s in listOf(1f, 1.3f, 2f)) {
+            scale = s
+            compose.waitForIdle()
+            assertEquals(320.dp, compose.onNodeWithTag("bar").getUnclippedBoundsInRoot().let { it.right - it.left })
+            for (d in barOnFreshInstall) {
+                val place = compose.onNodeWithTag("bar:${d.name}").getUnclippedBoundsInRoot()
+                val drawn = layoutOf("label:${d.name}")
+                assert(drawn.getLineEnd(0) == d.label.length) { "${d.label} is cut off at $s" }
+                val wide = with(drawn.layoutInput.density) { (drawn.getLineRight(0) - drawn.getLineLeft(0)).toDp() }
+                assert(wide <= place.right - place.left) { "${d.label} is $wide wide at $s, its place $place" }
+            }
+            val sizes = barOnFreshInstall.map { drawnLabelSp("label:${it.name}") }
+            assertEquals(1, sizes.distinct().size, "at $s: $sizes")
+            assert(sizes.first() >= 12f) { "at $s the labels are ${sizes.first()}" }
+        }
+    }
+
+    /** Android takes a text size far below its own smallest, from adb or another app: the bar is drawn, its labels as small as asked. */
+    @Test
+    fun aTextSizeFarBelowNormalStillDrawsTheBar() {
+        show(fontScale = 0.6f)
+        assertEquals(7.2f, drawnLabelSp("label:CALENDAR"), 0.01f)
     }
 
     /** Bar labels grow with the text size up to 1.3 × 12 sp (owner, 2026-11-30). */

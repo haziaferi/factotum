@@ -107,8 +107,7 @@ internal class ActivityRepository(
 
     /**
      * "Delete forever", from the Trash (owner, 2026-10-09): the purge travels; its spans go by the
-     * foreign key, so its labels' time totals shrink, and its goals, which name it without one
-     * (Chronicle), are purged with it.
+     * foreign key, and its goals, which name it without one (Chronicle), are purged with it.
      */
     suspend fun purge(id: String) = writes.write({
         requireNotNull(items.items(listOf(id)).singleOrNull()?.takeIf { it.kind == ACTIVITY && it.deletedAt != null }) { "only an activity in the Trash is deleted forever" }

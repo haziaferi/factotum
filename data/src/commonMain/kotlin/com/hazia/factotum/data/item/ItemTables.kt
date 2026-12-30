@@ -9,6 +9,8 @@ import com.hazia.factotum.data.sync.RowTable
 import com.hazia.factotum.data.label.LABELLED
 import com.hazia.factotum.data.tracker.TRACKER
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 internal const val ITEM = "item"
 internal const val COMPLETION = "completion"
@@ -22,7 +24,11 @@ internal const val NOTES = "notes"
 /** ADR 01: only an item's schedule asks a person when both sides changed it. */
 internal val ASK_GROUPS = setOf(SCHEDULE)
 
-/** A synced table seen as [Row]s: [toRow] and [fromRow] map its entity [E] to ADR 01's groups and back. */
+/**
+ * A synced table seen as [Row]s: [toRow] and [fromRow] map its entity [E] to ADR 01's groups and back. [readable] throws on
+ * a date or a time that is none. Only an arriving line is asked (SPEC:R41): a row an earlier version stored with one is
+ * written back as it is, or it could be neither ticked nor deleted, and would stop every pass.
+ */
 internal class EntityTable<E>(
     private val byIds: suspend (List<String>) -> List<E>,
     private val every: suspend () -> List<E>,
@@ -30,23 +36,27 @@ internal class EntityTable<E>(
     private val remove: suspend (List<String>) -> Unit,
     private val toRow: (E) -> Row,
     private val fromRow: (Row) -> E,
+    private val readable: (E) -> Unit = {},
     private val parentsOf: (E) -> List<Pair<String, String>>,
 ) : RowTable {
     override suspend fun load(ids: Collection<String>) = byIds(ids.toList()).map(toRow)
     override suspend fun all() = every().map(toRow)
     override suspend fun save(rows: Collection<Row>) = put(rows.map(fromRow))
     override suspend fun delete(ids: Collection<String>) = remove(ids.toList())
-    override fun fits(row: Row) = runCatching { fromRow(row) }.isSuccess
+    override fun fits(row: Row) = runCatching { readable(fromRow(row)) }.isSuccess
     override fun parents(row: Row) = parentsOf(fromRow(row))
 }
 
 internal fun itemTable(dao: ItemDao) =
-    EntityTable(dao::items, dao::allItems, dao::putItems, dao::deleteItems, ItemEntity::toRow, Row::toItemEntity) {
+    EntityTable(dao::items, dao::allItems, dao::putItems, dao::deleteItems, ItemEntity::toRow, Row::toItemEntity, {
+        areDates(it.startDate, it.endDate, it.dueDate, it.pauseFrom, it.pauseUntil)
+        areTimes(it.startTime, it.endTime)
+    }) {
         listOfNotNull(it.parentId?.let { p -> ITEM to p }, it.trackerId?.let { t -> TRACKER to t })
     }
 
 internal fun completionTable(dao: ItemDao) =
-    EntityTable(dao::completions, dao::allCompletions, dao::putCompletions, dao::deleteCompletions, CompletionEntity::toRow, Row::toCompletionEntity) {
+    EntityTable(dao::completions, dao::allCompletions, dao::putCompletions, dao::deleteCompletions, CompletionEntity::toRow, Row::toCompletionEntity, { areMoments(it.occurrence) }) {
         listOf(ITEM to it.itemId)
     }
 
@@ -74,6 +84,11 @@ internal fun ItemEntity.toRow() = Row(ITEM, id, mapOf(
 }, ifHlc?.let { IF to Group(Stamp(it, requireNotNull(ifDevice)), mapOf("if_id" to ifId)) },
     energyHlc?.let { ENERGY to Group(Stamp(it, requireNotNull(energyDevice)), mapOf("energy" to energy)) },
     notesHlc?.let { NOTES to Group(Stamp(it, requireNotNull(notesDevice)), mapOf("notes" to notes)) }))
+
+/** The dates and times a row holds as text, which every reader parses: each throws on a text that is none (SPEC:R41). */
+internal fun areDates(vararg texts: String?) = texts.forEach { if (it != null) LocalDate.parse(it) }
+internal fun areTimes(vararg texts: String?) = texts.forEach { if (it != null) LocalTime.parse(it) }
+internal fun areMoments(vararg texts: String?) = texts.forEach { if (it != null) LocalDateTime.parse(it) }
 
 /** Throws when [this] lacks an item's groups, holds a value of the wrong type, or a recurrence this version cannot read. */
 internal fun Row.toItemEntity(): ItemEntity {
@@ -159,7 +174,7 @@ internal fun CompletionEntity.toRow() = Row(COMPLETION, id, mapOf(
     WHOLE to Group(Stamp(hlc, device), mapOf("item_id" to itemId, "occurrence" to occurrence, "status" to status, "deleted_at" to deletedAt)),
 ))
 
-/** Throws when [this] lacks a completion's group or holds a value of the wrong type. */
+/** Throws when [this] lacks a completion's group, holds a value of the wrong type or names no occurrence. */
 internal fun Row.toCompletionEntity(): CompletionEntity {
     val g = groups.getValue(WHOLE)
     return CompletionEntity(

@@ -103,9 +103,12 @@ class CheckInCasesTest {
         runBlocking { checkIns.recordWidgetEnergy(at(5, 9), 1) }
         runBlocking { checkIns.recordWidgetEnergy(at(5, 10), 2) }
 
-        val (low, some) = runBlocking { checkIns.onDay(monday) }
+        runBlocking { checkIns.recordWidgetEnergy(at(5, 10, 30), 3) }
+
+        val (low, some, high) = runBlocking { checkIns.onDay(monday) }
         assertEquals(listOf<Any?>(null, null, 3, 0.15), listOf(low.mood, low.pleasantness, low.sourceLevels, low.energy))
         assertEquals(0.5 to 2, some.energy to levelOf(some.energy!!, 3))
+        assertEquals(listOf<Any?>(null, null, 3, 0.85, 3), listOf(high.mood, high.pleasantness, high.sourceLevels, high.energy, levelOf(high.energy!!, 3)))
         val outside = assertFailsWith<IllegalArgumentException> { runBlocking { checkIns.recordWidgetEnergy(at(5, 11), 4) } }
         assertEquals("a widget level is 1 to 3: 4", outside.message)
     }

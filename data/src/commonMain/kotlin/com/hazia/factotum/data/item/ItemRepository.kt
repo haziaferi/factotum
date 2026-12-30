@@ -16,6 +16,7 @@ import com.hazia.factotum.data.page.trashPage
 import com.hazia.factotum.data.reminder.ALERT
 import com.hazia.factotum.data.reminder.REMINDER
 import com.hazia.factotum.data.sync.StagedStore
+import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.time.endRunning
 import com.hazia.factotum.data.time.localNow
@@ -220,7 +221,7 @@ internal class ItemRepository(
     suspend fun trashed(): List<Item> {
         val gone = dao.deletedItems()
         val goneIds = gone.associateBy { it.id }
-        val goneTrackers = gone.mapNotNull { it.trackerId }.distinct().let { ids -> db.trackerDao().trackers(ids) }.filter { it.deletedAt != null }.associateBy { it.id }
+        val goneTrackers = readChunked(gone.mapNotNull { it.trackerId }.distinct()) { db.trackerDao().trackers(it) }.filter { it.deletedAt != null }.associateBy { it.id }
         return gone.filter { i ->
             i.kind != ItemKind.ACTIVITY.name && pageOfRowTask(i.id) == null &&
                 i.parentId?.let(goneIds::get)?.deletedAt != i.deletedAt &&

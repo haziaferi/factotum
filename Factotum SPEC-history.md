@@ -644,6 +644,98 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-20 · R74 · changed · the edit kept stands without the day, time or length only the other set · builder
 - 2026-12-25 · R260 · changed · provisional choices confirmed; one version a side, one card a place, worded as its answer leaves it · owner
 - 2026-12-25 · R74 · changed · an answer leaves the occurrence where the version kept had it, and settles only the two shown · builder
+- 2026-12-25 · R18 · changed · every synced row was said to have a ULID and `deleted_at`; eight tables without it and the ids that are not ULIDs are named · builder
+- 2026-12-25 · spec · changed · Glossary, ULID: "The primary key of every synced row" is "of a synced row, unless R18 gives it another id" · builder
+- 2026-12-25 · R19 · changed · `calendar_link` was listed as existing; it is marked not built, and Acceptance names its two tests · builder
+- 2026-12-25 · R205 · changed · "Until the screens are built (R193, step 4)" is "Until the Windows app has screens of its own" · builder
+- 2026-12-25 · R28 · changed · the Rule was four sentences, is three, meaning unchanged, the owner's last one word for word; Acceptance names its tests · builder
+- 2026-12-25 · R39 · changed · Why said a chunk keeps the file out of memory; it bounds only parsed records and rows, the file is read whole · builder
+- 2026-12-25 · R30 · changed · a standalone reminder was said to take its reminders; it takes none. Checklists, pages, rows and labels added; tests named · builder
+- 2026-12-25 · R51 · changed · "deletes its subtasks" is "the subtasks directly under it"; Delete forever takes every level; VocabularyTest dropped · builder
+- 2026-12-25 · R52 · changed · was only its index; says which tasks the query finds, by start date alone, not by repeats or the personal day · builder
+- 2026-12-25 · R56 · changed · row for the hour a spring change skips; Acceptance named a DST test that does not exist, names the real ones · builder
+- 2026-12-25 · R248 · changed · Evidence: the earlier zone's "Done today" is not built; the old reason, that a status keeps no day, was wrong · builder
+- 2026-12-25 · R257 · changed · the Rule was over three sentences, its cases are in the values; "an overdue one" left to Today is an overdue task · builder
+- 2026-12-25 · R258 · changed · the Rule was over three sentences; when a title and a label are saved and a blank title moved to the values, meaning unchanged · builder
+- 2026-12-25 · R259 · changed · the Rule was over three sentences; when notes are saved and the keyboard moved to the values, meaning unchanged · builder
+- 2026-12-25 · R67 · changed · the refused list gains COUNT with UNTIL, numbered weekdays and malformed parts; "ported tests" are named tests · builder
+- 2026-12-25 · R249 · changed · "says what was written" is "stands for the days and times it was written for"; stored forms as the code writes them · builder
+- 2026-12-25 · R72 · changed · said nothing of it; a `week_days` pattern repeats weekly with none of the old rule's interval, until or count · builder
+- 2026-12-25 · spec · changed · header: section 17 holds what screens share, and each screen's rule is named; before, it said only R187 to R192 record screens · builder
+- 2026-12-25 · spec · changed · glossary: M1 and Tier (T0 to T6) added; "Automatic write" follows R146, marked but not always stamped from its cause · builder
+- 2026-12-25 · spec · changed · "10. Time" starts at R97; before, at R243, so R243 to R246 on routines are under "9. Habits and trackers", unchanged · builder
+- 2026-12-25 · R79 · changed · a tracker's label is a group of its own (R111); before, one group per row with no exception · builder
+- 2026-12-25 · R90 · changed · a routine's held occurrences are out of the plan and its load, as the code does; before, the load was the week after its edits · builder
+- 2026-12-25 · R119 · changed · three settings have an upper bound, and a value past it reads as the default; before, no upper bound was invented · builder
+- 2026-12-25 · R121 · changed · the later stamp wins, and a backup reads DEVICE_PREF values; before, "later stamp first" and no export reads them · builder
+- 2026-12-25 · R122 · changed · the parameter is `PersonalSettings` or `SettingsRepository`; before, `PersonalSettings` alone; `TodayRepository` named · builder
+- 2026-12-25 · R141 · changed · a block's groups take in its picture (R168); before, the list left it out · builder
+- 2026-12-25 · R146 · changed · each kind of app write has its own stamp, some with no mark; before, all took their cause's; revive reads links, columns, views and row tasks too · builder
+- 2026-12-25 · R150 · changed · the table takes in blocked-by, rows as tasks, relations, formulas and `relation_link`; before, it listed none of them · builder
+- 2026-12-25 · R160 · changed · a refusal points at what was typed only for an error or a cycle in it; before, in every case · builder
+- 2026-12-25 · R184 · changed · Acceptance: `ChecklistChartTest` alone checks an item deleted by hand; before, `VocabularyTest` was named for it too · builder
+- 2026-12-25 · R187 · changed · M1's screens belong to no tier; Evidence lists seven parts with no mockup or as placeholders, not yet meeting Acceptance; before, four · builder
+- 2026-12-25 · R196 · changed · Evidence: the triggers are those `SchemaTriggers.names` lists, 183 on 2026-11-26; before, "exactly the 183" · builder
+- 2026-12-25 · R245 · changed · no reminder for an all-day routine, and one with no name is called by its if; before, neither case was said · builder
+- 2026-12-25 · R252 · changed · a grey label's custom colour takes chroma 48 once a slider moves; before, every label's kept its chroma · builder
+- 2026-12-25 · R231 · changed · an event still running comes first in the Agenda · builder
+- 2026-12-25 · R231 · changed · earlier days come by day, time, then importance, or another order of the three the person picks, which stays picked · owner
+- 2026-12-26 · R25 · changed · a pass stopped by an error leaves no older clock in use on the phone; the test that shows it is named · builder
+- 2026-12-26 · R26 · changed · Why and Acceptance name the tests, one of them through the folder; the Rule unchanged · builder
+- 2026-12-26 · R33 · changed · rows' tasks follow a local write by themselves, in place of rowsChanged() · builder
+- 2026-12-26 · R42 · changed · a line refused because its parent is itself waiting goes on waiting, not dropped · builder
+- 2026-12-26 · R45 · changed · a half-done swap in another device's directory is read, never finished; its own device or the file's next write settles it · builder
+- 2026-12-26 · R104 · changed · Acceptance names the test of each part, time logged on another device included; the Rule unchanged · builder
+- 2026-12-26 · R167 · changed · the data layer matches rows' tasks after each local write; no screen has to call rowsChanged() · builder
+- 2026-12-26 · R253 · changed · an unnamed journal day is listed in the Trash by its date · builder
+- 2026-12-26 · R247 · changed · a time before the day starts is tonight's; names take accents; repeats are stored as the When sheet's; *weekdays starts on a weekday · builder
+- 2026-12-26 · R248 · changed · Acceptance: an occurrence an edit made longer shows on each day it spans; the Rule is unchanged · builder
+- 2026-12-26 · R56 · changed · a skipped one-off and the days the clocks change are tested; the skipped hour's example says 02:55 rings at 03:55 · builder
+- 2026-12-26 · R257 · changed · a firing at the very moment the personal day starts is listed under that day · builder
+- 2026-12-26 · R249 · changed · windows past midnight run on the day after each named day and end whole; a window with one time reads as that time a day · builder
+- 2026-12-26 · R72 · changed · an added occurrence at the series' own time shows beside it and is done together with it · builder
+- 2026-12-26 · R76 · changed · Acceptance names its test, which sends the three fields through the folder and back · builder
+- 2026-12-26 · R83 · changed · a habit shares only a live tracker it can Log; of two daily goals made apart, the one edited last counts · builder
+- 2026-12-26 · R91 · changed · Acceptance names its tests: a skip before the week is confirmed and a time set after · builder
+- 2026-12-26 · R93 · changed · each pair of overlapping blocks is reported, not only neighbours · builder
+- 2026-12-26 · R94 · changed · the planner, the day's lists and a routine's run follow the personal day, and times are in order from its start · builder
+- 2026-12-26 · R251 · changed · a habit due after its last Log stays on the day it is Logged; a habit is one step however many of its times a run holds · builder
+- 2026-12-26 · R99 · changed · an edit with no end keeps the stop; a stopped span runs again only when the person asks, never on a finished task · builder
+- 2026-12-26 · R100 · changed · Evidence: what a clock changed while a timer runs does to its span; the Rule is unchanged · builder
+- 2026-12-26 · R120 · changed · the key earlier_order is added: the order of the earlier days (R231) · builder
+- 2026-12-26 · R13 · changed · the phone says when a damaged database was started again empty, until closed, or did not open, which is tried again at each return to the app · builder
+- 2026-12-26 · R19 · changed · Android's `notices` preferences listed: whether the message about a database started again is still to be closed · builder
+- 2026-12-26 · R252 · changed · the close line names every kind of colour blindness a colour is close for, not the first alone · builder
+- 2026-12-26 · R254 · changed · a page with no title is named among a label's carriers by its journal day, or "Untitled" · builder
+- 2026-12-26 · R133 · changed · Acceptance names the tests that read the widget's three stored values and the refused ones · builder
+- 2026-12-26 · R136 · changed · Acceptance names the tests on the real database, and one that a second device is owed nothing · builder
+- 2026-12-26 · R146 · changed · a page moved to the top by a delete forever, and a database's last view given back, carry the app's mark · builder
+- 2026-12-26 · R149 · changed · replaced versions count apart and stay until their notice is dismissed; kind and tick keep one; a clock set back stops none · builder
+- 2026-12-26 · R160 · changed · what a formula reads when a column it names has since changed type or gone to the Trash · builder
+- 2026-12-26 · R161 · changed · a rollup of a formula that reads a rollup is refused, and reads blank if the formula came to read one later · builder
+- 2026-12-26 · R163 · changed · a page that stops being a row stops its task's running timer · builder
+- 2026-12-26 · R14 · changed · the schema check also compares with the commit where the branch left main; CI runs it and fails on a schema file the build made but nobody committed · builder
+- 2026-12-26 · R25 · changed · the data layer the last pass built keeps the clock; only a pass an error stopped leaves none · builder
+- 2026-12-26 · R25 · changed · a sync folder chosen since the last pass also leaves no data layer · builder
+- 2026-12-26 · R45 · changed · what each device does with a swap left part way; Windows waits for it; a picture's set-aside copy is cleared · builder
+- 2026-12-26 · R45 · changed · only an Android device settles a swap by writing the file; Windows writes again a picture it holds · builder
+- 2026-12-26 · R146 · changed · a Table made for a database left with no view has the lowest fixed stamp, a fresh one once deleted for good · builder
+- 2026-12-26 · R149 · changed · every change that keeps a version; a relation's links and a cell showing a task field keep none · builder
+- 2026-12-26 · R149 · changed · Acceptance names the test that a version's picks come back over a value written since · builder
+- 2026-12-26 · R160 · changed · Evidence: no screen names the formulas reading a column before it changes or goes; the Rule unchanged · builder
+- 2026-12-26 · R253 · changed · whatever has no name is listed as "Untitled", a journal day by its date, to be confirmed by the owner · builder
+- 2026-12-26 · R254 · changed · whatever has no name, not only a page, is named "Untitled", to be confirmed by the owner · builder
+- 2026-12-26 · R14 · changed · a schema file new on the branch is compared with the commit that added it; schema_check_test.py tries each case in CI · builder
+- 2026-12-26 · R56 · changed · what a moved repeat does to a reminder that has rung; one this database never held rings on until answered · builder
+- 2026-12-26 · R56 · changed · a rung alarm whose item went for good with its parent or its tracker stays until answered · builder
+- 2026-12-26 · R72 · changed · a skip takes the added occurrences at its date-time, as Done does · builder
+- 2026-12-26 · R72 · changed · an added occurrence shares the name of one moved from its date-time; the simulator does not skip added ones · builder
+- 2026-12-26 · R94 · changed · a rolling habit counts its period from, and falls due on, the personal day of its last Log · builder
+- 2026-12-26 · R94 · changed · the day a rolling habit falls due on follows its own set time alone, not an edit's · builder
+- 2026-12-26 · R99 · changed · an edit writes only the parts it is given; a blank comment takes the comment away · builder
+- 2026-12-26 · R247 · changed · *weekdays before the day starts are the ends of Monday to Friday, on the dates Tuesday to Saturday · builder
+- 2026-12-26 · R249 · changed · the line under the sentence names the last night of a window past midnight as the last · builder
+- 2026-12-29 · R208 · changed · the app also says when the phone's alarm volume is at 0, so an alarm makes no sound · owner
 - 2026-12-29 · R24 · changed · "Keep both" copies the reminders of any item, not only of a standalone reminder; two known limits named · builder
 - 2026-12-29 · R74 · changed · Acceptance: both occurrences of "Keep both" take the title one version set · builder
 - 2026-12-29 · R260 · changed · Evidence: tried on a OnePlus 9 Pro, and known limits; an item set by hand to the other's version asks nothing · builder

@@ -164,7 +164,7 @@ fun RemindersScreen(refresh: Any?, actions: RemindersActions, items: TodayAction
                     val rows = toast
                     toast = emptyList()
                     scope.launch {
-                        rows.forEach { items.untick(it) }
+                        items.outliving { rows.forEach { items.untick(it) } }
                         version++
                     }
                 },

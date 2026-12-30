@@ -363,7 +363,8 @@ class FolderSyncTest {
         val memory = MemoryTable()
         val b = w.Device("B", extra = mapOf(ITEM to memory))
 
-        memory.savesLeft = 1
+        // The first 2,000 lines are one transaction, saved 500 rows at a time.
+        memory.savesLeft = 2_000 / StagedStore.CHUNK
         assertFailsWith<IllegalStateException> { b.import() }
         assertEquals(2_000, memory.rows.size)
         val firstChunk = lines.take(2_000).sumOf { it.encodeToByteArray().size }.toLong()
@@ -676,6 +677,136 @@ class FolderSyncTest {
         assertEquals(1, runBlocking { b.db.syncDao().waiting() }.size)
     }
 
+    /** [d]'s log lines in its own copy of the folder, by the id of the row each holds. */
+    private fun World.lines(d: World.Device): Map<String, String> =
+        syncthing.folder(d.name).read(FolderLayout.segment(d.id, 0))!!.decodeToString().lines().filter { it.isNotEmpty() }
+            .associateBy { (RecordCodec.decode(it) as RowRecord).row.id }
+
+    /** SPEC:R42: a tick that arrives before its task waits for it; one whose task was deleted for good is dropped. */
+    @Test
+    fun aCompletionThatArrivesBeforeItsItemWaitsAndIsDroppedOnceTheItemIsPurged() {
+        val w = world()
+        val a = w.Device("A")
+        val nine = LocalDateTime(MONDAY, LocalTime(9, 0))
+        val task = runBlocking { a.items.createTask("plants", MONDAY, LocalTime(9, 0)) }
+        val gone = runBlocking { a.items.createTask("post", MONDAY, LocalTime(9, 0)) }
+        runBlocking { a.items.resolve(task, nine, Outcome.DONE); a.items.resolve(gone, nine, Outcome.DONE) }
+        a.export()
+        val ticks = runBlocking { listOf(task, gone).map { a.db.itemDao().completionsOf(it).single().id } }
+        val lines = w.lines(a)
+
+        val b = w.Device("B")
+        val folder = w.syncthing.folder("B")
+        folder.replace(FolderLayout.segment("X", 0), ticks.joinToString("") { "${lines.getValue(it)}\n" }.encodeToByteArray())
+        b.import()
+        assertEquals(2, runBlocking { b.db.syncDao().waiting() }.size)
+
+        val purge = PurgeRecord(gone, Stamp(a.rows().getValue(gone).groups.values.maxOf { it.stamp.hlc } + 1, "Y"))
+        folder.replace(FolderLayout.segment("Y", 0), "${lines.getValue(task)}\n${RecordCodec.encode(purge)}\n".encodeToByteArray())
+        b.import()
+
+        assertEquals(mapOf(nine to Outcome.DONE), runBlocking { b.items.outcomes(task) })
+        assertEquals(emptyList(), runBlocking { b.db.itemDao().completionsOf(gone) })
+        assertEquals(emptyList(), runBlocking { b.db.syncDao().waiting() })
+    }
+
+    /**
+     * SPEC:R42: three levels arriving the wrong way round, one file at a time: the reminder's habit is itself
+     * waiting for its tracker, so the reminder waits on rather than being taken for a row that breaks the rules.
+     */
+    @Test
+    fun aReminderWaitsWhileItsHabitWaitsForTheTracker() {
+        val w = world()
+        val a = w.Device("A")
+        val habit = runBlocking { a.habits.create("water", MONDAY, LocalTime(8, 0)) }
+        val reminder = runBlocking { a.reminders.add(habit, 0) }
+        a.export()
+        val tracker = requireNotNull(runBlocking { a.db.itemDao().items(listOf(habit)) }.single().trackerId)
+        val lines = w.lines(a)
+        val b = w.Device("B")
+
+        listOf(reminder, habit, tracker).forEachIndexed { n, id ->
+            assertEquals(n, runBlocking { b.db.syncDao().waiting() }.size)
+            w.syncthing.folder("B").replace(FolderLayout.segment("X$n", 0), "${lines.getValue(id)}\n".encodeToByteArray())
+            assertEquals(0, b.import().skipped, "a line was dropped at file $n")
+        }
+
+        assertEquals(listOf(reminder), runBlocking { b.reminders.of(habit) }.map { it.id })
+        assertEquals(emptyList(), runBlocking { b.db.syncDao().waiting() })
+    }
+
+    /** SPEC:R42: a chain of pages in one file, its top not here yet, waits whole: each is refused for the one above, not for a rule it breaks. */
+    @Test
+    fun aChainOfPagesWhoseTopHasNotArrivedWaitsWhole() {
+        val w = world()
+        val a = w.Device("A")
+        val chain = runBlocking {
+            generateSequence(a.pages.create("Trip")) { above -> runBlocking { a.pages.create("Under $above", parentId = above) } }.take(5).toList()
+        }
+        a.export()
+        val lines = w.lines(a)
+        val b = w.Device("B")
+        val folder = w.syncthing.folder("B")
+
+        folder.replace(FolderLayout.segment("X", 0), chain.drop(1).joinToString("") { "${lines.getValue(it)}\n" }.encodeToByteArray())
+        assertEquals(ImportReport(changed = 0, skipped = 0), b.import())
+        assertEquals(4, runBlocking { b.db.syncDao().waiting() }.size)
+        folder.replace(FolderLayout.segment("Y", 0), "${lines.getValue(chain.first())}\n".encodeToByteArray())
+        b.import()
+
+        for (page in chain) assertNotNull(runBlocking { b.pages.page(page) }, page)
+        assertEquals(emptyList(), runBlocking { b.db.syncDao().waiting() })
+    }
+
+    /** SPEC:R41, R42: a line that breaks its table's rules costs no other line of its file, not even a page listed before the page it is under. */
+    @Test
+    fun aRefusedLineCostsNoPageListedBeforeItsParent() {
+        val w = world()
+        val a = w.Device("A")
+        val event = runBlocking { a.items.createEvent("standup", MONDAY) }
+        val row = a.rows().getValue(event)
+        val status = row.groups.getValue(STATUS)
+        val bad = RecordCodec.encode(RowRecord(row.copy(groups = row.groups + (STATUS to status.copy(values = status.values + ("status" to "PENDING"))))))
+        val trip = runBlocking { a.pages.create("Trip") }
+        val hotel = runBlocking { a.pages.create("Hotel", parentId = trip) }
+        a.export()
+        val lines = w.lines(a)
+        val b = w.Device("B")
+
+        w.syncthing.folder("B").replace(FolderLayout.segment("X", 0), "${lines.getValue(hotel)}\n${lines.getValue(trip)}\n$bad\n".encodeToByteArray())
+
+        assertEquals(1, b.import().skipped)
+        assertEquals(trip, runBlocking { b.db.pageDao().pages(listOf(hotel)) }.singleOrNull()?.parentId)
+        assertEquals(emptySet(), b.rows().keys)
+        assertEquals(emptyList(), runBlocking { b.db.syncDao().waiting() })
+    }
+
+    /** SPEC:R104: time logged on one device for an activity deleted forever on another goes with it everywhere, and holds up no later sync. */
+    @Test
+    fun timeLoggedForAnActivityDeletedForeverElsewhereGoesWithIt() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val reading = runBlocking { a.activities.create("Reading") }
+        w.settle(listOf(a, b))
+        w.syncthing.now = 10
+        val span = runBlocking { b.time.logManual(reading, LocalDateTime(MONDAY, LocalTime(9, 0)), LocalDateTime(MONDAY, LocalTime(10, 0))) }
+        assertEquals(listOf(span), runBlocking { b.db.timeDao().allSpans() }.map { it.id })
+        w.syncthing.now = 20
+        runBlocking { a.activities.delete(reading); a.activities.purge(reading) }
+        w.settle(listOf(a, b))
+
+        w.syncthing.now = 30
+        val later = b.create()
+        w.settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertEquals(emptyList(), runBlocking { d.db.timeDao().allSpans() }, d.name)
+            assertEquals(emptyList(), runBlocking { d.db.syncDao().waiting() }, d.name)
+            assertTrue(later in d.rows(), d.name)
+        }
+    }
+
     @Test
     fun aRowThatBreaksItsKindsRulesIsDroppedNotKeptWaiting() {
         val w = world()
@@ -948,6 +1079,50 @@ class FolderSyncTest {
         val later = Stamp(held.hlc + 1, "X")
         assertEquals(ImportReport(changed = 1, skipped = 0), arrives(2L, later))
         assertEquals(listOf(id to later), registry())
+    }
+
+    /**
+     * SPEC:R26: a peer's older version read again from the folder, as a log or a slow device's snapshot brings it,
+     * moves no base and replaces no question, so the peer's next change is still asked about.
+     */
+    @Test
+    fun anOldVersionReadAgainFromTheFolderMovesNoBaseAndNoQuestion() {
+        val w = world()
+        val a = w.Device("A")
+        val b = w.Device("B")
+        val task = runBlocking { a.items.createTask("dentist", MONDAY) }
+        w.settle(listOf(a, b))
+        val folder = w.syncthing.folder("A")
+        val first = "${RecordCodec.encode(RowRecord(b.rows().getValue(task)))}\n"
+        fun asked() = runBlocking { a.items.questions() }
+        fun replayed(seq: Long, line: String) {
+            folder.replace(FolderLayout.segment("X", seq), line.encodeToByteArray())
+            a.import()
+        }
+
+        // A changed it since: the version both had, read again, is no clash and is not taken for B's latest.
+        w.syncthing.now = 10
+        runBlocking { a.items.reschedule(task, TUESDAY) }
+        replayed(0, first)
+        assertEquals(emptyList(), asked())
+        w.syncthing.now = 20
+        runBlocking { b.items.reschedule(task, MONDAY.plus(2, DateTimeUnit.DAY)) }
+        val second = "${RecordCodec.encode(RowRecord(b.rows().getValue(task)))}\n"
+        b.export()
+        w.syncthing.session("A", "B")
+        a.import()
+        assertEquals(listOf(Question(task, SCHEDULE)), asked())
+
+        // The question then follows B's latest, and B's earlier answer to it, read again, does not take its place.
+        w.syncthing.now = 30
+        runBlocking { b.items.reschedule(task, MONDAY.plus(3, DateTimeUnit.DAY)) }
+        b.export()
+        w.syncthing.session("A", "B")
+        a.import()
+        replayed(1, second)
+        assertEquals(listOf(Question(task, SCHEDULE)), asked())
+        runBlocking { a.items.answer(Question(task, SCHEDULE), Answer.TAKE_THEIRS) }
+        assertEquals(MONDAY.plus(3, DateTimeUnit.DAY), runBlocking { a.items.item(task) }?.start)
     }
 
     /**

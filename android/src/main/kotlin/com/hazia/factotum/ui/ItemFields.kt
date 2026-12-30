@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,9 +59,13 @@ internal fun TitleField(item: Item, version: Int, onTitle: (Item, String) -> Uni
             typing.save()
             defaultKeyboardAction(ImeAction.Done)
         }),
-        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) typing.save() }
-            .semantics { contentDescription = ItemWords.TITLE }.testTag("page:title"),
-        decorationBox = { inner -> Lined(true, inner) },
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) typing.save() }.testTag("page:title"),
+        decorationBox = { inner ->
+            Box {
+                Lined(true, inner)
+                FieldName(ItemWords.TITLE)
+            }
+        },
     )
 }
 
@@ -83,11 +86,14 @@ internal fun NotesField(item: Item, version: Int, onNotes: (Item, String) -> Uni
         modifier = Modifier.fillMaxWidth().onFocusChanged {
             focused = it.isFocused
             if (!it.isFocused) typing.save()
-        }.semantics { contentDescription = ItemWords.NOTES }.testTag("page:notes"),
+        }.testTag("page:notes"),
         decorationBox = { inner ->
-            Lined(focused || typing.text.isNotEmpty()) {
-                if (typing.text.isEmpty()) Text(ItemWords.ADD_NOTE, color = colors.primary)
-                inner()
+            Box {
+                Lined(focused || typing.text.isNotEmpty()) {
+                    if (typing.text.isEmpty()) Text(ItemWords.ADD_NOTE, color = colors.primary)
+                    inner()
+                }
+                FieldName(ItemWords.NOTES)
             }
         },
     )
@@ -196,6 +202,7 @@ internal fun LabelPicker(labels: List<Label>, current: String?, onPick: (String?
             TextField(
                 typed, { typed = oneLine(it) },
                 placeholder = { Text(PickerWords.SEARCH) },
+                prefix = if (typed.isEmpty()) null else ({ FieldName(PickerWords.SEARCH) }),
                 singleLine = true,
                 shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

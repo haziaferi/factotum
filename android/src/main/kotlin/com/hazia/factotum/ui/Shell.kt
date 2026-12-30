@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,10 +51,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /**
@@ -103,8 +109,44 @@ fun cappedSize(base: Float, max: Float, density: Density): TextUnit = with(densi
     minOf(base.sp.toDp(), max.dp).toSp()
 }
 
-/** A bar label: `min(12 sp × fontScale, 15.6 sp)`; at the cap no label overflows the 80 dp bar at 320 dp wide. */
+/** A bar label: `min(12 sp × fontScale, 15.6 sp)`, before the five are fitted to their places ([fittedLabelSize]). */
 fun barLabelSize(density: Density): TextUnit = cappedSize(ShellSizes.LABEL_SP, ShellSizes.LABEL_MAX_SP, density)
+
+/**
+ * A bar label's line, in the label's own size, so it grows no further than the label and the bar holds its slot, its label
+ * and the Hub's circle. A line capped in sp would not: above the normal text size Android 14 draws it as a multiple of the text.
+ */
+private val BAR_LINE = 2.em
+
+/** The least space on either side of a bar label, so two neighbours never touch. */
+private val LABEL_GAP = 2.dp
+
+/** The size all five labels share: [barLabelSize], or on a narrow bar the largest below it at which the longest is whole in its [place]. */
+@Composable
+private fun fittedLabelSize(bar: List<Destination>, place: Dp): TextUnit {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current
+    return remember(bar, place, density, style, measurer) {
+        val room = with(density) { (place - LABEL_GAP * 2).toPx() }
+        val most = with(density) { barLabelSize(density).toDp() }
+        // In the current tab's weight, the widest, so choosing a tab changes no label's size.
+        fun fits(size: TextUnit) = bar.all {
+            measurer.measure(it.label, style.copy(fontSize = size, fontWeight = FontWeight.Medium), softWrap = false, maxLines = 1).size.width <= room
+        }
+        generateSequence(most) { it - 0.25.dp }.takeWhile { it >= minOf(LABEL_LEAST, most) }.map { with(density) { it.toSp() } }.run { firstOrNull(::fits) ?: last() }
+    }
+}
+
+/** Below this a label is cut rather than made smaller; no phone's bar is that narrow. */
+private val LABEL_LEAST = 8.dp
+
+/** A placeholder for an icon (R209): it grows as a bar label does, inside its slot, and only its button's name is said. */
+@Composable
+private fun Glyph(text: String, color: Color) {
+    val density = LocalDensity.current
+    Sign(text, color, MaterialTheme.typography.bodyLarge.copy(fontSize = cappedSize(16f, 20.8f, density), lineHeight = 1.5.em))
+}
 
 /** The header title: `min(22 sp × fontScale, 28.6 sp)`, so it stays inside the 64 dp header. */
 fun headerTitleSize(density: Density): TextUnit = cappedSize(ShellSizes.TITLE_SP, ShellSizes.TITLE_MAX_SP, density)
@@ -235,19 +277,22 @@ private fun Header(title: String, actions: ShellActions, onBack: (() -> Unit)?) 
 @Composable
 private fun HeaderButton(name: String, glyph: String, onClick: () -> Unit) {
     IconButton(onClick, Modifier.semantics { contentDescription = name }.testTag("header:$name")) {
-        Text(glyph, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Glyph(glyph, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun Bar(bar: List<Destination>, current: Destination, onSelect: (Destination) -> Unit, onHub: () -> Unit, actions: ShellActions) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(
-            Modifier.navigationBarsPadding().fillMaxWidth().height(ShellSizes.bar).selectableGroup().testTag("bar"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            bar.forEach { d ->
-                if (d == Destination.HUB) HubButton(onHub, actions) else Tab(d, d == current) { onSelect(d) }
+        BoxWithConstraints(Modifier.navigationBarsPadding()) {
+            val label = fittedLabelSize(bar, maxWidth / bar.size)
+            Row(
+                Modifier.fillMaxWidth().height(ShellSizes.bar).selectableGroup().testTag("bar"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                bar.forEach { d ->
+                    if (d == Destination.HUB) HubButton(label, onHub, actions) else Tab(d, d == current, label) { onSelect(d) }
+                }
             }
         }
     }
@@ -255,7 +300,7 @@ private fun Bar(bar: List<Destination>, current: Destination, onSelect: (Destina
 
 /** One of the bar's five equal places: the 32 dp slot, then the label, the same for every tab and the Hub. */
 @Composable
-private fun RowScope.Place(d: Destination, modifier: Modifier, labelColor: Color, labelWeight: FontWeight?, slot: @Composable () -> Unit) {
+private fun RowScope.Place(d: Destination, modifier: Modifier, label: TextUnit, labelColor: Color, labelWeight: FontWeight?, slot: @Composable () -> Unit) {
     Column(
         // The five share the bar's width equally (owner, 2026-11-30).
         modifier.weight(1f).height(ShellSizes.bar).testTag("bar:${d.name}"),
@@ -266,7 +311,8 @@ private fun RowScope.Place(d: Destination, modifier: Modifier, labelColor: Color
         Spacer(Modifier.height(4.dp))
         Text(
             d.label,
-            fontSize = barLabelSize(LocalDensity.current),
+            fontSize = label,
+            lineHeight = BAR_LINE,
             fontWeight = labelWeight,
             color = labelColor,
             maxLines = 1,
@@ -278,11 +324,12 @@ private fun RowScope.Place(d: Destination, modifier: Modifier, labelColor: Color
 
 /** A tab: the current one has the secondary-container pill with its outline, and its label in on-surface at weight 500. */
 @Composable
-private fun RowScope.Tab(d: Destination, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.Tab(d: Destination, selected: Boolean, label: TextUnit, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Place(
         d,
         Modifier.selectable(selected = selected, onClick = onClick, role = Role.Tab),
+        label,
         labelColor = if (selected) colors.onSurface else colors.onSurfaceVariant,
         labelWeight = if (selected) FontWeight.Medium else null,
     ) {
@@ -295,7 +342,7 @@ private fun RowScope.Tab(d: Destination, selected: Boolean, onClick: () -> Unit)
             },
             contentAlignment = Alignment.Center,
         ) {
-            Text(d.label.take(1), color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+            Glyph(d.label.take(1), if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
         }
     }
 }
@@ -303,18 +350,19 @@ private fun RowScope.Tab(d: Destination, selected: Boolean, onClick: () -> Unit)
 /** The Hub: a filled 44 dp circle in primary over its slot, a button that opens the Hub, never the current tab. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RowScope.HubButton(onHub: () -> Unit, actions: ShellActions) {
+private fun RowScope.HubButton(label: TextUnit, onHub: () -> Unit, actions: ShellActions) {
     val colors = MaterialTheme.colorScheme
     Place(
         Destination.HUB,
         Modifier
             .combinedClickable(onClickLabel = "Open the Hub", role = Role.Button, onLongClickLabel = "Capture", onLongClick = actions.capture, onClick = onHub),
+        label,
         labelColor = colors.onSurfaceVariant,
         labelWeight = null,
     ) {
         // requiredSize lets the circle overhang the 32 dp slot, centred, by 6 dp above and below.
         Box(Modifier.requiredSize(ShellSizes.hub).background(colors.primary, CircleShape).testTag("hub-circle"), contentAlignment = Alignment.Center) {
-            Text("H", color = colors.onPrimary)
+            Glyph("H", colors.onPrimary)
         }
     }
 }

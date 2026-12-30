@@ -260,6 +260,24 @@ class OccurrenceEditsTest {
         assertEquals(listOf(6, 6, 13, 20), dates(report(listOf(extra))))
     }
 
+    /** An added occurrence has no name but its date-time, so a skip there is for it too; one added after the skip stays. */
+    @Test
+    fun aSkipTakesTheAddedOccurrencesAtItsDateTime_SPEC_R72() {
+        fun at(d: Int) = LocalDateTime(day(d), LocalTime(9, 0))
+        val alone = edit(EditScope.EXTRA, EditChanges(), at = at(14))
+        val beside = edit(EditScope.EXTRA, EditChanges(), at = at(13))
+        fun skip(d: Int) = edit(EditScope.OCCURRENCE, EditChanges(skip = true), at = at(d))
+
+        assertEquals(listOf(6, 13, 13, 20), dates(report(listOf(alone, beside, skip(14)))))
+        assertEquals(listOf(6, 14, 20), dates(report(listOf(alone, beside, skip(13)))))
+        assertEquals(listOf(6, 14, 20), dates(report(listOf(skip(13), skip(14), edit(EditScope.EXTRA, EditChanges(), at = at(14))))))
+        val retime = edit(EditScope.OCCURRENCE, EditChanges(time = LocalTime(10, 0)), at = at(13))
+        assertEquals(listOf(at(6), at(13), LocalDateTime(day(13), LocalTime(10, 0)), at(14), at(20)), report(listOf(alone, beside, retime)).map { it.at }, "only a skip reaches them")
+        val moved = edit(EditScope.OCCURRENCE, EditChanges(movedTo = day(15)), at = at(13))
+        assertEquals(listOf(6, 13, 15, 20), dates(report(listOf(beside, moved))))
+        assertEquals(listOf(6, 20), dates(report(listOf(beside, moved, skip(13)))), "one moved from there has the same name")
+    }
+
     @Test
     fun aNewRuleFromADateRepeatsDifferentlyFromThen() {
         val daily = edit(EditScope.FROM, EditChanges(rule = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))), date = day(19))

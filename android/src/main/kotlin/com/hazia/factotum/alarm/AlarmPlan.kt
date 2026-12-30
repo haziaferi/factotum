@@ -46,5 +46,16 @@ data class AlarmPlan(val late: List<Ring>, val upcoming: List<Ring>) {
             // Turning back, the local time before the turn is the later one: where the repeated hour ends.
             return turn.dateTimeBefore.minusNanos(1).toKotlinLocalDateTime()
         }
+
+        /**
+         * The local time a snooze until [moment] is kept as (SPEC:R57): [moment]'s own, except in the second pass
+         * of a repeated hour, whose local times stand for the first pass ([readFrom]), so a snooze kept as one would
+         * be over before it began and never ring. There it is that hour's end: late rather than never.
+         */
+        fun localFor(moment: Instant, zone: TimeZone): LocalDateTime {
+            val local = moment.toLocalDateTime(zone)
+            val read = readFrom(moment, zone)
+            return if (read == local) local else read.toJavaLocalDateTime().plusNanos(1).toKotlinLocalDateTime()
+        }
     }
 }

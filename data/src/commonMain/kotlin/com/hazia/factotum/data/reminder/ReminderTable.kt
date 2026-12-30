@@ -6,6 +6,8 @@ import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.item.EntityTable
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.STATUS
+import com.hazia.factotum.data.item.areMoments
+import com.hazia.factotum.data.item.areTimes
 import kotlinx.datetime.LocalDateTime
 
 internal const val REMINDER = "reminder"
@@ -14,7 +16,10 @@ internal const val SNOOZE = "snooze"
 internal const val UPCOMING = "upcoming"
 
 internal fun reminderTable(dao: ReminderDao) =
-    EntityTable(dao::reminders, dao::allReminders, dao::putReminders, dao::deleteReminders, ReminderEntity::toRow, Row::toReminderEntity) {
+    EntityTable(dao::reminders, dao::allReminders, dao::putReminders, dao::deleteReminders, ReminderEntity::toRow, Row::toReminderEntity, {
+        areTimes(it.anchorTime)
+        areMoments(it.snoozedUntil, it.snoozedFrom)
+    }) {
         listOf(ITEM to it.itemId)
     }
 

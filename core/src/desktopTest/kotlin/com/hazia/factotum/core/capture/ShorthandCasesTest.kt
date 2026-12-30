@@ -4,7 +4,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Decision 17's 48 shorthand cases (`docs/screens/t1/shorthand-cases.jsonl`), the parser's acceptance test (SPEC:R247). */
+/** Decision 17's shorthand cases and names with accents (`docs/screens/t1/shorthand-cases.jsonl`), the parser's acceptance test (SPEC:R247). */
 class ShorthandCasesTest {
 
     private val cases = File("../docs/screens/t1/shorthand-cases.jsonl").readLines().filter { it.isNotBlank() }
@@ -17,7 +17,7 @@ class ShorthandCasesTest {
 
     @Test
     fun everyCaseReadsAsDecision17Says() {
-        assertEquals(48, cases.size)
+        assertEquals(51, cases.size)
         val wrong = cases.mapNotNull { json ->
             val line = field(json, "line")!!.replace("\\\"", "\"")
             val want = field(json, "kind") to markers(json).sortedWith(compareBy({ it.first }, { it.second }))

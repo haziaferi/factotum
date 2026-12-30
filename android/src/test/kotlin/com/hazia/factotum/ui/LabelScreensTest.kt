@@ -34,7 +34,8 @@ import kotlin.test.assertEquals
 @Config(sdk = [36], application = Application::class, qualifiers = "w412dp-h1600dp")
 class LabelScreensTest {
 
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val compose = createComposeRule()
+    @get:Rule(order = 1) val spoken = com.hazia.factotum.ui.Spoken(compose)
 
     private val navy = GUIDED_SWATCHES.first { it.name == "Navy" }.argb
     private val sage = GUIDED_SWATCHES.first { it.name == "Sage" }.argb
@@ -59,8 +60,10 @@ class LabelScreensTest {
         assertEquals("Bins and House notes", carriedBy(home.carriers))
         assertEquals("Navy", colourName(navy))
         assertEquals("Custom", colourName(0xFF123456))
-        assertEquals("Close to Home for red-green colour blindness", closeWords("Home", Vision.DEUTAN))
-        assertEquals("Close to Home", closeWords("Home", Vision.NORMAL))
+        assertEquals("Close to Home for red-green colour blindness", closeWords("Home", setOf(Vision.PROTAN, Vision.DEUTAN)))
+        assertEquals("Close to Home for blue-yellow colour blindness", closeWords("Home", setOf(Vision.TRITAN)))
+        assertEquals("Close to Home for red-green and blue-yellow colour blindness", closeWords("Home", setOf(Vision.TRITAN, Vision.DEUTAN)))
+        assertEquals("Close to Home", closeWords("Home", Vision.entries.toSet()))
     }
 
     @Test

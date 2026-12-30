@@ -1,9 +1,16 @@
 package com.hazia.factotum.core.capture
 
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.recurrence.occurrences
+import com.hazia.factotum.core.schedule.Schedule
+import com.hazia.factotum.core.schedule.sentence
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** SPEC:R247: what a capture line makes, and what "Keep as text" leaves. Today is Wednesday 2026-12-09. */
@@ -91,6 +98,63 @@ class CaptureTest {
         assertEquals("call mum fri", kept.title)
         assertEquals(wednesday, kept.date)
         assertEquals(emptyList(), kept.pieces)
+    }
+
+    @Test
+    fun aTimeBeforeTheDayStartIsTodaysLastPartOnTheNextDate_SPEC_R94() {
+        val four = LocalTime(4, 0)
+        fun date(line: String) = readCapture(line, wednesday, dayStart = four).date
+        val thursday = LocalDate(2026, 12, 10)
+        assertEquals(thursday, date("meds 1am"))
+        assertEquals(thursday, date("meds today 1am"))
+        assertEquals(wednesday, date("meds 4am"), "the day starts at 04:00 itself")
+        assertEquals(wednesday, date("meds"))
+        // A day named is the date it is: the line lands on the day it says, at the time it says.
+        assertEquals(thursday, date("taxi tomorrow 1am"))
+        assertEquals(LocalDate(2026, 12, 11), date("taxi fri 1am"))
+        assertEquals(wednesday, readCapture("meds 1am", wednesday).date, "with the day starting at midnight, no time is before it")
+    }
+
+    @Test
+    fun aRepeatStartsOnTheFirstDateItFallsOn_SPEC_R65() {
+        val saturday = LocalDate(2026, 12, 12)
+        val monday = LocalDate(2026, 12, 14)
+        val weekdays = RRule.parse("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR")!!
+        assertEquals(Schedule(monday, LocalTime(7, 0), recurrence = Recurrence.Rule(weekdays)), readCapture("gym *weekdays 7am", saturday).schedule())
+        assertEquals(wednesday, readCapture("gym *weekdays", wednesday).schedule().start)
+        assertEquals(Schedule(saturday, recurrence = Recurrence.Rule(RRule.parse("FREQ=WEEKLY")!!)), readCapture("water plants *weekly", saturday).schedule())
+        assertEquals(Schedule(saturday, recurrence = Recurrence.Rule(RRule.parse("FREQ=DAILY")!!)), readCapture("stretch *daily", saturday).schedule())
+        assertEquals(Schedule(saturday, LocalTime(9, 0)), readCapture("dentist 9am", saturday).schedule())
+    }
+
+    /** Monday to Friday are personal days: 01:00 at the end of Friday is Saturday's date, and the last of the week's. */
+    @Test
+    fun weekdaysBeforeTheDayStartAreTheEndOfMondayToFriday_SPEC_R94() {
+        val four = LocalTime(4, 0)
+        fun Schedule.first(n: Int): List<LocalDateTime> = LocalDateTime(start, at!!).let { recurrence!!.occurrences("", it, it, LocalDateTime(2027, 1, 1, 0, 0)).take(n) }
+        fun at(day: Int, hour: Int) = LocalDateTime(2026, 12, day, hour, 0)
+        val friday = LocalDate(2026, 12, 11)
+        val typed = readCapture("meds 1am *weekdays", friday, dayStart = four).schedule()
+        assertEquals(listOf(at(12, 1), at(15, 1), at(16, 1), at(17, 1), at(18, 1), at(19, 1), at(22, 1)), typed.first(7))
+        assertNotNull(typed.sentence(), "it reads back as a sentence")
+        assertEquals(listOf(at(15, 1)), readCapture("meds 1am *weekdays", LocalDate(2026, 12, 12), dayStart = four).schedule().first(1), "Saturday's end is no weekday's")
+        // Another day named is a date, and so are its weekdays.
+        assertEquals(listOf(at(11, 1), at(14, 1)), readCapture("taxi fri 1am *weekdays", wednesday, dayStart = four).schedule().first(2))
+        assertEquals(listOf(at(11, 7), at(14, 7)), readCapture("gym 7am *weekdays", friday, dayStart = four).schedule().first(2))
+    }
+
+    @Test
+    fun aRepeatOnAMonthsLastDaysKeepsTheShorterMonths_SPEC_R249() {
+        fun dates(line: String, day: LocalDate, n: Int): List<LocalDate> {
+            val s = readCapture(line, day).schedule()
+            assertNotNull(s.sentence(), "$line reads back as a sentence")
+            val from = LocalDateTime(s.start, LocalTime(0, 0))
+            return s.recurrence!!.occurrences("", from, from, LocalDateTime(2040, 1, 1, 0, 0)).take(n).map { it.date }
+        }
+        assertEquals(listOf(LocalDate(2027, 1, 31), LocalDate(2027, 2, 28), LocalDate(2027, 3, 31)), dates("pay rent *monthly", LocalDate(2027, 1, 31), 3))
+        assertEquals(listOf(LocalDate(2027, 1, 30), LocalDate(2027, 2, 28), LocalDate(2027, 3, 30)), dates("pay rent *monthly", LocalDate(2027, 1, 30), 3))
+        assertEquals(listOf(LocalDate(2028, 2, 29), LocalDate(2029, 2, 28)), dates("leap day *yearly", LocalDate(2028, 2, 29), 2))
+        assertEquals(listOf(wednesday, LocalDate(2027, 1, 9)), dates("pay rent *monthly", wednesday, 2))
     }
 
     @Test

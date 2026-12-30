@@ -17,6 +17,9 @@ internal fun journalDayId(date: LocalDate) = "journal:$date"
 fun journalDate(pageId: String): LocalDate? =
     pageId.takeIf { it.startsWith("journal:") && it != JOURNAL_ROOT }?.let { runCatching { LocalDate.parse(it.removePrefix("journal:")) }.getOrNull() }
 
+/** What [id], a page or anything else a person names, is called where it is listed: its [title], or with none a journal day's date, or "Untitled". */
+internal fun shownTitle(id: String, title: String): String = title.ifBlank { journalDate(id)?.toString() ?: "Untitled" }
+
 /**
  * Tendril's journal (ADR 12, slice 12d): one page per day under one "Journal" page. A day is the
  * personal day (owner, 2026-10-03, ADR 06), and its page is found by its id, made the first time it

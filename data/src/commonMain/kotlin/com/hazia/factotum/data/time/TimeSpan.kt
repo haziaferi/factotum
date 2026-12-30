@@ -13,6 +13,7 @@ import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.core.time.Span
 import com.hazia.factotum.data.item.EntityTable
+import com.hazia.factotum.data.item.areMoments
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.ItemEntity
 import kotlinx.datetime.LocalDateTime
@@ -24,9 +25,10 @@ internal const val TIME_SPAN = "time_span"
  * has not yet seen another's change never writes over it: when it started (with its owner, planned
  * run and limit, written once), when it ended, whether it is deleted, when a long run was last kept,
  * and its comment. A stop on one device and a comment, a start time or a "keep" on another all
- * survive the merge, and nothing reopens or revives a span. A rule across groups (an end before
- * the start, after two such edits merge) is therefore not a database rule: writes refuse it, and
- * totals count such a span as nothing.
+ * survive the merge. Only the person's own request sets a stopped span running again
+ * (`TimeRepository.reopen`) or brings a deleted one back (its activity's restore). A rule across
+ * groups (an end before the start, after two such edits merge) is therefore not a database rule:
+ * writes refuse it, and totals count such a span as nothing.
  *
  * The limit sits in the start group (SPEC:R107): it is written with `started_at` and never apart, as
  * the planned run is, and an edit of the start copies it unchanged. A line from a version before
@@ -118,11 +120,17 @@ internal interface TimeDao {
     )
     suspend fun running(): List<TimeSpanEntity>
 
-    /** Running spans whose task is finished or whose owner (or a habit's tracker) is deleted: what a peer did that this device ends. */
+    /**
+     * Running spans whose task is finished or whose owner (or a habit's tracker) is deleted: what a peer did that this
+     * device ends. So is an occurrence resolved on the day the span started or later (SPEC:R105), once: a resolving
+     * from before the span was last started, set running again or kept going is not about it.
+     */
     @Query(
         "SELECT s.id FROM time_span s JOIN item i ON i.id = s.item_id LEFT JOIN tracker t ON t.id = i.tracker_id " +
             "WHERE s.deleted_at IS NULL AND s.ended_at IS NULL " +
-            "AND (i.deleted_at IS NOT NULL OR t.deleted_at IS NOT NULL OR i.status IN ('DONE', 'SKIPPED'))",
+            "AND (i.deleted_at IS NOT NULL OR t.deleted_at IS NOT NULL OR i.status IN ('DONE', 'SKIPPED') OR EXISTS (" +
+            "SELECT 1 FROM completion c WHERE c.item_id = s.item_id AND c.deleted_at IS NULL " +
+            "AND substr(c.occurrence, 1, 10) >= substr(s.started_at, 1, 10) AND c.hlc > max(s.start_hlc, s.end_hlc, s.kept_hlc)))",
     )
     suspend fun runningOnFinished(): List<String>
 
@@ -160,7 +168,7 @@ internal interface TimeDao {
 }
 
 internal fun timeSpanTable(dao: TimeDao) =
-    EntityTable(dao::spans, dao::allSpans, dao::putSpans, dao::deleteSpans, TimeSpanEntity::toRow, Row::toSpanEntity) {
+    EntityTable(dao::spans, dao::allSpans, dao::putSpans, dao::deleteSpans, TimeSpanEntity::toRow, Row::toSpanEntity, { areMoments(it.keptAt) }) {
         listOf(ITEM to it.itemId)
     }
 

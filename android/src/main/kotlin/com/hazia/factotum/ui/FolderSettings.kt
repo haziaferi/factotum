@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.hazia.factotum.data.PassReport
 import com.hazia.factotum.data.backup.BackupOutcome
+import com.hazia.factotum.data.backup.PassphraseNotTheLast
 import com.hazia.factotum.data.backup.RestoreNotSaved
 import com.hazia.factotum.data.backup.RestoreOutcome
 import java.net.URLDecoder
@@ -51,6 +52,8 @@ class FolderActions(
     val folders: suspend () -> Pair<String, String> = { "" to "" },
     /** Where a folder choice runs: one the screen's leaving does not cancel, so a saved choice gives back the old grant. */
     val background: CoroutineScope? = null,
+    /** Sets a new passphrase in place of a lost one, on purpose (SPEC:R235). */
+    val setNewPassphrase: suspend (String) -> Unit = {},
 )
 
 /** The folder grants Android keeps for the app across restarts, 512 at most. */
@@ -333,6 +336,9 @@ fun FolderSettings(
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var passphrase by remember { mutableStateOf("") }
+    // A pass says that the passphrase is lost only when a backup is due; a try to set one or to back up finds it out before.
+    var foundLost by remember { mutableStateOf(false) }
+    val lost = foundLost || state.lastPass?.backup == BackupOutcome.PassphraseLost
 
     val resolver = context.contentResolver
     val readWrite = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -371,18 +377,27 @@ fun FolderSettings(
 
         Text("Backup passphrase", style = MaterialTheme.typography.titleMedium)
         Text(if (state.passphraseSet) "Set" else NOT_SET, modifier = Modifier.testTag("passphrase"))
-        if (state.lastPass?.backup == BackupOutcome.PassphraseLost) Text(NEW_PASSPHRASE_WARNING, modifier = Modifier.testTag("new-passphrase-warning"))
-        OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Backup passphrase") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        Button({
+        if (lost) Text(NEW_PASSPHRASE_WARNING, modifier = Modifier.testTag("new-passphrase-warning"))
+        OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Backup passphrase") }, modifier = Modifier.testTag("passphrase-field"), visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        val set = { save: suspend (String) -> Unit ->
             scope.launch {
-                error = runCatching { actions.setPassphrase(passphrase) }.exceptionOrNull()?.message
+                val refused = runCatching { save(passphrase) }.exceptionOrNull()
+                error = refused?.message
+                foundLost = refused is PassphraseNotTheLast || refused != null && foundLost
                 passphrase = ""
             }
-        }, enabled = passphrase.isNotEmpty()) { Text("Set passphrase") }
+            Unit
+        }
+        Button({ set(actions.setPassphrase) }, enabled = passphrase.isNotEmpty()) { Text("Set passphrase") }
+        if (lost) {
+            Button({ set(actions.setNewPassphrase) }, enabled = passphrase.isNotEmpty()) { Text("Set as a new passphrase") }
+        }
 
         // Never greyed out: it says what is missing instead (owner, 2026-11-30).
         Button({
-            scope.launch { error = runCatching { backUpMessage(actions.backUpNow()) }.getOrElse { it.message } }
+            scope.launch {
+                error = runCatching { actions.backUpNow().also { if (it == BackupOutcome.PassphraseLost) foundLost = true } }.fold(::backUpMessage) { it.message }
+            }
         }, modifier = Modifier.testTag("back-up-now")) { Text("Back up now") }
 
         Button(actions.syncNow) { Text("Sync now") }

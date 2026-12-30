@@ -40,6 +40,12 @@ object Alarms {
     private val lock = Mutex()
 
     /**
+     * The most firings set at once, and the most notices: Android refuses an app's 501st alarm with an exception.
+     * The soonest are set, and each one that goes off runs a refresh, which sets the next.
+     */
+    internal const val MOST = 200
+
+    /**
      * Reads the firings and sets them. [handled] is a firing the caller has just rung itself, so it,
      * and only it, is not rung again as missed. [noticeDue] is the upcoming notice whose own alarm has
      * just gone off: it is posted if its firings are still to come (SPEC:R225).
@@ -58,20 +64,37 @@ object Alarms {
         val missed = if (checked == null) emptyList() else data.firings(after = checked)
         val from = AlarmPlan.readFrom(now, zone)
         val plan = AlarmPlan.of(missed, data.firings(after = from), now, zone, handled)
+        takeDown(context, data, plan.upcoming, from)
         val pictures = ReminderPictures.ofAll(data, plan.late)
         plan.late.forEach { Notifier.post(context, it, pictures[it]) }
+        // Kept before the alarms are set: should setting one fail, what has just rung late does not ring again.
+        prefs.edit().putString(CHECKED, from.toString()).apply()
         apply(context, plan.upcoming, now)
         notices(context, plan.upcoming, now, zone, noticeDue)
-        prefs.edit().putString(CHECKED, from.toString()).apply()
         plan
+    }
+
+    /**
+     * Takes down each reminder showing that has nothing left to say (SPEC:R56, R60): its item was done, skipped or
+     * deleted, here or on another device, or its firing was snoozed there (SPEC:R57) and rings again among [upcoming].
+     */
+    private suspend fun takeDown(context: Context, data: AndroidDataLayer, upcoming: List<Ring>, now: LocalDateTime) {
+        val showing = Notifier.showing(context)
+        if (showing.isEmpty()) return
+        val answered = data.answered(showing, now)
+        for (ring in showing) {
+            val snoozed = upcoming.any { it.reminderId == ring.reminderId && it.of == ring.of && it.at != it.of && it.at > ring.at }
+            // Read again: a later firing of the same reminder may have taken its place while the data was read.
+            if ((ring.reminderId in answered || snoozed) && Notifier.shows(context, ring)) Notifier.cancel(context, ring.reminderId)
+        }
     }
 
     /**
      * The upcoming notices (SPEC:R225), at each refresh: a notice showing goes once one of its firings is no
      * longer to come (it rang, or its occurrence was skipped, done, Logged or rescheduled, or the firing
      * silenced); the one [due] now is posted once its moment has come; and an exact alarm is set toward each
-     * notice's moment still to come (in steps, [Steps]), beside its firings' own, each set before taken
-     * back when its notice is no longer planned. Nothing is posted at a refresh for a moment missed: a notice
+     * notice's moment still to come (in steps, [Steps]; the soonest [MOST]), beside its firings' own, each set
+     * before taken back when its notice is no longer planned. Nothing is posted at a refresh for a moment missed: a notice
      * comes only from its own alarm, at its moment.
      */
     fun notices(context: Context, upcoming: List<Ring>, now: Instant, zone: TimeZone, due: String? = null) {
@@ -95,7 +118,7 @@ object Alarms {
             shown += n.key
         }
         val manager = context.getSystemService(AlarmManager::class.java)
-        val set = Notices.toSet(all, now, zone, posted)
+        val set = Notices.toSet(all, now, zone, posted).sortedBy { it.moment(zone) }.take(MOST)
         for (gone in prefs.getStringSet(NOTICES_SET, emptySet()).orEmpty() - set.map { it.key }.toSet()) manager.cancel(noticePending(context, gone))
         val exact = canExact(manager)
         for (n in set) {
@@ -132,7 +155,7 @@ object Alarms {
                 when (action) {
                     AlarmReceiver.NOTICE_SKIP_TODAY -> first.occurrence?.let { data.skipOccurrence(first.itemId, it) }
                     AlarmReceiver.NOTICE_SKIP_THIS -> data.silence(first.reminderId, first.of)
-                    AlarmReceiver.NOTICE_LATER -> data.snooze(first.reminderId, first.of, (first.at.toInstant(zone) + first.snoozeMin.minutes).toLocalDateTime(zone))
+                    AlarmReceiver.NOTICE_LATER -> data.snooze(first.reminderId, first.of, AlarmPlan.localFor(first.at.toInstant(zone) + first.snoozeMin.minutes, zone))
                 }
             }
         } catch (e: Throwable) {
@@ -153,26 +176,26 @@ object Alarms {
         PendingIntent.getBroadcast(context, Notifier.noticeId(key), AlarmReceiver.noticeIntent(context, AlarmReceiver.NOTICE, key), FLAGS)
 
     /**
-     * Sets [upcoming] and cancels every alarm set before for a reminder that no longer fires. An alarm clock is
-     * set for its time; an exact alarm in steps toward it ([Steps]), which the receiver tells from the firing by
-     * its time.
+     * Sets the soonest [MOST] of [upcoming] and cancels every alarm set before for a reminder not among them. An
+     * alarm clock is set for its time, and tapped in the system's clock or quick settings it opens the app, since it
+     * is not ringing yet; an exact alarm in steps toward its time ([Steps]), which the receiver tells from the firing
+     * by its time.
      */
     fun apply(context: Context, upcoming: List<Ring>, now: Instant = Clock.System.now()) {
         val manager = context.getSystemService(AlarmManager::class.java)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val before = prefs.getStringSet(SET, emptySet()).orEmpty()
-        val firing = upcoming.map { it.reminderId }.toSet()
+        val soonest = upcoming.sortedBy { it.at }.take(MOST)
+        val firing = soonest.map { it.reminderId }.toSet()
         for (gone in before - firing) manager.cancel(pending(context, gone, null))
         val exact = canExact(manager)
-        for (ring in upcoming) {
+        for (ring in soonest) {
             val time = ring.at.toInstant(TimeZone.currentSystemDefault())
             val at = time.toEpochMilliseconds()
             val fire = pending(context, ring.reminderId, ring)
             when {
-                ring.kind == AlertKind.ALARM && exact -> {
-                    val show = PendingIntent.getActivity(context, Notifier.id(ring.reminderId), RingingActivity.intent(context, ring), FLAGS)
-                    manager.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), fire)
-                }
+                ring.kind == AlertKind.ALARM && exact ->
+                    manager.setAlarmClock(AlarmManager.AlarmClockInfo(at, Notifier.openApp(context, Notifier.id(ring.reminderId))), fire)
                 exact -> manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Steps.at(time, now).toEpochMilliseconds(), fire)
                 // Without the permission (Android 12 with exact alarms turned off) it rings late rather
                 // than not at all; the app says so at the next start (SPEC:R207).
@@ -192,6 +215,4 @@ object Alarms {
     }
 
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-
-    fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 }

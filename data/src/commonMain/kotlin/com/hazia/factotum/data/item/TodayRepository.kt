@@ -2,18 +2,21 @@ package com.hazia.factotum.data.item
 
 import com.hazia.factotum.core.capture.Capture
 import com.hazia.factotum.core.capture.CaptureKind
-import com.hazia.factotum.core.capture.Repeat
+import com.hazia.factotum.core.capture.schedule
 import com.hazia.factotum.core.habit.dayOf
+import com.hazia.factotum.core.habit.sinceDayStart
+import com.hazia.factotum.core.plan.EarlierOrder
 import com.hazia.factotum.core.recurrence.Occurrence
-import com.hazia.factotum.core.recurrence.RRule
-import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.label.LabelRepository
+import com.hazia.factotum.data.label.labelKey
 import com.hazia.factotum.data.label.resolver
 import com.hazia.factotum.data.reminder.Firing
+import com.hazia.factotum.data.reminder.secondBefore
 import com.hazia.factotum.data.settings.SettingsRepository
+import com.hazia.factotum.data.sync.readChunked
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -109,10 +112,13 @@ internal class TodayRepository(
         }
 
         val outcomes = outcomesOf(repeating.map { it.id })
+        val lengths = readChunked(repeating.filter { it.kind == ItemKind.EVENT.name }.map { it.id }) { dao.liveEditsOfItems(it) }
+            .groupBy({ it.itemId }, { it.toEdit().changes.durationMin?.minutes })
         for (item in repeating) {
             val untimed = item.startTime == null
-            // An occurrence that started on an earlier day still shows on each later day it spans, as a one-off does.
-            val back = (item.length() ?: Duration.ZERO).inWholeDays + 1
+            // An occurrence that started on an earlier day still shows on each later day it spans, as a one-off does:
+            // the longest it may last is the series' own length, or one an edit gave.
+            val back = (lengths[item.id].orEmpty() + item.length()).maxOf { it ?: Duration.ZERO }.inWholeDays + 1
             val from = LocalDateTime(day.minus(DatePeriod(days = back.toInt())), LocalTime(0, 0))
             for (o in occurrences.occurrences(item.id, from, LocalDateTime(next.plus(DatePeriod(days = 1)), LocalTime(0, 0)))) {
                 val on = if (untimed && o.at.time == LocalTime(0, 0)) o.at.date else dayOf(o.at, dayStart)
@@ -124,21 +130,21 @@ internal class TodayRepository(
                 agenda += item.row(on, o, key in outcomes[item.id].orEmpty(), label, ends)
             }
         }
-        return Today(day, zone(earlier, byStart = true), zone(agenda, byStart = false), LocalDateTime(next, dayStart))
+        return Today(day, zone(earlier, earlierOrder(settings.get(Settings.EARLIER_ORDER), dayStart)), zone(agenda, agendaOrder(day, dayStart)), LocalDateTime(next, dayStart))
     }
 
     /**
      * The Reminders list on [day] (SPEC:R257): each item with a live reminder once, at the occurrence its soonest
-     * firing from the day's start stands for, as [firings] gives them (soonest first, SPEC:R56); then the rows of
-     * reminded items done today. A pending one-off on [day] or later whose reminders all fired before the day stays
-     * listed, first, at its start. Reads only.
+     * firing from the day's start, that moment included, stands for, as [firings] gives those after a moment (soonest
+     * first, SPEC:R56); then the rows of reminded items done today. A pending one-off on [day] or later whose
+     * reminders all fired before the day stays listed, first, at its start. Reads only.
      */
     suspend fun reminders(day: LocalDate, firings: suspend (LocalDateTime) -> List<Firing>): RemindersList {
         val dayStart = settings.dayStart()
         val reminded = db.reminderDao().allReminders().filter { it.deletedAt == null }.map { it.itemId }.toSet()
         // Firings come soonest first, so an item's first is its soonest.
-        val soonest = firings(LocalDateTime(day, dayStart)).filter { it.occurrence != null }.distinctBy { it.itemId }
-        val entities = dao.items(reminded.toList()).filter { it.deletedAt == null }.associateBy { it.id }
+        val soonest = firings(secondBefore(LocalDateTime(day, dayStart))).filter { it.occurrence != null }.distinctBy { it.itemId }
+        val entities = readChunked(reminded.toList()) { dao.items(it) }.filter { it.deletedAt == null }.associateBy { it.id }
         val label = labelsOf(entities.values.toList())
         fun ItemEntity.oneOffDay(): LocalDate {
             val start = LocalDate.parse(startDate!!)
@@ -211,24 +217,24 @@ internal class TodayRepository(
 
     /**
      * Makes the item a capture line read as (SPEC:R247): a task, or an event for `ev`, on its day and time, with
-     * its label, made if no live label has that name, and its repeat.
+     * its label, made if no live label has that name (SPEC:R112), and its repeat, from the first day it falls on.
      */
     suspend fun capture(line: Capture): Captured {
         val kind = line.kind ?: CaptureKind.TASK
         if (kind != CaptureKind.TASK && kind != CaptureKind.EVENT) return Captured.NotYet(kind)
         if (line.title.isBlank()) return Captured.NoTitle
-        val recurrence = line.repeat?.let { Recurrence.Rule(requireNotNull(RRule.parse(RULES.getValue(it)))) }
+        val made = line.schedule()
         // The label first, found again by its name on a retry; then the item with it, in one write, so a line
         // added again after a failure never makes the item twice.
         val labelId = line.label?.let { name ->
-            labels.labels().firstOrNull { it.name.equals(name, ignoreCase = true) }?.id ?: labels.create(name)
+            labels.labels().firstOrNull { labelKey(it.name) == labelKey(name) }?.id ?: labels.create(name)
         }
         val id = if (kind == CaptureKind.EVENT) {
-            items.createEvent(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)
+            items.createEvent(line.title, made.start, made.at, recurrence = made.recurrence, labelId = labelId)
         } else {
-            items.createTask(line.title, line.date, line.time, recurrence = recurrence, labelId = labelId)
+            items.createTask(line.title, made.start, made.at, recurrence = made.recurrence, labelId = labelId)
         }
-        return Captured.Made(id, dayOf(LocalDateTime(line.date, line.time ?: settings.dayStart()), settings.dayStart()))
+        return Captured.Made(id, dayOf(LocalDateTime(made.start, made.at ?: settings.dayStart()), settings.dayStart()))
     }
 
     private suspend fun labelsOf(items: List<ItemEntity>): (String?) -> RowLabel? {
@@ -240,7 +246,7 @@ internal class TodayRepository(
 
     /** Each repeating item's resolved occurrences; two devices resolving one leave two rows, either counts. */
     private suspend fun outcomesOf(ids: List<String>): Map<String, Set<LocalDateTime>> =
-        if (ids.isEmpty()) emptyMap() else dao.completionsOfItems(ids).groupBy({ it.itemId }, { LocalDateTime.parse(it.occurrence) }).mapValues { it.value.toSet() }
+        readChunked(ids) { dao.completionsOfItems(it) }.groupBy({ it.itemId }, { LocalDateTime.parse(it.occurrence) }).mapValues { it.value.toSet() }
 
     /**
      * How long each occurrence of a repeating item lasts when no edit gives its own: the series' `duration_min`,
@@ -275,27 +281,21 @@ internal class TodayRepository(
         label = label(labelId),
     )
 
-    /**
-     * A zone in SPEC:R231's order: timed rows by time, then the untimed by importance, higher first, then the
-     * zone's own order: the start date for the earlier days, else the order they were made in.
-     */
-    private fun zone(rows: List<TodayRow>, byStart: Boolean): TodayZone {
-        val order = compareBy<TodayRow> { if (byStart) 0 else if (it.at == null) 1 else 0 }
-            .thenBy { if (byStart || it.at == null) 0 else it.at.toSecondOfDay() }
-            .thenByDescending { if (byStart || it.at == null) it.importance else 0 }
-            .thenBy { if (byStart) it.day else LocalDate(1, 1, 1) }
-            .thenBy { it.itemId }
-        val sorted = rows.sortedWith(order)
+    /** A zone's rows in [order], and those alike in it in the order they were made (SPEC:R231). */
+    private fun zone(rows: List<TodayRow>, order: Comparator<TodayRow>): TodayZone {
+        val sorted = rows.sortedWith(order.thenBy { it.itemId })
         return TodayZone(sorted.filter { !it.done }, sorted.filter { it.done })
     }
 
-    private companion object {
-        val RULES = mapOf(
-            Repeat.DAILY to "FREQ=DAILY",
-            Repeat.WEEKLY to "FREQ=WEEKLY",
-            Repeat.MONTHLY to "FREQ=MONTHLY",
-            Repeat.YEARLY to "FREQ=YEARLY",
-            Repeat.WEEKDAYS to "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-        )
-    }
+    private fun earlierOrder(chosen: EarlierOrder, dayStart: LocalTime): Comparator<TodayRow> = chosen.comparing(dayStart, { it.day }, { it.at }, { it.importance })
+
+    /**
+     * The agenda as a timeline (SPEC:R231): timed rows first, one still running from an earlier day before all of
+     * [day]'s, each by its time from the day's start (SPEC:R94); then the untimed by importance, higher first.
+     */
+    private fun agendaOrder(day: LocalDate, dayStart: LocalTime): Comparator<TodayRow> =
+        compareBy<TodayRow> { it.at == null }
+            .thenBy { if (it.at == null) day else it.day }
+            .thenBy { it.at?.sinceDayStart(dayStart) ?: 0 }
+            .thenByDescending { if (it.at == null) it.importance else 0 }
 }

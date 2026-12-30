@@ -72,6 +72,9 @@ class MainActivity : ComponentActivity() {
                 AskForNotificationsWhenNeeded(hasReminders, onAnswer = app::refreshNotices)
                 var capturing by rememberSaveable { mutableStateOf(false) }
                 var made by remember { mutableIntStateOf(0) }
+                // A write that ended after its screen had gone, as a line captured during a pass: the lists read again.
+                val outlived by app.writesOutlived.collectAsState()
+                LaunchedEffect(outlived) { if (outlived > 0) made++ }
                 val today = remember {
                     TodayActions(
                         load = { app.readOrNull { it.today() } },
@@ -97,6 +100,7 @@ class MainActivity : ComponentActivity() {
                         clashes = { app.readOrNull { it.clashes() } },
                         answerClash = { clash, answer -> app.writeOrNull { it.answerClash(clash, answer) } == true },
                         background = app.scope,
+                        outliving = { change -> app.outliving { change() } },
                     )
                 }
                 val reminders = remember { RemindersActions(load = { app.readOrNull { it.remindersList() } }) }
@@ -119,6 +123,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         delete = { id -> app.writeOrNull { it.deleteHabit(id) } },
+                        outliving = { change -> app.outliving { change() } },
                     )
                 }
                 // Counts renames, so the header reads a label's page's new name.
@@ -183,7 +188,7 @@ class MainActivity : ComponentActivity() {
                     header = if (top == Over.Trash && trashState.selecting) ({ TrashSelectionHeader(trashState, trash) }) else null,
                     content = { d, m ->
                         Column(m) {
-                            AlarmNotices(notices)
+                            AlarmNotices(notices, onClose = app::close)
                             val fill = Modifier.weight(1f).fillMaxWidth()
                             when (top) {
                                 Over.Hub(HubScreen.HABITS) -> HabitsScreen(last to made, habits, fill)
@@ -236,9 +241,10 @@ private fun FolderSettingsHere(app: FactotumApplication, last: Any?) {
         FolderActions(
             chooseSync = { app.data.await().chooseSyncFolder(it) },
             chooseBackup = { app.data.await().chooseBackupFolder(it) },
-            setPassphrase = { app.data.await().setBackupPassphrase(it).also { refresh++ } },
+            setPassphrase = { typed -> app.outliving { app.data.await().setBackupPassphrase(typed) }.also { refresh++ } },
+            setNewPassphrase = { typed -> app.outliving { app.data.await().setBackupPassphrase(typed, asNew = true) }.also { refresh++ } },
             syncNow = app::syncNow,
-            backUpNow = { app.data.await().backUpNow() },
+            backUpNow = { app.outliving { app.data.await().backUpNow() } },
             folders = { app.data.await().let { it.get(Settings.SYNC_FOLDER) to it.get(Settings.BACKUP_FOLDER) } },
             background = app.scope,
         ),

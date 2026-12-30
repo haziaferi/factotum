@@ -11,6 +11,8 @@ import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.item.EntityTable
+import com.hazia.factotum.data.item.areDates
+import com.hazia.factotum.data.item.areMoments
 
 internal const val CHECK_IN = "check_in"
 
@@ -79,7 +81,7 @@ internal interface CheckInDao {
 }
 
 internal fun checkInTable(dao: CheckInDao) =
-    EntityTable(dao::checkIns, dao::allCheckIns, dao::putCheckIns, dao::deleteCheckIns, CheckInEntity::toRow, Row::toCheckInEntity) { emptyList() }
+    EntityTable(dao::checkIns, dao::allCheckIns, dao::putCheckIns, dao::deleteCheckIns, CheckInEntity::toRow, Row::toCheckInEntity, { areMoments(it.at); areDates(it.day) }) { emptyList() }
 
 internal fun CheckInEntity.toRow() = Row(CHECK_IN, id, mapOf(
     SAID to Group(Stamp(saidHlc, saidDevice), mapOf(

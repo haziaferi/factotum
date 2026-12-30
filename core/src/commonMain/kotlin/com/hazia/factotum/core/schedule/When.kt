@@ -1,5 +1,6 @@
 package com.hazia.factotum.core.schedule
 
+import com.hazia.factotum.core.recurrence.TimeWindow
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -28,7 +29,8 @@ sealed interface WhenTime {
 
     /**
      * From [from] to [to]: the item's span on Once and on days or longer; the window the repeats stay inside by
-     * minutes and hours, and the one a random gap's time falls in. A [to] at or before [from] is the next day.
+     * minutes and hours, and the one a random gap's time falls in. A [to] before [from] is the next
+     * day, and one equal to it an hour later ([When.normalised]).
      */
     data class Span(val from: LocalTime, val to: LocalTime) : WhenTime
 
@@ -171,7 +173,6 @@ data class When(
             val times = at.times.distinct().ifEmpty { listOf(LocalTime(9, 0)) }
             w = w.copy(time = WhenTime.At(if (w.severalTimes()) times.sorted() else times.take(1)))
         }
-        (w.time as? WhenTime.Random)?.let { r -> w = w.copy(time = r.copy(count = r.count.coerceIn(1, MAX_RANDOM_TIMES))) }
         if (w.repeats && w.end.kind !in w.endKinds()) w = w.copy(end = WhenEnd.Forever)
         (w.end as? WhenEnd.Until)?.let { if (it.date < w.start) w = w.copy(end = WhenEnd.Until(w.start)) }
         (w.end as? WhenEnd.Count)?.let { w = w.copy(end = WhenEnd.Count(it.count.coerceAtLeast(1))) }
@@ -179,7 +180,11 @@ data class When(
         if (w.days.isEmpty()) w = w.copy(days = if (w.unit.withinDay) DayOfWeek.entries.toSet() else setOf(w.start.dayOfWeek))
         // A window is a minute or more (R63); ends typed alike are an hour apart.
         (w.time as? WhenTime.Span)?.let { if (it.from == it.to) w = w.copy(time = it.copy(to = it.from.plusHours(1))) }
-        (w.time as? WhenTime.Random)?.let { if (it.from == it.to) w = w.copy(time = it.copy(to = it.from.plusHours(1))) }
+        (w.time as? WhenTime.Random)?.let { r ->
+            val to = if (r.from == r.to) r.from.plusHours(1) else r.to
+            // Each random time has a minute of its own, so a short window holds fewer (R63).
+            w = w.copy(time = r.copy(to = to, count = r.count.coerceIn(1, minOf(MAX_RANDOM_TIMES, TimeWindow(r.from, to).minutes))))
+        }
         w.lastDay?.let { last ->
             val overnight = (w.time as? WhenTime.Span)?.let { it.to <= it.from } == true
             val redundant = last <= w.start || (overnight && last == w.start.plus(1, DateTimeUnit.DAY))

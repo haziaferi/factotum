@@ -38,6 +38,7 @@ import com.hazia.factotum.data.backup.RestoreOutcome
 import com.hazia.factotum.data.image.AndroidImageScaler
 import com.hazia.factotum.data.reminder.Alert
 import com.hazia.factotum.data.reminder.AlertKind
+import com.hazia.factotum.data.reminder.Firing
 import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.reminder.Upcoming
 import com.hazia.factotum.data.image.DirectoryBlobStore
@@ -155,6 +156,9 @@ class AndroidDataLayer internal constructor(
      * when one is due. Two passes never overlap.
      */
     suspend fun syncPass(): PassReport = lock.withLock {
+        // Before the pass: one that throws after merging a chunk would leave the old clock here, which has
+        // not seen the stamps it merged. The next call then loads the clock from the database (SPEC:R25).
+        current = null
         val (app, report) = devicePass(core, openFolder, newCipher, wallMillis)
         current = app
         report
@@ -170,8 +174,8 @@ class AndroidDataLayer internal constructor(
     /** Saves the tree as this device's backup folder, refusing the sync folder, one inside it and one holding it (SPEC:R215). */
     suspend fun chooseBackupFolder(tree: String) = lock.withLock { backups().chooseFolder(tree) }
 
-    /** Sets the passphrase this device's backups are sealed with, once (SPEC:R218). */
-    suspend fun setBackupPassphrase(passphrase: String) = lock.withLock { backups().setPassphrase(passphrase) }
+    /** Sets the passphrase this device's backups are sealed with, once (SPEC:R218); in place of a lost one, only the same unless [asNew] (SPEC:R235). */
+    suspend fun setBackupPassphrase(passphrase: String, asNew: Boolean = false) = lock.withLock { backups().setPassphrase(passphrase, asNew) }
 
     /** Whether this device's backup passphrase is set (SPEC:R218), without handing it out. */
     suspend fun hasBackupPassphrase(): Boolean = lock.withLock { app().settings.get(Settings.BACKUP_PASSPHRASE).isNotEmpty() }
@@ -215,6 +219,10 @@ class AndroidDataLayer internal constructor(
             )
         }
     }
+
+    /** Of the reminders still [showing], those with nothing left to say at [now], whose notification goes (SPEC:R56). */
+    suspend fun answered(showing: List<Ring>, now: LocalDateTime): Set<String> =
+        lock.withLock { app().reminders.answered(showing.map { Firing(it.reminderId, it.itemId, it.at, it.of) }, now) }
 
     /** [id]'s upcoming notice (SPEC:R225). */
     suspend fun upcoming(id: String): Upcoming? = lock.withLock { app().reminders.upcomingOf(id) }
@@ -355,8 +363,8 @@ class AndroidDataLayer internal constructor(
 
     /** Makes the item [line] reads as (SPEC:R247). */
     suspend fun capture(line: String, kept: Set<IntRange> = emptySet()): Captured = lock.withLock {
-        val today = app().today
-        today.capture(readCapture(line, today.personalDay(localNow()), kept))
+        val a = app()
+        a.today.capture(readCapture(line, a.today.personalDay(localNow()), kept, a.settings.dayStart()))
     }
 
     /** Today's habits under the energy filter in force (SPEC:R251, R223), for Habits and Today's Routines zone. */

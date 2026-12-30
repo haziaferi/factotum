@@ -17,6 +17,8 @@ import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.item.EntityTable
+import com.hazia.factotum.data.item.areDates
+import com.hazia.factotum.data.item.areMoments
 
 internal const val SENSORY_LOG = "sensory_log"
 internal const val MASKING_ENTRY = "masking_entry"
@@ -150,13 +152,13 @@ internal interface RegulationDao {
 private fun stamped(hlc: Long, device: String, values: Map<String, Any?>) = Group(Stamp(hlc, device), values)
 
 internal fun sensoryTable(dao: RegulationDao) =
-    EntityTable(dao::sensory, dao::allSensory, dao::putSensory, dao::deleteSensory, SensoryLogEntity::toRow, Row::toSensoryEntity) { emptyList() }
+    EntityTable(dao::sensory, dao::allSensory, dao::putSensory, dao::deleteSensory, SensoryLogEntity::toRow, Row::toSensoryEntity, { areMoments(it.at) }) { emptyList() }
 
 internal fun maskingTable(dao: RegulationDao) =
-    EntityTable(dao::masking, dao::allMasking, dao::putMasking, dao::deleteMasking, MaskingEntryEntity::toRow, Row::toMaskingEntity) { emptyList() }
+    EntityTable(dao::masking, dao::allMasking, dao::putMasking, dao::deleteMasking, MaskingEntryEntity::toRow, Row::toMaskingEntity, { areDates(it.day) }) { emptyList() }
 
 internal fun regulationEventTable(dao: RegulationDao) =
-    EntityTable(dao::events, dao::allEvents, dao::putEvents, dao::deleteEvents, RegulationEventEntity::toRow, Row::toEventEntity) { listOf(CHECK_IN to it.checkInId) }
+    EntityTable(dao::events, dao::allEvents, dao::putEvents, dao::deleteEvents, RegulationEventEntity::toRow, Row::toEventEntity, { areMoments(it.at) }) { listOf(CHECK_IN to it.checkInId) }
 
 internal fun SensoryLogEntity.toRow() = Row(SENSORY_LOG, id, mapOf(
     SAID to stamped(saidHlc, saidDevice, mapOf("at" to at, "sound" to sound, "light" to light, "crowd" to crowd, "temperature" to temperature, "touch" to touch)),

@@ -52,8 +52,8 @@ fun When.text(showStart: Boolean = false): String = words(showStart).joinToStrin
 
 /**
  * The readout under the sentence: the next occurrences from [now], the last one when it ends, and the notes for a
- * month's or a year's short days. Random and after-it's-done repeats say how they fall instead, as their dates are
- * drawn or wait on a Log.
+ * window its step does not fill and a month's or a year's short days. Random and after-it's-done repeats say how they
+ * fall instead, as their dates are drawn or wait on a Log.
  */
 fun When.readout(itemId: String, now: LocalDateTime, count: Int = 1): String {
     val w = normalised()
@@ -82,7 +82,8 @@ fun When.readout(itemId: String, now: LocalDateTime, count: Int = 1): String {
             // A count counts the whole series, so it is expanded from the start; it stops at the count.
             is WhenEnd.Count -> r.occurrences(itemId, dtstart, dtstart, LocalDateTime(s.start.plus(COUNT_YEARS, DateTimeUnit.YEAR), MIDNIGHT)).lastOrNull()
             is WhenEnd.Until, is WhenEnd.ForDays -> {
-                val stop = LocalDateTime((if (e is WhenEnd.Until) e.date else s.start.plus((e as WhenEnd.ForDays).days - 1, DateTimeUnit.DAY)).plus(1, DateTimeUnit.DAY), MIDNIGHT)
+                // The rule holds its own end; a window past midnight, whose last night is kept whole, goes on into the day after it.
+                val stop = LocalDateTime((if (e is WhenEnd.Until) e.date else s.start.plus((e as WhenEnd.ForDays).days - 1, DateTimeUnit.DAY)).plus(2, DateTimeUnit.DAY), MIDNIGHT)
                 SPANS.firstNotNullOfOrNull { days ->
                     val from = maxOf(dtstart, LocalDateTime(stop.date.plus(-days, DateTimeUnit.DAY), MIDNIGHT))
                     r.occurrences(itemId, dtstart, from, stop).lastOrNull()
@@ -91,6 +92,12 @@ fun When.readout(itemId: String, now: LocalDateTime, count: Int = 1): String {
             WhenEnd.Forever -> null
         }
         last?.let { parts += "last: " + day(it.date) }
+    }
+    if (w.repeats && w.unit.withinDay) {
+        // The words keep the window's end as chosen; what is stored ends at the last time the step gives (SPEC:R249).
+        val times = w.timesInWindow()
+        val last = timeOf(times.last())
+        if (times.size == 1) parts += "once a day" else if ((w.time as? WhenTime.Span)?.let { it.to != last } == true) parts += "each day's last at ${hm(last)}"
     }
     if (w.repeats && w.unit == WhenUnit.MONTH && (w.monthDay as? MonthDay.Day)?.day in 29..31) parts += "the last day in shorter months"
     if (w.repeats && w.unit == WhenUnit.YEAR && w.start.month == Month.FEBRUARY && w.start.day == 29) parts += "28 Feb in other years"
@@ -110,9 +117,9 @@ private fun When.timeWords(): List<Word> {
             lastDay != null -> listOf(Word(" "), Word("all day to ${day(lastDay)}", Slot.TIME))
             else -> listOf(Word(" "), Word("all day", Slot.TIME))
         }
-        is WhenTime.At -> listOf(Word(" at "), Word(t.times.joinToString(" and ", transform = ::hm), Slot.TIME))
+        is WhenTime.At -> listOf(Word(AT), Word(t.times.joinToString(" and ", transform = ::hm), Slot.TIME))
         is WhenTime.Random -> listOf(
-            Word(" at "),
+            Word(AT),
             Word((if (t.count == 1) "a random time" else "${t.count} random times") + " between ${hm(t.from)} and ${hm(t.to)}$nextDay", Slot.TIME),
         )
         is WhenTime.Span -> {
@@ -132,14 +139,17 @@ private fun When.onText(): String = when (unit) {
         is MonthDay.Nth -> "the ${ordinal(d.nth)} ${weekday(d.weekday)}"
     }
     WhenUnit.YEAR -> "${start.day} ${month(start.month)}"
-    else -> {
-        val sorted = days.sortedBy { it.isoDayNumber }
-        when {
-            sorted.size == 7 -> "any day"
-            sorted == WEEKDAYS -> "weekdays"
-            sorted == WEEKEND -> "weekends"
-            else -> sorted.joinToString(", ", transform = ::weekday)
-        }
+    else -> daysText(days)
+}
+
+/** Weekdays as the sentence reads them: "any day", "weekdays", "weekends" or "Mon, Thu". */
+internal fun daysText(days: Set<DayOfWeek>): String {
+    val sorted = days.sortedBy { it.isoDayNumber }
+    return when {
+        sorted.size == 7 -> "any day"
+        sorted == WEEKDAYS -> "weekdays"
+        sorted == WEEKEND -> "weekends"
+        else -> sorted.joinToString(", ", transform = ::weekday)
     }
 }
 
@@ -171,6 +181,9 @@ fun weekday(d: DayOfWeek) = WEEKDAY_NAMES[d.isoDayNumber - 1]
 private fun month(m: Month) = MONTH_NAMES[m.ordinal]
 
 internal fun hm(t: LocalTime) = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+
+/** What joins a repeat to its set or random times. */
+internal const val AT = " at "
 
 private val WEEKDAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private val MONTH_NAMES = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

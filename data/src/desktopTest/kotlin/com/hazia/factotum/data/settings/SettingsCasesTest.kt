@@ -6,10 +6,12 @@ import androidx.room.execSQL
 import androidx.room.useWriterConnection
 import com.hazia.factotum.core.checkin.MixedMode
 import com.hazia.factotum.core.checkin.OnboardingAnswer
+import com.hazia.factotum.core.plan.EarlierOrder
 import com.hazia.factotum.core.settings.Setting
 import com.hazia.factotum.core.settings.SettingScope
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.sync.World
+import com.hazia.factotum.data.syncedTables
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -333,11 +335,14 @@ class SettingsCasesTest {
         declared(Settings.SNOOZE_LENGTH, "snooze_length", SettingScope.PERSONAL, 10L)
         declared(Settings.UPCOMING_LEAD, "upcoming_lead", SettingScope.PERSONAL, 60L)
         declared(Settings.UPCOMING_LOUDNESS, "upcoming_loudness", SettingScope.PERSONAL, "QUIET")
+        declared(Settings.EARLIER_ORDER, "earlier_order", SettingScope.PERSONAL, EarlierOrder.DAY_TIME_IMPORTANCE)
 
         assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.UPCOMING_LEAD, 4L) } }
         assertFailsWith<IllegalArgumentException> { runBlocking { a.settings.set(Settings.UPCOMING_LOUDNESS, "SIREN") } }
 
         runBlocking {
+            a.settings.set(Settings.LONG_RUN, 6.hours)
+            a.settings.set(Settings.SNOOZE_LENGTH, 15L)
             a.settings.set(Settings.UPCOMING_LEAD, 30L)
             a.settings.set(Settings.UPCOMING_LOUDNESS, "POP_UP")
             a.settings.set(Settings.DAY_START, LocalTime(5, 0))
@@ -347,22 +352,30 @@ class SettingsCasesTest {
             a.settings.set(Settings.BURNOUT_THRESHOLD, 0.7)
             a.settings.set(Settings.CRISIS_CONTACTS, "Ada 555-0100")
             a.settings.set(Settings.HABIT_ENERGY_FILTER, low)
+            a.settings.set(Settings.EARLIER_ORDER, EarlierOrder.IMPORTANCE_DAY_TIME)
         }
         settle(listOf(a, b))
 
         assertEquals(
-            listOf(LocalTime(5, 0), OnboardingAnswer.LESS, MixedMode.AUTO, "sleep", 0.7, "Ada 555-0100", low, 30L, "POP_UP"),
+            listOf(
+                LocalTime(5, 0), OnboardingAnswer.LESS, MixedMode.AUTO, "sleep", 0.7, "Ada 555-0100", low, 30L, "POP_UP", 6.hours, 15L,
+                EarlierOrder.IMPORTANCE_DAY_TIME,
+            ),
             runBlocking {
                 listOf(
                     b.settings.get(Settings.DAY_START), b.settings.get(Settings.ONBOARDING_ANSWER), b.settings.get(Settings.MIXED_MODE),
                     b.settings.get(Settings.SLEEP_TRACKER), b.settings.get(Settings.BURNOUT_THRESHOLD), b.settings.get(Settings.CRISIS_CONTACTS),
                     b.settings.get(Settings.HABIT_ENERGY_FILTER), b.settings.get(Settings.UPCOMING_LEAD), b.settings.get(Settings.UPCOMING_LOUDNESS),
+                    b.settings.get(Settings.LONG_RUN), b.settings.get(Settings.SNOOZE_LENGTH), b.settings.get(Settings.EARLIER_ORDER),
                 )
             },
         )
+        // Every PERSONAL key there is, so one added later is tried here too.
+        val synced = runBlocking { b.db.syncedTables().getValue(SETTING).all() }.map { it.id.removePrefix("setting:") }
+        assertEquals(Settings.all.filter { it.scope == SettingScope.PERSONAL }.map { it.key }.toSet(), synced.toSet())
     }
 
-    /** SPEC:R121: DEVICE_PREF values live in the local `device_setting` table, which no export reads; a PERSONAL one beside them does travel. */
+    /** SPEC:R121: DEVICE_PREF values live in the local `device_setting` table, which no sync export reads; a PERSONAL one beside them does travel. */
     @Test
     fun aDevicePreferenceNeverReachesTheFolder() = World(tmp.root, 20).with { a, b, _ ->
         val prefs = listOf(Settings.SHOW_REMINDERS_ON_DAY.key, Settings.DEFAULT_ALERT_MODE.key, Settings.APP_LOCK_GRACE.key)

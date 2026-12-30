@@ -102,6 +102,8 @@ object TodayWords {
     /** Provisional: the toast's action for one row, where the mockup shows only the merged "Undo all". */
     const val UNDO = "Undo"
     const val DONE = "done"
+    /** What a screen reader calls a Done circle, before its row's title. */
+    const val DONE_CIRCLE = "Done"
     /** Provisional: the toast after an item page's field is saved, with its Undo. */
     const val SAVED = "Saved"
     /** A task's kind mark: a dash, never a dot, since dots are labels (owner, 2026-11-30). */
@@ -159,6 +161,8 @@ class TodayActions(
     val answerClash: suspend (Clash, Answer) -> Boolean = { _, _ -> false },
     /** Outlives the screens: a title or notes typed and left are still saved in it. */
     val background: CoroutineScope? = null,
+    /** Runs a change of several writes to its end, though the screen is left between two of them, and waits for it while the screen is there. */
+    val outliving: suspend (suspend () -> Unit) -> Unit = { it() },
 )
 
 /** What a row does: tick, untick, and open its page in place under its title (M1 step 2). */
@@ -169,6 +173,20 @@ class RowHandlers(
     val toggle: (TodayRow) -> Unit,
     val page: @Composable (TodayRow) -> Unit,
 )
+
+/**
+ * Each row with a list key of its own, [key]'s, and a number after it from the second alike on: an occurrence added at
+ * the series' own time shares its item and date-time (SPEC:R72), and a lazy list given one key twice throws.
+ */
+internal fun <T> List<T>.keyed(key: (T) -> String): List<Pair<String, T>> {
+    val seen = mutableMapOf<String, Int>()
+    return map { row ->
+        val k = key(row)
+        val n = (seen[k] ?: 0) + 1
+        seen[k] = n
+        (if (n == 1) k else "$k#$n") to row
+    }
+}
 
 /** The key a row opens by: an occurrence opens alone, not its whole series. */
 private fun TodayRow.key() = "$itemId:${occurrence ?: ""}"
@@ -282,7 +300,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                     unlog = { line -> scope.launch { habits.unlog(line); version++ } },
                 )
                 if (r.open.isNotEmpty() || r.done.isNotEmpty()) item(key = "routines:heading") { Heading(HabitWords.ROUTINES) }
-                items(r.open, key = { "routines:${it.key()}" }) { HabitRow(it, hh) }
+                items(r.open.keyed { "routines:${it.key()}" }, key = { it.first }) { (_, line) -> HabitRow(line, hh) }
                 doneFold(r.done, "today:routines:done", hh)
             }
         }
@@ -297,7 +315,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
                     val rows = toast
                     toast = emptyList()
                     scope.launch {
-                        rows.forEach { actions.untick(it) }
+                        actions.outliving { rows.forEach { actions.untick(it) } }
                         version++
                     }
                 },
@@ -468,7 +486,7 @@ private fun LazyListScope.todayZones(t: Today, h: RowHandlers) {
 private fun LazyListScope.zone(title: String, key: String, zone: TodayZone, h: RowHandlers) {
     if (zone.open.isEmpty() && zone.done.isEmpty()) return
     item(key = "$key:heading") { Heading(title) }
-    items(zone.open, key = { "$key:${it.itemId}:${it.occurrence}" }) { RowView(it, h) }
+    items(zone.open.keyed { "$key:${it.itemId}:${it.occurrence}" }, key = { it.first }) { (_, row) -> RowView(row, h) }
     if (zone.done.isNotEmpty()) {
         item(key = "$key:done") {
             Column {
@@ -503,7 +521,7 @@ internal fun Fold(label: String, tag: String, content: @Composable () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (open) " ▴" else " ▾", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Sign(if (open) " ▴" else " ▾", MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.typography.bodySmall)
         }
         if (open) content()
     }
@@ -597,6 +615,9 @@ internal fun RowView(row: TodayRow, h: RowHandlers, day: String? = null, days: L
 fun dotColor(argb: Long, surface: Color, dark: Boolean): Color =
     moved(Color(argb.toInt()), listOf(surface), MARK_CONTRAST, lighter = dark) ?: Color(argb.toInt())
 
+/** What a screen reader calls a Done circle: "Done, Take vitamins, 08:30", the time telling apart a habit's several in a day. */
+internal fun circleDescription(title: String, at: LocalTime?): String = listOfNotNull(TodayWords.DONE_CIRCLE, title, at?.hhmm()).joinToString(", ")
+
 /** The Done circle, 48 dp to touch: its outline at 8.1:1, filled with a tick once done; tapping a done one opens it again. */
 @Composable
 private fun DoneCircle(row: TodayRow, tick: (TodayRow) -> Unit, untick: (TodayRow) -> Unit) {
@@ -604,13 +625,13 @@ private fun DoneCircle(row: TodayRow, tick: (TodayRow) -> Unit, untick: (TodayRo
     Box(
         Modifier.size(48.dp).clickable(role = Role.Checkbox, onClickLabel = if (row.done) "Not done" else "Done") {
             if (row.done) untick(row) else tick(row)
-        }.semantics { stateDescription = if (row.done) "done" else "not done" }.testTag("done:${row.itemId}"),
+        }.semantics { contentDescription = circleDescription(row.title, row.at); stateDescription = if (row.done) "done" else "not done" }.testTag("done:${row.itemId}"),
         contentAlignment = Alignment.Center,
     ) {
         val circle = Modifier.size(22.dp)
         if (row.done) {
             Box(circle.background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
-                Text("✓", color = colors.onPrimary, style = MaterialTheme.typography.labelSmall)
+                Sign(TICK, colors.onPrimary, MaterialTheme.typography.labelSmall)
             }
         } else {
             Box(circle.border(2.dp, colors.onSurfaceVariant, CircleShape))
