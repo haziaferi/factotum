@@ -165,11 +165,12 @@ private fun ordinal(n: Int) = when (n) {
 /** A day as the sheet reads it: "Tue 1 Dec". */
 fun day(date: LocalDate) = "${weekday(date.dayOfWeek)} ${date.day} ${month(date.month)}"
 
-private fun weekday(d: DayOfWeek) = WEEKDAY_NAMES[d.isoDayNumber - 1]
+/** A weekday as the sheet reads it: "Tue". */
+fun weekday(d: DayOfWeek) = WEEKDAY_NAMES[d.isoDayNumber - 1]
 
 private fun month(m: Month) = MONTH_NAMES[m.ordinal]
 
-private fun hm(t: LocalTime) = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+internal fun hm(t: LocalTime) = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
 
 private val WEEKDAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private val MONTH_NAMES = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

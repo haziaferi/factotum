@@ -36,6 +36,9 @@ class OccurrenceEditsTest {
 
     private fun dates(o: List<Occurrence>) = o.map { it.at.date.day }
 
+    /** The latest edits of each question's two sides. */
+    private fun asked(vararg edits: OccurrenceEdit) = clashes(edits.toList()).map { it.earlier.latest to it.later.latest }
+
     @Test
     fun tendrilTaskMoveOne_movingOneTuesdayMovesThatOneOnly() {
         val move = edit(EditScope.OCCURRENCE, EditChanges(movedTo = day(14)), at = LocalDateTime(day(13), LocalTime(9, 0)))
@@ -109,7 +112,7 @@ class OccurrenceEditsTest {
         val b = edit(EditScope.OCCURRENCE, EditChanges(time = LocalTime(6, 45)), at = friday, device = "B")
         val rename = edit(EditScope.OCCURRENCE, EditChanges(title = "Evening stretch"), at = friday, device = "B")
 
-        assertEquals(listOf(a to b), clashes(listOf(a, b)))
+        assertEquals(listOf(a to b), asked(a, b))
         assertEquals(emptyList(), clashes(listOf(a, rename)))
     }
 
@@ -149,7 +152,64 @@ class OccurrenceEditsTest {
         val e = edit(EditScope.OCCURRENCE, EditChanges(title = "Stretch, slowly"), at = friday, device = "E")
         val d = edit(EditScope.OCCURRENCE, EditChanges(time = LocalTime(6, 45)), at = friday, device = "D", seen = setOf(e.id))
 
-        assertEquals(listOf(a to d), clashes(listOf(a, e, d)))
+        assertEquals(listOf(a to d), asked(a, e, d))
+    }
+
+    /** SPEC:R260: a device that changed it twice is asked about once, with all it set. */
+    @Test
+    fun aSideThatEditedTwiceIsOneVersion_SPEC_R260() {
+        val friday = LocalDateTime(day(9), LocalTime(8, 0))
+        val moved = edit(EditScope.OCCURRENCE, EditChanges(movedTo = day(10)), at = friday, device = "A")
+        val b = edit(EditScope.OCCURRENCE, EditChanges(movedTo = day(11)), at = friday, device = "B")
+        val retimed = edit(EditScope.OCCURRENCE, EditChanges(time = LocalTime(7, 30)), at = friday, device = "A", seen = setOf(moved.id))
+
+        val clash = clashes(listOf(moved, b, retimed)).single()
+        assertEquals(b to retimed, clash.earlier.latest to clash.later.latest)
+        assertEquals(EditChanges(movedTo = day(10), time = LocalTime(7, 30)), clash.later.changes)
+        assertEquals(setOf(moved.id, retimed.id), clash.later.made)
+        assertEquals(setOf(moved.id, retimed.id, b.id), clash.seen)
+
+        val back = edit(EditScope.OCCURRENCE, EditChanges(movedTo = day(11)), at = friday, device = "A", seen = setOf(moved.id, retimed.id))
+        assertEquals(emptyList(), asked(moved, b, retimed, back), "a move since put right was asked about")
+    }
+
+    /** Both had seen it moved; one then retimed it and the other moved it again: the first move is no question. */
+    @Test
+    fun whatBothSidesKnewIsNeithersVersion_SPEC_R260() {
+        val friday = LocalDateTime(day(9), LocalTime(8, 0))
+        val moved = edit(EditScope.OCCURRENCE, EditChanges(movedTo = day(10)), at = friday, device = "C")
+        val retimed = edit(EditScope.OCCURRENCE, EditChanges(time = LocalTime(7, 30)), at = friday, device = "A", seen = setOf(moved.id))
+        val again = edit(EditScope.OCCURRENCE, EditChanges(movedTo = day(11)), at = friday, device = "B", seen = setOf(moved.id))
+
+        assertEquals(emptyList(), asked(moved, retimed, again))
+    }
+
+    /** C saw B's edit, which had seen A's, before A's reached C: A's is no news to it. */
+    @Test
+    fun whatASeenEditHadSeenIsKnownToo_SPEC_R260() {
+        val friday = LocalDateTime(day(9), LocalTime(8, 0))
+        val a = edit(EditScope.OCCURRENCE, EditChanges(durationMin = 30), at = friday, device = "A")
+        val b = edit(EditScope.OCCURRENCE, EditChanges(time = LocalTime(6, 45)), at = friday, device = "B", seen = setOf(a.id))
+        val c = edit(EditScope.OCCURRENCE, EditChanges(time = LocalTime(9, 0)), at = friday, device = "C", seen = setOf(b.id)) // a had not reached C
+        val d = edit(EditScope.OCCURRENCE, EditChanges(time = LocalTime(10, 0)), at = friday, device = "D", seen = setOf(a.id))
+
+        val clash = clashes(listOf(a, b, c, d)).single()
+
+        assertEquals(setOf(b.id, c.id), clash.earlier.made)
+        assertEquals(setOf(d.id), clash.later.made)
+        assertEquals(null, clash.later.changes.durationMin)
+    }
+
+    /** A rule and week days are each a whole pattern: the newer one replaces the other. */
+    @Test
+    fun aVersionHoldsOnePattern_SPEC_R260() {
+        val daily = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY")))
+        val days = edit(EditScope.FROM, EditChanges(weekDays = setOf(DayOfWeek.FRIDAY), time = LocalTime(7, 0)), date = day(12))
+        val rule = edit(EditScope.FROM, EditChanges(rule = daily), date = day(12))
+        val again = edit(EditScope.FROM, EditChanges(weekDays = setOf(DayOfWeek.MONDAY)), date = day(12))
+
+        assertEquals(EditChanges(rule = daily, time = LocalTime(7, 0)), listOf(days, rule).schedule())
+        assertEquals(EditChanges(weekDays = setOf(DayOfWeek.MONDAY), time = LocalTime(7, 0)), listOf(again, rule, days).schedule())
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.hazia.factotum.data.image.BlobSync
 import com.hazia.factotum.data.image.ImageRepository
 import com.hazia.factotum.data.image.ImageScaler
 import com.hazia.factotum.data.image.ItemPictureRepository
+import com.hazia.factotum.data.item.ClashRepository
 import com.hazia.factotum.data.item.HabitRepository
 import com.hazia.factotum.data.item.ItemRepository
 import com.hazia.factotum.data.item.OccurrenceRepository
@@ -75,6 +76,7 @@ internal class Factotum(
     val items = ItemRepository(db, writes, newId, now)
     val reminders = ReminderRepository(db, writes, newId, settings)
     val occurrences = OccurrenceRepository(db, writes, newId, settings)
+    val clashes = ClashRepository(db, items, occurrences, device)
     val trackers = TrackerRepository(db, writes, newId)
     val habits = HabitRepository(db, writes, newId, settings, trackers)
     val time = TimeRepository(db, writes, newId, settings)

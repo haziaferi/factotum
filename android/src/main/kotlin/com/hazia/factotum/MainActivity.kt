@@ -94,6 +94,8 @@ class MainActivity : ComponentActivity() {
                         labels = { app.readOrNull { it.labels() } },
                         setLabel = { id, label -> app.writeOrNull { it.labelItem(id, label) } != null },
                         labelNamed = { name -> app.writeOrNull { it.labelNamed(name) } },
+                        clashes = { app.readOrNull { it.clashes() } },
+                        answerClash = { clash, answer -> app.writeOrNull { it.answerClash(clash, answer) } == true },
                         background = app.scope,
                     )
                 }

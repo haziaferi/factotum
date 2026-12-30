@@ -212,19 +212,57 @@ fun Recurrence?.timed(o: Occurrence, edits: List<OccurrenceEdit>, setTime: Boole
     setTime || o.ownTime || inForceOn(o.original?.date ?: o.at.date, edits)?.setsTimes == true
 
 /**
- * Pairs of live edits that clash (ADR 11): OCCURRENCE or FROM edits on the same place, made on
- * different devices, neither having seen the other, that set a same schedule field to different
- * values, and not yet settled by a later edit that has seen both. A person is asked; until then
+ * One device's version in a clash: [latest] is its newest edit on the place, [made] every edit of it the other side had
+ * not seen, and [changes] the schedule fields those set, the newest of each.
+ */
+data class ClashSide(val latest: OccurrenceEdit, val made: Set<String>, val changes: EditChanges)
+
+/** Two versions of one place that a person must settle (SPEC:R73); the [later] applies meanwhile. [seen] is what an edit that settles them has seen. */
+data class EditClash(val earlier: ClashSide, val later: ClashSide, val seen: Set<String>)
+
+/**
+ * The live edits that clash (ADR 11, SPEC:R73): OCCURRENCE or FROM edits on the same place, made on different devices,
+ * neither having seen the other, that set a same schedule field to different values. Each side is asked about once, as
+ * its latest edit with all it set (SPEC:R260). An edit that has seen both settles them. A person is asked; until then
  * the later stamp applies.
  */
-fun clashes(edits: List<OccurrenceEdit>): List<Pair<OccurrenceEdit, OccurrenceEdit>> =
+fun clashes(edits: List<OccurrenceEdit>): List<EditClash> =
     edits.filter { it.scope == EditScope.OCCURRENCE || it.scope == EditScope.FROM }.groupBy { it.place }.values.flatMap { here ->
-        here.flatMapIndexed { i, a ->
-            here.drop(i + 1).filter { b ->
-                val shared = a.changes.schedule.keys intersect b.changes.schedule.keys
-                a.created.device != b.created.device && b.id !in a.seen && a.id !in b.seen &&
-                    shared.any { a.changes.schedule[it] != b.changes.schedule[it] } &&
-                    here.none { c -> a.id in c.seen && b.id in c.seen }
-            }.map { b -> if (a.created < b.created) a to b else b to a }
+        val known = here.associate { it.id to here.knownTo(it) }
+        val latest = here.filter { e -> here.none { it.id != e.id && e.id in known.getValue(it.id) } }.sortedBy { it.created }
+        latest.flatMapIndexed { i, a ->
+            latest.drop(i + 1).mapNotNull { b ->
+                val ofA = known.getValue(a.id) + a.id
+                val ofB = known.getValue(b.id) + b.id
+                val earlier = ClashSide(a, ofA - ofB, here.filter { it.id in ofA && it.id !in ofB }.schedule())
+                val later = ClashSide(b, ofB - ofA, here.filter { it.id in ofB && it.id !in ofA }.schedule())
+                val (x, y) = earlier.changes.schedule to later.changes.schedule
+                val differ = (x.keys intersect y.keys).any { x[it] != y[it] }
+                if (differ && a.created.device != b.created.device) EditClash(earlier, later, ofA + ofB) else null
+            }
         }
     }
+
+/** The ids [edit]'s author knew of on its place: those it had seen, and those the authors of these had. */
+private fun List<OccurrenceEdit>.knownTo(edit: OccurrenceEdit): Set<String> {
+    val byId = associateBy { it.id }
+    val known = mutableSetOf<String>()
+    val next = ArrayDeque(edit.seen)
+    while (next.isNotEmpty()) {
+        val id = next.removeFirst()
+        if (known.add(id)) byId[id]?.let { next += it.seen }
+    }
+    return known
+}
+
+/** The schedule fields these edits set together, the newest of each; a rule and week days are each a whole pattern, so the newer replaces the other. */
+fun List<OccurrenceEdit>.schedule(): EditChanges = sortedBy { it.created }.fold(EditChanges()) { set, e ->
+    val c = e.changes
+    set.copy(
+        movedTo = c.movedTo ?: set.movedTo,
+        time = c.time ?: set.time,
+        durationMin = c.durationMin ?: set.durationMin,
+        rule = if (c.weekDays != null) null else c.rule ?: set.rule,
+        weekDays = if (c.rule != null) null else c.weekDays ?: set.weekDays,
+    )
+}

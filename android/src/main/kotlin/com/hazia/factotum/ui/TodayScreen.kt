@@ -69,6 +69,8 @@ import com.hazia.factotum.core.schedule.schedule
 import com.hazia.factotum.core.schedule.words
 import com.hazia.factotum.data.item.HabitLine
 import com.hazia.factotum.data.item.HabitsDay
+import com.hazia.factotum.data.item.Answer
+import com.hazia.factotum.data.item.Clash
 import com.hazia.factotum.data.item.Item
 import com.hazia.factotum.data.item.ItemKind
 import com.hazia.factotum.data.item.schedule
@@ -151,6 +153,10 @@ class TodayActions(
     val setLabel: suspend (String, String?) -> Boolean = { _, _ -> false },
     /** The id of the label of a name, made if none has it; null when the write failed. */
     val labelNamed: suspend (String) -> String? = { null },
+    /** The changes made on two devices apart that wait for an answer (SPEC:R260); null when the read failed. */
+    val clashes: suspend () -> List<Clash>? = { null },
+    /** Answers a clash; false when the write failed or it is no longer the question it showed. */
+    val answerClash: suspend (Clash, Answer) -> Boolean = { _, _ -> false },
     /** Outlives the screens: a title or notes typed and left are still saved in it. */
     val background: CoroutineScope? = null,
 )
@@ -178,8 +184,10 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
     var today by remember { mutableStateOf<Today?>(null) }
     // The Routines zone: the day's habits as Habits lists them, flat (SPEC:R248, R251).
     var routines by remember { mutableStateOf<HabitsDay?>(null) }
+    var clashes by remember { mutableStateOf<List<Clash>>(emptyList()) }
     LaunchedEffect(refresh, version) {
         actions.load()?.let { today = it }
+        actions.clashes()?.let { clashes = it }
         routines = habits.load()
     }
     // A new personal day (SPEC:R94) is read on each return to the screen, since `delay` does not count deep
@@ -221,6 +229,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         }
     }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var answering by rememberSaveable { mutableStateOf<String?>(null) }
     // The page's sheets and the last field saved on it, for its Undo (shared with the Reminders list).
     val sheets = rememberPageSheets(actions) { version++ }
     val h = RowHandlers(
@@ -257,6 +266,15 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
             contentPadding = PaddingValues(bottom = if (toast.isEmpty() && sheets.saved == null) 16.dp else 64.dp),
         ) {
             item { CaptureLine(onCapture) }
+            items(clashes, key = { "clash:${it.id}" }) { c ->
+                ClashCard(c, answering == c.id, onToggle = { answering = if (answering == c.id) null else c.id }) { answer ->
+                    scope.launch {
+                        // An answer to a question that has changed meanwhile writes nothing: the card, read again, shows what is asked now.
+                        if (actions.answerClash(c, answer) && answering == c.id) answering = null
+                        version++
+                    }
+                }
+            }
             if (t != null) todayZones(t, h)
             routines?.let { r ->
                 val hh = HabitHandlers(
@@ -415,7 +433,7 @@ object ItemWords {
     /** Provisional: an item with no date. */
     const val ADD_DATE = "Add a date"
     /** SPEC:R249: a schedule the sentence cannot say. */
-    const val OWN_RULE = "Repeats by its own rule"
+    const val OWN_RULE = com.hazia.factotum.core.schedule.OWN_RULE
     /** Provisional (SPEC:R256), as a label's page reads. */
     const val DELETE = "Delete"
     /** Provisional: a repeating item's Delete, which takes every day of it. */
