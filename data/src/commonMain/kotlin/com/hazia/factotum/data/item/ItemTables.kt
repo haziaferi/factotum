@@ -171,10 +171,12 @@ internal fun Row.toItemEntity(): ItemEntity {
 }
 
 internal fun CompletionEntity.toRow() = Row(COMPLETION, id, mapOf(
-    WHOLE to Group(Stamp(hlc, device), mapOf("item_id" to itemId, "occurrence" to occurrence, "status" to status, "deleted_at" to deletedAt)),
+    WHOLE to Group(Stamp(hlc, device), mapOf(
+        "item_id" to itemId, "occurrence" to occurrence, "occurrence_day" to occurrenceDay, "status" to status, "deleted_at" to deletedAt,
+    )),
 ))
 
-/** Throws when [this] lacks a completion's group, holds a value of the wrong type or names no occurrence. */
+/** Throws when [this] lacks a completion's group, holds a value of the wrong type or names no occurrence. One written before Schema 37 has no `occurrence_day`. */
 internal fun Row.toCompletionEntity(): CompletionEntity {
     val g = groups.getValue(WHOLE)
     return CompletionEntity(
@@ -185,5 +187,6 @@ internal fun Row.toCompletionEntity(): CompletionEntity {
         deletedAt = g.values["deleted_at"] as Long?,
         hlc = g.stamp.hlc,
         device = g.stamp.device,
-    )
+        occurrenceDay = g.values["occurrence_day"] as String?,
+    ).also { it.name() }
 }

@@ -1,5 +1,8 @@
 package com.hazia.factotum.data.item
 
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
+import com.hazia.factotum.core.recurrence.RollUnit
 import com.hazia.factotum.core.schedule.MonthDay
 import com.hazia.factotum.core.schedule.TimeKind
 import com.hazia.factotum.core.schedule.When
@@ -38,7 +41,7 @@ class WhenWriteTest {
             val start = LocalDate(2026, 12, 1)
             val due = LocalDate(2026, 12, 20)
             val id = items.createTask("Call the bank", start, LocalTime(10, 30), due = due)
-            assertEquals("Once on Tue 1 Dec at 10:30", items.item(id)!!.schedule()!!.sentence()!!.text())
+            assertEquals("Once on Tue 1 Dec at 10:30", items.item(id)!!.schedule()!!.sentence()!!.text(start))
 
             val fortnightly = When(
                 true, start, 2, WhenUnit.WEEK, days = setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY),
@@ -47,12 +50,12 @@ class WhenWriteTest {
             items.setSchedule(id, fortnightly.schedule())
             val read = items.item(id)!!
             assertEquals(fortnightly.schedule(), read.schedule())
-            assertEquals(fortnightly.text(), read.schedule()!!.sentence()!!.text())
+            assertEquals(fortnightly.text(start), read.schedule()!!.sentence()!!.text(start))
             assertEquals(due, read.due)
 
             val monthly = When(true, LocalDate(2027, 1, 31), unit = WhenUnit.MONTH, monthDay = MonthDay.Day(31))
             items.setSchedule(id, monthly.schedule())
-            assertEquals("Every month on day 31 all day, forever", items.item(id)!!.schedule()!!.sentence()!!.text())
+            assertEquals("Every month on day 31 all day, forever", items.item(id)!!.schedule()!!.sentence()!!.text(start))
 
             // A task has no end of its own and does not roll: its sentence offers neither, and a span becomes its start.
             val task = items.item(id)!!.sentence()!!
@@ -70,7 +73,7 @@ class WhenWriteTest {
             val event = items.createEvent("Gig", start, LocalTime(20, 0))
             val gig = items.item(event)!!.sentence()!!.copy(time = WhenTime.Span(LocalTime(22, 0), LocalTime(2, 0)))
             items.setSchedule(event, gig.schedule())
-            assertEquals("Once on Tue 1 Dec from 22:00 to 02:00 the next day", items.item(event)!!.sentence()!!.text())
+            assertEquals("Once on Tue 1 Dec from 22:00 to 02:00 the next day", items.item(event)!!.sentence()!!.text(start))
             assertEquals(LocalDate(2026, 12, 2), items.item(event)!!.endDate)
 
             // Undo of a first date takes it away again, in one change.
@@ -81,5 +84,16 @@ class WhenWriteTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun nothingIsOfferedAfterItsDoneButAHabitThatRollsReadsSo_SPEC_R87() {
+        val start = LocalDate(2026, 12, 1)
+        for (kind in ItemKind.entries) assertFalse(When(false, start, limits = kind.whenLimits).afterDoneOffered(), "$kind")
+        val daily = Item("h", ItemKind.HABIT, "Water", null, start, LocalTime(9, 0), null, null, null, false, null, 0, null, Recurrence.Rule(requireNotNull(RRule.parse("FREQ=DAILY"))))
+        assertFalse(daily.sentence()!!.afterDoneOffered())
+        val rolling = daily.copy(recurrence = Recurrence.Rolling(3, RollUnit.DAY))
+        assertEquals("Every 3 days after it's done at 09:00, forever", rolling.sentence()!!.text(start))
+        assertEquals(rolling.schedule(), rolling.sentence()!!.schedule())
     }
 }

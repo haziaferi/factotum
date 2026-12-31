@@ -5,6 +5,7 @@ import com.hazia.factotum.core.habit.dayOf
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.core.sync.byHand
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.item.HABIT_IF
@@ -18,7 +19,6 @@ import com.hazia.factotum.data.label.LABELLED
 import com.hazia.factotum.data.label.labelKey
 import com.hazia.factotum.data.label.nfc
 import com.hazia.factotum.data.page.automatic
-import com.hazia.factotum.data.page.byHand
 import com.hazia.factotum.data.sync.readChunked
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.time.endRunning
@@ -32,6 +32,9 @@ import kotlinx.datetime.plus
 enum class TrackerType { NUMBER, BOOLEAN, RATING, CHOICE }
 
 data class Tracker(val id: String, val name: String, val type: TrackerType)
+
+/** A number tracker's amount of a day against its daily goal, when it has one: "6 of 8 glasses" (SPEC:R83). */
+data class Progress(val amount: Double, val goal: Double?)
 
 /** One option of a CHOICE tracker, which a Log picks (SPEC:R203). */
 data class TrackerChoice(val id: String, val label: String, val color: Long?)
@@ -67,16 +70,37 @@ internal class TrackerRepository(
         ))
     }
 
-    /** A daily (or weekly, monthly) amount to reach, kept as Chronicle's recurring, automatic goal. */
-    internal fun trackerGoalRow(id: String, trackerId: String, period: String, value: Double) = goalRow(id, clock.tick(), "TRACKER", trackerId, period, value, "RECURRING")
-
     suspend fun create(name: String, type: TrackerType, unit: String? = null, unitLabel: String? = null, defaultNumber: Double? = null): String {
         val id = newId()
         writes.write(mapOf(TRACKER to listOf(id))) { store -> writes.merger.created(store, trackerRow(id, name, type, unit, unitLabel, defaultNumber)) }
         return id
     }
 
-    /** One Log, at the local time it was made; exactly one value, as the tracker's type takes. */
+    /** A number tracker's amount to reach each day, kept as Chronicle's recurring, automatic DAY goal: one a tracker (SPEC:R83). */
+    suspend fun addDailyGoal(trackerId: String, value: Double): String {
+        val id = newId()
+        writes.write({
+            val tracker = requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no tracker $trackerId" }
+            require(tracker.type == TrackerType.NUMBER.name) { "a daily amount is a number tracker's: ${tracker.name}" }
+            require(dailyGoals(trackerId).isEmpty()) { "tracker $trackerId already has a daily goal" }
+            mapOf(GOAL to listOf(id))
+        }) { store, _ -> writes.merger.created(store, goalRow(id, clock.tick(), "TRACKER", trackerId, DAY, value, "RECURRING")) }
+        return id
+    }
+
+    /**
+     * The amount Logged on [trackerId] for the personal day [day], against its daily goal: of two made on devices
+     * apart, the one edited last, as a chart's line takes it (SPEC:R83).
+     */
+    suspend fun progress(trackerId: String, day: LocalDate, dayStart: LocalTime): Progress =
+        Progress(logsOn(trackerId, day, dayStart).sumOf { it.number ?: 0.0 }, dailyGoals(trackerId).maxWithOrNull(compareBy({ it.hlc }, { it.device }))?.value)
+
+    private suspend fun dailyGoals(trackerId: String) = goalsOf(trackerId).filter { it.period == DAY }
+
+    /**
+     * One Log, at the local time it was made; exactly one value, as the tracker's type takes. A habit's Log names its
+     * [occurrence], if any, with whose it is, [habitId], and [occurrenceDay], as `Series.name` gives it (SPEC:R50).
+     */
     suspend fun log(
         trackerId: String,
         at: LocalDateTime,
@@ -86,6 +110,8 @@ internal class TrackerRepository(
         choiceId: String? = null,
         occurrence: LocalDateTime? = null,
         note: String? = null,
+        habitId: String? = null,
+        occurrenceDay: String? = null,
     ): String {
         val type = requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no tracker $trackerId" }.type
         val fits = when (TrackerType.valueOf(type)) {
@@ -108,7 +134,7 @@ internal class TrackerRepository(
             writes.merger.created(store, Row(TRACKER_READING, id, mapOf(WHOLE to Group(clock.tick(), mapOf(
                 "tracker_id" to trackerId, "at" to at.toString(), "number_value" to number, "bool_value" to yes,
                 "rating_value" to rating?.toLong(), "choice_id" to picked, "label" to null, "note" to note,
-                "occurrence" to occurrence?.toString(), "deleted_at" to null,
+                "occurrence" to occurrence?.toString(), "deleted_at" to null, "habit_id" to habitId, "occurrence_day" to occurrenceDay,
             )))))
         }
         return id
@@ -281,7 +307,7 @@ internal class TrackerRepository(
         // A second delete would stamp the tracker again, and its restore would no longer find the habits and goals the first took.
         requireNotNull(dao.trackers(listOf(trackerId)).singleOrNull()?.takeIf { it.deletedAt == null }) { "no tracker $trackerId" }
         val habits = items.liveHabitsOf(trackerId)
-        mapOf(TRACKER to listOf(trackerId), ITEM to habits, GOAL to dao.goalsOf("TRACKER", trackerId).map { it.id }, TIME_SPAN to times.runningOf(habits))
+        mapOf(TRACKER to listOf(trackerId), ITEM to habits, GOAL to dao.goalsOf("TRACKER", trackerId).map { it.id }, TIME_SPAN to readChunked(habits) { times.runningOf(it) })
     }) { store, targets ->
         val s = clock.tick()
         endRunning(store, targets.getValue(TIME_SPAN), now(), s)
@@ -338,6 +364,9 @@ internal fun goalRow(id: String, s: Stamp, targetType: String, targetId: String,
         "target_type" to targetType, "target_id" to targetId, "period" to period, "value" to value, "kind" to kind,
         "completion_mode" to "AUTO", "achieved_at" to null, "deleted_at" to null,
     ))))
+
+/** The period of a goal to reach each day. */
+private const val DAY = "DAY"
 
 private fun TrackerEntity.toTracker() = Tracker(id, name, TrackerType.valueOf(type))
 

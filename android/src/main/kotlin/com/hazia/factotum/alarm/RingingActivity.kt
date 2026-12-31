@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.hazia.factotum.FactotumApplication
 import com.hazia.factotum.data.Ring
-import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.ui.hhmm
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -64,6 +63,8 @@ import kotlin.time.Clock
  * The ringing screen an ALARM opens over the lock screen (SPEC:R60, R208): the reminder, its item's
  * picture when it shows one (SPEC:R220), "Snooze n min" (SPEC:R226), and a slide to dismiss (owner, 2026-11-30). A placeholder: its layout (T2, dismiss at most 45 %
  * of the two controls' weight) is track B's.
+ *
+ * It opens before the phone's first unlock too (SPEC:R60), without the picture, which comes once the unlock lets it be read.
  *
  * It is one screen for every alarm (`singleTask`): it shows the one last opened, and, once that is answered here,
  * from its notification or on another device, the next still up; it closes when none is.
@@ -101,9 +102,7 @@ class RingingActivity : ComponentActivity() {
                             Notifier.cancel(appContext, ring.reminderId)
                             finishWithin(app.scope, RECEIVER_BUDGET_MS, finish = {}, late = { AlarmReceiver.handOff(appContext, it, ring, until) }) {
                                 try {
-                                    val data = app.data.await()
-                                    AlarmReceiver.snoozeShown(appContext, ring) { AlarmReceiver.snooze(data, ring, until) }
-                                    Alarms.refresh(appContext, data, handled = ring)
+                                    AlarmReceiver.handle(appContext, AlarmReceiver.SNOOZE, ring, app.data, until)
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -144,7 +143,7 @@ class RingingActivity : ComponentActivity() {
     /** The alarm shown has been answered: the next one still up, soonest first, or none. */
     private fun next() {
         ring?.let { answered += it }
-        val next = Notifier.showing(this).filter { it.kind == AlertKind.ALARM && it !in answered }.minByOrNull { it.at }
+        val next = Notifier.ringing(this).filter { it !in answered }.minByOrNull { it.at }
         if (next == null) finish() else ring = next
     }
 

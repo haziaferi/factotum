@@ -24,6 +24,7 @@ The contests are taken in dependency order. There is one row per contest.
 | 18 | Screens T2: items, calendar and alarms | approved in full (2026-10-13) | the alarm full screen, slide to dismiss; an item's page (in place; since 2026-12-26 a bottom sheet, R261, decision 20); Reminders by day; Calendar's week, month, 3 days and day | - | [18-screens-t2.md](18-screens-t2.md) |
 | 19 | Screens T3: daily basics, measuring, looking back | T3a approved; T3b approved in part; T3c (Review) being scored | Habits as if-then cues with routines; trackers and activities as one Measuring list; the Paced timer sheet | - | [19-screens-t3.md](19-screens-t3.md) |
 | 20 | The look: palette, type, spacing, icons, and how an item opens | approved (2026-12-25 and 2026-12-26) | the October greys; Standard and Compact spacing and three typefaces, per device; one new icon set; six Hub cards by purpose; an item opens as a bottom sheet | - | [20-look.md](20-look.md) |
+| 21 | The owner's answers to 42 rule questions | answered (2026-12-26) | each question with its answer and the rules it changed; 37 as recommended, 5 not | - | [21-rule-answers.md](21-rule-answers.md) |
 
 Standing owner answers (2026-09-30):
 - Fresh start.

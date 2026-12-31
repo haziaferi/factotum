@@ -19,8 +19,9 @@ fun storedSize(width: Int, height: Int, max: Int = MAX_EDGE): Pair<Int, Int> {
 
 /**
  * A stored image's name in the sync folder and on each device: the SHA-256 of its bytes as stored,
- * in lower-case hex, and its format, so two devices storing the same picture store one file, and
- * bytes that do not match their name are known for damaged.
+ * in lower-case hex, and its format, so the same bytes are one file wherever they are stored, and
+ * bytes that do not match their name are known for damaged. A phone and a PC each encode a picture
+ * their own way, so one inserted on both can be two files (SPEC:R168).
  */
 object BlobName {
     /** The formats an image is stored in (answer 33): a photo as JPEG, one with transparency as PNG. */

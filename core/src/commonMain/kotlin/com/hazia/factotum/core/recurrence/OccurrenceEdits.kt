@@ -6,7 +6,6 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 
 /** What an occurrence edit covers (ADR 11). */
@@ -31,12 +30,13 @@ enum class EditScope {
  * The fields one edit sets, and only those (ADR 11). [movedTo] (OCCURRENCE only) keeps the
  * occurrence's time unless [time] sets one. [rule] (FROM only) repeats the item differently from
  * the edit's date, and [weekDays] on a FROM edit is the weekly pattern from then; on a WEEK edit it
- * is that week's days. [block] places a habit's occurrences in another time block, or in none
+ * is that week's days. [skip] takes the occurrence away; false brings back one another edit skipped,
+ * as an answer that keeps a move does (SPEC:R74), and null leaves it as it is. [block] places a habit's occurrences in another time block, or in none
  * (ADR 06); it is not a schedule field, so it merges silently. [others] holds Tendril's remaining
  * habit fields (sort_order, rule_patch, pause) as raw JSON, so nothing a peer wrote is lost.
  */
 data class EditChanges(
-    val skip: Boolean = false,
+    val skip: Boolean? = null,
     val movedTo: LocalDate? = null,
     val time: LocalTime? = null,
     val durationMin: Long? = null,
@@ -46,7 +46,7 @@ data class EditChanges(
     val block: Patch<String?>? = null,
     val others: Map<String, String> = emptyMap(),
 ) {
-    /** The fields that decide when an occurrence happens (ADR 11), with their values: what a clash is about. */
+    /** The fields that decide when an occurrence happens (ADR 11), with their values: what a clash is about, beside a skip (SPEC:R73). */
     val schedule: Map<String, Any>
         get() = buildMap {
             movedTo?.let { put("moved_to", it) }
@@ -67,7 +67,8 @@ data class EditPlace(val scope: EditScope, val at: LocalDateTime?, val date: Loc
  * One row of the insert-once occurrence-edit log. [created] is its ADR 01 stamp, which orders the
  * edits. [seen] are the ids of the edits on the same place its author had seen, which tells a clash
  * from a correction exactly. [at] is the occurrence (OCCURRENCE) or the added time (EXTRA); [date] is
- * the day (DAY), the week's Monday (WEEK) or the first day (FROM); [days] narrow WEEK and FROM.
+ * the day (DAY), the week's Monday (WEEK) or the first day (FROM); [days] narrow WEEK and FROM. [day] is
+ * the personal day of the occurrence an OCCURRENCE edit names, as [OccurrenceName.day] says.
  */
 data class OccurrenceEdit(
     val id: String,
@@ -78,6 +79,7 @@ data class OccurrenceEdit(
     val changes: EditChanges,
     val created: Stamp,
     val seen: Set<String> = emptySet(),
+    val day: String? = null,
 ) {
     init {
         when (scope) {
@@ -89,6 +91,8 @@ data class OccurrenceEdit(
         require(scope == EditScope.OCCURRENCE || changes.movedTo == null) { "only one occurrence is moved: a moved day or week is a new pattern" }
         require(scope == EditScope.FROM || changes.rule == null) { "only a FROM edit sets a rule" }
         require(changes.rule == null || (changes.weekDays == null && days.isEmpty())) { "a new rule is the whole pattern" }
+        require(day == null || scope == EditScope.OCCURRENCE) { "only an edit of one occurrence says whose day it names" }
+        if (!day.isNullOrEmpty()) LocalDate.parse(day)
         require(scope != EditScope.WEEK || date?.dayOfWeek == DayOfWeek.MONDAY) { "a WEEK edit names its Monday" }
     }
 
@@ -112,11 +116,12 @@ data class Occurrence(val original: LocalDateTime?, val at: LocalDateTime, val t
 
 /**
  * The occurrences of a series in `[from, to)` with its live [edits] applied in stamp order, field by
- * field (ADR 11). DAY, WEEK and FROM edits reach occurrences where they are at that point, added
- * ones too, as `tools/occurrence_sim.py` applies them. Each occurrence shows the series' current
+ * field (ADR 11). An OCCURRENCE edit follows its occurrence when the series' time changes
+ * ([Series.now], SPEC:R50). DAY, WEEK and FROM edits reach occurrences where they are at that point,
+ * added ones too, as `tools/occurrence_sim.py` applies them. Each occurrence shows the series' current
  * [title] and [durationMin] except where an edit sets them, so renaming a series renames its moved
  * occurrences. A moved occurrence is one occurrence, so two concurrent moves still leave one.
- * [lastDone] and [dayStart] are [occurrences]'.
+ * [setTime] says whether the item has a time of its own; [lastDone] and [dayStart] are [Series]'.
  */
 fun Recurrence?.occurrencesWithEdits(
     itemId: String,
@@ -127,67 +132,64 @@ fun Recurrence?.occurrencesWithEdits(
     from: LocalDateTime,
     to: LocalDateTime,
     lastDone: LocalDate? = null,
-    dayStart: LocalTime? = null,
-): List<Occurrence> {
-    val ordered = edits.sortedBy { it.created }
-    val patterns = patternsOf(ordered)
-    fun series(a: LocalDateTime, b: LocalDateTime): List<LocalDateTime> {
-        val segments = listOf<Pair<LocalDate?, Recurrence?>>(null to this) + patterns
-        return segments.flatMapIndexed { i, (start, rule) ->
-            val begin = start?.let { LocalDateTime(it, dtstart.time) } ?: dtstart
-            val end = segments.drop(i + 1).mapNotNull { it.first }.minOrNull()?.let { LocalDateTime(it, MIDNIGHT) }
-            val lo = maxOf(a, begin)
-            val hi = minOf(b, end ?: b)
-            if (lo >= hi) emptyList()
-            else rule?.occurrences(itemId, begin, lo, hi, lastDone, dayStart) ?: listOf(begin).filter { it >= lo && it < hi }
-        }.distinct().sorted()
-    }
+    dayStart: LocalTime = MIDNIGHT,
+    setTime: Boolean = dtstart.time != MIDNIGHT,
+): List<Occurrence> = Series(itemId, this, dtstart, edits, setTime, dayStart, lastDone).occurrences(title, durationMin, from, to)
 
+/** This series' occurrences in `[from, to)`, its edits applied, as [occurrencesWithEdits] gives them. */
+fun Series.occurrences(title: String, durationMin: Long?, from: LocalDateTime, to: LocalDateTime): List<Occurrence> {
+    val edits = followed
     // An occurrence moved or retimed into the window from outside it must be found too.
-    val named = ordered.filter { it.scope == EditScope.OCCURRENCE && (it.changes.movedTo != null || it.changes.time != null) }
-        .mapNotNull { it.at }.filter { it < from || it >= to }
-        .filter { at -> series(at, LocalDateTime(at.date.plus(1, DateTimeUnit.DAY), at.time)).firstOrNull() == at }
-    // Keyed by the series' date-time; an added occurrence is keyed by its edit, so it never replaces one.
-    val shown: MutableMap<Any, Occurrence?> = (series(from, to) + named).distinct()
-        .associateWith<LocalDateTime, Occurrence?> { Occurrence(it, it, title, durationMin) }.toMutableMap()
+    val named = edits.filter { it.scope == EditScope.OCCURRENCE && (it.changes.movedTo != null || it.changes.time != null) }
+        .mapNotNull { it.at }.distinct().filter { (it < from || it >= to) && gives(it) }
+    // Keyed by the series' date-time; an added occurrence is keyed by its edit, so it never replaces one. The days of a
+    // confirmed week are laid out with the series', so every other edit reaches them whenever it was made (Tendril).
+    val shown = mutableMapOf<Any, Occurrence>()
+    (originals(from, to) + named + confirmed).forEach { shown[it] = Occurrence(it, it, title, durationMin) }
+    // The edit that skips each occurrence, which keeps its place meanwhile: an answer can bring it back (SPEC:R74).
+    val skips = mutableMapOf<Any, OccurrenceEdit>()
 
-    // A confirmed week (the latest WEEK edit with week_days for it) is those days at the series'
-    // time, in place of what the series gave, from the start on and, for a planned rule, on its own
-    // days. It is laid out first, so every other edit reaches it whenever it was made (Tendril).
-    for (confirm in ordered.filter { it.scope == EditScope.WEEK && it.changes.weekDays != null }.associateBy { it.date }.values) {
-        val monday = requireNotNull(confirm.date)
-        shown.entries.filter { (_, o) -> o != null && confirm.reaches(o.at) }.forEach { shown.remove(it.key) }
-        for (day in requireNotNull(confirm.changes.weekDays)) {
-            val confirmed = LocalDateTime(monday.plus(day.isoDayNumber - 1, DateTimeUnit.DAY), dtstart.time)
-            val rule = patterns.ruleOn(confirmed.date) ?: this
-            if (confirmed >= dtstart && (rule !is Recurrence.Planned || day in rule.days)) shown[confirmed] = Occurrence(confirmed, confirmed, title, durationMin)
-        }
+    fun apply(key: Any, edit: OccurrenceEdit) {
+        val c = edit.changes
+        val o = shown.getValue(key)
+        shown[key] = o.copy(
+            at = LocalDateTime(c.movedTo ?: o.at.date, c.time ?: o.at.time),
+            title = c.title ?: o.title,
+            durationMin = c.durationMin ?: o.durationMin,
+            block = c.block ?: o.block,
+        )
+        if (c.skip != null) mark(skips, key, edit)
     }
 
-    fun change(o: Occurrence, c: EditChanges): Occurrence? = if (c.skip) null else o.copy(
-        at = LocalDateTime(c.movedTo ?: o.at.date, c.time ?: o.at.time),
-        title = c.title ?: o.title,
-        durationMin = c.durationMin ?: o.durationMin,
-        block = c.block ?: o.block,
-    )
-
-    for (edit in ordered) {
+    for (edit in edits) {
         val c = edit.changes
         val at = edit.at
         when {
             edit.scope == EditScope.OCCURRENCE && at != null -> {
-                shown[at]?.let { shown[at] = change(it, c) }
+                if (at in shown) {
+                    // A skip this edit had not seen is a question (SPEC:R73): until it is answered the later version applies.
+                    val skip = skips[at]
+                    if (skip != null && skip.scope == EditScope.OCCURRENCE && c.schedule.isNotEmpty() && skip.id !in edits.knownTo(edit)) skips.remove(at)
+                    apply(at, edit)
+                }
                 // An added occurrence has no name but its date-time, by which one Done is for it too (SPEC:R72).
-                if (c.skip) shown.entries.filter { (_, o) -> o != null && o.original == null && o.at == at }.forEach { shown[it.key] = null }
+                if (c.skip == true) shown.entries.filter { (_, o) -> o.original == null && o.at == at }.forEach { skips[it.key] = edit }
+                if (c.skip == false) skips.values.removeAll { it.scope == EditScope.OCCURRENCE && it.at == at }
             }
-            edit.scope == EditScope.EXTRA && at != null -> shown[edit.id] = if (c.skip) null else Occurrence(null, at, c.title ?: title, c.durationMin ?: durationMin, c.block)
-            // A new pattern from a date was laid out by series(); its other fields apply like any FROM edit.
-            else -> for ((key, o) in shown.entries.toList()) {
-                if (o != null && edit.reaches(o.at)) shown[key] = change(o, c)
+            edit.scope == EditScope.EXTRA && at != null -> {
+                shown[edit.id] = Occurrence(null, at, c.title ?: title, c.durationMin ?: durationMin, c.block)
+                if (c.skip != null) mark(skips, edit.id, edit)
             }
+            // A new pattern from a date was laid out by the series; its other fields apply like any FROM edit.
+            else -> for ((key, o) in shown.entries.toList()) if (edit.reaches(o.at)) apply(key, edit)
         }
     }
-    return shown.values.filterNotNull().filter { it.at >= from && it.at < to }.sortedWith(compareBy({ it.at }, { it.title }))
+    return shown.filterKeys { it !in skips }.values.filter { it.at >= from && it.at < to }.sortedWith(compareBy({ it.at }, { it.title }))
+}
+
+/** Keeps in [skips] whether the occurrence at [key] is skipped, as [edit] says. */
+private fun mark(skips: MutableMap<Any, OccurrenceEdit>, key: Any, edit: OccurrenceEdit) {
+    if (edit.changes.skip == true) skips[key] = edit else skips.remove(key)
 }
 
 /**
@@ -195,7 +197,7 @@ fun Recurrence?.occurrencesWithEdits(
  * rule, or week_days as a weekly rule. Each day follows the latest-created one dated on or before
  * it; a new pattern starts afresh there.
  */
-private fun patternsOf(ordered: List<OccurrenceEdit>): List<Pair<LocalDate?, Recurrence>> = ordered.mapNotNull { e ->
+internal fun patternsOf(ordered: List<OccurrenceEdit>): List<Pair<LocalDate?, Recurrence>> = ordered.mapNotNull { e ->
     val weekly = e.changes.weekDays?.takeIf { e.scope == EditScope.FROM }
         ?.let { days -> Recurrence.Rule(RRule(Frequency.WEEKLY, byDay = days.sorted().map { WeekdayNum(null, it) })) }
     (e.changes.rule ?: weekly)?.let { e.date to it }
@@ -228,9 +230,10 @@ data class EditClash(val earlier: ClashSide, val later: ClashSide, val seen: Set
 
 /**
  * The live edits that clash (ADR 11, SPEC:R73): OCCURRENCE or FROM edits on the same place, made on different devices,
- * neither having seen the other, that set a same schedule field to different values. Each side is asked about once, as
- * its latest edit with all it set (SPEC:R260). An edit that has seen both settles them. A person is asked; until then
- * the later stamp applies.
+ * neither having seen the other, that cannot both hold ([against]). Each side is asked about once, as its latest edit
+ * with all it set (SPEC:R260). An edit that has seen both settles them. A person is asked; until then the later stamp
+ * applies. [edits] are a series' as it follows them ([Series.follow]), so two made on one occurrence before and after its
+ * time changed meet.
  */
 fun clashes(edits: List<OccurrenceEdit>): List<EditClash> =
     edits.filter { it.scope == EditScope.OCCURRENCE || it.scope == EditScope.FROM }.groupBy { it.place }.values.flatMap { here ->
@@ -242,12 +245,26 @@ fun clashes(edits: List<OccurrenceEdit>): List<EditClash> =
                 val ofB = known.getValue(b.id) + b.id
                 val earlier = ClashSide(a, ofA - ofB, here.filter { it.id in ofA && it.id !in ofB }.schedule())
                 val later = ClashSide(b, ofB - ofA, here.filter { it.id in ofB && it.id !in ofA }.schedule())
-                val (x, y) = earlier.changes.schedule to later.changes.schedule
-                val differ = (x.keys intersect y.keys).any { x[it] != y[it] }
-                if (differ && a.created.device != b.created.device) EditClash(earlier, later, ofA + ofB) else null
+                if (earlier.changes.against(later.changes, a.scope) && a.created.device != b.created.device) EditClash(earlier, later, ofA + ofB) else null
             }
         }
     }
+
+/**
+ * Whether two versions of one place cannot both hold (SPEC:R73): they set a same schedule field to different values, or
+ * one skips an occurrence the other moves, retimes or gives another length. Two that both skip it leave nothing to decide.
+ */
+private fun EditChanges.against(other: EditChanges, scope: EditScope): Boolean {
+    val (x, y) = schedule to other.schedule
+    val differ = (x.keys intersect y.keys).any { x[it] != y[it] }
+    if (scope != EditScope.OCCURRENCE) return differ
+    return when {
+        skip == true && other.skip == true -> false
+        skip == true -> y.isNotEmpty() || other.skip == false
+        other.skip == true -> x.isNotEmpty() || skip == false
+        else -> differ
+    }
+}
 
 /** The ids [edit]'s author knew of on its place: those it had seen, and those the authors of these had. */
 private fun List<OccurrenceEdit>.knownTo(edit: OccurrenceEdit): Set<String> {
@@ -261,10 +278,11 @@ private fun List<OccurrenceEdit>.knownTo(edit: OccurrenceEdit): Set<String> {
     return known
 }
 
-/** The schedule fields these edits set together, the newest of each; a rule and week days are each a whole pattern, so the newer replaces the other. */
+/** The skip and the schedule fields these edits set together, the newest of each; a rule and week days are each a whole pattern, so the newer replaces the other. */
 fun List<OccurrenceEdit>.schedule(): EditChanges = sortedBy { it.created }.fold(EditChanges()) { set, e ->
     val c = e.changes
     set.copy(
+        skip = c.skip ?: set.skip,
         movedTo = c.movedTo ?: set.movedTo,
         time = c.time ?: set.time,
         durationMin = c.durationMin ?: set.durationMin,

@@ -15,6 +15,12 @@ class ChartsTest {
         assertEquals(emptyList(), movingAverageByDays(listOf(1.0), 0))
     }
 
+    /** SPEC:R186: a day with no value is left out of the mean, not counted as 0, and a window of none has none. */
+    @Test
+    fun aMovingAverageLeavesOutTheDaysWithNoValue_SPEC_R186() {
+        assertEquals(listOf(null, 2.0, 2.0, 3.0, 4.0, 4.0, null), movingAverageByDays(listOf(null, 2.0, null, 4.0, null, null, null), 3))
+    }
+
     @Test
     fun aGoalIsADailyLine() {
         assertEquals(10.0, dailyGoalLine(GoalPeriod.DAY, 10.0))

@@ -31,4 +31,12 @@ class RescheduleReceiverTest {
         val named = Regex("<action android:name=\"([^\"]+)\"").findAll(entry).map { it.groupValues[1] }.toSet()
         assertEquals(named, RESCHEDULE_ON)
     }
+
+    /** SPEC:R60: before the phone's first unlock Android runs only what says it can: the alarms' two receivers and the ringing screen, and no screen that reads the data. */
+    @Test
+    fun onlyWhatRingsRunsBeforeTheFirstUnlock_SPEC_R60() {
+        val entries = File("src/main/AndroidManifest.xml").readText().split(Regex("<(?=activity|receiver|service|provider)")).drop(1).map { it.substringBefore(">") }
+        val before = entries.filter { "android:directBootAware=\"true\"" in it }.map { Regex("android:name=\"([^\"]+)\"").find(it)!!.groupValues[1] }.toSet()
+        assertEquals(setOf(".alarm.RingingActivity", ".alarm.AlarmReceiver", ".alarm.RescheduleReceiver"), before)
+    }
 }

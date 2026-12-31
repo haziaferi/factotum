@@ -716,7 +716,8 @@ class TimeCasesTest {
         val report = task()
         refused("UPDATE item SET icon = 'book' WHERE id = '$report'")
         refused("UPDATE item SET color = 1 WHERE id = '$report'")
-        refused("UPDATE item SET sort_order = 1.0 WHERE id = '$report'")
+        val dentist = runBlocking { items.createEvent("dentist", LocalDate(2026, 10, 5)) }
+        refused("UPDATE item SET sort_order = 1.0 WHERE id = '$dentist'")
         refused("UPDATE item SET start_date = '2026-10-05' WHERE id = '$reading'")
     }
 
@@ -925,6 +926,8 @@ class TimeCasesTest {
         assertEquals(3600L, limitOf(runBlocking { time.start(stretch, at(5, 7)) }))
         assertEquals(12 * 3600L, limitOf(runBlocking { time.start(walk, at(5, 7)) }))
         assertEquals(12 * 3600L, limitOf(runBlocking { time.start(chess, at(5, 7)) }))
+        val dishes = task("dishes").also { runBlocking { items.setLength(it, 30) } }
+        assertEquals(5400L, limitOf(runBlocking { time.start(dishes, at(5, 7)) }), "a task's own length")
         assertEquals(emptyList(), runBlocking { time.runningLong(at(5, 8)) }.map { it.itemId })
         assertEquals(listOf(stretch), runBlocking { time.runningLong(at(5, 8, 1)) }.map { it.itemId })
 

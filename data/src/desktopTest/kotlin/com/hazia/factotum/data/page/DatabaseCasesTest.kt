@@ -1,6 +1,7 @@
 package com.hazia.factotum.data.page
 
 import androidx.room.execSQL
+import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import com.hazia.factotum.core.sync.Stamp
@@ -8,10 +9,12 @@ import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
+import com.hazia.factotum.data.search.SearchRepository
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -889,5 +892,210 @@ class DatabaseCasesTest {
         go { databases.setType(tags, PropertyType.MULTI_SELECT) }
         assertEquals(emptyList(), cell(rome).options)
         assertEquals(setOf(red, blue), cell(milan).options.toSet())
+    }
+
+    /** SPEC:R156: a page that only carries the label is a row and not a sub-page, so it stays where it is when the database goes. */
+    @Test
+    fun aPageThatOnlyCarriesTheLabelStaysWhenItsDatabaseIsTrashedAndDeletedForever_SPEC_R156() {
+        val trips = go { databases.create("Trips") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        val notes = go { pages.create("Packing notes") }
+        val travel = go { labels.create("travel") }
+        go { labels.labelPage(notes, travel) }
+        go { databases.setDoorway(trips, travel) }
+        assertEquals(listOf(rome, notes).sorted(), go { databases.members(trips) })
+
+        go { pages.trash(trips) }
+        assertEquals(listOf(true, false), listOf(rome, notes).map { go { pages.page(it) }!!.trashed })
+        go { pages.purge(trips) }
+        assertEquals(listOf(null, false), listOf(rome, notes).map { go { pages.page(it) }?.trashed })
+        assertEquals(listOf("travel"), go { labels.labelsOfPage(notes) }.map { it.name })
+    }
+
+    // Search
+
+    private fun found(query: String, d: FactotumDatabase = db) = go { SearchRepository(d).search(query, LocalDateTime(2026, 10, 5, 12, 0)) }.filter { it.kind == "CELL" }
+
+    /** SPEC:R125: a text, link, e-mail or phone cell is found under its row's title; SPEC:R127: one of a deleted column, or of a database in the Trash, is not. */
+    @Test
+    fun aTextCellIsFoundUnderItsRowUntilItsColumnItsRowOrItsDatabaseIsInTheTrash_SPEC_R125() {
+        val trips = go { databases.create("Trips") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        val texts = listOf(PropertyType.TEXT to "harbour hotel", PropertyType.URL to "https://harbour.example/rooms", PropertyType.EMAIL to "desk@harbour.example", PropertyType.PHONE to "06 harbour 555")
+            .associate { (type, text) -> go { databases.addProperty(trips, type.name, type) }.also { go { databases.setText(rome, it, text) } } to text }
+        val nights = go { databases.addProperty(trips, "Nights", PropertyType.NUMBER) }
+        go { databases.setNumber(rome, nights, 555.0) }
+
+        assertEquals(texts.map { (column, text) -> Triple(valueId(rome, column), text, "Rome") }.toSet(), found("harbour").map { Triple(it.id, it.text, it.owner) }.toSet())
+        val (note, link) = texts.keys.toList()
+        val phone = texts.keys.last()
+        assertEquals(listOf(valueId(rome, phone)), found("555").map { it.id })
+
+        go { databases.setText(rome, note, "old town") }
+        assertEquals(3 to 1, found("harbour").size to found("town").size)
+        go { databases.setText(rome, link, null) }
+        assertEquals(2, found("harbour").size)
+        go { databases.deleteProperty(note) }
+        assertEquals(emptyList(), found("town"))
+        go { databases.restoreProperty(note) }
+        assertEquals(1, found("town").size)
+        go { pages.trash(rome) }
+        assertEquals(emptyList(), found("town"))
+        go { pages.restore(rome) }
+
+        // A row that only carries the label stays live when the database goes, and its cells go with the database.
+        val packing = go { pages.create("Packing notes") }
+        val travel = go { labels.create("travel") }
+        go { labels.labelPage(packing, travel) }
+        go { databases.setDoorway(trips, travel) }
+        go { databases.setText(packing, note, "town map") }
+        assertEquals(setOf("Rome", "Packing notes"), found("town").map { it.owner }.toSet())
+        go { pages.trash(trips) }
+        assertEquals(false, go { pages.page(packing) }!!.trashed)
+        assertEquals(emptyList(), found("town"))
+    }
+
+    /** SPEC:R125: a column's cells are in the index while its type holds text, and read there as the cell shows them. */
+    @Test
+    fun aCellIsFoundWhileItsColumnHoldsText_SPEC_R125() {
+        val trips = go { databases.create("Trips") }
+        val status = go { databases.addProperty(trips, "Status", PropertyType.SELECT) }
+        val booked = go { databases.addOption(status, "Booked") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.setOption(rome, status, booked) }
+        assertEquals(emptyList(), found("booked"))
+
+        // A Select made text shows its option's name, and its cell still holds the option's id.
+        go { databases.setType(status, PropertyType.TEXT) }
+        assertEquals(listOf("Booked"), found("booked").map { it.text })
+        go { databases.renameOption(booked, "Reserved") }
+        assertEquals(0 to 1, found("booked").size to found("reserved").size)
+        go { databases.deleteOption(booked) }
+        assertNull(go { databases.cells(trips, rome) }.getValue(status).text)
+        assertEquals(emptyList(), found("reserved"))
+        go { databases.setText(rome, status, "harbour") }
+        assertEquals(1, found("harbour").size)
+        go { databases.setType(status, PropertyType.NUMBER) }
+        assertEquals(emptyList(), found("harbour"))
+        go { databases.setType(status, PropertyType.PHONE) }
+        assertEquals(1, found("harbour").size)
+    }
+
+    /** SPEC:R125: two options of one name became one, so a cell that picked the other shows, and is found by, the name the one left has now. */
+    @Test
+    fun aCellWhoseOptionWasMergedIsFoundByTheNameOfTheOneLeft_SPEC_R125() = two(24) { a, b ->
+        syncthing.now = 1_000
+        val trips = go { a.databases.create("Trips") }
+        val status = go { a.databases.addProperty(trips, "Status", PropertyType.SELECT) }
+        val rome = go { a.pages.create("Rome", parentId = trips) }
+        settle(listOf(a, b))
+        val first = go { a.databases.addOption(status, "Booked") }
+        syncthing.now = 2_000
+        val second = go { b.databases.addOption(status, "booked") }
+        go { b.databases.setOption(rome, status, second) }
+        settle(listOf(a, b))
+        syncthing.now = 3_000
+        go { a.databases.setType(status, PropertyType.TEXT) }
+        go { a.databases.renameOption(first, "Reserved") }
+        settle(listOf(a, b))
+
+        for (d in listOf(a, b)) {
+            assertEquals("Reserved", go { d.databases.cells(trips, rome) }.getValue(status).text, d.name)
+            assertEquals(listOf("Reserved"), found("reserved", d.db).map { it.text }, d.name)
+            assertEquals(emptyList(), found("booked", d.db), d.name)
+        }
+    }
+
+    /**
+     * SPEC:R125: a third device's option of the same name leaves a merged one merged again, and the cell
+     * that picked the first shows the last one's name, or nothing once that one is in the Trash.
+     */
+    @Test
+    fun aCellWhoseOptionWasMergedTwiceIsFoundByTheNameOfTheOneLeft_SPEC_R125() = two(25) { a, b ->
+        val c = Device("C")
+        val all = listOf(a, b, c)
+        syncthing.now = 1_000
+        val trips = go { a.databases.create("Trips") }
+        val status = go { a.databases.addProperty(trips, "Status", PropertyType.SELECT) }
+        val rome = go { a.pages.create("Rome", parentId = trips) }
+        settle(all)
+        val first = go { a.databases.addOption(status, "Booked") }
+        syncthing.now = 2_000
+        val second = go { b.databases.addOption(status, "booked") }
+        syncthing.now = 3_000
+        val third = go { c.databases.addOption(status, "BOOKED") }
+        go { c.databases.setOption(rome, status, third) }
+        // The two later ones meet first, and the first made reaches them after.
+        settle(listOf(b, c))
+        settle(all)
+        for (d in all) assertEquals(listOf(second, first), go { d.db.databaseDao().options(listOf(third, second)) }.sortedByDescending { it.id }.map { it.mergedInto }, d.name)
+        syncthing.now = 4_000
+        go { a.databases.setType(status, PropertyType.TEXT) }
+        go { a.databases.renameOption(first, "Reserved") }
+        settle(all)
+
+        for (d in all) {
+            assertEquals("Reserved", go { d.databases.cells(trips, rome) }.getValue(status).text, d.name)
+            assertEquals(1 to 0, found("reserved", d.db).size to found("booked", d.db).size, d.name)
+        }
+        syncthing.now = 5_000
+        go { a.databases.deleteOption(first) }
+        settle(all)
+        for (d in all) {
+            assertNull(go { d.databases.cells(trips, rome) }.getValue(status).text, d.name)
+            assertEquals(emptyList(), found("reserved", d.db) + found("booked", d.db), d.name)
+        }
+    }
+
+    /** SPEC:R125, R126: an import can bring an option after the cell that picked it, whose column is text by then. */
+    @Test
+    fun aCellIsFoundByItsOptionsNameThoughTheOptionIsWrittenAfterIt_SPEC_R125() {
+        val trips = go { databases.create("Trips") }
+        val status = go { databases.addProperty(trips, "Status", PropertyType.SELECT) }
+        val booked = go { databases.addOption(status, "Booked") }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.setOption(rome, status, booked) }
+        go { databases.setType(status, PropertyType.TEXT) }
+        fun sql(vararg statements: String) = go { db.useWriterConnection { c -> c.immediateTransaction { statements.forEach { execSQL(it) } } } }
+
+        sql("CREATE TABLE late AS SELECT * FROM property_option", "DELETE FROM property_option")
+        assertEquals(emptyList(), found("booked"))
+        sql("INSERT INTO property_option SELECT * FROM late", "DROP TABLE late")
+        assertEquals(listOf("Booked"), found("booked").map { it.text })
+    }
+
+    /** SPEC:R125, R126: a merge can write a cell before its column, and a column's new type reaches the cells already here. */
+    @Test
+    fun aCellFromAnotherDeviceIsFoundWhicheverOfItAndItsColumnIsWrittenFirst_SPEC_R125() {
+        val trips = go { databases.create("Trips") }
+        val note = go { databases.addProperty(trips, "Note", PropertyType.TEXT) }
+        val rome = go { pages.create("Rome", parentId = trips) }
+        go { databases.setText(rome, note, "harbour") }
+        go {
+            db.useWriterConnection { c ->
+                c.immediateTransaction {
+                    execSQL("CREATE TEMP TABLE cell AS SELECT * FROM property_value")
+                    execSQL("CREATE TEMP TABLE col AS SELECT * FROM property WHERE id = '$note'")
+                    execSQL("DELETE FROM property WHERE id = '$note'")
+                    execSQL("INSERT INTO property_value SELECT * FROM cell")
+                    execSQL("INSERT INTO property SELECT * FROM col")
+                }
+            }
+        }
+        assertEquals(listOf("harbour"), found("harbour").map { it.text })
+
+        two(23) { a, b ->
+            syncthing.now = 1_000
+            val plans = go { a.databases.create("Plans") }
+            val count = go { a.databases.addProperty(plans, "Count", PropertyType.NUMBER) }
+            val row = go { a.pages.create("Milan", parentId = plans) }
+            go { a.databases.setNumber(row, count, 555.0) }
+            settle(listOf(a, b))
+            assertEquals(emptyList(), found("555", b.db))
+            syncthing.now = 2_000
+            go { a.databases.setType(count, PropertyType.TEXT) }
+            settle(listOf(a, b))
+            assertEquals(listOf(valueId(row, count)), found("555", b.db).map { it.id })
+        }
     }
 }

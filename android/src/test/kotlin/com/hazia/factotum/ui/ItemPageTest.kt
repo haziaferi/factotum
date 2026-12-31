@@ -234,7 +234,7 @@ class ItemPageTest {
         compose.onNodeWithTag("when:redo").assertIsEnabled()
         compose.onNodeWithTag("when:done").performClick()
         compose.waitForIdle()
-        assertEquals("Every 2 weeks on Tue at 09:00, forever", done?.text())
+        assertEquals("Every 2 weeks on Tue at 09:00, forever", done?.text(dec1))
     }
 
     @Test

@@ -60,14 +60,11 @@ object HabitWords {
     const val A_NEW_IF = "A new if, with this one habit"
     const val ADD_ANYWAY = "Add anyway"
     const val ADDED = "Habit added"
-    const val LOGGED = "Logged"
     const val ADD_A_HABIT = "Add a habit"
     const val NONE_YET = "No habits yet."
     const val ANY_TIME = "Any time"
-    const val TODAY = "today"
     const val STEPS = "steps"
     const val OF = "of"
-    const val LOG = "Log"
     const val ROUTINES = "Routines"
 }
 

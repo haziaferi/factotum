@@ -9,6 +9,8 @@ import com.hazia.factotum.core.habit.Energy
 import com.hazia.factotum.core.habit.EnergyFilter
 import com.hazia.factotum.core.habit.HabitTimes
 import com.hazia.factotum.data.item.Answer
+import com.hazia.factotum.data.item.BundleRefusal
+import com.hazia.factotum.data.item.Bundled
 import com.hazia.factotum.data.item.Captured
 import com.hazia.factotum.data.item.Clash
 import com.hazia.factotum.data.item.HabitIf
@@ -20,6 +22,7 @@ import com.hazia.factotum.data.item.LeaveConsent
 import com.hazia.factotum.data.item.Leaving
 import com.hazia.factotum.data.item.StepsWouldLeave
 import com.hazia.factotum.data.item.RemindersList
+import com.hazia.factotum.data.item.TaskMove
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.label.Carrier
@@ -201,22 +204,33 @@ class AndroidDataLayer internal constructor(
      * Each live reminder's next firing after [after] (all of them when null), with what the alarm
      * shows: the item's title and the reminder's kind (SPEC:R56, R60). Reading writes nothing (SPEC:R36).
      */
-    suspend fun firings(after: LocalDateTime?): List<Ring> = lock.withLock {
-        val app = app()
+    suspend fun firings(after: LocalDateTime?): List<Ring> = lock.withLock { app().let { rings(it, it.reminders.firings(after)) } }
+
+    /** Each live reminder's latest firing after [after] and no later than [until], as [firings] gives one: what the phone missed (SPEC:R60). */
+    suspend fun missed(after: LocalDateTime, until: LocalDateTime): List<Ring> = lock.withLock { app().let { rings(it, it.reminders.missed(after, until)) } }
+
+    /** Each live reminder's firings from [after] to [through] and the first one beyond, soonest first, as [firings] gives one (SPEC:R60, R225). */
+    suspend fun coming(after: LocalDateTime, through: LocalDateTime): List<Ring> = lock.withLock { app().let { rings(it, it.reminders.coming(after, through)) } }
+
+    /** [firings] as the phone rings them; what they take from their reminder and its item is read once for each reminder. */
+    private suspend fun rings(app: Factotum, firings: List<Firing>): List<Ring> {
         // Whether an item has two or more reminders with their notice on: then one that does not merge is kept apart (SPEC:R225).
         val several = mutableMapOf<String, Boolean>()
-        app.reminders.firings(after).map { f ->
-            val item = app.items.item(f.itemId)
-            val kind = app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION
-            val upcoming = app.reminders.upcomingOf(f.reminderId) ?: Upcoming.before(kind)
-            Ring(
-                f.reminderId, f.itemId, f.at, item?.title.orEmpty(), kind, f.of,
-                app.reminders.snoozeOf(f.reminderId),
-                upcoming = upcoming,
-                occurrence = f.occurrence?.takeIf { item?.recurrence != null }?.let { it.original ?: it.at },
-                repeats = item?.recurrence != null,
-                keptApart = upcoming.on && !upcoming.merge && several.getOrPut(f.itemId) { app.reminders.asksMerge(f.itemId) },
-            )
+        val read = mutableMapOf<String, Ring>()
+        return firings.map { f ->
+            val ring = read.getOrPut(f.reminderId) {
+                val item = app.items.item(f.itemId)
+                val kind = app.reminders.alertOf(f.reminderId)?.kind ?: AlertKind.NOTIFICATION
+                val upcoming = app.reminders.upcomingOf(f.reminderId) ?: Upcoming.before(kind)
+                Ring(
+                    f.reminderId, f.itemId, f.at, item?.title.orEmpty(), kind, f.of,
+                    app.reminders.snoozeOf(f.reminderId),
+                    upcoming = upcoming,
+                    repeats = item?.recurrence != null,
+                    keptApart = upcoming.on && !upcoming.merge && several.getOrPut(f.itemId) { app.reminders.asksMerge(f.itemId) },
+                )
+            }
+            ring.copy(at = f.at, of = f.of, occurrence = f.occurrence?.takeIf { ring.repeats }?.let { it.original ?: it.at }, day = f.day)
         }
     }
 
@@ -250,6 +264,9 @@ class AndroidDataLayer internal constructor(
 
     /** How long a new reminder snoozes: the PERSONAL setting (SPEC:R226). */
     suspend fun snoozeLength(): Long = lock.withLock { app().settings.snoozeLength() }
+
+    /** Whether a new reminder is a notification or an alarm: this device's setting (SPEC:R53, R250). */
+    suspend fun alertKind(): AlertKind = lock.withLock { app().settings.alertKind() }
 
     /** Adds a reminder to [itemId] as [r] sets it (its id unused); returns the new reminder's id. */
     suspend fun addReminder(itemId: String, r: ItemReminder): String = lock.withLock {
@@ -358,6 +375,33 @@ class AndroidDataLayer internal constructor(
     /** Writes a When sentence's stored form to [id] in one change (SPEC:R249); null takes its date away, for Undo. */
     suspend fun setSchedule(id: String, schedule: Schedule?) = lock.withLock { app().items.setSchedule(id, schedule) }
 
+    /** Sets how many minutes task [id] takes, or with null that no one said (SPEC:R229). */
+    suspend fun setLength(id: String, minutes: Long?) = lock.withLock { app().items.setLength(id, minutes) }
+
+    /** The live subtasks of task [id], in their order (SPEC:R51). */
+    suspend fun subtasks(id: String): List<Item> = lock.withLock { app().items.subtasks(id) }
+
+    /** Adds a subtask [title] to task [id], last (SPEC:R51); its id. */
+    suspend fun addSubtask(id: String, title: String): String = lock.withLock {
+        require(title.isNotBlank()) { "a subtask has a title" }
+        app().items.createTask(title.trim(), parentId = id)
+    }
+
+    /**
+     * Moves task [id] under [parentId], or with null lets it stand on its own (SPEC:R51, R263); what [undoMoves] turns
+     * back, or null when it was there already.
+     */
+    suspend fun setParent(id: String, parentId: String?): TaskMove? = lock.withLock { app().items.setParent(id, parentId) }
+
+    /** Turns [moves] back, as Undo does, with the [bundle] made for them to the Trash (SPEC:R263). */
+    suspend fun undoMoves(moves: List<TaskMove>, bundle: String? = null) = lock.withLock { app().items.undoMoves(moves, bundle) }
+
+    /** Which of the picked [ids] cannot go in a bundle, and why (SPEC:R263). */
+    suspend fun bundleRefusals(ids: List<String>): Map<String, BundleRefusal> = lock.withLock { app().items.bundleRefusals(ids) }
+
+    /** Gathers the tasks [ids] under a new one [title] on [day], the screen's, or null from a list of several days (SPEC:R263). */
+    suspend fun bundle(title: String, ids: List<String>, day: LocalDate?): Bundled = lock.withLock { app().items.bundle(title, ids, day) }
+
     /** The personal day it is now (SPEC:R94), which a capture line's words count from (SPEC:R247). */
     suspend fun personalDay(): LocalDate = lock.withLock { app().today.personalDay(localNow()) }
 
@@ -380,21 +424,17 @@ class AndroidDataLayer internal constructor(
         a.settings.set(Settings.HABIT_ENERGY_FILTER, EnergyFilter.set(level, a.today.personalDay(localNow())))
     }
 
-    /** Logs [line] now: its occurrence, or for a number habit its amount per Log (SPEC:R251). */
+    /** Logs [line]'s occurrence now (SPEC:R251). */
     suspend fun logHabit(line: HabitLine): String = lock.withLock { app().habits.log(line.habitId, localNow(), occurrence = line.occurrence) }
 
-    /**
-     * Takes back [line]'s Log, as Undo or a tap on a done row does (SPEC:R251): its occurrence's Logs, or for a
-     * number habit the day's last Log, one glass less.
-     */
-    suspend fun unlogHabit(line: HabitLine): Boolean = lock.withLock {
-        val a = app()
-        val occurrence = line.occurrence
-        if (occurrence == null) a.habits.undo(line.habitId, a.today.personalDay(localNow())) else a.habits.unlog(line.habitId, occurrence, line.timed, line.moved)
-    }
+    /** Takes back [line]'s Log, as Undo or a tap on a done row does (SPEC:R251). */
+    suspend fun unlogHabit(line: HabitLine): Boolean = lock.withLock { app().habits.unlog(line.habitId, line.occurrence, line.timed, line.moved) }
 
-    /** The ifs a new habit can take (SPEC:R221): every if live habits are steps of. */
+    /** The ifs a new habit can take (SPEC:R221): every if live habits are steps of, then the empty ones. */
     suspend fun habitIfs(): List<HabitIf> = lock.withLock { app().habits.ifs() }
+
+    /** Deletes the empty if [id] forever (SPEC:R221), after its question; false when a habit is its step or it is gone. */
+    suspend fun deleteIf(id: String): Boolean = lock.withLock { app().habits.deleteIf(id) }
 
     /**
      * Makes a habit from the New habit sheet (SPEC:R251), starting on the personal day it is now. A routine whose

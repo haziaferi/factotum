@@ -8,9 +8,9 @@ import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.core.recurrence.RollUnit
 import com.hazia.factotum.core.settings.Settings
 import com.hazia.factotum.data.sync.World
-import com.hazia.factotum.data.tracker.TrackerType
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -70,6 +70,58 @@ class HabitsDayTest {
         assertEquals(listOf("Drink a glass of water", "Take vitamins", "Read 10 pages", "Floss"), d.open.map { it.title }, "Today's Routines zone, in order")
     }
 
+    /** The day's places in order, each block by its id, a time no block holds as none and any time as such, with what stands in it. */
+    private fun HabitsDay.places() = sections.map { s -> (s.blockId ?: if (s.anyTime) "any time" else null) to s.entries.flatMap { it.titles() } }
+
+    @Test
+    fun aTimeNoBlockHoldsStandsAmongTheBlocksWhereItFalls_SPEC_R251() {
+        val a = device()
+        a.habit("Night cream", listOf(LocalTime(23, 45)))
+        a.habit("Floss")
+        a.habit("Read 10 pages", listOf(LocalTime(22, 0)))
+        a.habit("Take vitamins", listOf(LocalTime(8, 30)))
+        a.habit("Feed the cat", listOf(LocalTime(6, 15)))
+        a.habit("Open the window", listOf(LocalTime(6, 0)))
+        // With Midday gone, 11:00 falls in the gap it leaves; a routine sits where its window starts, its late step with it.
+        runBlocking { a.habits.deleteBlock("block-midday") }
+        a.habit("Stretch", listOf(LocalTime(11, 0)))
+        val lunch = RoutineWindow(HabitTimes.EVERY_DAY, LocalTime(12, 30), LocalTime(14, 0))
+        a.habit("Eat", listOf(LocalTime(13, 30)), IfChoice.New(Connective.WHEN, "it is noon", "Lunch", lunch))
+        assertEquals(
+            listOf(
+                null to listOf("Open the window", "Feed the cat"),
+                "block-morning" to listOf("Take vitamins"),
+                null to listOf("Stretch", "Eat"),
+                "block-night" to listOf("Read 10 pages"),
+                null to listOf("Night cream"),
+                "any time" to listOf("Floss"),
+            ),
+            a.habitsDay().places(),
+        )
+
+        // Blocks stand by their hours, whichever was made first, and an all-day routine at any time.
+        val dawn = runBlocking { a.habits.addBlock(5 * 60, 6 * 60 + 30, "Dawn") }
+        val mondays = RoutineWindow(setOf(DayOfWeek.MONDAY))
+        a.habit("Clean", listOf(LocalTime(10, 0)), IfChoice.New(Connective.WHEN, "it is Monday", "Clean", mondays))
+        val places = a.habitsDay().places()
+        assertEquals(dawn to listOf("Open the window", "Feed the cat"), places.first())
+        assertEquals("any time" to listOf("Clean", "Floss"), places.last())
+    }
+
+    /** SPEC:R251, R94: Morning starts at 06:30; in a day that starts at 07:00 it is still the first, and 01:00 comes after Night. */
+    @Test
+    fun aBlockTheDayStartsWithinIsAtItsHead_SPEC_R251() {
+        val a = device()
+        runBlocking { a.settings.set(Settings.DAY_START, LocalTime(7, 0)) }
+        a.habit("Night cream", listOf(LocalTime(1, 0)))
+        a.habit("Read 10 pages", listOf(LocalTime(22, 0)))
+        a.habit("Take vitamins", listOf(LocalTime(8, 30)))
+        assertEquals(
+            listOf("block-morning" to listOf("Take vitamins"), "block-night" to listOf("Read 10 pages"), null to listOf("Night cream")),
+            a.habitsDay().places(),
+        )
+    }
+
     @Test
     fun aRoutinesStepsSitUnderItsHeaderInTheBlockItsWindowStartsIn() {
         val a = device()
@@ -105,7 +157,7 @@ class HabitsDayTest {
         val a = device()
         val threeDays = Recurrence.Rolling(3, RollUnit.DAY)
         val plants = runBlocking { a.habits.create("Water the plants", day, recurrence = threeDays) }
-        val water = runBlocking { a.habits.create("Descale", day, recurrence = threeDays, type = TrackerType.NUMBER, amountPerLog = 1.0) }
+        val water = runBlocking { a.habits.create("Descale", day, recurrence = threeDays) }
         val first = a.habitsDay().open.single { it.habitId == plants }
         runBlocking { a.habits.log(plants, LocalDateTime(day, LocalTime(10, 0)), occurrence = first.occurrence) }
         runBlocking { a.habits.log(water, LocalDateTime(day, LocalTime(10, 0))) }
@@ -115,7 +167,7 @@ class HabitsDayTest {
         // The days after are due by that Log.
         assertTrue(a.habitsDay(day.plus(1, DateTimeUnit.DAY)).let { it.open + it.done }.isEmpty())
         assertEquals(setOf("Water the plants", "Descale"), a.habitsDay(day.plus(3, DateTimeUnit.DAY)).open.map { it.title }.toSet())
-        assertTrue(runBlocking { a.habits.unlog(plants, first.occurrence!!, timed = false) })
+        assertTrue(runBlocking { a.habits.unlog(plants, first.occurrence, timed = false) })
         assertEquals(listOf("Water the plants"), a.habitsDay().open.map { it.title })
     }
 
@@ -212,7 +264,7 @@ class HabitsDayTest {
     fun aLogNamingNoOccurrenceIsTakenBackForTheOccurrenceItCounted() {
         val a = device()
         val walk = a.habit("Walk")
-        val occurrence = a.habitsDay().open.single().occurrence!!
+        val occurrence = a.habitsDay().open.single().occurrence
         runBlocking { a.habits.log(walk, LocalDateTime(day, LocalTime(9, 0))) }
         // The day before's, written later: the latest Log, but not of this day.
         runBlocking { a.habits.log(walk, LocalDateTime(day.minus(1, DateTimeUnit.DAY), LocalTime(21, 0))) }
@@ -239,28 +291,12 @@ class HabitsDayTest {
         // An unnamed Log counts the day the occurrence now falls on, not the day it came from.
         val walk = a.habit("Walk")
         val next = day.plus(1, DateTimeUnit.DAY)
-        val first = a.habitsDay().open.single { it.title == "Walk" }.occurrence!!
+        val first = a.habitsDay().open.single { it.title == "Walk" }.occurrence
         runBlocking { a.occurrences.move(walk, first, next) }
         runBlocking { a.habits.log(walk, LocalDateTime(next, LocalTime(10, 0))) }
         val moved = a.habitsDay(next).done.single { it.title == "Walk" }.moved
         assertTrue(runBlocking { a.habits.unlog(walk, first, timed = false, moved = moved) })
         assertEquals(2, a.habitsDay(next).open.count { it.title == "Walk" })
-    }
-
-    @Test
-    fun aNumberHabitIsOneRowCountingTheDayDoneAtItsGoal() {
-        val a = device()
-        val water = runBlocking {
-            val (at, rule) = daily(LocalTime(9, 0), LocalTime(14, 0))
-            a.habits.create("Water", day, at = at, recurrence = rule, type = TrackerType.NUMBER, unit = "CUSTOM", unitLabel = "glasses", amountPerLog = 1.0, dailyGoal = 3.0)
-        }
-        val row = a.habitsDay().open.single()
-        assertEquals(Counted(0.0, 3.0, "glasses"), row.counted)
-        assertNull(row.occurrence, "a number habit's Log adds to the day, naming no occurrence")
-        repeat(2) { runBlocking { a.habits.log(water, LocalDateTime(day, LocalTime(10, it))) } }
-        assertEquals(Counted(2.0, 3.0, "glasses"), a.habitsDay().open.single().counted)
-        runBlocking { a.habits.log(water, LocalDateTime(day, LocalTime(15, 0))) }
-        assertEquals(listOf("Water"), a.habitsDay().done.map { it.title })
     }
 
     @Test

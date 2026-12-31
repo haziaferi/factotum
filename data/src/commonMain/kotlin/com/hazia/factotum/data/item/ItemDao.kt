@@ -13,9 +13,9 @@ import com.hazia.factotum.data.tracker.TrackerEntity
 
 /**
  * ADR 02's one `item` table, in groups each with its own stamp ([toRow]):
- * - details: `kind`, `title`, `parent_id`, and a habit's `tracker_id` and `block_id`;
+ * - details: `kind`, `title`, `parent_id`, `sort_order`, and a habit's `tracker_id` and `block_id`;
  * - schedule (asks a person on a clash): dates, times, `due_date`, `deleted_at`, and ADR 04's
- *   recurrence columns ([recurrenceValues]), and a habit's pause and `duration_min`;
+ *   recurrence columns ([recurrenceValues]), a habit's pause, and a habit's or a task's `duration_min`;
  * - status: `status`, `importance`, `capacity_rank`;
  * - labelled: `label_id`;
  * - picture, a habit's `if` (from versions before 32) and its energy, each once first set.
@@ -44,7 +44,7 @@ internal data class ItemEntity(
     /** An ACTIVITY's icon and colour (ADR 07); absent elsewhere. */
     val icon: String?,
     val color: Long?,
-    /** The manual order of activities, and of habits inside a time block (ADR 07); fractional, as Tendril's, to fit one between two. */
+    /** The manual order of activities, of habits inside a time block (ADR 07) and of a bundle's tasks (SPEC:R263); fractional, as Tendril's, to fit one between two. */
     @ColumnInfo(name = "sort_order") val sortOrder: Double?,
     @ColumnInfo(name = "details_hlc") val detailsHlc: Long,
     @ColumnInfo(name = "details_device") val detailsDevice: String,
@@ -58,7 +58,7 @@ internal data class ItemEntity(
     /** A HABIT's pause; no end means until resumed (Tendril). */
     @ColumnInfo(name = "pause_from") val pauseFrom: String?,
     @ColumnInfo(name = "pause_until") val pauseUntil: String?,
-    /** A HABIT's length, which the planner balances days by (ADR 06, amended). */
+    /** A HABIT's length, which the planner balances days by (ADR 06, amended), or a TASK's, which says how much of a day it takes (SPEC:R229). */
     @ColumnInfo(name = "duration_min") val durationMin: Long?,
     @ColumnInfo(name = "schedule_hlc") val scheduleHlc: Long,
     @ColumnInfo(name = "schedule_device") val scheduleDevice: String,
@@ -107,7 +107,10 @@ internal data class ItemEntity(
     @ColumnInfo(name = "notes_device") val notesDevice: String? = null,
 )
 
-/** One resolved occurrence of a recurring task (ADR 02): an append-only log, one group. */
+/**
+ * One resolved occurrence of a recurring task (ADR 02): an append-only log, one group. [occurrence] and
+ * [occurrenceDay] name it, as [com.hazia.factotum.core.recurrence.OccurrenceName] says (SPEC:R50).
+ */
 @Entity(
     tableName = "completion",
     foreignKeys = [ForeignKey(ItemEntity::class, ["id"], ["item_id"], onDelete = ForeignKey.CASCADE, deferred = true)],
@@ -121,6 +124,7 @@ internal data class CompletionEntity(
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
     val hlc: Long,
     val device: String,
+    @ColumnInfo(name = "occurrence_day") val occurrenceDay: String? = null,
 )
 
 /** Equipoise's G04 day: today's pending top-level tasks by capacity rank, at most N. Kept here so a test can read its plan. */
@@ -143,11 +147,12 @@ internal interface ItemDao {
     @Query("DELETE FROM item WHERE id IN (:ids)")
     suspend fun deleteItems(ids: List<String>)
 
-    @Query("SELECT id FROM item WHERE parent_id = :id AND deleted_at IS NULL")
-    suspend fun liveChildren(id: String): List<String>
-
-    @Query("SELECT * FROM item WHERE parent_id = :id")
-    suspend fun children(id: String): List<ItemEntity>
+    /** Every task that has a parent, and those parents, deleted ones too: what [TaskTree] is read from. */
+    @Query(
+        "SELECT id, parent_id, deleted_at, status, recurrence_kind FROM item " +
+            "WHERE parent_id IS NOT NULL OR id IN (SELECT parent_id FROM item WHERE parent_id IS NOT NULL)",
+    )
+    suspend fun taskLinks(): List<TaskLink>
 
     /** Every item that names a picture (SPEC:R220), in the Trash too: what [com.hazia.factotum.data.image.BlobSync] and a backup carry. */
     @Query("SELECT * FROM item WHERE picture IS NOT NULL")
@@ -164,15 +169,17 @@ internal interface ItemDao {
     suspend fun liveHabitsOf(trackerId: String): List<String>
 
     /**
-     * What Today may show for the days to [to] (SPEC:R248): the live top-level tasks, events and standalone
-     * reminders that start by [to] and repeat, end on [from] or later, or are tasks still open.
+     * What Today may show for the days to [to] (SPEC:R248), subtasks too, as some stand on their own (SPEC:R51): the
+     * live tasks, events and standalone reminders that start by [to] and repeat or end on [from] or later; and the
+     * one-off tasks and reminders from before, by their due date when they have no start, or due on [day], that are
+     * open or had their status written from [since], in the clock's milliseconds, on.
      */
     @Query(
-        "SELECT * FROM item WHERE deleted_at IS NULL AND parent_id IS NULL AND kind IN ('TASK', 'EVENT', 'REMINDER') " +
-            "AND start_date IS NOT NULL AND start_date <= :to " +
-            "AND (recurrence_kind IS NOT NULL OR COALESCE(end_date, start_date) >= :from OR (kind = 'TASK' AND status = 'PENDING'))",
+        "SELECT * FROM item WHERE deleted_at IS NULL AND kind IN ('TASK', 'EVENT', 'REMINDER') AND (" +
+            "(start_date <= :to AND (recurrence_kind IS NOT NULL OR COALESCE(end_date, start_date) >= :from)) " +
+            "OR (recurrence_kind IS NULL AND (status = 'PENDING' OR status_hlc >= :since) AND (COALESCE(start_date, due_date) <= :to OR due_date = :day)))",
     )
-    suspend fun todayCandidates(from: String, to: String): List<ItemEntity>
+    suspend fun todayCandidates(from: String, to: String, day: String, since: Long): List<ItemEntity>
 
     /** One day's timeline: timed items in time order, then the whole-day ones; standalone reminders only when asked (ADR 03). */
     @Query(

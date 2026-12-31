@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.jvm) apply false
@@ -13,6 +15,9 @@ plugins {
 subprojects {
     val module = name
     tasks.withType<Test>().configureEach {
+        // Gradle sets none: a test that waits for what never comes would hold up every later build.
+        timeout = Duration.ofMinutes(30)
+
         // Two letters, as `da` for :data's Android tests: Robolectric names folders after whole tests, and Windows
         // opens no database whose path passes 260 characters. For a checkout too deep even so, a folder of its own
         // in the shared one, emptied alike.

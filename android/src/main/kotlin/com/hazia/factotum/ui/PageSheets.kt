@@ -27,7 +27,6 @@ import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.schedule
 import com.hazia.factotum.data.item.sentence
 import com.hazia.factotum.data.item.whenLimits
-import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.label.Label
 import kotlinx.coroutines.CoroutineScope
@@ -154,7 +153,8 @@ internal class PageSheets(private val actions: TodayActions, private val scope: 
     private fun newReminder(item: Item, live: Int) {
         scope.launch {
             val snooze = actions.snoozeLength()
-            reminding = PageReminding(item, ItemReminder("", if (item.at != null) -10 else 0, null, AlertKind.NOTIFICATION, snooze), live)
+            val kind = actions.alertKind()
+            reminding = PageReminding(item, ItemReminder("", if (item.at != null) -10 else 0, null, kind, snooze), live)
         }
     }
 

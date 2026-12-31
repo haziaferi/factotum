@@ -277,6 +277,68 @@ class SearchCasesTest {
         assertEquals(listOf(task), ids("compass"))
     }
 
+    /**
+     * SPEC:R125, R259: an item's notes are found under its title, after every name, dated and marked
+     * as the item is; they follow what is written and go with the item.
+     */
+    @Test
+    fun anItemsNotesAreFoundUnderItsTitleAndFollowIt_SPEC_R125() {
+        val plumber = runBlocking { items.createTask("Call the plumber", monday) }
+        val named = runBlocking { items.createTask("Harbour walk", LocalDate(2026, 10, 1)) }
+        runBlocking { items.setNotes(plumber, "Ask for Rossi\nat the harbour") }
+        fun hits(query: String) = find(query).map { listOf(it.kind, it.id, it.owner, it.at, it.done) }
+
+        assertEquals(
+            listOf(listOf("ITEM", named, null, at(1, 0), false), listOf("NOTES", plumber, "Call the plumber", at(5, 0), false)),
+            hits("harbour"),
+        )
+        runBlocking { items.setStatus(plumber, TaskStatus.DONE) }
+        assertEquals(listOf(listOf("NOTES", plumber, "Call the plumber", at(5, 0), true)), hits("rossi"))
+        runBlocking { items.setNotes(plumber, "Ask for Verdi") }
+        assertEquals(emptyList<String>() to listOf(plumber), ids("rossi") to ids("verdi"))
+        runBlocking { items.delete(plumber) }
+        assertEquals(emptyList(), ids("verdi"))
+        runBlocking { items.restore(plumber) }
+        assertEquals(listOf(plumber), ids("verdi"))
+        // The app writes a whole row at a time; a write of the notes alone is followed too.
+        runBlocking { db.useWriterConnection { it.execSQL("UPDATE item SET notes = 'Ask for Bianchi' WHERE id = '$plumber'") } }
+        assertEquals(emptyList<String>() to listOf(plumber), ids("verdi") to ids("bianchi"))
+        runBlocking { items.setNotes(plumber, null) }
+        assertEquals(emptyList(), ids("bianchi"))
+        assertEquals(2L, indexed())
+    }
+
+    /** SPEC:R127: a subtask's notes go with the task above it, though its own row is live. */
+    @Test
+    fun theNotesOfASubtaskUnderADeletedParentAreNotFound_SPEC_R127() {
+        val parent = runBlocking { items.createTask("Plan", monday) }
+        val child = runBlocking { items.createTask("Step", monday, parentId = parent) }
+        runBlocking { items.setNotes(child, "quantum") }
+        assertEquals(listOf(child), ids("quantum"))
+
+        runBlocking { db.useWriterConnection { it.execSQL("UPDATE item SET deleted_at = 1 WHERE id = '$parent'") } }
+
+        assertEquals(emptyList(), ids("quantum"))
+    }
+
+    /** SPEC:R125: a database kept by a version that indexed no notes has them after its first open with this one. */
+    @Test
+    fun notesWrittenBeforeTheyWereIndexedAreFoundAfterAnOpen_SPEC_R125() {
+        val task = runBlocking { items.createTask("Call the plumber", monday) }
+        runBlocking {
+            db.useWriterConnection { c ->
+                for (event in listOf("insert", "update", "delete")) c.execSQL("DROP TRIGGER item_notes_search_$event")
+            }
+        }
+        runBlocking { items.setNotes(task, "quantum") }
+        assertEquals(emptyList(), ids("quantum"))
+
+        db.close()
+        open()
+
+        assertEquals(listOf(task), ids("quantum"))
+    }
+
     @Test
     fun aPastEventIsMarkedFinishedAndARepeatingOneIsNot() {
         val past = runBlocking { items.createEvent("Quantum talk", monday, LocalTime(10, 0)) }
