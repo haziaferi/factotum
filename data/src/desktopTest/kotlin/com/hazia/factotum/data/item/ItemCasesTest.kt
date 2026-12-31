@@ -404,6 +404,13 @@ class ItemCasesTest {
         assertEquals(listOf(null, sunday), starts())
         assertEquals(listOf(map, bags), runBlocking { items.subtasks(trip) }.map { it.id })
 
+        // One given a time since goes back under its task and keeps its day: the time makes it the person's.
+        val hotel = runBlocking { items.createTask("hotel", parentId = trip) }
+        val timed = requireNotNull(runBlocking { items.setParent(hotel, null) })
+        runBlocking { items.reschedule(hotel, MONDAY, LocalTime(8, 0)) }
+        runBlocking { items.undoMoves(listOf(timed)) }
+        assertEquals(Triple(MONDAY, LocalTime(8, 0), trip), runBlocking { items.item(hotel) }!!.let { Triple(it.start, it.at, it.parentId) })
+
         // A day the person gave it since is theirs, and a task deleted since takes none back.
         val out = requireNotNull(runBlocking { items.setParent(map, null) })
         runBlocking { items.reschedule(map, MONDAY, LocalTime(8, 0)) }
