@@ -3596,7 +3596,7 @@ SLICES = {
          ":android:testDebugUnitTest", {"aSnoozeOverBeforeTheRefreshAfterItReadsRings_SPEC_R57"}),
         ('a snooze and the firing it ends at both ring', ALARMPLAN,
          'it.at == handled.at)', 'it.at == handled.at && it.of == handled.of)',
-         ":android:testDebugUnitTest", {"aSnoozeThatEndsAtTheNextFiringRingsOnceWithIt_SPEC_R60"}),
+         ":android:testDebugUnitTest", {"aSnoozeThatSyncsAsTheFiringItEndsAtRingsDoesNotRingAgain_SPEC_R60"}),
         ('a snooze from before the unlock keeps its alarm', ALARMS,
          'if (locked.isNotEmpty()) prefs', 'if (false) prefs',
          ":android:testDebugUnitTest", {"aSnoozeBeforeTheUnlockIsNotRungOnceItsItemIsDone_SPEC_R56"}),

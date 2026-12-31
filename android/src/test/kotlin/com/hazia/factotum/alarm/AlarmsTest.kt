@@ -1486,6 +1486,22 @@ class AlarmsTest {
         assertEquals(at(monday, 10).toEpochMilliseconds(), fireAlarm(reminder).first)
     }
 
+    /** SPEC:R57, R60: the snooze of an earlier firing, made on another device, can end as one rings here: it has rung with it. */
+    @Test
+    fun aSnoozeThatSyncsAsTheFiringItEndsAtRingsDoesNotRingAgain_SPEC_R60() = withData { data ->
+        val (_, reminder) = data.bins(recurrence = Recurrence.Rule(requireNotNull(RRule.parse("FREQ=HOURLY"))))
+        Alarms.refresh(context, data, now = at(monday, 8, 1), zone = zone)
+        val ring = assertNotNull(AlarmReceiver.ringOf(fireAlarm(reminder).second))
+        assertEquals(LocalDateTime(monday, LocalTime(9, 0)), ring.of)
+        BeforeUnlock.ring(context, ring) { Notifier.post(context, ring, now = at(monday, 9)) }
+        Notifier.cancel(context, reminder)
+
+        data.snooze(reminder, LocalDateTime(monday, LocalTime(8, 0)), LocalDateTime(monday, LocalTime(9, 0)))
+        Alarms.refresh(context, data, handled = ring, now = at(monday, 9) + 30.seconds, zone = zone)
+
+        assertEquals(emptyList(), reminderNotifications(), "it rang a second time")
+    }
+
     /**
      * SPEC:R60: with the phone off over their times, an ALARM missed by 4 hours rings at the start, still locked; one missed
      * by 7 and a NOTIFICATION wait for the unlock, the first to be listed and the other to come.
