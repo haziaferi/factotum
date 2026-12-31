@@ -1464,7 +1464,8 @@ class AlarmsTest {
 
     /**
      * SPEC:R57, R60: a snooze can end as another firing of its reminder is due, as "Later" on the notice of an hourly one
-     * makes it. The two ring as one: dismissed before the refresh after it has read the data, it does not ring again.
+     * makes it. The two ring as one, which stands for the firing snoozed: dismissed before the refresh after it has read
+     * the data, it does not ring again.
      */
     @Test
     fun aSnoozeThatEndsAtTheNextFiringRingsOnceWithIt_SPEC_R60() = withData { data ->
@@ -1476,6 +1477,7 @@ class AlarmsTest {
         val (ms, intent) = fireAlarm(reminder)
         assertEquals(at(monday, 9).toEpochMilliseconds(), ms)
         val ring = assertNotNull(AlarmReceiver.ringOf(intent))
+        assertEquals(LocalDateTime(monday, LocalTime(8, 0)), ring.of, "it stands for the later firing")
         BeforeUnlock.ring(context, ring) { Notifier.post(context, ring, now = at(monday, 9)) }
         Notifier.cancel(context, reminder)
         Alarms.refresh(context, data, handled = ring, now = at(monday, 9) + 30.seconds, zone = zone)
