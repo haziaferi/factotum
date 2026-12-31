@@ -300,8 +300,11 @@ class SearchCasesTest {
         assertEquals(emptyList(), ids("verdi"))
         runBlocking { items.restore(plumber) }
         assertEquals(listOf(plumber), ids("verdi"))
+        // The app writes a whole row at a time; a write of the notes alone is followed too.
+        runBlocking { db.useWriterConnection { it.execSQL("UPDATE item SET notes = 'Ask for Bianchi' WHERE id = '$plumber'") } }
+        assertEquals(emptyList<String>() to listOf(plumber), ids("verdi") to ids("bianchi"))
         runBlocking { items.setNotes(plumber, null) }
-        assertEquals(emptyList(), ids("verdi"))
+        assertEquals(emptyList(), ids("bianchi"))
         assertEquals(2L, indexed())
     }
 

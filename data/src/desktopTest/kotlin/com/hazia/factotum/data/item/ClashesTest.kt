@@ -374,6 +374,8 @@ class ClashesTest {
                 }
                 cards = a.clashes()
             }
+            // Every week is one of the series, so a question left here is one no card asked.
+            assertEquals(emptyList(), runBlocking { a.occurrences.questions() }.map { it.clash.later.latest.at }, "not asked about")
             assertTrue(answered >= 12, "only $answered cards")
             assertTrue(skipped >= 3, "only $skipped of them on a skip")
         }
