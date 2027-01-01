@@ -68,7 +68,10 @@ internal data class TrackerChoiceEntity(
 
 /**
  * One Log on a tracker: exactly one value, as its type allows. [occurrence] names the habit
- * occurrence it was logged for, when a habit has several a day (Tendril's occurrence key).
+ * occurrence it was logged for, when a habit has several a day (Tendril's occurrence key), with
+ * [occurrenceDay] as [com.hazia.factotum.core.recurrence.OccurrenceName] says and [habitId] the habit
+ * whose occurrence it is: habits sharing a tracker share its Logs, but a day followed to another time
+ * is that habit's alone (SPEC:R50, R88).
  */
 @Entity(
     tableName = "tracker_reading",
@@ -90,6 +93,8 @@ internal data class TrackerReadingEntity(
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
     val hlc: Long,
     val device: String,
+    @ColumnInfo(name = "habit_id") val habitId: String? = null,
+    @ColumnInfo(name = "occurrence_day") val occurrenceDay: String? = null,
 )
 
 /** A goal on a tracker or an activity, polymorphic as in Chronicle (ADR 07: an activity goal names the item). */
@@ -167,16 +172,16 @@ internal interface TrackerDao {
     @Query("SELECT * FROM tracker_reading WHERE tracker_id IN (:trackerIds) AND deleted_at IS NULL AND at >= :from AND at < :to ORDER BY at, id")
     suspend fun liveReadingsBetween(trackerIds: List<String>, from: String, to: String): List<TrackerReadingEntity>
 
-    /** The latest presence Log of each tracker, or its latest before [before]: a "yes", a rating, or a number above 0 (owner, 2026-10-02). */
+    /** The latest presence Log of each tracker, or its latest before [before]: a "yes", or any Log of an old habit's number or rating tracker (SPEC:R82). */
     @Query(
         "SELECT tracker_id AS trackerId, MAX(at) AS at FROM tracker_reading WHERE tracker_id IN (:trackerIds) AND deleted_at IS NULL " +
-            "AND (:before IS NULL OR at < :before) AND (bool_value = 1 OR rating_value IS NOT NULL OR number_value > 0) GROUP BY tracker_id",
+            "AND (:before IS NULL OR at < :before) AND (bool_value IS NULL OR bool_value = 1) GROUP BY tracker_id",
     )
     suspend fun lastPresence(trackerIds: List<String>, before: String?): List<TrackerTime>
 
     @Query(
         "SELECT * FROM tracker_reading WHERE tracker_id IN (:trackerIds) AND deleted_at IS NULL AND at >= :from AND at < :to " +
-            "AND (bool_value = 1 OR rating_value IS NOT NULL OR number_value > 0) ORDER BY at, id",
+            "AND (bool_value IS NULL OR bool_value = 1) ORDER BY at, id",
     )
     suspend fun presenceBetween(trackerIds: List<String>, from: String, to: String): List<TrackerReadingEntity>
 

@@ -8,10 +8,11 @@ import com.hazia.factotum.core.recurrence.IntervalUnit
 import com.hazia.factotum.core.recurrence.Occurrence
 import com.hazia.factotum.core.recurrence.RRule
 import com.hazia.factotum.core.recurrence.Recurrence
-import com.hazia.factotum.core.recurrence.occurrencesWithEdits
+import com.hazia.factotum.core.recurrence.occurrences
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.core.sync.byHand
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.item.CompletionEntity
@@ -26,11 +27,17 @@ import com.hazia.factotum.data.item.Outcome
 import com.hazia.factotum.data.item.SCHEDULE
 import com.hazia.factotum.data.item.STATUS
 import com.hazia.factotum.data.item.TaskStatus
+import com.hazia.factotum.data.item.completionsBy
+import com.hazia.factotum.data.item.dayStart
 import com.hazia.factotum.data.item.dtstart
 import com.hazia.factotum.data.item.itemRow
+import com.hazia.factotum.data.item.letOut
+import com.hazia.factotum.data.item.name
 import com.hazia.factotum.data.item.recurrence
 import com.hazia.factotum.data.item.recurrenceValues
 import com.hazia.factotum.data.item.schedule
+import com.hazia.factotum.data.item.series
+import com.hazia.factotum.data.item.taskTree
 import com.hazia.factotum.data.item.toEdit
 import com.hazia.factotum.data.settings.PersonalSettings
 import com.hazia.factotum.data.sync.readChunked
@@ -248,8 +255,10 @@ internal class RowTaskRepository(
      * whose page is no such row any more is trashed (answer 30), its running timers ended as any
      * trashed task's are (SPEC:R105), and one whose page is not on this device yet is left as it is
      * until it arrives; a task whose page was deleted for good goes on this device alone, so a page
-     * a later edit brings back finds its task again; a task's title follows its page's. Every write
-     * here is the app's own.
+     * a later edit brings back finds its task again; a task's title follows its page's. A subtask of a
+     * task let go of while its page lives stands on its own, as no Trash would show it, one in the Trash
+     * already and one that arrives later too, and so does a task that only names one deleted for good
+     * (SPEC:R51). Every write here is the app's own.
      */
     suspend fun settle() {
         var seed = emptyMap<String, String>()
@@ -257,6 +266,8 @@ internal class RowTaskRepository(
         var retired = emptyList<String>()
         var gone = emptyList<String>()
         var retitled = emptyMap<String, String>()
+        // Each task let out, with the day it takes from the one it was under when it has none of its own.
+        var out = emptyMap<String, String?>()
         writes.write({
             val wanted = rows()
             val tasks = itemDao.rowTasks().associateBy { requireNotNull(pageOfRowTask(it.id)) }
@@ -268,7 +279,18 @@ internal class RowTaskRepository(
             // A task whose page has not arrived yet waits for it: trashed now, it would come back with the page, two writes every device takes.
             retired = tasks.filter { (page, t) -> page !in wanted && t.deletedAt == null && states[page] in setOf(PageState.LIVE, PageState.TRASHED) }.map { it.value.id }
             retitled = tasks.filter { (page, t) -> page in wanted && titles[page] != t.title }.map { (page, t) -> t.id to titles.getValue(page) }.toMap()
-            mapOf(ITEM to (seed.keys + back + retired + gone + retitled.keys).toList(), TIME_SPAN to readChunked(retired) { db.timeDao().runningOf(it) })
+            // Those trashed at an earlier pass too: another device may add a subtask before it hears of that.
+            val letGo = tasks.filter { (page, _) -> page !in wanted && states[page] == PageState.LIVE }.map { it.value.id }
+            if (gone.isNotEmpty() || letGo.isNotEmpty()) {
+                val tree = itemDao.taskTree()
+                val under = letGo.flatMap { task -> tree.under(task).map { it.id }.filter { tree.parent(it) == task } }
+                val parents = tasks.values.associateBy { it.id }
+                out = readChunked(under) { itemDao.items(it) }.associate { t ->
+                    val from = parents.getValue(requireNotNull(t.parentId))
+                    t.id to if (t.deletedAt == null && t.startDate == null && t.dueDate == null) from.startDate ?: from.dueDate else null
+                } + (gone.flatMap(tree::loose) - gone.toSet()).associateWith { null }
+            }
+            mapOf(ITEM to (seed.keys + back + retired + gone + retitled.keys + out.keys).toList(), TIME_SPAN to readChunked(retired) { db.timeDao().runningOf(it) })
         }) { store, targets ->
             val tick = clock.tick()
             val s = automatic(tick)
@@ -276,6 +298,7 @@ internal class RowTaskRepository(
             back.forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to null))) }
             retired.forEach { store.put(requireNotNull(store.row(it)).edit(SCHEDULE, s, mapOf("deleted_at" to s.hlc))) }
             endRunning(store, targets.getValue(TIME_SPAN), now(), tick)
+            for ((id, day) in out) store.letOut(id, s, day)
             gone.forEach(store::remove)
             for ((id, title) in retitled) store.put(requireNotNull(store.row(id)).edit(DETAILS, s, mapOf("title" to title)))
         }
@@ -353,28 +376,47 @@ internal suspend fun bindingsOf(db: FactotumDatabase, databaseId: String): Map<T
 internal suspend fun boundCells(db: FactotumDatabase, databaseId: String, pageIds: List<String>): Map<String, Map<String, Cell>> {
     val bound = bindingsOf(db, databaseId)
     if (bound.isEmpty()) return emptyMap()
-    val dao = db.itemDao()
-    val tasks = readChunked(pageIds.map(::rowTaskId)) { dao.items(it) }.filter { it.deletedAt == null }.associateBy { requireNotNull(pageOfRowTask(it.id)) }
-    // The repeating rows' edits and ticks in one read per chunk, not two per row: this is every view's read.
-    val repeating = tasks.values.filter { runCatching { it.recurrence() }.getOrNull() != null }.map { it.id }
-    val edits = readChunked(repeating) { dao.liveEditsOfItems(it) }.groupBy { it.itemId }
-    val ticks = readChunked(repeating) { dao.completionsOfItems(it) }.groupBy { it.itemId }
+    val tasks = rowTasksOf(db, pageIds)
     val empty = Cell(null, null, null, false, emptyList())
     return pageIds.associateWith { page ->
-        val task = tasks[page]
-        val repeat = task?.let { runCatching { it.recurrence() }.getOrNull() }
-        val next = if (task != null && repeat != null) nextOpen(task, edits[task.id].orEmpty(), ticks[task.id].orEmpty()) else null
+        val row = tasks[page]
         bound.entries.associate { (role, p) ->
-            p.id to if (task == null) empty else when (role) {
-                TaskRole.DONE -> empty.copy(checked = if (repeat == null) task.status == TaskStatus.DONE.name else next == null)
-                TaskRole.DATE -> (next?.at?.date ?: task.startDate?.let(LocalDate::parse)).let { empty.copy(text = it?.toString(), date = it) }
-                TaskRole.DUE -> task.dueDate?.let(LocalDate::parse).let { empty.copy(text = it?.toString(), date = it) }
-                TaskRole.RECURRENCE -> when (val interval = Interval.of(repeat)) {
-                    null -> if (repeat == null) empty else empty.copy(text = task.repeat.rrule, fixed = true)
+            p.id to if (row == null) empty else when (role) {
+                TaskRole.DONE -> empty.copy(checked = if (row.repeat == null) row.task.status == TaskStatus.DONE.name else row.next == null)
+                TaskRole.DATE -> (row.next?.at?.date ?: row.task.startDate?.let(LocalDate::parse)).let { empty.copy(text = it?.toString(), date = it) }
+                TaskRole.DUE -> row.task.dueDate?.let(LocalDate::parse).let { empty.copy(text = it?.toString(), date = it) }
+                TaskRole.RECURRENCE -> when (val interval = Interval.of(row.repeat)) {
+                    null -> if (row.repeat == null) empty else empty.copy(text = row.task.repeat.rrule, fixed = true)
                     else -> empty.copy(text = interval.stored())
                 }
             }
         }
+    }
+}
+
+/**
+ * Which of the rows [pageIds] have a finished task: one done or skipped, or, repeating, with no
+ * occurrence of it left open, as its Done cell reads it (SPEC:R166, R180).
+ */
+internal suspend fun finishedRows(db: FactotumDatabase, pageIds: List<String>): Set<String> =
+    rowTasksOf(db, pageIds).filterValues { if (it.repeat == null) it.task.status != TaskStatus.PENDING.name else it.next == null }.keys
+
+/** A row's live [task], how it repeats, if it does, and then its [next] open occurrence, or null when none is left. */
+private class RowTask(val task: ItemEntity, val repeat: Recurrence?, val next: Occurrence?)
+
+/** The live tasks of the rows [pageIds], by page; a row with none has no entry. */
+private suspend fun rowTasksOf(db: FactotumDatabase, pageIds: List<String>): Map<String, RowTask> {
+    val dao = db.itemDao()
+    val tasks = readChunked(pageIds.map(::rowTaskId)) { dao.items(it) }.filter { it.deletedAt == null }
+    // The repeating rows' edits and ticks in one read per chunk, not two per row: this is every view's read.
+    val repeats = tasks.associate { t -> t.id to runCatching { t.recurrence() }.getOrNull() }
+    val repeating = tasks.map { it.id }.filter { repeats[it] != null }
+    val edits = readChunked(repeating) { dao.liveEditsOfItems(it) }.groupBy { it.itemId }
+    val ticks = readChunked(repeating) { dao.completionsOfItems(it) }.groupBy { it.itemId }
+    val dayStart = db.dayStart()
+    return tasks.associate { t ->
+        val repeat = repeats[t.id]
+        requireNotNull(pageOfRowTask(t.id)) to RowTask(t, repeat, if (repeat == null) null else nextOpen(t, edits[t.id].orEmpty(), ticks[t.id].orEmpty(), dayStart))
     }
 }
 
@@ -387,21 +429,22 @@ internal suspend fun boundCells(db: FactotumDatabase, databaseId: String, pageId
  */
 internal suspend fun nextOpen(db: FactotumDatabase, task: ItemEntity): Occurrence? {
     val dao = db.itemDao()
-    return nextOpen(task, dao.liveEditsOf(task.id), dao.completionsOf(task.id))
+    return nextOpen(task, dao.liveEditsOf(task.id), dao.completionsOf(task.id), db.dayStart())
 }
 
-private fun nextOpen(task: ItemEntity, liveEdits: List<OccurrenceEditEntity>, completions: List<CompletionEntity>): Occurrence? {
+private fun nextOpen(task: ItemEntity, liveEdits: List<OccurrenceEditEntity>, completions: List<CompletionEntity>, dayStart: LocalTime): Occurrence? {
     val repeat = runCatching { task.recurrence() }.getOrNull() ?: return null
     val start = task.dtstart() ?: return null
     val edits = liveEdits.map { it.toEdit() }
-    val resolved = completions.map { LocalDateTime.parse(it.occurrence) }.toSet()
+    val series = requireNotNull(task.series(edits, dayStart))
+    val resolved = completionsBy(series, completions)
     val from = (listOf(start) + edits.mapNotNull { it.at } + edits.mapNotNull { e -> e.changes.movedTo?.let { LocalDateTime(it, LocalTime(0, 0)) } }).min()
-    val anchor = maxOf(start, resolved.maxOrNull() ?: start)
+    val anchor = maxOf(start, completions.maxOfOrNull { it.name().at } ?: start)
     val rules = listOf(repeat) + edits.mapNotNull { it.changes.rule }
     for (days in SEARCH_DAYS + listOfNotNull(rules.maxOf { it.reach() }.takeIf { it > SEARCH_DAYS.last() })) {
         val to = LocalDateTime(anchor.date.plus(days, DateTimeUnit.DAY), start.time)
-        repeat.occurrencesWithEdits(task.id, start, task.title, task.durationMin, edits, from, to)
-            .filter { (it.original ?: it.at) !in resolved }.minByOrNull { it.at }?.let { return it }
+        series.occurrences(task.title, task.durationMin, from, to)
+            .filter { !resolved.has(it) }.minByOrNull { it.at }?.let { return it }
     }
     return null
 }

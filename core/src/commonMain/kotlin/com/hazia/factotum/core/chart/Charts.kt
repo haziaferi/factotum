@@ -5,17 +5,14 @@ import com.hazia.factotum.core.time.GoalPeriod
 /**
  * A trailing moving average over a daily series, oldest first (Chronicle's `movingAverageByDays`):
  * point i is the mean of the last [windowDays] days ending at it, the first days averaging over what
- * there is, so there is one point per day. Every day counts, so a series with days of no reading
- * needs a value for them first: an activity's empty day is truly 0; how a tracker's is filled waits
- * for the screens (decision 14).
+ * there is, so there is one point per day. A day with no value is left out, never counted as 0 (owner,
+ * 2026-10-18, SPEC:R186), and a point with none in its window has none.
  */
-fun movingAverageByDays(values: List<Double>, windowDays: Int): List<Double> {
-    if (values.isEmpty() || windowDays <= 0) return emptyList()
-    var sum = 0.0
-    return values.mapIndexed { i, v ->
-        sum += v
-        if (i >= windowDays) sum -= values[i - windowDays]
-        sum / minOf(i + 1, windowDays)
+fun movingAverageByDays(values: List<Double?>, windowDays: Int): List<Double?> {
+    if (windowDays <= 0) return emptyList()
+    return values.indices.map { i ->
+        val logged = values.subList(maxOf(0, i - windowDays + 1), i + 1).filterNotNull()
+        if (logged.isEmpty()) null else logged.average()
     }
 }
 

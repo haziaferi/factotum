@@ -13,6 +13,8 @@ The probe checked each of the 16 entities that no ADR covered against the ten de
 
 ## Independent: move across as-is
 
+Measured the same day: the four source apps hold 40.7k lines of data and logic, 51.0k lines of UI and 51 Room entities; Tendril's `shared` module alone has 55.4k main lines (moved here from R11, 2026-12-26).
+
 | Entity | Why it's independent |
 |---|---|
 | Chronicle `checklist`, `checklist_item` | A reusable, resettable template, which is not a to-do list. Items have a done flag and an order but no due date, and ticks are current state with no history. Nothing links to them from reminders, activities or trackers (0 hits). (`Checklist.kt:10`; `ChecklistItemRepository.kt:74`) |

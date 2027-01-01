@@ -62,6 +62,12 @@ class CaptureTest {
         assertEquals("dentist", c.title)
         assertNull(readCapture("ate 9 apples tomorrow", wednesday).time)
         assertNull(readCapture("tomorrow 24 hours", wednesday).time)
+        assertEquals(LocalTime(9, 0), readCapture("dentist tomorrow 9 *weekly #health", wednesday).time)
+        assertEquals(LocalTime(7, 0) to LocalTime(23, 0), readCapture("run fri 7", wednesday).time to readCapture("taxi fri 23", wednesday).time)
+        for (text in listOf("dentist tomorrow 3", "dentist tomorrow 6", "buy tomorrow 3 loaves", "buy tomorrow 8 eggs", "buy tomorrow 8 eggs #home")) {
+            assertNull(readCapture(text, wednesday).time, text)
+        }
+        assertEquals("buy 8 eggs", readCapture("buy tomorrow 8 eggs", wednesday).title)
         val kept = readCapture("call fri 9", wednesday).pieces.first().range
         assertNull(readCapture("call fri 9", wednesday, setOf(kept)).time)
     }

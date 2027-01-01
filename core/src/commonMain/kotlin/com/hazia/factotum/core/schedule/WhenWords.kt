@@ -8,6 +8,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.Month
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
 /** The part of the sentence a tappable word opens. */
@@ -17,16 +18,17 @@ enum class Slot { MODE, DATE, INTERVAL, ON, TIME, START, END }
 data class Word(val text: String, val slot: Slot? = null)
 
 /**
- * The sentence's words (decision 17's grammar, as `when-prototype.html` and the approved `when-m3.html` read it).
- * [showStart] adds ", starting [date]" once the start has been moved from Once's date.
+ * The sentence's words (decision 17's grammar, as `when-prototype.html` and the approved `when-m3.html` read it), as
+ * they are read on the day [read], from which a date over a year away shows its year (SPEC:R249). [showStart] adds
+ * ", starting [date]" once the start has been moved from Once's date.
  */
-fun When.words(showStart: Boolean = false): List<Word> {
+fun When.words(read: LocalDate, showStart: Boolean = false): List<Word> {
     val w = normalised()
     val out = mutableListOf(Word(if (w.repeats) "Every" else "Once", Slot.MODE))
     if (!w.repeats) {
         out += Word(" on ")
-        out += Word(day(w.start), Slot.DATE)
-        out += w.timeWords()
+        out += Word(day(w.start, read), Slot.DATE)
+        out += w.timeWords(read)
         return out
     }
     out += Word(" ")
@@ -37,18 +39,18 @@ fun When.words(showStart: Boolean = false): List<Word> {
         out += Word(" on ")
         out += Word(w.onText(), Slot.ON)
     }
-    out += w.timeWords()
+    out += w.timeWords(read)
     if (showStart) {
         out += Word(", starting ")
-        out += Word(day(w.start), Slot.START)
+        out += Word(day(w.start, read), Slot.START)
     }
     out += Word(", ")
-    out += Word(w.endText(), Slot.END)
+    out += Word(w.endText(read), Slot.END)
     return out
 }
 
-/** The sentence as plain text. */
-fun When.text(showStart: Boolean = false): String = words(showStart).joinToString("") { it.text }
+/** The sentence as plain text, as it is read on the day [read]. */
+fun When.text(read: LocalDate, showStart: Boolean = false): String = words(read, showStart).joinToString("") { it.text }
 
 /**
  * The readout under the sentence: the next occurrences from [now], the last one when it ends, and the notes for a
@@ -76,7 +78,7 @@ fun When.readout(itemId: String, now: LocalDateTime, count: Int = 1): String {
             r.occurrences(itemId, dtstart, from, LocalDateTime(now.date.plus(days, DateTimeUnit.DAY), MIDNIGHT)).takeIf { it.size >= count }
         } ?: r.occurrences(itemId, dtstart, from, LocalDateTime(now.date.plus(SPANS.last(), DateTimeUnit.DAY), MIDNIGHT))
     }.take(count)
-    val parts = mutableListOf("Next: " + (next.joinToString(", ") { if (untimed) day(it.date) else "${day(it.date)} ${hm(it.time)}" }.ifEmpty { "none" }))
+    val parts = mutableListOf("Next: " + (next.joinToString(", ") { if (untimed) day(it.date, now.date) else "${day(it.date, now.date)} ${hm(it.time)}" }.ifEmpty { "none" }))
     if (r != null) {
         val last = when (val e = w.end) {
             // A count counts the whole series, so it is expanded from the start; it stops at the count.
@@ -91,7 +93,7 @@ fun When.readout(itemId: String, now: LocalDateTime, count: Int = 1): String {
             }
             WhenEnd.Forever -> null
         }
-        last?.let { parts += "last: " + day(it.date) }
+        last?.let { parts += "last: " + day(it.date, now.date) }
     }
     if (w.repeats && w.unit.withinDay) {
         // The words keep the window's end as chosen; what is stored ends at the last time the step gives (SPEC:R249).
@@ -104,7 +106,7 @@ fun When.readout(itemId: String, now: LocalDateTime, count: Int = 1): String {
     return parts.joinToString(" · ")
 }
 
-private fun When.timeWords(): List<Word> {
+private fun When.timeWords(read: LocalDate): List<Word> {
     val t = time
     val nextDay = when (t) {
         is WhenTime.Span -> if (t.to <= t.from && lastDay == null) " the next day" else ""
@@ -114,7 +116,7 @@ private fun When.timeWords(): List<Word> {
     return when (t) {
         WhenTime.None -> when {
             afterDone -> emptyList()
-            lastDay != null -> listOf(Word(" "), Word("all day to ${day(lastDay)}", Slot.TIME))
+            lastDay != null -> listOf(Word(" "), Word("all day to ${day(lastDay, read)}", Slot.TIME))
             else -> listOf(Word(" "), Word("all day", Slot.TIME))
         }
         is WhenTime.At -> listOf(Word(AT), Word(t.times.joinToString(" and ", transform = ::hm), Slot.TIME))
@@ -125,7 +127,7 @@ private fun When.timeWords(): List<Word> {
         is WhenTime.Span -> {
             val between = repeats && (unit.withinDay || random != null)
             val text = if (between) "between ${hm(t.from)} and ${hm(t.to)}" else "from ${hm(t.from)} to ${hm(t.to)}"
-            listOf(Word(" "), Word(text + (lastDay?.let { " on ${day(it)}" } ?: nextDay), Slot.TIME))
+            listOf(Word(" "), Word(text + (lastDay?.let { " on ${day(it, read)}" } ?: nextDay), Slot.TIME))
         }
     }
 }
@@ -153,11 +155,11 @@ internal fun daysText(days: Set<DayOfWeek>): String {
     }
 }
 
-private fun When.endText(): String = when (val e = end) {
+private fun When.endText(read: LocalDate): String = when (val e = end) {
     WhenEnd.Forever -> "forever"
     is WhenEnd.Count -> "${e.count} times in all"
     is WhenEnd.ForDays -> "for ${e.days} ${if (e.days == 1) "day" else "days"}"
-    is WhenEnd.Until -> "until ${e.date.day} ${month(e.date.month)}"
+    is WhenEnd.Until -> "until ${e.date.day} ${month(e.date.month)}${farYear(e.date, read)}"
 }
 
 private val WhenUnit.noun get() = name.lowercase()
@@ -174,6 +176,12 @@ private fun ordinal(n: Int) = when (n) {
 
 /** A day as the sheet reads it: "Tue 1 Dec". */
 fun day(date: LocalDate) = "${weekday(date.dayOfWeek)} ${date.day} ${month(date.month)}"
+
+/** As [day], with its year when it is over a year from the day [read] it is read on (SPEC:R249): "Fri 30 Jun 2028". */
+fun day(date: LocalDate, read: LocalDate) = day(date) + farYear(date, read)
+
+private fun farYear(date: LocalDate, read: LocalDate) =
+    if (date > read.plus(1, DateTimeUnit.YEAR) || date < read.minus(1, DateTimeUnit.YEAR)) " ${date.year}" else ""
 
 /** A weekday as the sheet reads it: "Tue". */
 fun weekday(d: DayOfWeek) = WEEKDAY_NAMES[d.isoDayNumber - 1]

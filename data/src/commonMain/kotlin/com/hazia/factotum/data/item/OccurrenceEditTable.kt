@@ -102,17 +102,20 @@ internal fun OccurrenceEditEntity.toEdit() = OccurrenceEdit(
     changes = EditCodec.decode(changes),
     created = Stamp(createdHlc, createdDevice),
     seen = seen.split(',').filter { it.isNotEmpty() }.toSet(),
+    day = EditCodec.day(changes),
 )
 
 /**
  * [EditChanges] as the compact JSON the `changes` column holds: only the fields set, under ADR 11's
  * names (skip, moved_to, time, duration, title, rule, week_days, block), plus the habit fields it carries.
+ * Beside them stands `day`, the personal day of the occurrence the edit names (SPEC:R50): in here and not in a column
+ * of its own, as a version that does not know it carries it along when it undoes the edit, where it would drop a column.
  */
 internal object EditCodec {
 
-    fun encode(c: EditChanges): String {
+    fun encode(c: EditChanges, day: String? = null): String {
         val fields = linkedMapOf<String, JsonElement>()
-        if (c.skip) fields["skip"] = JsonPrimitive(true)
+        c.skip?.let { fields["skip"] = JsonPrimitive(it) }
         c.movedTo?.let { fields["moved_to"] = JsonPrimitive(it.toString()) }
         c.time?.let { fields["time"] = JsonPrimitive(it.toString()) }
         c.durationMin?.let { fields["duration"] = JsonPrimitive(it) }
@@ -122,16 +125,19 @@ internal object EditCodec {
         }
         c.weekDays?.let { fields["week_days"] = JsonPrimitive(maskOf(it)) }
         c.block?.let { fields["block"] = JsonPrimitive(it.value) }
+        day?.let { fields["day"] = JsonPrimitive(it) }
         c.others.forEach { (k, raw) -> fields[k] = Json.parseToJsonElement(raw) }
         return JsonObject(fields).toString()
     }
 
+    fun day(text: String): String? = Json.parseToJsonElement(text).jsonObject["day"]?.jsonPrimitive?.contentOrNull
+
     fun decode(text: String): EditChanges {
         val o = Json.parseToJsonElement(text).jsonObject
-        val known = setOf("skip", "deleted", "moved_to", "time", "duration", "title", "rule", "week_days", "block")
+        val known = setOf("skip", "deleted", "moved_to", "time", "duration", "title", "rule", "week_days", "block", "day")
         return EditChanges(
             // ADR 11 lists both skip and deleted; an occurrence deleted is one skipped.
-            skip = o["skip"]?.jsonPrimitive?.boolean ?: o["deleted"]?.jsonPrimitive?.boolean ?: false,
+            skip = o["skip"]?.jsonPrimitive?.boolean ?: o["deleted"]?.jsonPrimitive?.boolean,
             movedTo = o["moved_to"]?.jsonPrimitive?.content?.let(LocalDate::parse),
             time = o["time"]?.jsonPrimitive?.content?.let(LocalTime::parse),
             durationMin = o["duration"]?.jsonPrimitive?.long,

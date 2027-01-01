@@ -7,12 +7,15 @@ import com.hazia.factotum.core.page.outlineOf
 import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
+import com.hazia.factotum.core.sync.byHand
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.item.DETAILS
 import com.hazia.factotum.data.item.ITEM
 import com.hazia.factotum.data.item.ItemEntity
 import com.hazia.factotum.data.item.SCHEDULE
+import com.hazia.factotum.data.item.letOut
+import com.hazia.factotum.data.item.taskTree
 import com.hazia.factotum.data.time.TIME_SPAN
 import com.hazia.factotum.data.time.endRunning
 import com.hazia.factotum.data.time.localNow
@@ -615,28 +618,34 @@ internal suspend fun restorePage(db: FactotumDatabase, writes: LocalWrites, id: 
 
 /**
  * "Delete forever", from the trash: the page and the trashed pages under it, for good, with their
- * blocks, labels and rows' tasks. A live page a sync left under them is moved to the top, not taken.
+ * blocks, labels and rows' tasks. A live page a sync left under them is moved to the top, not taken,
+ * and a task that stands on its own though it names a row's (SPEC:R51) is let out.
  */
 internal suspend fun purgePage(db: FactotumDatabase, writes: LocalWrites, id: String) {
     val dao = db.pageDao()
     var gone = emptyList<String>()
     var kept = emptyList<String>()
+    var tasks = emptyList<String>()
+    var loose = emptyList<String>()
     writes.write({
         val pages = dao.allPages()
         require(pages.any { it.id == id && it.deletedAt != null }) { "only a page in the trash is deleted forever" }
         gone = listOf(id) + branch(id, pages) { it.deletedAt != null }.map { it.id }
         val inside = gone.toSet()
         kept = pages.filter { it.deletedAt == null && it.parentId in inside }.map { it.id }
-        mapOf(PAGE to gone + kept, ITEM to rowTasks(db, gone) { true })
-    }) { store, targets ->
-        if (kept.isNotEmpty()) {
+        tasks = rowTasks(db, gone) { true }
+        loose = db.itemDao().taskTree().let { tree -> tasks.flatMap(tree::loose) } - tasks.toSet()
+        mapOf(PAGE to gone + kept, ITEM to tasks + loose)
+    }) { store, _ ->
+        if (kept.isNotEmpty() || loose.isNotEmpty()) {
             // The app's move, not a person's: one trashed elsewhere meanwhile stays in the Trash.
             val s = automatic(writes.clock.tick())
             kept.forEach { store.put(requireNotNull(store.row(it)).edit(PLACE, s, mapOf("parent_id" to null))) }
+            loose.forEach { store.letOut(it, s) }
         }
         // A task goes on this device alone, with no purge of its own: a page a later edit elsewhere
         // brings back finds its task there (rows as tasks' settle does as much on every device).
-        targets.getValue(ITEM).forEach(store::remove)
+        tasks.forEach(store::remove)
         gone.forEach { writes.merger.purge(store, it) }
     }
 }
@@ -660,8 +669,6 @@ internal suspend fun pageStates(db: FactotumDatabase, ids: List<String>): Map<St
  * outranks the version it replaces. Revive reads only a person's stamps as edits.
  */
 internal fun automatic(cause: Stamp) = Stamp(cause.hlc, cause.device + "~")
-
-internal val Stamp.byHand get() = !device.endsWith("~")
 
 /** The latest of [stamps] a person wrote, if any. */
 internal fun latestByHand(stamps: List<Stamp>): Stamp? = stamps.filter { it.byHand }.maxOrNull()

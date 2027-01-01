@@ -14,6 +14,7 @@ import com.hazia.factotum.core.sync.Group
 import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.sync.StagedStore
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
 internal const val HABIT_IF = "habit_if"
@@ -74,8 +75,8 @@ data class ScheduleShown(val at: LocalTime?, val rule: Recurrence?)
  * routine [ifId], whose [window] would miss every occurrence of its [schedule].
  */
 data class Leaving(val ifId: String, val habitId: String, val schedule: ScheduleShown, val window: RoutineWindow) {
-    /** What the question says of it, [routine] being the routine's name as its screen shows it. */
-    fun question(routine: String): LeaveQuestion = leaveQuestion(schedule.at, schedule.rule, routine, window)
+    /** What the question says of it as [read] on a day, [routine] being the routine's name as its screen shows it. */
+    fun question(routine: String, read: LocalDate): LeaveQuestion = leaveQuestion(schedule.at, schedule.rule, routine, window, read)
 }
 
 /** A [Leaving] as the consent holds it: the step's days and times (TIMES) as they were when asked. */
@@ -163,9 +164,9 @@ data class Step(val habitId: String, val energy: Energy, val timing: StepTiming 
 /**
  * An if with the live habits that are its steps, in their order: a lone habit's if with one, a routine
  * with two or more or a window (SPEC:R221), running in its [window] when it has one, its steps at their
- * own times. [outside] are the steps the window misses (SPEC:R246); [today], when asked for a day, the
- * steps with an occurrence its run that day holds (SPEC:R223); [overlaps], another routine shares its
- * time, as two devices apart can leave (SPEC:R243).
+ * own times. One with none is kept for a habit to join or the person to delete. [outside] are the steps
+ * the window misses (SPEC:R246); [today], when asked for a day, the steps with an occurrence its run that
+ * day holds (SPEC:R223); [overlaps], another routine shares its time, as two devices apart can leave (SPEC:R243).
  */
 data class HabitIf(
     val id: String,
@@ -179,6 +180,9 @@ data class HabitIf(
     val overlaps: List<String> = emptyList(),
 ) {
     val isRoutine: Boolean get() = steps.size >= 2 || window != null
+
+    /** Every habit has left it (SPEC:R221): shown under "Empty", at the end of the list. */
+    val isEmpty: Boolean get() = steps.isEmpty()
 
     /** The steps [filter] shows (SPEC:R223), of today's when asked for a day: a routine stays, saying how many show ("2 of 3 steps"). */
     fun shown(filter: Energy): List<Step> = (today ?: steps).filter { it.energy.shownUnder(filter) }

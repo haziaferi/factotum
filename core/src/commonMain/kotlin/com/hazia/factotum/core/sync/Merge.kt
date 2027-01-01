@@ -79,8 +79,10 @@ class Merger(private val clock: HybridClock, private val askGroups: Set<String>,
             val local = store.row(id) ?: continue
             if (local.newest > stamp) store.removePurge(id) else store.remove(id)
         }
+        val read = mutableSetOf<String>()
         for (incoming in rows) {
             incoming.groups.values.forEach { clock.observe(it.stamp) }
+            val again = !read.add(incoming.id)
             val purge = store.purge(incoming.id)
             if (purge != null) {
                 if (incoming.newest <= purge) continue
@@ -90,16 +92,28 @@ class Merger(private val clock: HybridClock, private val askGroups: Set<String>,
             if (local == null) {
                 created(store, incoming)
             } else {
-                val merged = mergeRow(store, local, incoming, own)
+                val merged = mergeRow(store, local, incoming, own, again)
                 if (merged != local) store.put(merged)
             }
         }
     }
 
-    private fun mergeRow(store: SyncStore, local: Row, incoming: Row, own: Boolean): Row {
+    /**
+     * This version, with the fields only [theirs] still has when both are one write, under one stamp (SPEC:R41): a
+     * device of an older version passes a version on without the fields it does not know. A field missing here
+     * altogether is one this device does not know itself, unless the row came in this same read ([raw]), as its line
+     * had it. Two devices can each write the app's own stamp, so one of those says nothing about the fields.
+     */
+    private fun Group.filledFrom(theirs: Group, raw: Boolean): Group {
+        if (stamp != theirs.stamp || !stamp.byHand) return this
+        val dropped = theirs.values.filter { (k, v) -> v != null && values[k] == null && (raw || k in values) }
+        return if (dropped.isEmpty()) this else copy(values = values + dropped)
+    }
+
+    private fun mergeRow(store: SyncStore, local: Row, incoming: Row, own: Boolean, again: Boolean): Row {
         val merged = local.groups.toMutableMap()
         for ((name, theirs) in incoming.groups) {
-            val mine = merged[name]
+            val mine = merged[name]?.filledFrom(theirs, raw = again)?.also { merged[name] = it }
             if (mine == null) {
                 // A group newer than the line that made the row here: theirs is where both start from.
                 merged[name] = theirs

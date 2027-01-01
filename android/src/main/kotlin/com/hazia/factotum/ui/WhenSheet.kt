@@ -155,7 +155,7 @@ fun WhenSheet(initial: When, itemId: String, now: LocalDateTime, onDone: (When) 
                 Chooser(open, w, history::set, onStartMoved = { showStart = true })
             }
             Spacer(Modifier.height(8.dp))
-            Sentence(w.words(showStart), open) { slot ->
+            Sentence(w.words(now.date, showStart), open) { slot ->
                 if (slot == Slot.MODE) {
                     history.set(w.copy(repeats = !w.repeats))
                     open = null

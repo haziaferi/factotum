@@ -8,6 +8,7 @@ import com.hazia.factotum.core.sync.Row
 import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.Loudness
 import kotlinx.datetime.LocalTime
 import kotlin.time.Duration
@@ -43,18 +44,22 @@ internal class SettingsRepository(
 
     override suspend fun snoozeLength(): Long = get(Settings.SNOOZE_LENGTH)
 
+    override suspend fun alertKind(): AlertKind = AlertKind.valueOf(get(Settings.DEFAULT_ALERT_KIND))
+
     override suspend fun upcomingLead(): Long = get(Settings.UPCOMING_LEAD)
 
     override suspend fun upcomingLoudness(): Loudness = Loudness.valueOf(get(Settings.UPCOMING_LOUDNESS))
 
     /**
-     * Sets [setting]; its default clears it, so a later change of the default reaches it. App lock
-     * goes on only once this device has its PIN, which never leaves the device (owner, 2026-10-02).
+     * Sets [setting]; its default clears it, so a later change of the default reaches it, except a DEVICE_PREF's, which
+     * is kept as this device's own choice for a [restore] to leave (SPEC:R119, R123). App lock goes on only once this
+     * device has its PIN, which never leaves the device (owner, 2026-10-02).
      */
     suspend fun <T> set(setting: Setting<T>, value: T) {
         require(setting.decode(setting.encode(value)) == value) { "${setting.key} does not take $value" }
         if (setting === Settings.APP_LOCK && value == true) require(get(Settings.APP_LOCK_PIN).isNotEmpty()) { "set this device's PIN before the lock" }
-        write(setting.key, setting.scope, if (value == setting.default) null else setting.encode(value))
+        val cleared = value == setting.default && setting.scope != SettingScope.DEVICE_PREF
+        write(setting.key, setting.scope, if (cleared) null else setting.encode(value))
     }
 
     suspend fun reset(setting: Setting<*>) = write(setting.key, setting.scope, null)
@@ -70,7 +75,9 @@ internal class SettingsRepository(
     /**
      * Restores [backup]: only the PERSONAL and DEVICE_PREF settings this version knows, and only
      * values they take. A PERSONAL value merges under its own stamp, as an import would, so a newer
-     * value here or on a peer stays. App lock is not turned on: the PIN does not come back with it.
+     * value here or on a peer stays. A DEVICE_PREF the person set on this device stays, at its default too; one they never
+     * set takes the backup's, in place of one an earlier restore brought. App lock is not turned on: the PIN does not come
+     * back with it.
      */
     suspend fun restore(backup: SettingsBackup) {
         val personal = backup.personal.filter { (key, v) -> Settings.byKey(key)?.scope == SettingScope.PERSONAL && v.value.reads(key) }
@@ -81,10 +88,16 @@ internal class SettingsRepository(
             }
         }
         for ((key, value) in backup.device) {
-            val setting = Settings.byKey(key)?.takeIf { it.scope == SettingScope.DEVICE_PREF && it !== Settings.APP_LOCK } ?: continue
-            if (value.reads(key)) write(key, setting.scope, value.takeUnless { setting.decode(it) == setting.default })
+            Settings.byKey(key)?.takeIf { it.scope == SettingScope.DEVICE_PREF && it !== Settings.APP_LOCK } ?: continue
+            if (!value.reads(key) || setHere(key)) continue
+            // The mark first: a restore cut short between the two never leaves its value looking like the person's.
+            dao.putDeviceSetting(DeviceSettingEntity(RESTORED + key, ""))
+            dao.putDeviceSetting(DeviceSettingEntity(key, value))
         }
     }
+
+    /** Whether the person set the DEVICE_PREF [key] on this device: it has a value no restore brought (SPEC:R123). */
+    private suspend fun setHere(key: String) = dao.deviceValue(key) != null && dao.deviceValue(RESTORED + key) == null
 
     private fun String?.reads(key: String) = this == null || Settings.byKey(key)?.decode?.invoke(this) != null
 
@@ -102,11 +115,16 @@ internal class SettingsRepository(
                 if (row == null) writes.merger.created(store, Row(SETTING, settingId(key), mapOf(VALUE to Group(s, mapOf(VALUE to value)))))
                 else store.put(row.edit(VALUE, s, mapOf(VALUE to value)))
             }
-            SettingScope.DEVICE_PREF, SettingScope.DEVICE_STATE ->
+            SettingScope.DEVICE_PREF, SettingScope.DEVICE_STATE -> {
+                dao.clearDeviceSetting(RESTORED + key)
                 if (value == null) dao.clearDeviceSetting(key) else dao.putDeviceSetting(DeviceSettingEntity(key, value))
+            }
             SettingScope.SECRET -> secrets.put(key, value)
         }
     }
 }
 
 private const val PREFIX = "setting:"
+
+/** The row beside a DEVICE_PREF's own that marks its value as one a restore brought, until the person sets it (SPEC:R123); no setting's key has a colon. */
+private const val RESTORED = "restored:"

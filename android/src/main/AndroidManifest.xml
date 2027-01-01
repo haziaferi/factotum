@@ -34,9 +34,11 @@
             </intent-filter>
         </activity>
 
-        <!-- SPEC:R60: an ALARM's ringing screen, over the lock screen. -->
+        <!-- SPEC:R60: an ALARM's ringing screen, over the lock screen. It, the alarms' receiver and the one that sets
+             them after a restart run before the phone's first unlock too. -->
         <activity
             android:name=".alarm.RingingActivity"
+            android:directBootAware="true"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
@@ -46,14 +48,17 @@
 
         <receiver
             android:name=".alarm.AlarmReceiver"
+            android:directBootAware="true"
             android:exported="false" />
 
         <!-- SPEC:R60, R207: Android clears alarms at a reboot, may have missed some across an update or a
              time change, and cancels them when the exact-alarm permission is taken back. -->
         <receiver
             android:name=".alarm.RescheduleReceiver"
+            android:directBootAware="true"
             android:exported="true">
             <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />

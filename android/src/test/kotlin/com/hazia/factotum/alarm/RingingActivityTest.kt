@@ -113,6 +113,39 @@ class RingingActivityTest {
         assertFalse(screen.get().isFinishing)
     }
 
+    /** Before the phone's first unlock the screen shows the alarm and its Snooze silences it at once, kept until it can be written. */
+    @Test
+    fun beforeTheFirstUnlockTheScreenSnoozes_SPEC_R60() {
+        shadowOf(app.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(false)
+        val pills = alarm("a", "Pills", -(1.minutes))
+        Notifier.post(app, pills)
+        val screen = open(pills)
+        shows("Pills")
+
+        compose.onNodeWithTag("snooze").performClick()
+        compose.waitForIdle()
+
+        assertEquals(emptyList(), up())
+        assertTrue(screen.get().isFinishing)
+        runBlocking { withTimeout(20_000) { app.scope.coroutineContext.job.children.forEach { it.join() } } }
+        assertEquals(listOf("a" to pills.of), BeforeUnlock.snoozed(app).map { it.reminderId to it.of })
+    }
+
+    /** An alarm whose time was up while another's screen is shown is not the next to answer (SPEC:R262). */
+    @Test
+    fun anAlarmThatStoppedIsNotTheNextToAnswer_SPEC_R262() {
+        val pills = alarm("a", "Pills", -(20.minutes))
+        val bins = alarm("b", "Bins", -(1.minutes))
+        Notifier.post(app, bins)
+        Notifier.postRang(app, pills, Clock.System.now() - 20.minutes, TimeZone.currentSystemDefault())
+        val screen = open(bins)
+
+        slide()
+
+        assertTrue(screen.get().isFinishing)
+        assertEquals(listOf("a"), up())
+    }
+
     /** An alarm answered from its notification, or done on another device, does not stay on the screen. */
     @Test
     fun anAlarmTakenDownElsewhereLeavesTheScreen_SPEC_R60() {

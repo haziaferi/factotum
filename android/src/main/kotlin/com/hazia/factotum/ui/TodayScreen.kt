@@ -78,6 +78,7 @@ import com.hazia.factotum.data.item.sentence
 import com.hazia.factotum.data.item.Today
 import com.hazia.factotum.data.item.TodayRow
 import com.hazia.factotum.data.item.TodayZone
+import com.hazia.factotum.data.reminder.AlertKind
 import com.hazia.factotum.data.reminder.DEFAULT_SNOOZE_MINUTES
 import com.hazia.factotum.data.reminder.ItemReminder
 import com.hazia.factotum.data.label.Label
@@ -86,6 +87,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlinx.datetime.LocalTime
 import kotlin.math.abs
@@ -129,6 +131,8 @@ class TodayActions(
     val reminders: suspend (String) -> List<ItemReminder>? = { null },
     /** How long a new reminder snoozes (SPEC:R226). */
     val snoozeLength: suspend () -> Long = { DEFAULT_SNOOZE_MINUTES },
+    /** Whether a new reminder is a notification or an alarm, on this device (SPEC:R250). */
+    val alertKind: suspend () -> AlertKind = { AlertKind.NOTIFICATION },
     /** Adds a reminder to an item; its id, or null when the write failed. */
     val addReminder: suspend (String, ItemReminder) -> String? = { _, _ -> null },
     /** Saves a reminder's timing, kind and length; false when the write failed. */
@@ -306,7 +310,7 @@ fun TodayScreen(refresh: Any?, actions: TodayActions, onCapture: () -> Unit, mod
         }
         habitUndo?.let { line ->
             UndoToast(1, onUndo = { habitUndo = null; scope.launch { habits.unlog(line); version++ } }, onGone = { habitUndo = null },
-                Modifier.align(Alignment.BottomCenter), text = if (line.counted != null) HabitWords.LOGGED else "1 ${TodayWords.DONE}")
+                Modifier.align(Alignment.BottomCenter))
         }
         if (toast.isNotEmpty()) {
             UndoToast(
@@ -372,7 +376,7 @@ internal fun ItemPage(
                 when {
                     i.start == null -> Text(ItemWords.ADD_DATE, color = colors.primary)
                     sentence == null -> Text(ItemWords.OWN_RULE, color = colors.onSurface)
-                    else -> Text(sentenceText(sentence.words(), colors.primary), color = colors.onSurface)
+                    else -> Text(sentenceText(sentence.words(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date), colors.primary), color = colors.onSurface)
                 }
             }
         }
@@ -568,7 +572,7 @@ fun rowDescription(row: TodayRow, day: String? = null): String = buildList {
 }.joinToString(", ")
 
 /**
- * An item row (T1.2 D in Material 3): 56 dp, the left column, the title wrapping, the Done circle for a task. [day]
+ * An item row (T1.2 D in Material 3): 56 dp, the left column, the title wrapping, the Done circle for a task or a reminder. [day]
  * tops the left column on the Reminders list's later days (SPEC:R257); the column is as wide on every row of a list
  * as the widest of [days], so the titles line up.
  */
@@ -605,7 +609,7 @@ internal fun RowView(row: TodayRow, h: RowHandlers, day: String? = null, days: L
                 .semantics { contentDescription = rowDescription(row, day); stateDescription = if (open) "open" else "closed" }
                 .testTag("title:${row.itemId}"),
         )
-        if (row.kind == ItemKind.TASK) DoneCircle(row, h.tick, h.untick)
+        if (row.kind != ItemKind.EVENT) DoneCircle(row, h.tick, h.untick)
     }
     if (open) h.page(row)
     }

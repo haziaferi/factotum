@@ -26,7 +26,7 @@ _get something in, or get to anything, from anywhere_
 |---|---|---|---|---|---|
 | Capture line (one line, parsed chips) | Tendril QuickAddField (tokens); Chronicle QuickAdd card; Mnemo quick-add widget | the chips, corrected by a tap, and one line for every module | T1.3 | approved |  |
 | Search and the quick switcher | Tendril (Ctrl+K) |  | T6 | pending |  |
-| Hub sheet | **none** | Factotum's own navigation (decision 15); its groups will follow this map | T1.4 | approved (groups to redo from this map) |  |
+| Hub sheet | **none** | Factotum's own navigation (decision 15); its groups follow this map (R209) | T1.4 | approved (its groups: R209's six cards) |  |
 | Home-screen widgets (Android) | Chronicle; Mnemo; Equipoise (one-tap energy) |  | none yet | pending (owner: they move across) |  |
 | Windows global quick-add | Tendril QuickAddWindow |  | none yet | pending (owner: it moves across) |  |
 
@@ -39,7 +39,7 @@ _see and act on what is due: commitments, deadlines, reminders_
 | Today | Tendril (calendar and tasks for today); Mnemo Home |  | T1 | approved; to revisit: trackers appear on Today, and the habits' energy filter (owner, 2026-10-13) | Reminders list, Calendar: Week (planner) · Month · 3 days, Capacity-scaled day (a shorter list on a low day) |
 | Calendar: Week (planner) · Month · 3 days | Tendril Calendar | Week as a paper-planner grid of day cells | T2 | approved | Habit planner (confirm the week into time blocks) |
 | Day screen (opened from a day) | Tendril day view |  | T2 | approved |  |
-| An item's page (in place) | Tendril item editor; Mnemo Edit |  | T2 | approved |  |
+| An item's page (a bottom sheet, R261) | Tendril item editor; Mnemo Edit |  | T2 | approved |  |
 | This occurrence only (move, skip, edit one) | Tendril (ADR 11) |  | none yet | pending |  |
 | Reminders list | Mnemo Home; Chronicle Remind |  | T2 | approved | Today |
 | The alarm ringing, and Skip from upcoming | Chronicle AlarmActivity; Mnemo |  | T2 | approved |  |
@@ -137,7 +137,7 @@ _make the app work: settings, sync, trash, backup, lock, labels_
 
 ## Screens with no parent app
 
-- **Hub sheet** (P1): Factotum's own navigation (decision 15); its groups will follow this map
+- **Hub sheet** (P1): Factotum's own navigation (decision 15); its groups follow this map (R209)
 - **Databases in pages (table, board, timeline views)** (P8): decision 16 (O6): inline databases with views, to improve on Notion; the source apps had plain pages only
 - **Sync folder and its status** (P9): ADR 13's folder layout
 - **The sync clash question** (P9): ADR 01/11

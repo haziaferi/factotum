@@ -2,7 +2,7 @@ package com.hazia.factotum.data.label
 
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
-import com.hazia.factotum.core.label.colorForName
+import com.hazia.factotum.core.label.GUIDED_SWATCHES
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.FixedSettings
@@ -213,7 +213,7 @@ class LabelCasesTest {
     }
 
     @Test
-    fun namesAreUniqueIgnoringCaseAndANewLabelTakesItsColourFromItsName() {
+    fun namesAreUniqueIgnoringCase() {
         val health = runBlocking { labels.create("  Health ") }
         runBlocking { labels.create("Work") }
 
@@ -224,10 +224,24 @@ class LabelCasesTest {
         runBlocking { labels.create("Caf\u00e9") }
         assertFailsWith<IllegalArgumentException> { runBlocking { labels.create("Cafe\u0301") } }
         runBlocking { labels.rename(health, "health") }
-        assertEquals(
-            listOf("health" to colorForName("Health"), "Work" to colorForName("Work"), "Caf\u00e9" to colorForName("Caf\u00e9")),
-            runBlocking { labels.labels() }.map { it.name to it.color },
-        )
+        assertEquals(listOf("health", "Work", "Caf\u00e9"), runBlocking { labels.labels() }.map { it.name })
+    }
+
+    /** SPEC:R109, R252: eight labels wear the guided eight in their order, a ninth the first again; one freed or given to a label is counted. */
+    @Test
+    fun eachNewLabelTakesTheNextFreeColour_SPEC_R109() {
+        val eight = GUIDED_SWATCHES.map { it.argb }
+        fun new(name: String) = runBlocking { labels.create(name) }
+        fun colourOf(id: String) = runBlocking { labels.labels() }.single { it.id == id }.color
+        val made = (1..9).map { new("label $it") }
+        assertEquals(eight + eight[0], made.map(::colourOf))
+
+        // The third deleted and the fifth recoloured: their colours are free, in the eight's order.
+        runBlocking { labels.delete(made[2]) }
+        runBlocking { labels.recolor(made[4], 0xFF123456) }
+        assertEquals(listOf(eight[2], eight[4], eight[1]), (10..12).map { colourOf(new("label $it")) })
+        assertEquals(0xFF123456, colourOf(made[4]))
+        assertEquals(0xFF654321, colourOf(runBlocking { labels.create("mine", 0xFF654321) }), "a colour given is kept")
     }
 
     /** A device's labels with ids that begin with the time, as ULIDs do, so the one made first has the lowest. */
@@ -462,6 +476,40 @@ class LabelCasesTest {
         assertEquals(emptyList(), runBlocking { db.labelDao().labels(listOf(leisure)) })
         assertEquals(listOf(again, null), listOf(labelOf(reading), trackerLabelOf(mood)))
         assertEquals(1, runBlocking { db.syncDao().purges() }.count { it.id == leisure })
+    }
+
+    /** SPEC:R116: deleted on two devices apart, a label goes back only to what the deletion made last took it off. */
+    @Test
+    fun aLabelDeletedOnTwoDevicesApartGoesBackToWhatTheLaterDeletionTookItOff_SPEC_R116() {
+        for (later in listOf("A", "B")) {
+            val w = World(tmp.root.resolve(later).also { it.mkdirs() }, 14)
+            try {
+                val a = w.Device("A")
+                val b = w.Device("B")
+                val leisure = runBlocking { a.labels.create("Leisure") }
+                val both = runBlocking { a.activities.create("Reading") }
+                runBlocking { a.labels.label(both, leisure) }
+                w.settle(listOf(a, b))
+
+                // Each labels one the other has not seen, then deletes the label.
+                val (first, last) = if (later == "A") b to a else a to b
+                val early = runBlocking { first.activities.create("Chess").also { first.labels.label(it, leisure) } }
+                runBlocking { first.labels.delete(leisure) }
+                w.syncthing.now += 60_000
+                val late = runBlocking { last.activities.create("Films").also { last.labels.label(it, leisure) } }
+                runBlocking { last.labels.delete(leisure) }
+                w.settle(listOf(a, b))
+
+                runBlocking { a.labels.restore(leisure) }
+                w.settle(listOf(a, b))
+                for (d in listOf(a, b)) {
+                    val on = listOf(both, early, late).map { runBlocking { d.labels.labelOf(it) } }
+                    assertEquals(listOf(leisure, null, leisure), on, "$later last, on ${d.name}")
+                }
+            } finally {
+                w.close()
+            }
+        }
     }
 
     @Test

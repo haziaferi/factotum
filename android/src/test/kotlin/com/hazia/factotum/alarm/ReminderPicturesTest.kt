@@ -23,6 +23,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -112,7 +114,8 @@ class ReminderPicturesTest {
         Notifier.createChannels(context)
         val shadow = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
         val never = CompletableDeferred<AndroidDataLayer>()
-        val receiving = launch { AlarmReceiver.handle(context, AlarmReceiver.FIRE, ring(AlertKind.ALARM), never) }
+        val due = ring(AlertKind.ALARM).at.toInstant(TimeZone.currentSystemDefault())
+        val receiving = launch { AlarmReceiver.handle(context, AlarmReceiver.FIRE, ring(AlertKind.ALARM), never, now = due) }
         kotlinx.coroutines.delay(ReminderPictures.WAIT_MS + 1_000)
         assertEquals(1, shadow.allNotifications.size, "a firing waited on a data layer that never opened")
         assertNull(shadow.allNotifications.single().getLargeIcon())
@@ -120,7 +123,7 @@ class ReminderPicturesTest {
 
         context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
         val failed = CompletableDeferred<AndroidDataLayer>().apply { completeExceptionally(IllegalStateException("no database")) }
-        kotlin.test.assertFailsWith<IllegalStateException> { AlarmReceiver.handle(context, AlarmReceiver.FIRE, ring(AlertKind.NOTIFICATION), failed) }
+        kotlin.test.assertFailsWith<IllegalStateException> { AlarmReceiver.handle(context, AlarmReceiver.FIRE, ring(AlertKind.NOTIFICATION).copy(reminderId = "other"), failed, now = due) }
         assertEquals(1, shadow.allNotifications.size, "a firing was lost with the data layer")
     }
 

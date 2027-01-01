@@ -1,10 +1,19 @@
 package com.hazia.factotum.data.page
 
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
+import com.hazia.factotum.core.recurrence.Frequency
+import com.hazia.factotum.core.recurrence.Interval
+import com.hazia.factotum.core.recurrence.IntervalUnit
+import com.hazia.factotum.core.recurrence.RRule
+import com.hazia.factotum.core.recurrence.Recurrence
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.FixedSettings
 import com.hazia.factotum.data.LocalWrites
+import com.hazia.factotum.data.item.TaskStatus
 import com.hazia.factotum.data.label.LabelRepository
 import com.hazia.factotum.data.openFactotumDatabase
+import com.hazia.factotum.data.search.SearchRepository
 import com.hazia.factotum.data.sync.World
 import com.hazia.factotum.data.sync.loadClock
 import kotlinx.coroutines.runBlocking
@@ -162,17 +171,17 @@ class JournalLinksTemplatesTest {
         go { a.relations.relate(rome, milan) }
         go { b.relations.relate(milan, rome) }
         settle(listOf(a, b))
-        for (d in listOf(a, b)) assertEquals(listOf(milan) to listOf(rome), go { d.relations.related(rome) to d.relations.related(milan) })
+        for (d in listOf(a, b)) assertEquals(mapOf(milan to PageState.LIVE) to mapOf(rome to PageState.LIVE), go { d.relations.related(rome) to d.relations.related(milan) })
         assertEquals(1, go { a.db.linkDao().allRelations() }.size)
 
         syncthing.now = 2_000
         go { a.relations.unrelate(rome, milan) }
         settle(listOf(a, b))
-        assertEquals(emptyList(), go { b.relations.related(rome) })
+        assertEquals(emptyMap(), go { b.relations.related(rome) })
         syncthing.now = 3_000
         go { b.relations.relate(rome, milan) }
         settle(listOf(a, b))
-        assertEquals(listOf(milan), go { a.relations.related(rome) })
+        assertEquals(mapOf(milan to PageState.LIVE), go { a.relations.related(rome) })
         assertFailsWith<IllegalArgumentException> { go { a.relations.relate(rome, rome) } }
         Unit
     }
@@ -190,6 +199,35 @@ class JournalLinksTemplatesTest {
         settle(listOf(a, b))
 
         for (d in listOf(a, b)) assertEquals(false, go { d.pages.page(milan) }!!.trashed)
+    }
+
+    /** SPEC:R178: a page in the Trash is still on the map, marked, and one deleted for good takes its links with it, on every device. */
+    @Test
+    fun aLinkedPageInTheTrashIsMarkedAndOneDeletedForeverTakesItsLinks_SPEC_R178() = two(10) { a, b ->
+        syncthing.now = 1_000
+        val rome = go { a.pages.create("Rome") }
+        val milan = go { a.pages.create("Milan") }
+        val turin = go { a.pages.create("Turin") }
+        go { a.relations.relate(rome, milan) }
+        go { a.relations.relate(turin, rome) }
+        settle(listOf(a, b))
+        syncthing.now = 2_000
+        go { a.pages.trash(milan) }
+        settle(listOf(a, b))
+        for (d in listOf(a, b)) assertEquals(mapOf(milan to PageState.TRASHED, turin to PageState.LIVE), go { d.relations.related(rome) }, d.name)
+
+        syncthing.now = 3_000
+        go { b.pages.restore(milan) }
+        settle(listOf(a, b))
+        assertEquals(mapOf(milan to PageState.LIVE, turin to PageState.LIVE), go { a.relations.related(rome) })
+        syncthing.now = 4_000
+        go { a.pages.trash(milan) }
+        go { a.pages.purge(milan) }
+        settle(listOf(a, b))
+        for (d in listOf(a, b)) {
+            assertEquals(mapOf(turin to PageState.LIVE), go { d.relations.related(rome) }, d.name)
+            assertEquals(1, go { d.db.linkDao().allRelations() }.size, d.name)
+        }
     }
 
     // Database relations
@@ -240,6 +278,51 @@ class JournalLinksTemplatesTest {
         go { pages.trash(sand) }
         assertEquals(PageState.TRASHED, go { databases.pageStates(listOf(sand)) }.getValue(sand))
         assertEquals(emptySet(), go { databases.blocked(tasks) })
+    }
+
+    /** SPEC:R180: where the rows are tasks, a blocker done or skipped frees the row; a repeating one does once no occurrence of it is left. */
+    @Test
+    fun aBlockerDoneOrSkippedFreesTheRowWhereTheRowsAreTasks_SPEC_R180(): Unit = two(11) { a, _ ->
+        val tasks = go { a.databases.create("Tasks") }
+        val blockedBy = go { a.databases.addRelation(tasks, "Blocked by", tasks) }
+        val (paint, sand, wash) = listOf("Paint", "Sand", "Wash").map { go { a.pages.create(it, parentId = tasks) } }
+        go { a.databases.link(paint, blockedBy, sand) }
+        go { a.databases.setBlockedBy(tasks, blockedBy) }
+        go { a.rowTasks.setRowsAsTasks(tasks, true) }
+        fun blocked() = go { a.databases.blocked(tasks) }
+        assertEquals(setOf(paint), blocked())
+
+        go { a.rowTasks.setDone(sand, true) }
+        assertEquals(emptySet(), blocked())
+        // One blocker still open is enough.
+        go { a.databases.link(paint, blockedBy, wash) }
+        assertEquals(setOf(paint), blocked())
+        go { a.databases.unlink(paint, blockedBy, wash) }
+        go { a.rowTasks.setDone(sand, false) }
+        assertEquals(setOf(paint), blocked())
+        val task = requireNotNull(go { a.rowTasks.taskOf(sand) })
+        go { a.items.setStatus(task, TaskStatus.SKIPPED) }
+        assertEquals(emptySet(), blocked())
+        go { a.items.setStatus(task, TaskStatus.PENDING) }
+
+        go { a.rowTasks.setInterval(sand, Interval(1, IntervalUnit.WEEK)) }
+        go { a.rowTasks.setDone(sand, true) }
+        assertEquals(setOf(paint), blocked())
+        // Made to end with the occurrence just done, none is left.
+        go { a.items.setRecurrence(task, Recurrence.Rule(RRule(Frequency.DAILY, count = 1))) }
+        assertEquals(emptySet(), blocked())
+
+        // With the rows no tasks, only whether the blocker is live says.
+        go { a.rowTasks.setRowsAsTasks(tasks, false) }
+        assertEquals(setOf(paint), blocked())
+        // Nor does a task the blocker has in another database.
+        val chores = go { a.databases.create("Chores") }
+        val chore = go { a.labels.create("chore") }
+        go { a.labels.labelPage(sand, chore) }
+        go { a.databases.setDoorway(chores, chore) }
+        go { a.rowTasks.setRowsAsTasks(chores, true) }
+        assertEquals(task, go { a.rowTasks.taskOf(sand) })
+        assertEquals(setOf(paint), blocked())
     }
 
     @Test
@@ -464,5 +547,75 @@ class JournalLinksTemplatesTest {
         go { pages.addBlock(dayPage, content = "Walked to the harbour") }
         val hit = go { com.hazia.factotum.data.search.SearchRepository(db).search("harbour", LocalDateTime(2026, 10, 5, 12, 0)) }.single()
         assertEquals("2026-10-05", hit.owner)
+    }
+
+    private fun foundPages(query: String) = go { SearchRepository(db).search(query, LocalDateTime(2026, 10, 5, 12, 0)) }.map { it.id to it.text }
+
+    /** SPEC:R125: a day is found by its date with no title of its own and with one, which finds it too. */
+    @Test
+    fun aJournalDayIsFoundByItsDateRenamedOrNot_SPEC_R125() {
+        val page = go { journal.day(day) }
+        go { journal.day(LocalDate(2026, 11, 7)) }
+        assertEquals(listOf(page to "2026-10-05"), foundPages("2026-10-05"))
+        go { pages.rename(page, "Rome") }
+        assertEquals(listOf(page to "Rome 2026-10-05"), foundPages("2026-10-05"))
+        assertEquals(listOf(page), foundPages("rome").map { it.first })
+        go { pages.trash(page) }
+        assertEquals(emptyList(), foundPages("2026-10-05"))
+    }
+
+    /** SPEC:R128: a date is looked for whole, so no day with the same numbers elsewhere in its own comes with it; its month finds the month. */
+    @Test
+    fun aDateFindsItsOwnDayAlone_SPEC_R128() {
+        val days = listOf("2026-10-05", "2026-05-10", "2026-12-20", "2026-12-01", "2026-01-12").associateWith { go { journal.day(LocalDate.parse(it)) } }
+        fun found(query: String) = foundPages(query).map { it.first }
+        for (date in listOf("2026-10-05", "2026-12-20", "2026-12-01")) assertEquals(listOf(days[date]), found(date), date)
+        assertEquals(listOf(days["2026-12-01"], days["2026-12-20"]), found("2026-12"))
+        assertEquals(listOf(days["2026-12-20"]), found("2026-12-2"))
+        go { pages.rename(days.getValue("2026-12-20"), "Rome") }
+        assertEquals(listOf(days["2026-12-20"]), found("2026-12-20 ro"))
+    }
+
+    /** SPEC:R128: a day's cells share its date with its blocks, and come among them by when each was made, the newest first. */
+    @Test
+    fun aJournalDaysCellsComeAmongItsBlocksNewestFirst_SPEC_R128() {
+        val page = go { journal.day(day) }
+        val trips = go { databases.create("Trips") }
+        val (note, place) = listOf("Note", "Place").map { go { databases.addProperty(trips, it, PropertyType.TEXT) } }
+        val travel = go { labels.create("travel") }
+        go { labels.labelPage(page, travel) }
+        go { databases.setDoorway(trips, travel) }
+
+        val early = go { pages.addBlock(page, content = "harbour at dawn") }
+        go { databases.setText(page, place, "harbour square") }
+        val late = go { pages.addBlock(page, after = early, content = "harbour at night") }
+        go { databases.setText(page, note, "harbour hotel") }
+
+        assertEquals(listOf(valueId(page, note), late, valueId(page, place), early), foundPages("harbour").map { it.first })
+    }
+
+    /**
+     * SPEC:R125: a version before the dates kept a renamed day by its title alone, so as many entries
+     * as now, with other words. The first open with this one makes the index again, and the next does not.
+     */
+    @Test
+    fun anIndexFromBeforeTheDatesIsMadeAgainOnceOnOpen_SPEC_R125() {
+        val page = go { journal.day(day) }
+        go { pages.rename(page, "Rome") }
+        fun sql(vararg statements: String) = go { db.useWriterConnection { c -> statements.forEach { c.execSQL(it) } } }
+        fun reopen() { db.close(); open() }
+        sql(
+            "DROP TRIGGER page_search_update",
+            "CREATE TRIGGER page_search_update AFTER UPDATE OF title, deleted_at ON page BEGIN SELECT 1; END",
+            "UPDATE search_fts SET text = 'Rome' WHERE docid = (SELECT doc FROM search_key WHERE row_key = '$page')",
+        )
+        assertEquals(emptyList(), foundPages("2026-10-05"))
+        reopen()
+        assertEquals(listOf(page), foundPages("2026-10-05").map { it.first })
+
+        // A word put in by hand is still there after another open.
+        sql("UPDATE search_fts SET text = 'Compass' WHERE docid = (SELECT doc FROM search_key WHERE row_key = '$page')")
+        reopen()
+        assertEquals(listOf(page), foundPages("compass").map { it.first })
     }
 }

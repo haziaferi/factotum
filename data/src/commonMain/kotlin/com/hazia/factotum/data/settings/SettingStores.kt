@@ -31,7 +31,7 @@ internal data class SettingEntity(
     val device: String,
 )
 
-/** A DEVICE_PREF or DEVICE_STATE setting (ADR 09): this device's alone, never exported to the folder. */
+/** A DEVICE_PREF or DEVICE_STATE setting (ADR 09), or the mark that a restore brought one (SPEC:R123): this device's alone, never exported to the folder. */
 @Entity(tableName = "device_setting")
 internal data class DeviceSettingEntity(
     @PrimaryKey val key: String,

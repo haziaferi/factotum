@@ -44,7 +44,7 @@ class RemindersListTest : TodayFixture() {
     @Test
     fun aFiringAtTheMomentTheDayStartsIsTheDaysOwn() {
         go {
-            reminders.add(items.createTask("vitamins", dec1, recurrence = daily), 0)
+            reminders.add(items.createTask("vitamins", dec1, recurrence = daily), 0, anchor = LocalTime(0, 0))
             reminders.add(items.createTask("backup", dec1, LocalTime(0, 0), recurrence = daily), 0)
         }
         for (title in listOf("vitamins", "backup")) {
@@ -111,6 +111,24 @@ class RemindersListTest : TodayFixture() {
         val l = list()
         assertEquals(emptyList(), l.rows)
         assertEquals(emptyList(), l.doneToday)
+    }
+
+    /** SPEC:R257: a standalone reminder is marked Done from the list and put back, though Today does not show the day's. */
+    @Test
+    fun aStandaloneReminderIsDoneAndPutBack_SPEC_R257() {
+        go {
+            reminders.createStandalone("take meds", day, LocalTime(8, 0))
+            reminders.createStandalone("water plants", dec1, LocalTime(9, 0), recurrence = daily)
+        }
+        go { list().rows.forEach { today.tick(it.row) } }
+        val l = list()
+        assertEquals(listOf(LocalDateTime(tomorrow, LocalTime(9, 0))), l.rows.map { it.row.occurrence })
+        assertEquals(listOf("take meds", "water plants"), l.doneToday.map { it.title }.sorted())
+
+        go { l.doneToday.forEach { today.untick(it) } }
+        assertEquals(listOf("take meds", "water plants"), list().rows.map { it.row.title }.sorted())
+        assertEquals(LocalDateTime(day, LocalTime(9, 0)), list().row("water plants").row.occurrence)
+        assertEquals(emptyList(), list().doneToday)
     }
 
     @Test

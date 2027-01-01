@@ -2,6 +2,8 @@
 
 Status: **T0 answers recorded 2026-10-05.** The working brief is `docs/screens-workflow-prompt.md`; it was measured at 38/38. **[Amended 2026-12-26]** The brief was rewritten and the new text has not been measured; 38/38 belongs to the text of 2026-10-05.
 
+**[Changed 2026-12-26, owner]** Palette, type, shapes, density and icons (Q4 to Q8) are answered in `decisions/20-look.md` (R192, R209).
+
 ## How screens are settled
 
 The owner decided this on 2026-10-05.

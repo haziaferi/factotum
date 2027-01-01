@@ -735,6 +735,161 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-26 · R99 · changed · an edit writes only the parts it is given; a blank comment takes the comment away · builder
 - 2026-12-26 · R247 · changed · *weekdays before the day starts are the ends of Monday to Friday, on the dates Tuesday to Saturday · builder
 - 2026-12-26 · R249 · changed · the line under the sentence names the last night of a window past midnight as the last · builder
+- 2026-12-26 · R192 · kind · Q → D · owner
+- 2026-12-26 · R192 · changed · the October greys, two spacings, three typefaces, corners as drawn, a thin card edge in light; before, open · owner
+- 2026-12-26 · R261 · added · an item opens as a bottom sheet, one at a time, a field inside it with a back arrow · owner
+- 2026-12-26 · R209 · kind · Q → D · owner
+- 2026-12-26 · R209 · changed · six cards by purpose, the switch per device, one icon set drawn for Factotum; before, open · owner
+- 2026-12-26 · R120 · changed · four DEVICE_PREF keys added: `theme`, `typeface`, `spacing`, `hub_pinned_recent` · owner
+- 2026-12-26 · R191 · changed · the Hub's symbol and the current tab as T1.1 A′ draws them; before, M1's Material circle and pill · owner
+- 2026-12-26 · R257 · changed · a row opens as a sheet (R261); before, in place · owner
+- 2026-12-26 · R256 · changed · Delete stands under a line, last in the sheet (R261); before, an outlined button · builder
+- 2026-12-26 · R258 · changed · the title is typed in the sheet's own title (R261); before, in a Title field, as a tap on the title closed the page · builder
+- 2026-12-26 · R188 · changed · the greys are R192's and each device has its own theme; before, neither was said · owner
+- 2026-12-26 · R60 · changed · an alarm rings before the first unlock, with its name, up to 6 hours late, and for as long as R262 says; before, none was said · owner
+- 2026-12-26 · R262 · added · an unanswered alarm sounds from 5 minutes up to until answered, as a setting says; until answered by default · owner
+- 2026-12-26 · R257 · changed · a standalone reminder has Done, and an overdue one stands in "Still open from earlier"; before, it showed nowhere · owner
+- 2026-12-26 · R248 · changed · a task shows on its deadline, marked due; an overdue standalone reminder stands in the earlier zone; before, neither showed · owner
+- 2026-12-26 · R51 · changed · a subtask has no subtasks in v1, and Delete takes every level; before, any depth, and Delete took one · owner
+- 2026-12-26 · R30 · changed · a task takes every subtask under it (R51); before, those directly under it · builder
+- 2026-12-26 · R263 · added · several tasks gathered by the person into one named task, which counts as one · owner
+- 2026-12-26 · R229 · changed · "full" when the count passes the allowance; a length can be given; the latest check-in with an energy; before, at the allowance · owner
+- 2026-12-26 · R85 · changed · `duration_min` is a task's too, the length the person gave it (R229); before, a habit's alone · owner
+- 2026-12-26 · R221 · changed · an if with every habit taken out stays, folded under "Empty", until deleted by hand; before, it was kept but never shown · owner
+- 2026-12-26 · R243 · changed · an empty routine (R221) shares time with nothing, and a habit is refused where joining it would; before, not said · builder
+- 2026-12-26 · R252 · changed · a custom colour is picked on a wheel with the eight marked on it, and a new label takes one of the eight; before, two sliders · owner
+- 2026-12-26 · R109 · changed · a new label takes the first of the eight that no live label wears; before, a colour worked out from its name · owner
+- 2026-12-26 · R139 · changed · sleep comes from an activity or a number tracker, whichever is named; energy by the day a check-in was made; before, a tracker · owner
+- 2026-12-26 · R264 · added · the outside calendars the person picks show in Calendar on the phone, and their events can be changed there · owner
+- 2026-12-26 · R19 · changed · `calendar_link` is R264's; before, no rule said what it holds · builder
+- 2026-12-26 · R83 · changed · a habit is yes/no only; before, yes/no, rating or number, with an amount per Log · owner
+- 2026-12-26 · R84 · changed · Undo on a number habit is gone with number habits (R82); before, it took the day's last Log · builder
+- 2026-12-26 · R251 · changed · a time no block holds stands in time order, and a number habit has no row (R82); before, under "Any time" · owner
+- 2026-12-26 · R82 · changed · a habit is yes/no only, and anything counted or rated is a tracker; before, a habit could be a number or a rating · owner
+- 2026-12-26 · R119 · changed · a DEVICE_PREF value set to its default is kept as this device's choice (R123); before, every value was cleared · owner
+- 2026-12-26 · R120 · changed · `alarm_length`, `oled` and `default_alert_kind` added, `default_alert_mode` gone; before, OLED was a fourth theme · owner
+- 2026-12-26 · R225 · changed · a skip on another day names it ("Skip Tue 15 Dec"); before, "Skip for today" whatever the day · owner
+- 2026-12-26 · R56 · changed · an item with no time and no anchor fires at 09:00; before, at midnight · owner
+- 2026-12-26 · R250 · changed · a whole-day reminder set without a time is shown at 09:00, when it fires; before, 00:00 · owner
+- 2026-12-26 · R53 · changed · a reminder has no look of its own, and `mode`, `skin` and `exact` change nothing; before, not said · owner
+- 2026-12-26 · R50 · changed · what was done on a date stays done when the time of its series changes; before, a new time started over · owner
+- 2026-12-26 · R72 · changed · an edit of one occurrence follows its date when the series' time changes (R50); before, it was left behind · owner
+- 2026-12-26 · R247 · changed · a bare hour is 7 to 23, at the end of the line or before a marker; before, 0 to 23 anywhere after the day · owner
+- 2026-12-26 · R227 · changed · once a screen shows the Inbox, a captured line with no day goes there; before, not said · owner
+- 2026-12-26 · R73 · changed · a skip against a move of the same occurrence asks; before, the skip held unasked · owner
+- 2026-12-26 · R249 · changed · a date over a year away shows its year; before, no date did · owner
+- 2026-12-26 · R228 · changed · the last step is next week in the Calendar's Week; before, the planner, which is dropped · owner
+- 2026-12-26 · R111 · changed · where a row says one label, choosing another replaces it, and a screen shows one; before, not said · owner
+- 2026-12-26 · R123 · changed · a restore keeps this device's own DEVICE_PREF values; before, the backup's were taken · owner
+- 2026-12-26 · R127 · changed · a live page shows in Search though the page above it is in the Trash, as in the tree; before, it did not · owner
+- 2026-12-26 · R178 · changed · a linked page in the Trash shows marked, and one deleted forever takes its links; before, a placeholder · owner
+- 2026-12-26 · R180 · changed · where rows are tasks, one done or skipped no longer blocks; before, only the Trash freed it · owner
+- 2026-12-26 · R156 · changed · a page that only carries a database's label stays when the database is deleted; before, not said · owner
+- 2026-12-26 · R237 · changed · a pattern must hold against every pair tried, with 5 days on each side; before, against its own pair · owner
+- 2026-12-26 · R193 · changed · steps 4 to 6: M1, then `:ui` in the October look, then the tiers in order; before, one step for the screens · owner
+- 2026-12-26 · R125 · changed · Search takes in an item's notes, canvas cards, a database's text cells and a journal day's date; before, none of them · owner
+- 2026-12-26 · R259 · changed · Search finds an item's notes (R125); before, not asked · owner
+- 2026-12-26 · R188 · changed · the black background is a switch beside the theme; before, a fourth theme · owner
+- 2026-12-26 · R240 · changed · a one-off item can be saved as a calendar file too; before, only what repeats · owner
+- 2026-12-26 · R07 · changed · small wording and placement may be built first, marked provisional and put to the owner after; before, all came first · owner
+- 2026-12-26 · R05 · changed · Acceptance names the build command CI runs; before, one that builds nothing · owner
+- 2026-12-26 · R11 · changed · `:ui` is Compose Multiplatform, the phone first; what a screen needs of its platform is passed in; Acceptance names CI's command · owner
+- 2026-12-26 · R04 · changed · the habit planner and "n a day" habits are out of the table, as dropped on 2026-10-13; Acceptance names the scoring script · owner
+- 2026-12-26 · R08 · changed · Evidence names the build file's blocks; before, line numbers that had moved · owner
+- 2026-12-26 · R09 · changed · Evidence names the build file's blocks; before, lines that left the release signing out · owner
+- 2026-12-26 · R23 · changed · a question needs different values; four of the ten cases ask; before, two · owner
+- 2026-12-26 · R21 · changed · Acceptance says which of the ten sync cases ask, as the tests do (R23) · owner
+- 2026-12-26 · R27 · changed · a backup reads the whole purge registry too; Evidence names the function · owner
+- 2026-12-26 · R35 · changed · a record longer than 16 KiB is a segment of its own; before, not said · owner
+- 2026-12-26 · R260 · changed · a clash on an item in this device's Trash waits until it is restored; both sides skipped asks nothing, one side alone asks (R73) · owner
+- 2026-12-26 · R47 · changed · only an item or a tracker reading may not be called an Entry; before, nothing might · owner
+- 2026-12-26 · R59 · changed · Acceptance names the test that keeps both on a clash · owner
+- 2026-12-26 · R226 · changed · Acceptance: snoozing by the length is `AlarmsTest`'s; before, two tests were named for it · owner
+- 2026-12-26 · R207 · changed · the app speaks of the exact-alarm permission only once a reminder is set; before, not said · owner
+- 2026-12-26 · R208 · changed · the app speaks of these permissions only once a reminder is set; before, not said · owner
+- 2026-12-26 · R64 · changed · a table says what each random draw is seeded with; before, "kind", which the code does not use · owner
+- 2026-12-26 · R65 · changed · DTSTART is the start as chosen, an occurrence only when it matches; before, moved to the first match · owner
+- 2026-12-26 · R68 · changed · Evidence: no screen takes a cron line yet · owner
+- 2026-12-26 · R71 · changed · Acceptance says which test holds which of the ten cases · owner
+- 2026-12-26 · R75 · changed · "this week" and "from now on" are for events too, and no screen offers them yet · owner
+- 2026-12-26 · R87 · changed · no screen offers a rolling habit (owner, 2026-10-13); Acceptance names the month's test · owner
+- 2026-12-26 · R92 · changed · no screen makes a PLANNED habit (owner, 2026-10-13); before, it read as if one did · owner
+- 2026-12-26 · R86 · changed · both days of a pause are included; before, not said · owner
+- 2026-12-26 · R232 · changed · a step is named by its occurrence too, and a run past midnight goes on; no step asks a value, as habits are yes/no · owner
+- 2026-12-26 · R97 · changed · Evidence names the query; before, a line that had moved · owner
+- 2026-12-26 · R106 · changed · Evidence: the ask on Today is not built · owner
+- 2026-12-26 · R116 · changed · a label deleted on two devices goes back to what the later deletion took it off; before, not said · owner
+- 2026-12-26 · R168 · changed · one picture inserted on the phone and the PC can be two files; before, always one · owner
+- 2026-12-26 · R169 · changed · what Android refuses, and 64 MB as the most on both; before, not said · owner
+- 2026-12-26 · R177 · changed · a journal day's stored title is empty until renamed, and every screen shows its date; before, titled with the date · owner
+- 2026-12-26 · R179 · changed · a pair in the Trash still holds the links; before, any deleted pair left them to the other column · owner
+- 2026-12-26 · R183 · changed · a checklist is a one-off list, and steps done again each day are a routine (owner, 2026-10-13) · owner
+- 2026-12-26 · R185 · changed · a chart may have no name; before, no name might be blank · owner
+- 2026-12-26 · R186 · changed · a counted day is its sum, a day with nothing logged is none and never 0, and no screen lists a saved chart (2026-10-18) · owner
+- 2026-12-26 · R189 · changed · Acceptance asks for the settings the screen shows, not for every key · owner
+- 2026-12-26 · R190 · changed · "Log" is the word for recording a tracker's reading too (owner, 2026-10-13) · owner
+- 2026-12-26 · R194 · changed · Acceptance names files 01 to 13, the three cases later rules changed, and 16 with R158 · owner
+- 2026-12-26 · R01 · changed · Acceptance points at the cases R194 asks for · owner
+- 2026-12-26 · R219 · changed · only a device's own backup asks nothing; another device's may ask about a schedule · owner
+- 2026-12-26 · R06 · changed · Mnemo's looks for a reminder do not move across (R53), and calendar links are R264's · owner
+- 2026-12-26 · spec · changed · header: Evidence is one or two lines; before, no length was said · owner
+- 2026-12-26 · R18 · changed · the `habit_if` row: also deleted forever by the person once it is empty (R221) · owner
+- 2026-12-26 · R29 · changed · an empty if never goes to the Trash: it is deleted forever at once, after a question (R221) · owner
+- 2026-12-26 · R31 · changed · Delete forever refuses a live row of R29's table; an empty if (R221) is outside it · owner
+- 2026-12-26 · R38 · changed · Evidence: the export started from the queue is said to be not built; before, not checked · builder
+- 2026-12-26 · R55 · changed · a standalone reminder still open from an earlier day shows on Today with the setting off too (R248) · owner
+- 2026-12-26 · R70 · changed · a whole-day occurrence whose reminder has no time fires at 09:00 (R56) · owner
+- 2026-12-26 · R74 · changed · an answer sets a skip back too, and Keep both needs two versions that did not skip · owner
+- 2026-12-26 · R80 · changed · Acceptance: two cases as R82 and R85 changed them · owner
+- 2026-12-26 · R88 · changed · a Log follows its day when the time of its habit changes, as a completion does (R50) · owner
+- 2026-12-26 · R108 · changed · a task's own length counts for the limit too, now that it can have one (R85) · builder
+- 2026-12-26 · R220 · changed · an alarm that rings before the first unlock shows no picture (R60) · builder
+- 2026-12-26 · R245 · changed · a routine with no live step stays quiet until it has one (R221) · owner
+- 2026-12-26 · spec · changed · the 42 answers' rules read again against the code and each other: gaps between them closed, Evidence shortened, what is not built said · builder
+- 2026-12-26 · R10 · changed · the source apps' folders are beside the repository; before, `Downloads/Builds/`, where none is · builder
+- 2026-12-26 · R19 · changed · Android's `before_unlock` preferences hold what ringing needs before the first unlock; before, the row said "not built" · builder
+- 2026-12-26 · R56 · changed · Evidence: 09:00 is built; Acceptance: an alarm in the hour a change of the clocks skips is tested now · builder
+- 2026-12-26 · R60 · changed · Evidence: ringing before the first unlock, the 6 hours and the list are built; the store's names can be read without the unlock code · builder
+- 2026-12-26 · R262 · changed · Evidence: built on Android (`Sounding`); its row in Settings is not, and no phone was checked · builder
+- 2026-12-26 · R225 · changed · Evidence: another day named, and merged notices read from the firings of the week ahead, are built · builder
+- 2026-12-26 · R250 · changed · Evidence: 09:00 without a time, and a new reminder's kind from `default_alert_kind`, are built · builder
+- 2026-12-26 · R120 · changed · Evidence: the seven missing keys are declared; `theme`, `oled`, `typeface`, `spacing` and `hub_pinned_recent` are read by nothing yet · builder
+- 2026-12-26 · R30 · changed · a task takes every subtask under it and brings each back; before, those directly under it · builder
+- 2026-12-26 · R50 · changed · Evidence: built in `Series.kt`; from Schema 37 a completion, a Log and an edit say whose day they name · builder
+- 2026-12-26 · R51 · changed · Evidence: one level, the four cases made apart, and Delete and Restore at every level are built · builder
+- 2026-12-26 · R72 · changed · Evidence: an edit of one occurrence follows its day when the series' time changes · builder
+- 2026-12-26 · R73 · changed · Evidence: a skip against a move asks; until it is answered the later applies · builder
+- 2026-12-26 · R74 · changed · Evidence: an answer sets a skip back; a version before Schema 37 keeps it skipped until updated · builder
+- 2026-12-26 · R85 · changed · Evidence: a task takes a length from Schema 37 on · builder
+- 2026-12-26 · R88 · changed · Evidence: a Log follows its day to another time and says whose occurrence it names · builder
+- 2026-12-26 · R229 · changed · Evidence: a length on a task is built; the count and the allowance are not · builder
+- 2026-12-26 · R247 · changed · Evidence: the bare hour's limits are built · builder
+- 2026-12-26 · R248 · changed · Evidence: due days, overdue reminders and the earlier zone's done rows are built in the data, not on a screen · builder
+- 2026-12-26 · R249 · changed · Evidence: the year of a date over a year away is built · builder
+- 2026-12-26 · R257 · changed · Evidence: Done on a standalone reminder is built · builder
+- 2026-12-26 · R260 · changed · Evidence: a skip on one side asks and offers no Keep both · builder
+- 2026-12-26 · R263 · changed · Evidence: the bundle's write, its Undo and its order are built; the selection on Today is not · builder
+- 2026-12-26 · R82 · changed · Evidence: a number or rating habit made before is read, any Log of a day marking it done; only trackers on Today are not built · builder
+- 2026-12-26 · R83 · changed · Evidence: a daily goal and its amount are the tracker's (`addDailyGoal`, `progress`); refusing other trackers is built · builder
+- 2026-12-26 · R221 · changed · Evidence: an empty if ends the list and `deleteIf` deletes it; the fold and its question are not built on the phone · builder
+- 2026-12-26 · R251 · changed · Evidence: a time no block holds is a section of its own; a block the day starts within stands first · builder
+- 2026-12-26 · R109 · changed · Evidence: a new label's colour is `nextColour`, taken inside its write · builder
+- 2026-12-26 · R252 · changed · Evidence: the next free colour is built; the wheel is not · builder
+- 2026-12-26 · R116 · changed · Evidence names the test of a label deleted on two devices apart · builder
+- 2026-12-26 · R119 · changed · Evidence: a DEVICE_PREF set to its default is kept · builder
+- 2026-12-26 · R120 · changed · Evidence: an activity in `sleep_tracker` is read (R139) · builder
+- 2026-12-26 · R123 · changed · Evidence: a value a restore brought is marked by a `restored:<key>` row; one set before this day has no mark · builder
+- 2026-12-26 · R139 · changed · Evidence: sleep is read from an activity too (`sleepHours`) · builder
+- 2026-12-26 · R125 · changed · Evidence: notes, canvas cards, text cells and a journal day's date are built · builder
+- 2026-12-26 · R127 · changed · Evidence: finding a live page left under one in the Trash is built · builder
+- 2026-12-26 · R156 · changed · Evidence: the page that only carries the label is tested · builder
+- 2026-12-26 · R169 · changed · Evidence: Android's JPEG for a picture with no transparent pixel is built, and the 64 MB limit is tested · builder
+- 2026-12-26 · R177 · changed · Evidence: the date in the Trash's list and among a label's carriers is built · builder
+- 2026-12-26 · R178 · changed · Evidence: a linked page's state is given; the map that marks it is not built · builder
+- 2026-12-26 · R180 · changed · Evidence: a done or skipped blocker frees the row, and names finishedRows · builder
+- 2026-12-26 · R186 · changed · Evidence: an empty day is none and left out of the average; only whether readings add up is not built · builder
+- 2026-12-26 · R259 · changed · Evidence: Search finds notes, so only the routine runner lacks them · builder
+- 2026-12-26 · R45 · changed · a return to an app started before the phone's first unlock syncs too · builder
 - 2026-12-29 · R208 · changed · the app also says when the phone's alarm volume is at 0, so an alarm makes no sound · owner
 - 2026-12-29 · R24 · changed · "Keep both" copies the reminders of any item, not only of a standalone reminder; two known limits named · builder
 - 2026-12-29 · R74 · changed · Acceptance: both occurrences of "Keep both" take the title one version set · builder
@@ -743,3 +898,22 @@ Not a source of current rules: `Factotum SPEC.md` is. One line per change, newes
 - 2026-12-30 · R24 · changed · Evidence: a known limit of "Keep both" on a repeating item, named · builder
 - 2026-12-30 · R74 · changed · Acceptance: "Keep both" gives both occurrences the title the earlier version set, not the later's · builder
 - 2026-12-30 · R260 · changed · Evidence and Acceptance: no difference in the sentences hides another · builder
+- 2026-12-30 · R41 · changed · Evidence and Acceptance: a field an older version dropped from a group is filled in again too · builder
+- 2026-12-30 · R51 · changed · Evidence and Acceptance: a row deleted forever leaves a task that stands on its own; a known limit named · builder
+- 2026-12-30 · R60 · changed · Evidence and Acceptance: a firing snoozed ahead of its time hides no earlier one that was missed · builder
+- 2026-12-30 · R108 · changed · Evidence: a task can hold a length from Schema 37 on (R85); no screen sets it yet · builder
+- 2026-12-30 · R163 · changed · a page that stops being a row lets its task's subtasks stand on their own, as no Trash would show them · builder
+- 2026-12-30 · R251 · changed · Evidence and Acceptance: a line ends the block above a habit at a time no block holds · builder
+- 2026-12-30 · R263 · changed · Evidence: Today reads how many of a bundle's tasks are done and does not draw it yet · builder
+- 2026-12-30 · R250 · changed · a reminder opens inside the item's sheet (R261); before, a sheet of its own · owner
+- 2026-12-30 · R259 · changed · "Add a note" in the quieter grey (R192); before, in primary · builder
+- 2026-12-30 · R192 · changed · the sentence's size and the corners of other boxes to type in named as the builder's; the capture line's corners as drawn · builder
+- 2026-12-30 · R51 · changed · Evidence and Acceptance: Undo and Restore make no second level of subtasks either · builder
+- 2026-12-30 · R57 · changed · Acceptance: a snooze that ran out while a sync pass held the data still rings · builder
+- 2026-12-30 · R60 · changed · Acceptance: an alarm snoozed before the unlock does not ring once its item is done · builder
+- 2026-12-30 · R88 · changed · the same personal day, as R50 and the code have it; before, the same date · builder
+- 2026-12-30 · R108 · changed · Evidence names what it cites without line numbers; Acceptance: a task with a length · builder
+- 2026-12-30 · R128 · changed · a date counts as one word, so it no longer finds days with the same numbers · builder
+- 2026-12-30 · R163 · changed · the subtasks let out include one in the Trash and one added on another device meanwhile · builder
+- 2026-12-30 · R45 · changed · Evidence cut to two lines (answer 40); the phone's check moved to docs/m1-phone-app.md · builder
+- 2026-12-30 · R220 · changed · Evidence cut to what is still open (answer 40) · builder

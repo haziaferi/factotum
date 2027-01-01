@@ -44,10 +44,15 @@ internal class RelationRepository(db: FactotumDatabase, private val writes: Loca
         targets.getValue(PAGE_RELATION).forEach { store.put(requireNotNull(store.row(it)).edit(GONE, s, mapOf("deleted_at" to s.hlc))) }
     }
 
-    /** The live pages related to [pageId], by id; a template's links are not shown. */
-    suspend fun related(pageId: String): List<String> {
+    /**
+     * The pages related to [pageId], by id, each live or in the Trash, where the map shows it marked
+     * (owner, 2026-12-26, SPEC:R178); one deleted for good took its links with it, and a template's
+     * are not shown.
+     */
+    suspend fun related(pageId: String): Map<String, PageState> {
         val others = dao.relationsOf(listOf(pageId)).filter { it.deletedAt == null }.map { if (it.pageA == pageId) it.pageB else it.pageA }
-        return readChunked(others) { pageDao.pages(it) }.filter { it.deletedAt == null && it.isTemplate != true }.map { it.id }.sorted()
+        return readChunked(others) { pageDao.pages(it) }.filter { it.isTemplate != true }.sortedBy { it.id }
+            .associate { it.id to if (it.deletedAt == null) PageState.LIVE else PageState.TRASHED }
     }
 
     private suspend fun page(id: String) =

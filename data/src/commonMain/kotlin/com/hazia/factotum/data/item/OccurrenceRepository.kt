@@ -8,6 +8,9 @@ import com.hazia.factotum.core.recurrence.EditScope
 import com.hazia.factotum.core.recurrence.Occurrence
 import com.hazia.factotum.core.recurrence.clashes
 import com.hazia.factotum.core.recurrence.OccurrenceEdit
+import com.hazia.factotum.core.recurrence.OccurrenceName
+import com.hazia.factotum.core.recurrence.Series
+import com.hazia.factotum.core.recurrence.occurrences
 import com.hazia.factotum.core.recurrence.occurrencesWithEdits
 import com.hazia.factotum.core.recurrence.timed
 import com.hazia.factotum.core.sync.Group
@@ -16,6 +19,7 @@ import com.hazia.factotum.core.sync.Stamp
 import com.hazia.factotum.data.FactotumDatabase
 import com.hazia.factotum.data.LocalWrites
 import com.hazia.factotum.data.settings.PersonalSettings
+import com.hazia.factotum.data.sync.readChunked
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -25,10 +29,12 @@ import kotlinx.datetime.plus
 
 /**
  * Two devices' versions of one occurrence, or of a pattern from a day on, that a person must settle (ADR 11); the later
- * applies meanwhile. Keeping both is offered for one occurrence only: a pattern cannot be in two places.
+ * applies meanwhile. Keeping both is offered for one occurrence only, which neither version skipped: a pattern cannot be
+ * in two places, and a skipped occurrence is in none (SPEC:R74).
  */
 data class OccurrenceQuestion(val itemId: String, val clash: EditClash) {
-    val canKeepBoth: Boolean get() = clash.later.latest.scope == EditScope.OCCURRENCE
+    val canKeepBoth: Boolean
+        get() = clash.later.latest.scope == EditScope.OCCURRENCE && clash.earlier.changes.skip != true && clash.later.changes.skip != true
 }
 
 /** The answer to an [OccurrenceQuestion]: keep the version whose latest edit is named, or keep both as two occurrences. */
@@ -98,14 +104,25 @@ internal class OccurrenceRepository(
         } ?: HabitState.NONE
         val recurrence = item.recurrence()
         val edits = dao.liveEditsOf(itemId).map { it.toEdit() }
-        return recurrence.occurrencesWithEdits(itemId, start, item.title, item.durationMin, edits, from, to, habit.lastDone, dayStart.takeIf { item.startTime != null })
+        return recurrence.occurrencesWithEdits(itemId, start, item.title, item.durationMin, edits, from, to, habit.lastDone, dayStart, item.startTime != null)
             .filter { !habit.paused(it, recurrence.timed(it, edits, item.startTime != null)) }
     }
 
-    suspend fun questions(): List<OccurrenceQuestion> =
-        dao.liveEdits().map { it.itemId to it.toEdit() }.groupBy({ it.first }, { it.second }).flatMap { (itemId, edits) ->
-            clashes(edits).map { OccurrenceQuestion(itemId, it) }
-        }
+    /** Only an item edited on two devices can hold a clash, so the series of the others are not worked out. */
+    suspend fun questions(): List<OccurrenceQuestion> {
+        val edits = dao.liveEdits().groupBy { it.itemId }.filterValues { rows -> rows.distinctBy { it.createdDevice }.size > 1 }
+        val dayStart = personal.dayStart()
+        val held = readChunked(edits.keys.toList()) { dao.items(it) }.associateBy { it.id }
+        return edits.flatMap { (itemId, rows) -> clashes(followed(held.getValue(itemId), rows, dayStart)).map { OccurrenceQuestion(itemId, it) } }
+    }
+
+    /** [item]'s live edits, each on the place its series has now (SPEC:R72). */
+    suspend fun editsOf(item: ItemEntity): List<OccurrenceEdit> = followed(item, dao.liveEditsOf(item.id), personal.dayStart())
+
+    private fun followed(item: ItemEntity, live: List<OccurrenceEditEntity>, dayStart: LocalTime): List<OccurrenceEdit> {
+        val edits = live.map { it.toEdit() }
+        return item.series(edits, dayStart)?.follow(edits) ?: edits
+    }
 
     /**
      * Settles a clash with a new edit on the same place that has seen both versions, so it settles them on every
@@ -116,10 +133,10 @@ internal class OccurrenceRepository(
      * clash in turn.
      */
     suspend fun answer(question: OccurrenceQuestion, answer: OccurrenceAnswer) {
-        val edits = dao.liveEditsOf(question.itemId).map { it.toEdit() }
+        val item = requireNotNull(dao.items(listOf(question.itemId)).singleOrNull()) { "no item ${question.itemId}" }
+        val edits = editsOf(item)
         val clash = question.clash
         require(clash in clashes(edits)) { "this question is settled, or another by now" }
-        val item = requireNotNull(dao.items(listOf(question.itemId)).singleOrNull()) { "no item ${question.itemId}" }
         val kept = when (answer) {
             is OccurrenceAnswer.Keep -> listOf(clash.earlier, clash.later).firstOrNull { it.latest.id == answer.editId }
             OccurrenceAnswer.KeepBoth -> clash.later
@@ -128,7 +145,7 @@ internal class OccurrenceRepository(
         val place = kept.latest.place
         val settles = NewEdit(newId(), place, version(item, edits, clash, kept).changes, clash.seen)
         if (answer != OccurrenceAnswer.KeepBoth) return write(question.itemId, listOf(settles))
-        require(question.canKeepBoth) { "keeping both is for one occurrence" }
+        require(question.canKeepBoth) { "keeping both is for one occurrence neither version skipped" }
         val there = requireNotNull(version(item, edits, clash, clash.earlier).alone) { "the earlier version leaves no occurrence" }
         val copy = EditChanges(title = there.title.takeIf { it != item.title }, durationMin = there.durationMin.takeIf { it != item.durationMin }, block = there.block)
         write(question.itemId, listOf(NewEdit("both-${clash.earlier.latest.id}", EditPlace(EditScope.EXTRA, there.at, null, emptySet()), copy, emptySet()), settles))
@@ -136,23 +153,26 @@ internal class OccurrenceRepository(
 
     /**
      * What keeping a version writes ([changes]) and what it leaves: [result], the occurrence as shown once it is
-     * written, and [alone], as it would be had the other side changed nothing. Both are null for a pattern, and when the
-     * series has no such occurrence or an edit skips it.
+     * written, and [alone], as it would be had the other side changed nothing. Both are null for a pattern, when the
+     * version skips the occurrence ([skipped]), and when the series has no such one.
      */
-    class Version(val changes: EditChanges, val result: Occurrence?, val alone: Occurrence?)
+    class Version(val changes: EditChanges, val result: Occurrence?, val alone: Occurrence?, val skipped: Boolean = false)
 
     /**
      * The version [kept] of [clash]: the fields that side set, and an occurrence's day, time and length set back where
-     * only the other side set them (SPEC:R74), so it stands where this side had it. A length cannot be set back to none.
+     * only the other side set them (SPEC:R74), so it stands where this side had it; one only the other side skipped is
+     * brought back. A length cannot be set back to none. [edits] are the item's as [editsOf] gives them.
      */
-    fun version(item: ItemEntity, edits: List<OccurrenceEdit>, clash: EditClash, kept: ClashSide): Version {
+    suspend fun version(item: ItemEntity, edits: List<OccurrenceEdit>, clash: EditClash, kept: ClashSide): Version {
+        val dayStart = personal.dayStart()
         val other = if (kept == clash.earlier) clash.later else clash.earlier
         // An answer is the newest edit there is, so it applies last.
         fun with(changes: EditChanges, others: List<OccurrenceEdit> = edits): Occurrence? {
-            val answer = kept.latest.copy(id = ANSWER, changes = changes, created = Stamp(edits.maxOf { it.created.hlc } + 1, ANSWER))
-            return placed(item, others + answer, answer)
+            val answer = kept.latest.copy(id = ANSWER, changes = changes, created = Stamp(edits.maxOf { it.created.hlc } + 1, ANSWER), seen = clash.seen)
+            return placed(item, others + answer, answer, dayStart)
         }
-        val own = kept.changes
+        if (kept.changes.skip == true) return Version(kept.changes, null, null, skipped = with(kept.changes.copy(skip = false)) != null)
+        val own = if (other.changes.skip == true) kept.changes.copy(skip = false) else kept.changes
         val alone = with(own, edits.filter { it.id !in other.made })
         val merged = with(own)
         if (alone == null || merged == null) return Version(own, null, null)
@@ -165,17 +185,20 @@ internal class OccurrenceRepository(
     }
 
     /** The occurrence of [item] that [edit] is about, as [edits] leave it: on its own day, or a day one of them moved it to; null when there is none, or for a pattern's edit. */
-    private fun placed(item: ItemEntity, edits: List<OccurrenceEdit>, edit: OccurrenceEdit): Occurrence? {
+    private fun placed(item: ItemEntity, edits: List<OccurrenceEdit>, edit: OccurrenceEdit, dayStart: LocalTime): Occurrence? {
         val original = edit.at ?: return null
-        val start = item.dtstart() ?: return null
+        val series = item.series(edits, dayStart) ?: return null
         val days = listOf(original.date) + edits.filter { it.place == edit.place }.mapNotNull { it.changes.movedTo }
-        return item.recurrence().occurrencesWithEdits(
-            item.id, start, item.title, item.durationMin, edits,
+        return series.occurrences(
+            item.title, item.durationMin,
             LocalDateTime(days.min(), LocalTime(0, 0)), LocalDateTime(days.max().plus(1, DateTimeUnit.DAY), LocalTime(0, 0)),
         ).firstOrNull { it.original == original }
     }
 
-    /** Writes one edit, which has seen every edit on the same place this device holds, live or undone. */
+    /**
+     * Writes one edit, which has seen every edit on the same place this device holds, live or undone. One of an
+     * occurrence says whose day it names, so it follows a changed time (SPEC:R50).
+     */
     private suspend fun edit(
         itemId: String,
         scope: EditScope,
@@ -191,19 +214,25 @@ internal class OccurrenceRepository(
     /** Writes [new] together, each with a stamp of its own, in order. */
     private suspend fun write(itemId: String, new: List<NewEdit>) {
         var held = emptyList<OccurrenceEdit>()
+        var series: Series? = null
         writes.write({
-            held = dao.editsOf(itemId).map { it.toEdit() }
+            val live = dao.liveEditsOf(itemId).map { it.toEdit() }
+            series = dao.items(listOf(itemId)).singleOrNull()?.series(live, personal.dayStart())
+            held = dao.editsOf(itemId).map { it.toEdit() }.let { series?.follow(it) ?: it }
             mapOf(OCCURRENCE_EDIT to new.map { it.id })
         }) { store, _ ->
             for (e in new) {
                 // Keep both twice, from two devices, is one occurrence: the second finds the first's row.
                 if (store.row(e.id) != null) continue
-                val seen = e.seen ?: held.filter { it.place == e.place }.map { it.id }.toSet()
+                val name = e.place.at?.takeIf { e.place.scope == EditScope.OCCURRENCE }?.let { series?.name(it) ?: OccurrenceName(it) }
+                // The place as the held edits are on it: one named from a screen read before its time changed has moved on.
+                val place = name?.let { e.place.copy(at = series?.now(it) ?: it.at) } ?: e.place
+                val seen = e.seen ?: held.filter { it.place == place }.map { it.id }.toSet()
                 val s = clock.tick()
                 writes.merger.created(store, Row(OCCURRENCE_EDIT, e.id, mapOf(
                     WHOLE to Group(s, mapOf(
                         "item_id" to itemId, "scope" to e.place.scope.name, "at" to e.place.at?.toString(), "date" to e.place.date?.toString(),
-                        "days" to maskOf(e.place.days), "changes" to EditCodec.encode(e.changes), "created_hlc" to s.hlc,
+                        "days" to maskOf(e.place.days), "changes" to EditCodec.encode(e.changes, name?.day), "created_hlc" to s.hlc,
                         "created_device" to s.device, "seen" to seen.sorted().joinToString(","), "deleted_at" to null,
                     )),
                 )))
